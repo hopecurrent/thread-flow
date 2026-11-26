@@ -1,0 +1,221 @@
+# The specification of Thread Flow's resources
+
+**Reader.** Anyone who builds or changes the resource registry, provider profiles, character
+templates, the cast, or the Settings screen. After reading, they can add a provider, clone a
+character, assign a role, and run a card through the character.
+
+MUST, MUST NOT, and SHOULD in capitals have the meaning that RFC 2119 and RFC 8174 give them, and
+stand only in requirements. Requirements start with their ids, and sit in sections 2 and 4. The
+Summary and sections 1 and 3 are informative: they explain, and require nothing. Every paragraph
+marked *Informative* is informative too, and so is every example.
+
+## Summary
+
+A resource is one provider profile or one character the person owns or may use. Resources live in
+the store, not in a compiled-in setting. A built-in provider profile and a built-in character
+template ship with the program and are not resource rows. A clone is the person's resource.
+
+A character owns its model, prompt, capabilities, tools, and permissions. The cast is the set of
+enabled characters. Three roles name the characters that make cards, do cards, and explain cards.
+A run uses its character's model and rules, never one global model.
+
+The Settings screen lists providers, characters, templates, and roles, and sends settings
+operations through the core's door.
+
+## 1. Words
+
+Every word that [`specs/01-tasks.md`](01-tasks.md) and [`specs/03-the-core.md`](03-the-core.md)
+define keeps its meaning here. This spec's own words follow.
+
+| word | meaning here |
+|---|---|
+| resource | one provider profile or character stored as a record |
+| kind | what a resource is: `provider` or `character` |
+| source | where a resource comes from: `builtin` or `user` |
+| provider profile | what one model host states about itself and how to reach it |
+| character template | a built-in definition a person may clone |
+| character spec | one character: its model, prompt, capabilities, tools, and permissions |
+| clone | a user character made from a template, with its own settings and empty session |
+| cast | the enabled characters of one person |
+| role | a named part in the orchestration: card maker, doer, or explainer |
+| role assignment | the character a role names |
+| settings operation | one change or test asked from the Settings screen |
+| bootstrap | the first seed of one character from the command line |
+
+## 2. Requirements
+
+### 2.1 The resource registry
+
+**`RES-store`.** The store MUST keep resources in a table of its shape 5, with columns `kind`,
+`id`, `name`, `source`, `body`, `created_at`, and `updated_at`. The pair `kind` and `id` MUST be
+the key. The pair `kind` and `name` MUST be unique.
+
+**`RES-id`.** A resource id MUST be 1 to 64 bytes of lowercase ASCII letters, digits, and `-`,
+MUST start with a letter, and MUST NOT end with `-`.
+
+**`RES-name`.** A resource name MUST be 1 to 100 bytes of UTF-8, MUST NOT be empty after trimming,
+and MUST hold no control character.
+
+**`RES-body`.** A resource body MUST be 1 to 16,384 bytes of UTF-8 JSON. The store MUST keep it
+opaque and MUST refuse a body that is empty or over the largest size. The core MUST validate the
+JSON for its kind before it writes it.
+
+**`RES-source`.** A resource's source MUST be `builtin` or `user`. A built-in provider profile or
+character template MUST NOT be a resource row. A user clone MUST be a resource row with source
+`user`.
+
+**`RES-list`.** The store MUST list every resource of one kind, in the order of its name, and
+MUST NOT list a resource of another kind.
+
+**`RES-write`.** A write MUST replace the body of an existing resource of the same kind and id and
+MUST keep its `created_at`. A write of a new resource MUST set both times to the current time. A
+refused write MUST change nothing.
+
+**`RES-remove`.** The core MUST remove a user resource by kind and id. The core MUST refuse to
+remove a provider profile while any character names it. The core MUST leave a built-in profile or
+template untouched, since it has no row.
+
+**`RES-migration`.** A store older than shape 5 MUST come forward to shape 5 after a copy, keeping
+every entry and setting it held. The migration MUST add the resources table and MUST NOT rewrite an
+older migration step.
+
+### 2.2 Provider profiles
+
+**`PROV-fields`.** A provider profile MUST hold:
+
+- id and label
+- base URL
+- the environment variables a key may come from, in order
+- up to 32 model ids, or none for any model
+- hosted or local
+- enabled or disabled
+- serving preferences: only, first, and ZDR
+- quirks: streams, temperature, JSON schema, and serving preferences
+- the result of its last test, or none
+
+**`PROV-validate`.** The core MUST refuse a provider profile whose id is not a resource id, whose
+label is empty, whose base URL is not `http://` or `https://`, whose key variable is not uppercase
+ASCII letters, digits, and `_`, whose model list has more than 32 entries, or whose model entry is
+empty. It MUST treat a missing ZDR preference as `true`.
+
+**`PROV-builtin`.** The program MUST ship at least these built-in profiles: `openrouter`, `ollama`,
+and `llamacpp`. A built-in profile MUST be read-only. A person MUST be able to add a user profile
+that copies any built-in profile.
+
+**`PROV-test`.** A provider test MUST send `GET` to the profile's base URL followed by `/models`,
+with the key from the first environment variable the profile names that is set. It MUST wait at
+most ten seconds. A 2xx answer MUST mean the profile answered. A test MUST send no completion and
+MUST NOT write a key, a header, a query string, or a body to the log.
+
+**`PROV-live`.** A provider profile added, edited, enabled, or disabled MUST be used by the next
+model call that names it, without a restart. A profile removed while unused MUST be absent from
+the next list and the next call.
+
+### 2.3 Characters
+
+**`CHAR-template`.** A character template MUST hold an id, a version, a name, a system prompt,
+capabilities, a tool kit, and default permissions. It MUST NOT name a provider profile or a model.
+A template MUST be validated when it loads.
+
+**`CHAR-builtin`.** The program MUST ship two templates, `assistant` and `coder`, at version 1.
+`assistant` MUST carry the general tools. `coder` MUST add the code capability and the same tools.
+
+**`CHAR-spec`.** A character spec MUST hold an id, a name, its source, the template id and version
+it came from, a provider profile id, a model, a system prompt, capabilities, a tool kit,
+permissions, and enabled or disabled. The provider profile MUST exist and be enabled. The model
+MUST be 1 to 200 bytes. The prompt MUST be at most 4,000 bytes. The spec MUST hold at most 32
+capabilities, each 1 to 200 bytes.
+
+**`CHAR-clone`.** A clone MUST be written as a user resource with an empty session. It MUST keep
+the template id and version it was cloned from. Its name MUST be unique among characters. A clone
+MUST be editable without changing its template.
+
+**`CHAR-edit`.** A person MUST be able to change a user character's name, prompt, capabilities,
+tools, permissions, provider, model, and enabled state. A built-in template MUST NOT be edited.
+Changing a character MUST NOT change another character or a template.
+
+**`CHAR-remove`.** The core MUST remove a user character. A role that named it MUST fall back to
+the default character. If no default character remains, the role MUST name nobody.
+
+**`CHAR-run`.** A character's run MUST use the model, system prompt, tool kit, and permissions of
+that character. A card whose doer names a missing or disabled character MUST fail with a `Failed`
+view that names the character, and MUST NOT fall back to another character.
+
+### 2.4 The cast and its roles
+
+**`CAST-roles`.** The core MUST know three roles: card maker, doer, and explainer.
+
+**`CAST-default`.** The first seeded character MUST fill every role until the person assigns
+another. The default character MUST be the first enabled character in name order.
+
+**`CAST-assign`.** A person MUST be able to assign an enabled character to a role. An assignment to
+a missing or disabled character MUST be refused and MUST change nothing.
+
+**`CAST-doer`.** A doer run MUST use the character its task names. The core MUST NOT choose a
+different character because the named one is busy, missing, or disabled.
+
+### 2.5 The Settings screen
+
+**`SET-view`.** The core MUST send a `Settings` view that holds every built-in and user provider
+profile, every character template and user character, and every role assignment. The view MUST be
+the whole snapshot, as every view is.
+
+**`SET-intent`.** The core MUST take one `Settings` intent whose operation is one of:
+
+- add, edit, remove, or test a provider profile
+- clone, edit, or remove a character
+- assign a character to a role
+
+**`SET-refused`.** A settings operation that does not fit this spec MUST fail with a `Failed` view,
+MUST change no resource, and MUST leave the registry as it was.
+
+### 2.6 Bootstrap
+
+**`BOOT-seed`.** When the registry holds no character and `--model` names a built-in provider
+profile with a model, the first start MUST create one user character from the `assistant`
+template. Its name MUST come from `--character`, default `character`, and its provider and model
+MUST come from `--model`.
+
+**`BOOT-once`.** The seed MUST run once. A store that recorded the seed MUST NOT seed again, even
+when the person later removes every character.
+
+**`BOOT-none`.** When no model is named, the first start MUST seed no character. The Settings
+screen MUST remain the way to add a provider and clone a character.
+
+### 2.7 The model table
+
+**`CHAR-model`.** The model table MUST hold no row for a run. A run's model MUST come from its
+character. The model table MUST keep the calls that are not runs.
+
+## 3. What is not protected
+
+This spec makes no security claim, so it names no attacker.
+
+- **A key in the environment.** The process can read every key in its environment; the OS key
+  store comes later.
+- **A provider test.** A profile that answers `/models` may still refuse or fail every completion.
+- **A built-in template.** The program trusts the templates it ships; a template is not a
+  security boundary.
+- **A role assignment.** A role names a character; it grants no permission the character does not
+  already hold.
+- **Two writers at once.** The store's own specification already states this gap.
+- **A provider that changes under a run.** A profile edited during a call changes the next call;
+  the call in flight keeps the profile it started with.
+
+## 4. Tests
+
+**`RES-tests`.** The resource registry's tests MUST cover every id of section 2.1, and the one
+store contract MUST run against the memory store and the SQLite store.
+
+**`PROV-tests`.** The provider profile's tests MUST cover `PROV-fields`, `PROV-validate`,
+`PROV-builtin`, `PROV-test`, and `PROV-live`. A test that reads a host MUST use a recording or a
+fake probe, and never the network.
+
+**`CHAR-tests`.** The character tests MUST cover every id of sections 2.3, 2.4, 2.5, and 2.6, with
+one test for each refusal.
+
+**`SET-tests`.** The Settings view and intent tests MUST cover every operation, a refused
+operation, and a restart that keeps the person's profiles, characters, and roles.
+
+**`RES-tests-mutation`.** The repo's full run, `cargo xtask check`, MUST pass, including the
+mutation check.

@@ -19,7 +19,7 @@ The core's door is intents down and views up. A wrapper sends an intent and read
 that come back. A wrapper carries the door over whatever transport fits: a Rust call, Tauri's
 commands, or HTTP. The core does not know which one.
 
-The core knows eleven intents and eight views. It checks an intent's shape and sizes at the
+The core knows twelve intents and nine views. It checks an intent's shape and sizes at the
 door. A view is a whole snapshot of one screen. The core checks every action before it
 happens, writes an entry for every move the person makes, and runs each card's character.
 
@@ -43,6 +43,7 @@ own words follow.
 | character | a named model that acts for the person |
 | port | the trait the core defines for something outside itself |
 | event | something that happened, which the wrapper hands the core |
+| settings operation | one provider, character, or role change asked from the Settings screen |
 
 ## 2. Requirements
 
@@ -69,7 +70,7 @@ holds its capabilities and the person's approval.
 **`CORE-door`.** The core MUST take an intent and give back zero or more views. A wrapper MUST
 reach the core through the door alone.
 
-**`CORE-intents`.** The core MUST know these eleven intents.
+**`CORE-intents`.** The core MUST know these twelve intents.
 
 | intent | what it asks |
 |---|---|
@@ -84,8 +85,9 @@ reach the core through the door alone.
 | `Say` | say something to the card maker |
 | `PickDoer` | choose the doer of a draft |
 | `AddDraft` | agree the read-back of a draft |
+| `Settings` | add, edit, remove, or test a provider; clone, edit, or remove a character; assign a role |
 
-**`CORE-views`.** The core MUST send these eight views.
+**`CORE-views`.** The core MUST send these nine views.
 
 | view | what it holds |
 |---|---|
@@ -93,6 +95,7 @@ reach the core through the door alone.
 | `Card` | one card |
 | `New` | the new-card form |
 | `Help` | the help |
+| `Settings` | every provider, character, template, and role assignment |
 | `Status` | every card and where it stands, and what the models cost |
 | `Go` | go to another screen, as the answer to an intent that moved the person |
 | `Changed` | something the core holds changed, so a screen asks for its view again |
@@ -100,7 +103,8 @@ reach the core through the door alone.
 
 **`CORE-check`.** The core MUST check an intent's shape and sizes at the door, and MUST refuse
 one that does not fit with a `Failed` view. It MUST bound the intent at 16,384 bytes of JSON, a
-text at 1,000 bytes, the cards a new card waits on at 16, and an idempotency key at 64 bytes.
+text at 1,000 bytes, a character prompt at 4,000 bytes, the cards a new card waits on at 16, and
+an idempotency key at 64 bytes.
 
 **`CORE-whole`.** A view MUST be one screen's whole content, as a snapshot. The core MUST NOT
 send a part of a view.
@@ -116,8 +120,8 @@ The core MUST NOT depend on which one.
 
 ### 2.3 The core's work
 
-**`CORE-actions`.** The core MUST check every action against the person's permissions
-before it happens, and MUST stop an action the rules forbid.
+**`CORE-actions`.** The core MUST check every action against the permissions in force for the
+character before it happens, and MUST stop an action the rules forbid.
 
 **`CORE-entries`.** The core MUST write one entry for each move the person makes, and MUST
 refuse a move that the task rules refuse.

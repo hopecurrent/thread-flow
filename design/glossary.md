@@ -14,11 +14,17 @@ the code gets a different word.
 | channel account | one configured identity on a channel, such as a mailbox. |
 | channel port | the interface every channel adapter implements. |
 | email adapter | the channel adapter for IMAP and SMTP, with maildir for tests. |
-| resource | anything dispatchable or usable: a person, character, channel account, workspace, or budget. |
+| resource | a provider profile or character stored as a record: one kind, one id, one name, one source. |
+| resource registry | the store's resources, and the program's and core's one shared view of them. |
 | character | a named resource that acts for a person, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. |
-| agent spec | the definition of a character, whether builtin, user, or external. |
+| character spec | one character's definition: model, prompt, capabilities, tools, permissions, template and version. |
 | template | a built-in character definition that a person may clone. |
 | clone | a user-owned character made from a template, with its own settings and empty session. |
+| cast | the enabled characters of one person. |
+| role | a named part in the orchestration: card maker, doer, or explainer. |
+| role assignment | the character a role names. |
+| settings operation | one provider, character, or role change asked from the Settings screen. |
+| bootstrap | the first seed of one provider and character from the command line. |
 | external agent | a process or endpoint that runs its own loop. It is not a model-turn adapter. |
 | dispatcher | the part that chooses a resource for a ready task, creates an assignment, and handles what happens next. |
 | assignment | the durable link between a task and a resource: role, channel, budget, deadline, state, lease, and the reason for the choice. |
@@ -28,12 +34,12 @@ the code gets a different word.
 | session | a character's state and memory across runs. |
 | tool kit | the tools a character may use, and their settings. |
 | permission | what a character may do alone, must propose, or may never do. |
-| provider profile | a model endpoint as data: base URL, key reference, models, preferences, quirks, and local or hosted. |
+| provider profile | a model endpoint as data: base URL, key reference, models, preferences, quirks, local or hosted, and whether it is enabled. |
 | model-turn adapter | an adapter that sends one model request and reads one turn. It is not an agent. |
 | intake | turning a thread or a person's words into proposed tasks. |
 | approval | the person's yes to a proposed action. |
 | waiting-on-external | an assignment state for a sent message or requested reply that has not come back yet. |
 | attention | what needs the person now: a question, approval, term, failure, or finished work to check. |
-| builtin | a resource or template shipped with Thread Flow. |
-| user | a resource or template a person created or cloned. |
+| builtin | a provider profile or character template shipped with Thread Flow, not a resource row. |
+| user | a resource a person created or cloned. |
 | external | a resource reached through a contract outside Thread Flow's runtime. |

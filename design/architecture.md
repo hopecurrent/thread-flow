@@ -52,17 +52,24 @@ and per-channel spend limits.
 |---|---|---|
 | task ledger | tasks, commitments, moves, links, readiness, priority, usage, store | built |
 | core and dispatcher | rules, views, runs, attention, scheduling | built; dispatch is task-only today |
-| resource registry | resources, character definitions, templates, availability, budgets | planned |
+| resource registry | provider profiles, character specs, templates, roles, availability | planned |
+| character templates and cast | built-in templates, user clones, role assignments | planned |
 | assignment ledger | task-to-resource assignments, states, leases, reasons, artifacts | planned |
 | channel port | normalized threads, messages, drafts, sends, watches | planned |
 | email adapter | IMAP and SMTP; maildir for tests | planned |
 | agent runtime | run loop, tools, permissions, sessions, context, cost | built |
-| provider profiles | model endpoint, key reference, models, quirks, preferences | partly built; profiles are compiled in today |
-| screens and shell | home, cards, card, new card, status, help, rail | built |
+| provider profiles | model endpoint, key reference, models, quirks, preferences | built-ins ship; only compiled-in today; user profiles planned |
+| settings screen | providers, characters, templates, and roles | planned |
+| screens and shell | home, cards, card, new card, settings, status, help, rail | built |
 | hub | HTTP and SSE for the screens | built |
 
 The task ledger and run loop are the strongest existing foundations. The new work sits above and
 beside them; it does not replace them.
+
+The first refactor is configuration. Before the email path, Thread Flow loads the resource
+registry, seeds one default character when it can, and lets the person add and test a provider,
+clone a character, and assign roles. A run then uses that character's model, prompt, tools, and
+permissions.
 
 ## 4. Runtime view
 
@@ -89,12 +96,17 @@ does not end at send time.
 
 ## 5. Crosscutting concepts
 
+**Configuration.** The resource registry is the source of truth for providers, characters,
+templates, and roles. Built-ins are versioned templates; user records are resources. A change is
+written to the store first, then applied to the shared registry, so the next provider call sees
+it without a restart.
+
 **Ownership.** Every resource has a source: builtin, user, or external. A clone belongs to the
 person. A built-in stays a versioned default.
 
-**Permissions.** Reading and drafting may run alone. Sending, spending, writing outside the
-workspace, and erasing are proposed or refused by default. The permission check happens before the
-action, never after.
+**Permissions.** A run uses the permissions of its character. Reading and drafting may run alone.
+Sending, spending, writing outside the workspace, and erasing are proposed or refused by default.
+The permission check happens before the action, never after.
 
 **Trust.** A BYO provider sees whatever the character sends it. A channel may carry a per-channel
 policy about which providers may see its content, whether the content may leave the device, and
@@ -123,7 +135,9 @@ forget that a reply is outstanding.
 
 - No email is sent without an explicit approval unless the person granted that channel permission.
 - No inbound reply is lost or attached to the wrong thread.
-- A restart keeps tasks, threads, assignments, waits, and artifacts.
+- A restart keeps tasks, threads, profiles, characters, roles, assignments, waits, and artifacts.
+- A provider change applies to the next model call without a restart.
+- A clone keeps the template version it came from.
 - The whole email path is testable with maildir and recorded model replies.
 - The dispatcher can explain every assignment in one line.
 - The system works with no network except the mail and model endpoints the person configured.
@@ -140,6 +154,11 @@ forget that a reply is outstanding.
   and attachments. Treat body text as untrusted, sanitize HTML, and do not let a message grant a
   permission.
 - **Keys are easy to leak.** Keep them out of logs, snapshots, sessions, and model context.
+- **A live registry changes under a call.** A model call keeps the profile it started with; the
+  next call reads the registry again. Do not let a profile edit split one run's identity.
+- **A provider test is not a generation test.** `/models` proves reachability and a key; it does
+  not prove that a model answers.
+- **Template versions drift.** A clone pins a version; reapply is explicit, never silent.
 - **Auto-triage will produce false positives.** Manual intake first; suggestions later; automatic
   actions only with rules.
 - **Dispatch ranking is not settled.** Capability and availability are required; price and quality

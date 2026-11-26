@@ -33,6 +33,7 @@ requirements, and every question for the owner, go in a report.
 | [03-the-core.md](03-the-core.md) | the core: its door, the intents and views, and its guarantees | `CORE-` |
 | [04-the-program.md](04-the-program.md) | the program that wires the core and runs it: command line, exit status, core protocol, data folder, and log | `PROG-`, `LOG-` |
 | [05-inference-providers.md](05-inference-providers.md) | the crate that calls a model host: the call, the turn, the reason a call failed, and the profile of a host | `INF-` |
+| [06-resources.md](06-resources.md) | resources, provider profiles, character templates and specs, the cast, roles, and the Settings screen | `RES-`, `PROV-`, `CHAR-`, `CAST-`, `SET-`, `BOOT-` |
 
 ## Where this departs from the org's rules
 
