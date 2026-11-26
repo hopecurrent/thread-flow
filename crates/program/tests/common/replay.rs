@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(dead_code)]
+//! Test support: a recorded provider run, so a test drives rig's real wire
+//! with no key and no cost. One reply is recorded for each scripted step,
+//! as OpenRouter's OpenAI-compatible JSON.
+
+use inference_providers::{Adapters, Profile, Quirks};
+use serde_json::{Value, json};
+use std::sync::Mutex;
+use thread_flow_core::host::Model;
+use thread_flow_program::inner::fake::Step;
+use thread_flow_program::inner::ours::Ours;
+
+/// The provider and model a replayed run names.
+#[must_use]
+pub fn model() -> Model {
+    Model {
+        provider: String::from("openrouter"),
+        model: String::from("openai/gpt-4o-mini"),
+    }
+}
+
+/// The recorded reply for one turn of `step`, as OpenRouter's
+/// OpenAI-compatible JSON.
+#[must_use]
+pub fn reply(index: usize, step: &Step) -> String {
+    let message = match step {
+        Step::Text { text } => json!({ "role": "assistant", "content": text }),
+        Step::Tool { name, args } => json!({
+            "role": "assistant",
+            "content": Value::Null,
+            "tool_calls": [{
+                "id": format!("call-{index}"),
+                "type": "function",
+                "function": { "name": name, "arguments": args.to_string() },
+            }],
+        }),
+    };
+    let finish = match step {
+        Step::Text { .. } => "stop",
+        Step::Tool { .. } => "tool_calls",
+    };
+    json!({
+        "id": format!("chatcmpl-{index}"),
+        "object": "chat.completion",
+        "created": 1,
+        "model": "replay",
+        "choices": [{ "index": 0, "message": message, "finish_reason": finish }],
+        "provider": PROVIDER,
+        "service_tier": TIER,
+        "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "total_tokens": 150,
+            "cost": BILLED_USD,
+            "prompt_tokens_details": { "cached_tokens": 100 },
+            "completion_tokens_details": { "reasoning_tokens": 10 },
+        },
+    })
+    .to_string()
+}
+
+/// The serving provider each recorded reply names.
+pub const PROVIDER: &str = "DeepSeek";
+
+/// The service tier each recorded reply names.
+pub const TIER: &str = "standard";
+
+/// What OpenRouter billed for each recorded reply, in dollars.
+pub const BILLED_USD: f64 = 0.000_042;
+
+/// `reply` as a provider that names no bill, no serving provider, and no
+/// tier would send it.
+#[must_use]
+pub fn unbilled_reply(index: usize, step: &Step) -> String {
+    let mut reply: Value = serde_json::from_str(&reply(index, step)).expect("the reply is JSON");
+    let object = reply.as_object_mut().expect("the reply is an object");
+    object.remove("provider");
+    object.remove("service_tier");
+    if let Some(usage) = object.get_mut("usage").and_then(Value::as_object_mut) {
+        usage.remove("cost");
+    }
+    reply.to_string()
+}
+
+/// A loop over the recorded replies [`reply`] makes, one for each step,
+/// through the provider wire.
+#[must_use]
+pub fn loop_for(steps: &[Step]) -> Ours {
+    ours_of(steps, reply)
+}
+
+/// A loop over the recorded replies [`unbilled_reply`] makes, which say no
+/// cost.
+#[must_use]
+pub fn loop_unbilled(steps: &[Step]) -> Ours {
+    ours_of(steps, unbilled_reply)
+}
+
+/// A tool step.
+#[must_use]
+pub fn tool(name: &str, args: Value) -> Step {
+    Step::Tool {
+        name: name.to_owned(),
+        args,
+    }
+}
+
+/// A text step.
+#[must_use]
+pub fn text(text: &str) -> Step {
+    Step::Text {
+        text: text.to_owned(),
+    }
+}
+
+/// A transport that answers each request with the next recorded body, and
+/// keeps what it was asked. It reaches no network.
+#[derive(Debug, Default)]
+pub struct Replied {
+    bodies: Mutex<Vec<String>>,
+    sent: Mutex<Vec<inference_providers::Request>>,
+}
+
+impl inference_providers::Wire for Replied {
+    fn post(
+        &self,
+        asked: inference_providers::Request,
+    ) -> futures::future::BoxFuture<'_, Result<inference_providers::Reply, String>> {
+        self.sent.lock().expect("the lock").push(asked);
+        let body = {
+            let mut bodies = self.bodies.lock().expect("the lock");
+            if bodies.is_empty() {
+                return Box::pin(async { Err(String::from("the recording ran out")) });
+            }
+            bodies.remove(0)
+        };
+        Box::pin(async move {
+            Ok(inference_providers::Reply {
+                status: 200,
+                headers: Vec::new(),
+                body,
+            })
+        })
+    }
+}
+
+/// A loop of thread-flow's own over a recorded wire, one reply for each step.
+#[must_use]
+pub fn ours_of(steps: &[Step], reply: fn(usize, &Step) -> String) -> Ours {
+    let bodies = steps
+        .iter()
+        .enumerate()
+        .map(|(index, step)| reply(index, step))
+        .collect();
+    let profile = Profile {
+        name: String::from("openrouter"),
+        base_url: String::from("https://openrouter.ai/api/v1"),
+        api: inference_providers::Api::ChatCompletions,
+        models: Vec::new(),
+        key_env: Vec::new(),
+        base_env: Vec::new(),
+        quirks: Quirks {
+            streams: true,
+            temperature: true,
+            json_schema: true,
+            preferences: true,
+        },
+    };
+    let adapters = Adapters::new(
+        std::sync::Arc::new(Replied {
+            bodies: Mutex::new(bodies),
+            sent: Mutex::new(Vec::new()),
+        }),
+        vec![profile],
+        std::collections::BTreeMap::from([(
+            String::from("openrouter"),
+            String::from("a-replay-key"),
+        )]),
+    );
+    Ours::new(std::sync::Arc::new(adapters))
+}
+
+/// A loop of thread-flow's own over the recorded replies of `steps`.
+#[must_use]
+pub fn ours_for(steps: &[Step]) -> Ours {
+    ours_of(steps, reply)
+}

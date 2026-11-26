@@ -1,0 +1,18 @@
+{
+  "kind": "help",
+  "version": "0.1.0",
+  "text_bytes": 1000,
+  "characters_most": 2,
+  "permissions": [
+    { "action": "call-ai", "permission": "alone" },
+    { "action": "send", "permission": "propose" },
+    { "action": "write-entry", "permission": "alone" },
+    { "action": "change-definition", "permission": "propose" },
+    { "action": "erase", "permission": "propose" },
+    { "action": "read-source", "permission": "propose" },
+    { "action": "change-file", "permission": "propose" },
+    { "action": "schedule", "permission": "propose" },
+    { "action": "account-or-money", "permission": "never" }
+  ],
+  "model": "practice"
+}

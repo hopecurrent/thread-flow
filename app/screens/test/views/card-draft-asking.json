@@ -1,0 +1,98 @@
+{
+  "kind": "card",
+  "number": 9,
+  "what": "Invite sixty guests",
+  "state": "draft",
+  "doer": {
+    "kind": "nobody"
+  },
+  "requester": {
+    "kind": "person"
+  },
+  "added": "2026-11-22T10:00:00Z",
+  "lineage": [],
+  "waits_on": [
+    {
+      "number": 8,
+      "what": "Choose the room for the gathering",
+      "state": "promised"
+    }
+  ],
+  "waited_by": [],
+  "ready": "ready",
+  "actions": ["withdraw"],
+  "reporting": "none",
+  "run": "idle",
+  "proposals": [],
+  "scripts": [],
+  "log": [
+    {
+      "writer": "person",
+      "text": "invite sixty guests to the gathering"
+    },
+    {
+      "writer": "character",
+      "text": "Which day is it?"
+    }
+  ],
+  "log_more": 0,
+  "explaining": false,
+  "history": [
+    {
+      "at": "2026-11-22T10:00:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "drafted"
+      },
+      "doer_event": false
+    },
+    {
+      "at": "2026-11-22T10:00:09Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "retitled"
+      },
+      "doer_event": false
+    }
+  ],
+  "history_more": 0,
+  "brief": "Tell the sixty guests the date and the room.",
+  "needs": ["write text"],
+  "draft": {
+    "asking": "Which day is it?",
+    "thinking": false,
+    "suggestion": {
+      "doer": {
+        "kind": "character",
+        "name": "Rowan"
+      },
+      "reason": "cheapest of the 2 who can, and free now",
+      "others": [
+        {
+          "kind": "person"
+        }
+      ],
+      "filtered": [
+        {
+          "doer": {
+            "kind": "character",
+            "name": "Sage"
+          },
+          "missed": "write text"
+        }
+      ]
+    },
+    "picked": {
+      "kind": "character",
+      "name": "Rowan"
+    },
+    "ready": false,
+    "parts": []
+  },
+  "attention": { "rows": [], "working": 0, "more": 0 },
+  "parts": []
+}

@@ -1,0 +1,15 @@
+---
+source: crates/tasks/tests/store_sqlite.rs
+expression: "MIGRATIONS.join(\"\\n;\\n\")"
+---
+CREATE TABLE IF NOT EXISTS entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL, writer TEXT, at_s INTEGER NOT NULL, at_n INTEGER NOT NULL,
+        task INTEGER, num INTEGER, text TEXT, by_s INTEGER, by_n INTEGER,
+        sub TEXT, sub2 TEXT, doer TEXT)
+;
+CREATE INDEX IF NOT EXISTS entries_kind ON entries (kind)
+;
+CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, body BLOB NOT NULL)
+;
+DELETE FROM settings WHERE name IN ('model-table', 'model-catalog')

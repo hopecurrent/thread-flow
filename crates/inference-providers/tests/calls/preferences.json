@@ -1,0 +1,10 @@
+{
+  "model": { "profile": "PROFILE", "model": "small" },
+  "messages": [
+    { "role": "person", "parts": [{ "part": "text", "text": "Summarise this card." }] }
+  ],
+  "tools": [],
+  "shape": { "shape": "text" },
+  "sampling": { "temperature": null, "max_tokens": null, "stop": [] },
+  "preferences": { "only": ["anthropic", "google-vertex"], "first": ["anthropic"], "zdr": true }
+}

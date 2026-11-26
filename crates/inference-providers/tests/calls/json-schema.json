@@ -1,0 +1,10 @@
+{
+  "model": { "profile": "PROFILE", "model": "small" },
+  "messages": [
+    { "role": "person", "parts": [{ "part": "text", "text": "Is the card ready? Answer as JSON." }] }
+  ],
+  "tools": [],
+  "shape": { "shape": "json", "schema": { "type": "object", "properties": { "ready": { "type": "boolean" } }, "required": ["ready"], "additionalProperties": false } },
+  "sampling": { "temperature": 0.2, "max_tokens": 64, "stop": ["\n\n"] },
+  "preferences": { "only": [], "first": [], "zdr": false }
+}

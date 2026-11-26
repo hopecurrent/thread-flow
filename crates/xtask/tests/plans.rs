@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Baselines of what the tooling would run: each command line's `--plan`,
+//! and its usage when it is refused, with the repo's root and the home
+//! folder named by words. A change in what a command runs is a diff a person
+//! reviews (`cargo insta review`).
+
+use std::path::Path;
+use std::process::Command;
+
+/// The command lines whose plans are kept.
+const LINES: [&[&str]; 15] = [
+    &["build", "--plan"],
+    &["build", "--plan", "shell"],
+    &["test", "--plan"],
+    &["live", "--plan"],
+    &[
+        "live",
+        "--plan",
+        "--name",
+        "demo",
+        "--port",
+        "1430",
+        "--model",
+        "a/b",
+        "--network",
+    ],
+    &["live", "--plan", "--", "--character", "wren"],
+    &["live", "--plan", "--port", "1420"],
+    &["app", "--plan"],
+    &[
+        "app",
+        "--plan",
+        "--name",
+        "proto",
+        "--dump",
+        "--network",
+        "--log",
+        "verbose",
+    ],
+    &["app", "--plan", "--port", "1430"],
+    &[
+        "keep-dump",
+        "--plan",
+        "--name",
+        "proto",
+        "59",
+        "raw-markdown",
+    ],
+    &["keep-dump", "--plan", "59"],
+    &["migrate", "--plan"],
+    &["migrate", "--plan", "--data", "/d/one", "--data", "/d/two"],
+    &["fly"],
+];
+
+#[test]
+fn each_plan_reads_as_kept() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .expect("the repo's root")
+        .display()
+        .to_string();
+    let mut said = String::new();
+    for line in LINES {
+        let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .args(line)
+            .env("HOME", "/home/p")
+            .output()
+            .expect("the binary runs");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )
+        .replace(&root, "<repo>");
+        said.push_str(&format!(
+            "$ cargo xtask {}\n{}[exit {}]\n\n",
+            line.join(" "),
+            text,
+            output.status.code().unwrap_or(-1)
+        ));
+    }
+    insta::assert_snapshot!("plans", said);
+}

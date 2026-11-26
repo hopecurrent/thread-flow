@@ -1,0 +1,8 @@
+# What the tools leave behind.
+target/
+# What the macOS Finder leaves in a folder it has opened.
+.DS_Store
+# What a mutation run leaves when cargo-mutants writes beside the repo.
+mutants.out/
+# What a coverage run leaves where a test started the built program.
+*.profraw

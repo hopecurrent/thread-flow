@@ -1,0 +1,34 @@
+{
+  "kind": "status",
+  "cards": [
+    {
+      "number": 6,
+      "what": "Fix the card form",
+      "status": "failed",
+      "doer": {
+        "kind": "character",
+        "name": "helper"
+      }
+    }
+  ],
+  "more": 0,
+  "faults": [
+    {
+      "at": "2026-11-22T17:19:35Z",
+      "part": "run",
+      "card": 6,
+      "text": "Connection error.: getaddrinfo ENOTFOUND openrouter.ai"
+    },
+    {
+      "at": "2026-11-22T17:02:10Z",
+      "part": "host",
+      "card": null,
+      "text": "the model host is gone: the host closed its output; exit status: 3"
+    }
+  ],
+  "spend": {
+    "keys": [],
+    "characters": []
+  },
+  "attention": { "rows": [], "working": 0, "more": 0 }
+}

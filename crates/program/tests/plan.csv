@@ -1,0 +1,121 @@
+command line,token,token from,scripts,model,log,trace
+,,made,refused,,warn,events
+,a-token-the-shell-chose-0123456789abcdef,shell,refused,,warn,events
+--log error,,made,refused,,error,events
+--log error,a-token-the-shell-chose-0123456789abcdef,shell,refused,,error,events
+--log warn,,made,refused,,warn,events
+--log warn,a-token-the-shell-chose-0123456789abcdef,shell,refused,,warn,events
+--log info,,made,refused,,info,events
+--log info,a-token-the-shell-chose-0123456789abcdef,shell,refused,,info,events
+--log verbose,,made,refused,,verbose,events
+--log verbose,a-token-the-shell-chose-0123456789abcdef,shell,refused,,verbose,events
+--model p/m,,made,refused,p/m,warn,events
+--model p/m,a-token-the-shell-chose-0123456789abcdef,shell,refused,p/m,warn,events
+--model p/m --log error,,made,refused,p/m,error,events
+--model p/m --log error,a-token-the-shell-chose-0123456789abcdef,shell,refused,p/m,error,events
+--model p/m --log warn,,made,refused,p/m,warn,events
+--model p/m --log warn,a-token-the-shell-chose-0123456789abcdef,shell,refused,p/m,warn,events
+--log info --model p/m,,made,refused,p/m,info,events
+--model p/m --log info,a-token-the-shell-chose-0123456789abcdef,shell,refused,p/m,info,events
+--log verbose --model p/m,,made,refused,p/m,verbose,events
+--log verbose --model p/m,a-token-the-shell-chose-0123456789abcdef,shell,refused,p/m,verbose,events
+--model openrouter/some-model,,made,refused,openrouter/some-model,warn,events
+--model openrouter/some-model,a-token-the-shell-chose-0123456789abcdef,shell,refused,openrouter/some-model,warn,events
+--model openrouter/some-model --log error,,made,refused,openrouter/some-model,error,events
+--log error --model openrouter/some-model,a-token-the-shell-chose-0123456789abcdef,shell,refused,openrouter/some-model,error,events
+--model openrouter/some-model --log warn,,made,refused,openrouter/some-model,warn,events
+--log warn --model openrouter/some-model,a-token-the-shell-chose-0123456789abcdef,shell,refused,openrouter/some-model,warn,events
+--model openrouter/some-model --log info,,made,refused,openrouter/some-model,info,events
+--log info --model openrouter/some-model,a-token-the-shell-chose-0123456789abcdef,shell,refused,openrouter/some-model,info,events
+--log verbose --model openrouter/some-model,,made,refused,openrouter/some-model,verbose,events
+--model openrouter/some-model --log verbose,a-token-the-shell-chose-0123456789abcdef,shell,refused,openrouter/some-model,verbose,events
+--network,,made,refused,,warn,network
+--network,a-token-the-shell-chose-0123456789abcdef,shell,refused,,warn,network
+--network --log error,,made,refused,,error,network
+--log error --network,a-token-the-shell-chose-0123456789abcdef,shell,refused,,error,network
+--network --log warn,,made,refused,,warn,network
+--network --log warn,a-token-the-shell-chose-0123456789abcdef,shell,refused,,warn,network
+--log info --network,,made,refused,,info,network
+--log info --network,a-token-the-shell-chose-0123456789abcdef,shell,refused,,info,network
+--network --log verbose,,made,refused,,verbose,network
+--log verbose --network,a-token-the-shell-chose-0123456789abcdef,shell,refused,,verbose,network
+--model p/m --network,,made,refused,p/m,warn,network
+--network --model p/m,a-token-the-shell-chose-0123456789abcdef,shell,refused,p/m,warn,network
+--log error --network --model p/m,,made,refused,p/m,error,network
+--network --model p/m --log error,a-token-the-shell-chose-0123456789abcdef,shell,refused,p/m,error,network
+--network --model p/m --log warn,,made,refused,p/m,warn,network
+--network --model p/m --log warn,a-token-the-shell-chose-0123456789abcdef,shell,refused,p/m,warn,network
+--model p/m --log info --network,,made,refused,p/m,info,network
+--log info --network --model p/m,a-token-the-shell-chose-0123456789abcdef,shell,refused,p/m,info,network
+--log verbose --model p/m --network,,made,refused,p/m,verbose,network
+--log verbose --network --model p/m,a-token-the-shell-chose-0123456789abcdef,shell,refused,p/m,verbose,network
+--model openrouter/some-model --network,,made,refused,openrouter/some-model,warn,network
+--model openrouter/some-model --network,a-token-the-shell-chose-0123456789abcdef,shell,refused,openrouter/some-model,warn,network
+--log error --model openrouter/some-model --network,,made,refused,openrouter/some-model,error,network
+--log error --network --model openrouter/some-model,a-token-the-shell-chose-0123456789abcdef,shell,refused,openrouter/some-model,error,network
+--model openrouter/some-model --log warn --network,,made,refused,openrouter/some-model,warn,network
+--log warn --network --model openrouter/some-model,a-token-the-shell-chose-0123456789abcdef,shell,refused,openrouter/some-model,warn,network
+--log info --network --model openrouter/some-model,,made,refused,openrouter/some-model,info,network
+--log info --model openrouter/some-model --network,a-token-the-shell-chose-0123456789abcdef,shell,refused,openrouter/some-model,info,network
+--model openrouter/some-model --network --log verbose,,made,refused,openrouter/some-model,verbose,network
+--network --model openrouter/some-model --log verbose,a-token-the-shell-chose-0123456789abcdef,shell,refused,openrouter/some-model,verbose,network
+--sandbox /app/srt/cli.js,,made,sandboxed,,warn,events
+--sandbox /app/srt/cli.js,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,,warn,events
+--sandbox /app/srt/cli.js --log error,,made,sandboxed,,error,events
+--log error --sandbox /app/srt/cli.js,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,,error,events
+--log warn --sandbox /app/srt/cli.js,,made,sandboxed,,warn,events
+--sandbox /app/srt/cli.js --log warn,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,,warn,events
+--log info --sandbox /app/srt/cli.js,,made,sandboxed,,info,events
+--sandbox /app/srt/cli.js --log info,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,,info,events
+--log verbose --sandbox /app/srt/cli.js,,made,sandboxed,,verbose,events
+--log verbose --sandbox /app/srt/cli.js,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,,verbose,events
+--model p/m --sandbox /app/srt/cli.js,,made,sandboxed,p/m,warn,events
+--model p/m --sandbox /app/srt/cli.js,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,p/m,warn,events
+--sandbox /app/srt/cli.js --log error --model p/m,,made,sandboxed,p/m,error,events
+--sandbox /app/srt/cli.js --log error --model p/m,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,p/m,error,events
+--model p/m --sandbox /app/srt/cli.js --log warn,,made,sandboxed,p/m,warn,events
+--sandbox /app/srt/cli.js --model p/m --log warn,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,p/m,warn,events
+--log info --sandbox /app/srt/cli.js --model p/m,,made,sandboxed,p/m,info,events
+--model p/m --sandbox /app/srt/cli.js --log info,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,p/m,info,events
+--log verbose --model p/m --sandbox /app/srt/cli.js,,made,sandboxed,p/m,verbose,events
+--sandbox /app/srt/cli.js --model p/m --log verbose,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,p/m,verbose,events
+--sandbox /app/srt/cli.js --model openrouter/some-model,,made,sandboxed,openrouter/some-model,warn,events
+--sandbox /app/srt/cli.js --model openrouter/some-model,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,openrouter/some-model,warn,events
+--log error --sandbox /app/srt/cli.js --model openrouter/some-model,,made,sandboxed,openrouter/some-model,error,events
+--model openrouter/some-model --log error --sandbox /app/srt/cli.js,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,openrouter/some-model,error,events
+--log warn --sandbox /app/srt/cli.js --model openrouter/some-model,,made,sandboxed,openrouter/some-model,warn,events
+--model openrouter/some-model --sandbox /app/srt/cli.js --log warn,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,openrouter/some-model,warn,events
+--sandbox /app/srt/cli.js --log info --model openrouter/some-model,,made,sandboxed,openrouter/some-model,info,events
+--log info --model openrouter/some-model --sandbox /app/srt/cli.js,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,openrouter/some-model,info,events
+--sandbox /app/srt/cli.js --model openrouter/some-model --log verbose,,made,sandboxed,openrouter/some-model,verbose,events
+--model openrouter/some-model --sandbox /app/srt/cli.js --log verbose,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,openrouter/some-model,verbose,events
+--sandbox /app/srt/cli.js --network,,made,sandboxed,,warn,network
+--network --sandbox /app/srt/cli.js,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,,warn,network
+--network --sandbox /app/srt/cli.js --log error,,made,sandboxed,,error,network
+--sandbox /app/srt/cli.js --network --log error,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,,error,network
+--sandbox /app/srt/cli.js --log warn --network,,made,sandboxed,,warn,network
+--sandbox /app/srt/cli.js --log warn --network,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,,warn,network
+--log info --network --sandbox /app/srt/cli.js,,made,sandboxed,,info,network
+--sandbox /app/srt/cli.js --network --log info,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,,info,network
+--sandbox /app/srt/cli.js --network --log verbose,,made,sandboxed,,verbose,network
+--log verbose --network --sandbox /app/srt/cli.js,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,,verbose,network
+--network --model p/m --sandbox /app/srt/cli.js,,made,sandboxed,p/m,warn,network
+--network --model p/m --sandbox /app/srt/cli.js,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,p/m,warn,network
+--model p/m --sandbox /app/srt/cli.js --network --log error,,made,sandboxed,p/m,error,network
+--network --sandbox /app/srt/cli.js --log error --model p/m,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,p/m,error,network
+--model p/m --network --sandbox /app/srt/cli.js --log warn,,made,sandboxed,p/m,warn,network
+--model p/m --log warn --sandbox /app/srt/cli.js --network,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,p/m,warn,network
+--sandbox /app/srt/cli.js --log info --network --model p/m,,made,sandboxed,p/m,info,network
+--sandbox /app/srt/cli.js --log info --network --model p/m,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,p/m,info,network
+--network --sandbox /app/srt/cli.js --log verbose --model p/m,,made,sandboxed,p/m,verbose,network
+--network --sandbox /app/srt/cli.js --log verbose --model p/m,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,p/m,verbose,network
+--sandbox /app/srt/cli.js --model openrouter/some-model --network,,made,sandboxed,openrouter/some-model,warn,network
+--sandbox /app/srt/cli.js --model openrouter/some-model --network,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,openrouter/some-model,warn,network
+--model openrouter/some-model --log error --network --sandbox /app/srt/cli.js,,made,sandboxed,openrouter/some-model,error,network
+--sandbox /app/srt/cli.js --model openrouter/some-model --network --log error,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,openrouter/some-model,error,network
+--network --model openrouter/some-model --log warn --sandbox /app/srt/cli.js,,made,sandboxed,openrouter/some-model,warn,network
+--log warn --model openrouter/some-model --sandbox /app/srt/cli.js --network,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,openrouter/some-model,warn,network
+--model openrouter/some-model --sandbox /app/srt/cli.js --log info --network,,made,sandboxed,openrouter/some-model,info,network
+--network --sandbox /app/srt/cli.js --model openrouter/some-model --log info,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,openrouter/some-model,info,network
+--log verbose --sandbox /app/srt/cli.js --model openrouter/some-model --network,,made,sandboxed,openrouter/some-model,verbose,network
+--log verbose --sandbox /app/srt/cli.js --network --model openrouter/some-model,a-token-the-shell-chose-0123456789abcdef,shell,sandboxed,openrouter/some-model,verbose,network

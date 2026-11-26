@@ -1,0 +1,18 @@
+[
+  { "args": [] },
+  { "args": [], "os": "linux" },
+  { "args": [], "os": "windows", "env": { "APPDATA": "C:\\Users\\p\\AppData\\Roaming" } },
+  { "args": [], "env": { "THREAD_FLOW_MODEL": "anthropic/claude-sonnet-4-6" } },
+  { "args": ["--data", "/d", "--folder", "/w", "--port", "1430", "--log", "verbose", "--network"] },
+  { "args": ["--model", "openrouter/anthropic/claude-sonnet-4.6", "--character", "wren"] },
+  { "args": ["--sandbox", "/s/cli.js", "--script-read", "/home/p/.cargo"] },
+  { "args": ["--allow-origin", "http://localhost:1420"] },
+  { "args": ["--help"] },
+  { "args": ["-V"] },
+  { "args": ["--port", "high"] },
+  { "args": ["--port"] },
+  { "args": ["--log", "loud"] },
+  { "args": ["--model", "no-slash"] },
+  { "args": ["--allow-origin", "localhost"] },
+  { "args": ["--fly"] }
+]

@@ -1,0 +1,1137 @@
+---
+source: crates/core/tests/baselines.rs
+expression: turns
+---
+[
+  {
+    "event": {
+      "host": {
+        "t": "ready",
+        "versions": "test-host 1"
+      }
+    },
+    "calls": [],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "new-card",
+        "what": "Tidy the shopping notes",
+        "doer": "character",
+        "waits_on": [],
+        "request": "r1"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Add { terms: Terms { what: What(\"Tidy the shopping notes\"), by: None }, done_when: Person, doer: Character { model: \"helper\" } } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      },
+      {
+        "call": "source.open",
+        "args": {
+          "card": 0
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "cwd": "/work",
+          "entries": [],
+          "model": {
+            "model": "model",
+            "provider": "test"
+          },
+          "prompt": "The task: Tidy the shopping notes",
+          "run": "card-0",
+          "system": "You do one task for one person, and nothing else.\nRules, which the program checks before every step you take:\n- Work only on files in the working folder.\n- A step the program refuses stays refused. Do not try it another way.\n- tell sends a message to another person, through Banty, and to other people only. It never answers the person you work for: to answer, end your turn with the result in plain words.\n- When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.\n- When you are done, answer with the result in a few plain sentences.\nName every file by its path from the working folder.",
+          "t": "run",
+          "tools": [
+            "read",
+            "edit",
+            "write",
+            "tell",
+            "ask"
+          ]
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Character(\"helper\"), at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Make { task: TaskId(0), by: Performer, mv: Promise } }",
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "go",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      },
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": [
+      {
+        "arm": {
+          "card": 0,
+          "after": {
+            "secs": 1800,
+            "nanos": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 1,
+        "run": "card-0",
+        "question": {
+          "kind": "context",
+          "messages": [
+            {
+              "content": "Tidy the shopping notes",
+              "role": "user"
+            }
+          ]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 1,
+          "outcome": {
+            "kind": "context",
+            "messages": [
+              {
+                "content": "Tidy the shopping notes",
+                "role": "user"
+              }
+            ]
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 2,
+        "run": "card-0",
+        "question": {
+          "kind": "permit",
+          "tool": "read",
+          "args": {
+            "path": "notes.md"
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "files.resolve",
+        "args": "/work/notes.md",
+        "answer": {
+          "ok": "/work/notes.md"
+        }
+      },
+      {
+        "call": "files.resolve",
+        "args": "/work/notes.md",
+        "answer": {
+          "ok": "/work/notes.md"
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.append",
+        "args": {
+          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"read\",\"action\":\"change-file\",\"permission\":\"alone\",\"decided\":\"alone\",\"summary\":\"read notes.md\"}\n",
+          "path": "/data/audit.jsonl"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 2,
+          "outcome": {
+            "kind": "allowed"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 3,
+        "run": "card-0",
+        "question": {
+          "kind": "read-file",
+          "path": "/work/notes.md"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "files.resolve",
+        "args": "/work/notes.md",
+        "answer": {
+          "ok": "/work/notes.md"
+        }
+      },
+      {
+        "call": "source.read-place",
+        "args": {
+          "card": 0,
+          "rel": "notes.md"
+        },
+        "answer": {
+          "ok": "/work/notes.md"
+        }
+      },
+      {
+        "call": "files.size",
+        "args": "/work/notes.md",
+        "answer": {
+          "ok": 14
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/work/notes.md",
+        "answer": {
+          "ok": "- milk\n- eggs\n"
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 3,
+          "outcome": {
+            "base64": "LSBtaWxrCi0gZWdncwo=",
+            "kind": "bytes"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 4,
+        "run": "card-0",
+        "question": {
+          "kind": "permit",
+          "tool": "write",
+          "args": {
+            "content": "# Shopping\n\n- eggs\n- milk\n",
+            "path": "notes.md"
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "files.resolve",
+        "args": "/work/notes.md",
+        "answer": {
+          "ok": "/work/notes.md"
+        }
+      },
+      {
+        "call": "files.resolve",
+        "args": "/work/notes.md",
+        "answer": {
+          "ok": "/work/notes.md"
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.append",
+        "args": {
+          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"write\",\"action\":\"change-file\",\"permission\":\"alone\",\"decided\":\"alone\",\"summary\":\"write notes.md\"}\n",
+          "path": "/data/audit.jsonl"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 4,
+          "outcome": {
+            "kind": "allowed"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 5,
+        "run": "card-0",
+        "question": {
+          "kind": "write-file",
+          "path": "/work/notes.md",
+          "content": "# Shopping\n\n- eggs\n- milk\n"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "files.resolve",
+        "args": "/work/notes.md",
+        "answer": {
+          "ok": "/work/notes.md"
+        }
+      },
+      {
+        "call": "source.write-place",
+        "args": {
+          "card": 0,
+          "rel": "notes.md"
+        },
+        "answer": {
+          "ok": "/work/notes.md"
+        }
+      },
+      {
+        "call": "files.write",
+        "args": {
+          "bytes": "# Shopping\n\n- eggs\n- milk\n",
+          "path": "/work/notes.md"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 5,
+          "outcome": {
+            "kind": "done"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 6,
+        "run": "card-0",
+        "question": {
+          "kind": "permit",
+          "tool": "tell",
+          "args": {
+            "text": "The shopping list is tidy.",
+            "to": "Sam"
+          }
+        }
+      }
+    },
+    "calls": [],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Tidy the shopping notes",
+        "state": "promised",
+        "doer": {
+          "kind": "character",
+          "name": "helper"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "owed": "yes-to-action",
+        "ready": "ready",
+        "actions": [
+          "withdraw"
+        ],
+        "reporting": "none",
+        "run": "asks",
+        "proposals": [
+          {
+            "ask": "6",
+            "action": "send",
+            "tool": "tell",
+            "summary": "tell Sam: The shopping list is tidy."
+          }
+        ],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [
+            {
+              "kind": "yes-to-action",
+              "card": 0,
+              "what": "Tidy the shopping notes",
+              "ask": "6",
+              "tool": "tell",
+              "summary": "tell Sam: The shopping list is tidy.",
+              "unblocks": 0,
+              "group": 0
+            }
+          ],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "decide",
+        "card": 0,
+        "ask": "6",
+        "decision": "allow"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.append",
+        "args": {
+          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"tell\",\"action\":\"send\",\"permission\":\"propose\",\"decided\":\"allowed\",\"summary\":\"tell Sam: The shopping list is tidy.\"}\n",
+          "path": "/data/audit.jsonl"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 6,
+          "outcome": {
+            "kind": "allowed"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Tidy the shopping notes",
+        "state": "promised",
+        "doer": {
+          "kind": "character",
+          "name": "helper"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "ready": "ready",
+        "actions": [
+          "withdraw"
+        ],
+        "reporting": "none",
+        "run": "working",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [],
+          "working": 1,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 7,
+        "run": "card-0",
+        "question": {
+          "kind": "tell",
+          "to": "Sam",
+          "text": "The shopping list is tidy."
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "banty.send",
+        "args": {
+          "text": "The shopping list is tidy.",
+          "to": "Sam"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 7,
+          "outcome": {
+            "kind": "done"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "used",
+        "run": "card-0",
+        "used": {
+          "model": "test/model",
+          "usage": {
+            "requests": 1,
+            "ms": 0,
+            "input_tokens": 1200,
+            "output_tokens": 80,
+            "cached_input_tokens": 0,
+            "reasoning_tokens": 0,
+            "cost_micro_usd": 0,
+            "estimated_micro_usd": 0,
+            "unpriced": 0
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Character(\"helper\"), at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Use { task: TaskId(0), run: \"card-0\", used: ModelUse { model: \"test/model\", served_by: None, tier: None, usage: Usage { requests: 1, ms: 0, input_tokens: 1200, output_tokens: 80, cached_input_tokens: 0, reasoning_tokens: 0, cost: MicroUsd(0), estimated: MicroUsd(0), unpriced: 0 } } } }",
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "settled",
+        "run": "card-0",
+        "ending": {
+          "kind": "done",
+          "text": "**Done.** The notes are sorted:\n\n- eggs\n- milk"
+        },
+        "spent_ms": 2400
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Character(\"helper\"), at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Spend { task: TaskId(0), ms: 2400 } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Character(\"helper\"), at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: ReportDone { task: TaskId(0), result: What(\"**Done.** The notes are sorted:\\n\\n- eggs\\n- milk\") } }",
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": [
+      {
+        "disarm": {
+          "card": 0
+        }
+      }
+    ]
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Tidy the shopping notes",
+        "state": "reported-done",
+        "doer": {
+          "kind": "character",
+          "name": "helper"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "result": "**Done.** The notes are sorted:\n\n- eggs\n- milk",
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "owed": "yes-to-work",
+        "ready": "ready",
+        "actions": [
+          "accept",
+          "reject"
+        ],
+        "reporting": "none",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "event": {
+              "kind": "spent",
+              "ms": 2400
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "event": {
+              "kind": "reported-done",
+              "result": "**Done.** The notes are sorted:\n\n- eggs\n- milk"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "cost": {
+          "requests": 1,
+          "micro_usd": 0,
+          "estimated_micro_usd": 0,
+          "unpriced": 0,
+          "input_tokens": 1200,
+          "output_tokens": 80
+        },
+        "attention": {
+          "rows": [
+            {
+              "kind": "yes-to-work",
+              "card": 0,
+              "what": "Tidy the shopping notes",
+              "unblocks": 0,
+              "group": 0
+            }
+          ],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "move",
+        "card": 0,
+        "action": "accept"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "source.land",
+        "args": {
+          "card": 0,
+          "what": "Tidy the shopping notes"
+        },
+        "answer": {
+          "ok": "nothing"
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Make { task: TaskId(0), by: Requester, mv: Accept } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Tidy the shopping notes",
+        "state": "accepted",
+        "doer": {
+          "kind": "character",
+          "name": "helper"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "result": "**Done.** The notes are sorted:\n\n- eggs\n- milk",
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "ready": "ended",
+        "actions": [],
+        "reporting": "none",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "event": {
+              "kind": "spent",
+              "ms": 2400
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "event": {
+              "kind": "reported-done",
+              "result": "**Done.** The notes are sorted:\n\n- eggs\n- milk"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "accepted"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "cost": {
+          "requests": 1,
+          "micro_usd": 0,
+          "estimated_micro_usd": 0,
+          "unpriced": 0,
+          "input_tokens": 1200,
+          "output_tokens": 80
+        },
+        "attention": {
+          "rows": [],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  }
+]

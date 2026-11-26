@@ -1,0 +1,74 @@
+{
+  "kind": "card",
+  "number": 12,
+  "what": "Port the editor's door",
+  "state": "requested",
+  "doer": {
+    "kind": "person"
+  },
+  "requester": {
+    "kind": "character",
+    "name": "Rowan"
+  },
+  "added": "2026-11-19T16:40:12Z",
+  "lineage": ["Plan the autumn gathering", "Run the student board"],
+  "waits_on": [],
+  "waited_by": [],
+  "owed": "answer",
+  "ready": "ready",
+  "actions": ["release"],
+  "reporting": "result",
+  "run": "idle",
+  "proposals": [],
+  "scripts": [],
+  "log": [],
+  "log_more": 0,
+  "explaining": false,
+  "history": [
+    {
+      "at": "2026-11-19T16:40:12Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "added"
+      },
+      "doer_event": false
+    },
+    {
+      "at": "2026-11-19T16:41:02Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "promised"
+      },
+      "doer_event": false
+    }
+  ],
+  "history_more": 0,
+  "brief": "Find a room for sixty, with a kitchen.",
+  "needs": ["books a room"],
+  "attention": {
+    "rows": [],
+    "working": 0,
+    "more": 0
+  },
+  "parts": [
+    {
+      "number": 13,
+      "what": "Read what the guide asks for",
+      "state": "accepted"
+    },
+    {
+      "number": 14,
+      "what": "Write the server",
+      "state": "promised"
+    },
+    {
+      "number": 15,
+      "what": "Write the six tests",
+      "state": "reported-done"
+    }
+  ]
+}

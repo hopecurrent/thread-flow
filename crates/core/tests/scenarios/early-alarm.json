@@ -1,0 +1,10 @@
+{
+  "about": "A run's alarm that goes off before its time stops nothing: the core looks at its own clock.",
+  "events": [
+    { "host": { "t": "ready", "versions": "test-host 1" } },
+    { "intent": { "kind": "new-card", "what": "Draft the letter", "doer": "character", "waits_on": [], "request": "r1" } },
+    { "due": { "card": 0 } },
+    { "due": { "card": 5 } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } }
+  ]
+}

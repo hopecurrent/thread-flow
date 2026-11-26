@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Why a call ended without a turn. The reason travels as a kind, so a caller
+//! can fall back on one kind and stop on another.
+
+/// Why a call ended without a turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failed {
+    /// The host asked to be tried again, as a limit or a passing fault.
+    Retryable(String),
+    /// The key's quota is spent, or the account's limit reached.
+    Quota(String),
+    /// The messages do not fit the model's window.
+    ContextTooLarge(String),
+    /// The host refused this request and will refuse it again.
+    Refused(String),
+    /// The fault is thread-flow's own, such as a profile the list does not hold.
+    Fatal(String),
+}
+
+impl Failed {
+    /// The words for the person, or for the log.
+    #[must_use]
+    pub fn why(&self) -> &str {
+        match self {
+            Failed::Retryable(why)
+            | Failed::Quota(why)
+            | Failed::ContextTooLarge(why)
+            | Failed::Refused(why)
+            | Failed::Fatal(why) => why,
+        }
+    }
+
+    /// Whether trying the same call again may answer.
+    #[must_use]
+    pub fn again_may_answer(&self) -> bool {
+        matches!(self, Failed::Retryable(_))
+    }
+}

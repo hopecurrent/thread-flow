@@ -1,0 +1,613 @@
+---
+source: crates/core/tests/baselines.rs
+expression: turns
+---
+[
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "list"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "list",
+        "cards": [],
+        "more": 0,
+        "ended": 0,
+        "attention": {
+          "rows": [],
+          "working": 0,
+          "more": 0
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "new-card",
+        "what": "Water the plants",
+        "doer": "person",
+        "waits_on": [],
+        "request": "r1"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Add { terms: Terms { what: What(\"Water the plants\"), by: None }, done_when: Person, doer: Person } }",
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "go",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Water the plants",
+        "state": "requested",
+        "doer": {
+          "kind": "person"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "owed": "answer",
+        "ready": "ready",
+        "actions": [
+          "promise",
+          "decline",
+          "withdraw"
+        ],
+        "reporting": "result",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [
+            {
+              "kind": "do-the-work",
+              "card": 0,
+              "what": "Water the plants",
+              "unblocks": 0,
+              "group": 0
+            }
+          ],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "move",
+        "card": 0,
+        "action": "promise"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Make { task: TaskId(0), by: Performer, mv: Promise } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Water the plants",
+        "state": "promised",
+        "doer": {
+          "kind": "person"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "owed": "answer",
+        "ready": "ready",
+        "actions": [
+          "release",
+          "withdraw"
+        ],
+        "reporting": "result",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [
+            {
+              "kind": "do-the-work",
+              "card": 0,
+              "what": "Water the plants",
+              "unblocks": 0,
+              "group": 0
+            }
+          ],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "report",
+        "card": 0,
+        "result": "Every plant is watered."
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: ReportDone { task: TaskId(0), result: What(\"Every plant is watered.\") } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Water the plants",
+        "state": "reported-done",
+        "doer": {
+          "kind": "person"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "result": "Every plant is watered.",
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "owed": "yes-to-work",
+        "ready": "ready",
+        "actions": [
+          "accept",
+          "reject"
+        ],
+        "reporting": "none",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "reported-done",
+              "result": "Every plant is watered."
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "move",
+        "card": 0,
+        "action": "accept"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "source.land",
+        "args": {
+          "card": 0,
+          "what": "Water the plants"
+        },
+        "answer": {
+          "ok": "nothing"
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Make { task: TaskId(0), by: Requester, mv: Accept } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Water the plants",
+        "state": "accepted",
+        "doer": {
+          "kind": "person"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "result": "Every plant is watered.",
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "ready": "ended",
+        "actions": [],
+        "reporting": "none",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "reported-done",
+              "result": "Every plant is watered."
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "accepted"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "list"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "list",
+        "cards": [],
+        "more": 0,
+        "ended": 1,
+        "attention": {
+          "rows": [],
+          "working": 0,
+          "more": 0
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "status"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "status",
+        "cards": [
+          {
+            "number": 0,
+            "what": "Water the plants",
+            "status": "finished",
+            "doer": {
+              "kind": "person"
+            }
+          }
+        ],
+        "more": 0,
+        "faults": [],
+        "spend": {
+          "keys": [],
+          "characters": []
+        },
+        "attention": {
+          "rows": [],
+          "working": 0,
+          "more": 0
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  }
+]

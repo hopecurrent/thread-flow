@@ -1,0 +1,11 @@
+{
+  "about": "What the core refuses, and how it says so: a move on a card that is not there, a report on a card nobody promised, a stop with no run, and a decision on no question.",
+  "events": [
+    { "intent": { "kind": "move", "card": 7, "action": "promise" } },
+    { "intent": { "kind": "new-card", "what": "Write the minutes", "doer": "person", "waits_on": [], "request": "r1" } },
+    { "intent": { "kind": "report", "card": 0, "result": "done" } },
+    { "intent": { "kind": "stop", "card": 0 } },
+    { "intent": { "kind": "decide", "card": 0, "ask": "9", "decision": "allow" } },
+    { "intent": { "kind": "new-card", "what": "Write the minutes", "doer": "person", "waits_on": [], "request": "r1" } }
+  ]
+}

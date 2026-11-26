@@ -1,0 +1,574 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* The look of thread-flow's screen. The page is
+   src/page.rs; this file only styles what that page holds. Sizes are in rem,
+   so the page follows the desk's text size, and the colours follow the desk's
+   light or dark setting. Nothing here moves. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #f6f5f1;
+  --ink: #1c1d1a;
+  --soft: #62645c;
+  --faint: #8b8d85;
+  --line: #dcdad2;
+  --card: #ffffff;
+  --here: #1f6f43;
+  --here-bg: #e4f1e8;
+  --you: #8f4500;
+  --yes: #1f6f43;
+  --no: #8a3b2f;
+  --side: 25rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151614;
+    --ink: #ecebe6;
+    --soft: #a2a49b;
+    --faint: #74766e;
+    --line: #2b2d28;
+    --card: #1f211d;
+    --here: #7fd1a0;
+    --here-bg: #1d3327;
+    --you: #f0b673;
+    --yes: #7fd1a0;
+    --no: #e59a8c;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 1.375rem/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side);
+  overflow: hidden;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 0.125rem solid var(--here);
+  outline-offset: 0.375rem;
+  border-radius: 0.375rem;
+}
+
+a[aria-current]:focus-visible {
+  outline: none;
+}
+
+p,
+h1,
+h2,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+ol {
+  list-style: none;
+}
+
+main {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The empty view and a notice: one line, alone. */
+
+body.empty,
+body.notice {
+  grid-template-columns: 1fr;
+}
+
+.empty,
+.notice {
+  font-size: 2.25rem;
+}
+
+body.empty main,
+body.notice main {
+  padding: 3.5rem 4.5rem;
+}
+
+/* The pass: one task, almost alone. */
+
+body.pass main {
+  padding: 3.5rem 4.5rem 7.5rem;
+  display: grid;
+  gap: 1.75rem;
+  align-content: start;
+}
+
+.card {
+  display: grid;
+  gap: 0;
+  align-content: start;
+  min-width: 0;
+}
+
+.card .path {
+  color: var(--soft);
+  font-size: 1.375rem;
+}
+
+.card h1 {
+  font-size: 5.25rem;
+  line-height: 1.08;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 1.125rem 0 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.card .owes {
+  font-size: 1.875rem;
+  font-weight: 600;
+  color: var(--you);
+}
+
+.card .detail {
+  font-size: 2rem;
+  line-height: 1.4;
+  margin-top: 2.75rem;
+  max-width: 68rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+
+.card .waiters {
+  font-size: 1.5rem;
+  color: var(--soft);
+  margin-top: 1.75rem;
+  max-width: 68rem;
+}
+
+/* The box for the person's words, and the line that names its keys. */
+
+.card textarea {
+  display: block;
+  width: 100%;
+  max-width: 68rem;
+  margin-top: 2rem;
+  padding: 1rem 1.25rem;
+  font: inherit;
+  font-size: 1.75rem;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--card);
+  border: 0.125rem solid var(--line);
+  border-radius: 0.75rem;
+  resize: none;
+}
+
+.card textarea:focus-visible {
+  outline: none;
+  border-color: var(--no);
+}
+
+.card textarea::placeholder {
+  color: var(--soft);
+}
+
+/* While the box holds words, the arrow keys move within the words, so the
+   words for the moves at the lower edge would say something untrue. The
+   line under the box names the keys that count. */
+
+body:has(textarea:not(:placeholder-shown)) nav {
+  visibility: hidden;
+}
+
+.card .keys {
+  font-size: 1.125rem;
+  color: var(--soft);
+  margin-top: 0.625rem;
+}
+
+.card[data-pending="yes"] .owes {
+  color: var(--yes);
+}
+
+.card[data-pending="no"] .owes {
+  color: var(--no);
+}
+
+/* Tasks of equal importance share the view, one under the other, so the up
+   and down keys move the way the cards lie. The card the person is on shows
+   in full; the others show their name and what they need. */
+
+body.pass main:has(.card + .card) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 3.75rem 3rem 7.5rem;
+}
+
+main:has(.card + .card) .card:not(.current) .path,
+main:has(.card + .card) .card:not(.current) .detail,
+main:has(.card + .card) .card:not(.current) .waiters {
+  display: none;
+}
+
+main:has(.card + .card) .card:not(.current) {
+  padding: 1.125rem 2rem;
+}
+
+main:has(.card + .card) .card:not(.current) h1 {
+  font-size: 1.75rem;
+  margin: 0 0 0.25rem;
+}
+
+main:has(.card + .card) .card {
+  background: var(--card);
+  border: 0.0625rem solid var(--line);
+  border-radius: 1rem;
+  padding: 1.75rem 2rem;
+}
+
+main:has(.card + .card) .card.current {
+  border: 0.25rem solid var(--here);
+  background: var(--here-bg);
+  padding: 1.5625rem 1.8125rem;
+}
+
+main:has(.card + .card) .card h1 {
+  font-size: 2.5rem;
+  margin: 0.5rem 0 0.5rem;
+}
+
+main:has(.card + .card) .card .path {
+  font-size: 1.0625rem;
+}
+
+main:has(.card + .card) .card .owes {
+  font-size: 1.375rem;
+}
+
+main:has(.card + .card) .card .detail {
+  font-size: 1.375rem;
+  margin-top: 1rem;
+  -webkit-line-clamp: 3;
+}
+
+main:has(.card + .card) .card textarea {
+  font-size: 1.25rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+}
+
+main:has(.card + .card) .card .waiters {
+  font-size: 1.125rem;
+  margin-top: 0.75rem;
+}
+
+/* The moves. In the pass they stand along the lower edge as words with an
+   arrow; in the levels the lists say enough, so the words stay for a screen
+   reader and for Voice Access only. */
+
+nav a,
+nav button {
+  font: inherit;
+  font-size: 1.625rem;
+  font-weight: 600;
+  color: var(--soft);
+  background: none;
+  border: 0;
+  padding: 0.5rem 0;
+  cursor: pointer;
+}
+
+nav form {
+  margin: 0;
+}
+
+body.pass nav,
+body.notice nav {
+  position: fixed;
+  left: 4.5rem;
+  right: calc(var(--side) + 4.5rem);
+  bottom: 2.25rem;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+}
+
+body.notice nav {
+  right: 4.5rem;
+}
+
+/* Enter sends the words of a box; the line under the box says so, and the
+   button stays for a screen reader and for Voice Access. */
+
+nav .send {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+nav .left {
+  grid-column: 1;
+  justify-self: start;
+}
+
+nav .down {
+  grid-column: 2;
+  justify-self: center;
+}
+
+nav .right {
+  grid-column: 3;
+  justify-self: end;
+}
+
+body.pass nav .up {
+  position: fixed;
+  top: 0.5rem;
+  left: 4.5rem;
+}
+
+body.pass:has(.card + .card) nav .up {
+  left: 3rem;
+}
+
+body.pass nav .up,
+body.pass nav .up button {
+  font-size: 1.125rem;
+  font-weight: 400;
+}
+
+nav .left::before {
+  content: "\2190\2002";
+}
+
+nav .right::after {
+  content: "\2002\2192";
+}
+
+nav .down::before {
+  content: "\2193\2002";
+}
+
+nav .up::before {
+  content: "\2191\2002";
+}
+
+nav .left::before,
+nav .right::after,
+nav .down::before,
+nav .up::before {
+  color: var(--soft);
+  font-size: 1.625rem;
+}
+
+nav .up::before {
+  font-size: 1.125rem;
+}
+
+body.pass nav .right {
+  color: var(--yes);
+}
+
+body.pass nav .left {
+  color: var(--no);
+}
+
+body.pass nav a.down,
+body.pass nav a.up {
+  font-weight: 400;
+}
+
+/* With an answer pending, going on is the move that counts. */
+
+body.pass:has([data-pending]) nav .left,
+body.pass:has([data-pending]) nav .right {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+body.pass nav form.down button {
+  color: var(--ink);
+}
+
+body.levels nav {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The levels: the task the person is on among the tasks beside it, and its
+   parts to the right. */
+
+body.levels main {
+  padding: 1.75rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 2.125rem minmax(0, 1fr) auto;
+  gap: 0.75rem 1.75rem;
+}
+
+/* The one key of the levels that no list shows. */
+
+body.levels main > .keys {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  font-size: 1.125rem;
+  color: var(--soft);
+}
+
+body.levels main > .path {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  color: var(--soft);
+  font-size: 1.0625rem;
+  align-self: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list,
+.parts {
+  grid-row: 2;
+  display: grid;
+  gap: 0.875rem;
+  align-content: start;
+  overflow: hidden;
+  min-height: 0;
+  padding: 0.25rem;
+  margin: -0.25rem;
+}
+
+.list {
+  grid-column: 1;
+}
+
+.parts {
+  grid-column: 2;
+}
+
+.tile {
+  background: var(--card);
+  border: 0.0625rem solid var(--line);
+  border-radius: 1rem;
+  padding: 1.5rem 1.625rem;
+  min-height: 9.25rem;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: 1fr auto;
+  gap: 0.625rem 1.25rem;
+}
+
+.tile a {
+  font-size: 1.75rem;
+  overflow-wrap: anywhere;
+}
+
+.tile .state {
+  color: var(--soft);
+  font-size: 1.25rem;
+  white-space: nowrap;
+  padding-top: 0.3125rem;
+}
+
+.tile .who {
+  grid-column: 1 / -1;
+  color: var(--soft);
+  font-size: 1.1875rem;
+  align-self: end;
+}
+
+.tile.ended a {
+  color: var(--soft);
+}
+
+.tile.needs .state {
+  color: var(--you);
+  font-weight: 600;
+}
+
+.tile:has(a[aria-current]) {
+  border: 0.25rem solid var(--here);
+  background: var(--here-bg);
+  padding: 1.3125rem 1.4375rem;
+}
+
+/* The list at the side: quiet, small, and in order. */
+
+aside {
+  border-left: 0.0625rem solid var(--line);
+  padding: 3.5rem 2rem 2.5rem;
+  font-size: 1.1875rem;
+  color: var(--soft);
+  display: grid;
+  gap: 1.625rem;
+  align-content: start;
+  overflow: hidden;
+  min-height: 0;
+}
+
+aside h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 0.625rem;
+}
+
+aside ol {
+  display: grid;
+  gap: 0.75rem;
+}
+
+aside li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.875rem;
+}
+
+aside li a {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+aside li span,
+aside .more {
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+aside .more {
+  margin-top: 0.75rem;
+}
+
+/* The person does not search: work
+   that needs nothing from the person stays off the screen. The page still
+   carries the list. */
+
+aside .working {
+  display: none;
+}

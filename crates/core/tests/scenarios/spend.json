@@ -1,0 +1,12 @@
+{
+  "about": "What the models cost: two requests of a character's run, one billed and one at a list price, on the card and in the status screen's spend.",
+  "events": [
+    { "host": { "t": "ready", "versions": "test-host 1" } },
+    { "intent": { "kind": "new-card", "what": "Summarise the notes", "doer": "character", "waits_on": [], "request": "r1" } },
+    { "host": { "t": "used", "run": "card-0", "used": { "model": "test/model", "served_by": "Wafer", "usage": { "requests": 1, "ms": 1400, "input_tokens": 900, "output_tokens": 50, "cost_micro_usd": 71 } } } },
+    { "host": { "t": "used", "run": "card-0", "used": { "model": "test/model", "usage": { "requests": 1, "ms": 2100, "input_tokens": 1800, "output_tokens": 120, "cost_micro_usd": 210, "estimated_micro_usd": 210 } } } },
+    { "host": { "t": "settled", "run": "card-0", "ending": { "kind": "done", "text": "The notes say three things." }, "spent_ms": 3500 } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } },
+    { "intent": { "kind": "show", "view": { "kind": "status" } } }
+  ]
+}

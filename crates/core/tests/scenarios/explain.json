@@ -1,0 +1,10 @@
+{
+  "about": "The person asks for a card to be explained: the explanation's run starts with its own prompt, and its answer joins the card's log.",
+  "events": [
+    { "host": { "t": "ready", "versions": "test-host 1" } },
+    { "intent": { "kind": "new-card", "what": "Book the hall", "doer": "person", "waits_on": [], "request": "r1" } },
+    { "intent": { "kind": "explain", "card": 0 } },
+    { "host": { "t": "settled", "run": "explain-0", "ending": { "kind": "done", "text": "This card asks **you** to book the hall." }, "spent_ms": 700 } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } }
+  ]
+}

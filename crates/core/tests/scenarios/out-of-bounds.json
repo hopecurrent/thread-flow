@@ -1,0 +1,15 @@
+{
+  "about": "What a run may not do: read outside the working folder by a relative path and by an absolute one, call a tool it was not given, and send a message the person then refuses.",
+  "files": { "/etc/passwd": "root:x:0:0", "/work/a.txt": "inside" },
+  "events": [
+    { "host": { "t": "ready", "versions": "test-host 1" } },
+    { "intent": { "kind": "new-card", "what": "Tidy the folder", "doer": "character", "waits_on": [], "request": "r1" } },
+    { "host": { "t": "ask", "id": 1, "run": "card-0", "question": { "kind": "permit", "tool": "read", "args": { "path": "../etc/passwd" } } } },
+    { "host": { "t": "ask", "id": 2, "run": "card-0", "question": { "kind": "permit", "tool": "read", "args": { "path": "/etc/passwd" } } } },
+    { "host": { "t": "ask", "id": 3, "run": "card-0", "question": { "kind": "read-file", "path": "/etc/passwd" } } },
+    { "host": { "t": "ask", "id": 4, "run": "card-0", "question": { "kind": "permit", "tool": "erase", "args": { "path": "a.txt" } } } },
+    { "host": { "t": "ask", "id": 5, "run": "card-0", "question": { "kind": "permit", "tool": "tell", "args": { "to": "everyone", "text": "I tidied the folder." } } } },
+    { "intent": { "kind": "decide", "card": 0, "ask": "5", "decision": "refuse" } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } }
+  ]
+}

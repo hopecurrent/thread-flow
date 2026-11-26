@@ -1,0 +1,621 @@
+---
+source: crates/core/tests/baselines.rs
+expression: turns
+---
+[
+  {
+    "event": {
+      "host": {
+        "t": "ready",
+        "versions": "test-host 1"
+      }
+    },
+    "calls": [],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "new-card",
+        "what": "Tidy the folder",
+        "doer": "character",
+        "waits_on": [],
+        "request": "r1"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Add { terms: Terms { what: What(\"Tidy the folder\"), by: None }, done_when: Person, doer: Character { model: \"helper\" } } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      },
+      {
+        "call": "source.open",
+        "args": {
+          "card": 0
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "cwd": "/work",
+          "entries": [],
+          "model": {
+            "model": "model",
+            "provider": "test"
+          },
+          "prompt": "The task: Tidy the folder",
+          "run": "card-0",
+          "system": "You do one task for one person, and nothing else.\nRules, which the program checks before every step you take:\n- Work only on files in the working folder.\n- A step the program refuses stays refused. Do not try it another way.\n- tell sends a message to another person, through Banty, and to other people only. It never answers the person you work for: to answer, end your turn with the result in plain words.\n- When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.\n- When you are done, answer with the result in a few plain sentences.\nName every file by its path from the working folder.",
+          "t": "run",
+          "tools": [
+            "read",
+            "edit",
+            "write",
+            "tell",
+            "ask"
+          ]
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Character(\"helper\"), at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Make { task: TaskId(0), by: Performer, mv: Promise } }",
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "go",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      },
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": [
+      {
+        "arm": {
+          "card": 0,
+          "after": {
+            "secs": 1800,
+            "nanos": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 1,
+        "run": "card-0",
+        "question": {
+          "kind": "permit",
+          "tool": "read",
+          "args": {
+            "path": "../etc/passwd"
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "files.resolve",
+        "args": "/work/../etc/passwd",
+        "answer": {
+          "ok": "/etc/passwd"
+        }
+      },
+      {
+        "call": "files.resolve",
+        "args": "/work/../etc/passwd",
+        "answer": {
+          "ok": "/etc/passwd"
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.append",
+        "args": {
+          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"read\",\"action\":\"change-file\",\"permission\":\"never\",\"decided\":\"never\",\"summary\":\"read ../etc/passwd\"}\n",
+          "path": "/data/audit.jsonl"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 1,
+          "outcome": {
+            "kind": "refused",
+            "reason": "the path is outside the working folder"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 2,
+        "run": "card-0",
+        "question": {
+          "kind": "permit",
+          "tool": "read",
+          "args": {
+            "path": "/etc/passwd"
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "files.resolve",
+        "args": "/etc/passwd",
+        "answer": {
+          "ok": "/etc/passwd"
+        }
+      },
+      {
+        "call": "files.resolve",
+        "args": "/etc/passwd",
+        "answer": {
+          "ok": "/etc/passwd"
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.append",
+        "args": {
+          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"read\",\"action\":\"change-file\",\"permission\":\"never\",\"decided\":\"never\",\"summary\":\"read /etc/passwd\"}\n",
+          "path": "/data/audit.jsonl"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 2,
+          "outcome": {
+            "kind": "refused",
+            "reason": "the path is outside the working folder"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 3,
+        "run": "card-0",
+        "question": {
+          "kind": "read-file",
+          "path": "/etc/passwd"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "files.resolve",
+        "args": "/etc/passwd",
+        "answer": {
+          "ok": "/etc/passwd"
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 3,
+          "outcome": {
+            "error": "outside",
+            "kind": "failed",
+            "text": "the path is outside the working folder"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 4,
+        "run": "card-0",
+        "question": {
+          "kind": "permit",
+          "tool": "erase",
+          "args": {
+            "path": "a.txt"
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "files.resolve",
+        "args": "/work/a.txt",
+        "answer": {
+          "ok": "/work/a.txt"
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.append",
+        "args": {
+          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"erase\",\"action\":null,\"permission\":\"never\",\"decided\":\"never\",\"summary\":\"erase\"}\n",
+          "path": "/data/audit.jsonl"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 4,
+          "outcome": {
+            "kind": "refused",
+            "reason": "the permissions name no such tool"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "ask",
+        "id": 5,
+        "run": "card-0",
+        "question": {
+          "kind": "permit",
+          "tool": "tell",
+          "args": {
+            "text": "I tidied the folder.",
+            "to": "everyone"
+          }
+        }
+      }
+    },
+    "calls": [],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "decide",
+        "card": 0,
+        "ask": "5",
+        "decision": "refuse"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.append",
+        "args": {
+          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"tell\",\"action\":\"send\",\"permission\":\"propose\",\"decided\":\"refused\",\"summary\":\"tell everyone: I tidied the folder.\"}\n",
+          "path": "/data/audit.jsonl"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "id": 5,
+          "outcome": {
+            "kind": "refused",
+            "reason": "the person refused this"
+          },
+          "t": "reply"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Tidy the folder",
+        "state": "promised",
+        "doer": {
+          "kind": "character",
+          "name": "helper"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "ready": "ready",
+        "actions": [
+          "withdraw"
+        ],
+        "reporting": "none",
+        "run": "working",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [],
+          "working": 1,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Tidy the folder",
+        "state": "promised",
+        "doer": {
+          "kind": "character",
+          "name": "helper"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "ready": "ready",
+        "actions": [
+          "withdraw"
+        ],
+        "reporting": "none",
+        "run": "working",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [],
+          "working": 1,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  }
+]

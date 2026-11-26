@@ -1,0 +1,102 @@
+---
+source: crates/xtask/tests/plans.rs
+expression: said
+---
+$ cargo xtask build --plan
+== build packages
+   npm --prefix app ci --ignore-scripts
+== build tasks
+   cargo build -p thread-flow
+== build rubric
+   cargo build -p thread-flow-rubric
+== build core
+   cargo build -p thread-flow-core
+== build program
+   cargo build -p thread-flow-program
+== build screens
+   npm --prefix app run build -w screens
+== build shell
+   npm --prefix app run tauri -- build --debug --config src-tauri/tauri.bundle.conf.json
+== done
+[exit 0]
+
+$ cargo xtask build --plan shell
+== build shell
+   npm --prefix app run tauri -- build --debug --config src-tauri/tauri.bundle.conf.json
+== done
+[exit 0]
+
+$ cargo xtask test --plan
+== test packages
+   no tests of its own here
+== test tasks
+   cargo test -p thread-flow --all-targets
+== test rubric
+   cargo test -p thread-flow-rubric --all-targets
+== test core
+   cargo test -p thread-flow-core --all-targets
+== test program
+   cargo test -p thread-flow-program --all-targets
+== test screens
+   npm --prefix app test -w screens
+== test shell
+   cargo test -p thread-flow-shell --all-targets
+== done
+[exit 0]
+
+$ cargo xtask live --plan
+== live live
+   <repo>/target/debug/thread-flow-hub --data /home/p/thread-flow-data --folder <repo> --port 1421 --screens <repo>/app/screens/dist --log info --sandbox <repo>/app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js --script-read /home/p/.cargo --script-read /home/p/.rustup
+[exit 0]
+
+$ cargo xtask live --plan --name demo --port 1430 --model a/b --network
+== live demo
+   <repo>/target/debug/thread-flow-hub --data /home/p/thread-flow-data-demo --folder <repo> --port 1430 --screens <repo>/app/screens/dist --log info --sandbox <repo>/app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js --script-read /home/p/.cargo --script-read /home/p/.rustup --model a/b --network
+[exit 0]
+
+$ cargo xtask live --plan -- --character wren
+== live live
+   <repo>/target/debug/thread-flow-hub --data /home/p/thread-flow-data --folder <repo> --port 1421 --screens <repo>/app/screens/dist --log info --sandbox <repo>/app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js --script-read /home/p/.cargo --script-read /home/p/.rustup --character wren
+[exit 0]
+
+$ cargo xtask live --plan --port 1420
+xtask live: 1420 is Vite's port; choose 1421 or above
+[exit 2]
+
+$ cargo xtask app --plan
+== app live
+   THREAD_FLOW_DATA=/home/p/thread-flow-data THREAD_FLOW_FOLDER=<repo> THREAD_FLOW_LOG=info <repo>/target/debug/thread-flow-shell
+[exit 0]
+
+$ cargo xtask app --plan --name proto --dump --network --log verbose
+== app proto
+   THREAD_FLOW_DATA=/home/p/thread-flow-data-proto THREAD_FLOW_FOLDER=<repo> THREAD_FLOW_LOG=verbose THREAD_FLOW_NETWORK=1 THREAD_FLOW_DUMP=1 <repo>/target/debug/thread-flow-shell
+[exit 0]
+
+$ cargo xtask app --plan --port 1430
+xtask app: the app listens on no port
+usage: cargo xtask app [--name N] [--model M] [--folder DIR] [--log LEVEL] [--network] [--dump] [--tape] [--no-build] [--plan]
+[exit 2]
+
+$ cargo xtask keep-dump --plan --name proto 59 raw-markdown
+== keep /home/p/thread-flow-data-proto/dumps/000059.view.json as app/screens/test/views/kept/raw-markdown.json
+[exit 0]
+
+$ cargo xtask keep-dump --plan 59
+xtask keep-dump: it takes a dump and a fixture's name
+usage: cargo xtask keep-dump [--name N] [--plan] DUMP FIXTURE
+[exit 2]
+
+$ cargo xtask migrate --plan
+== migrate 0 data folder(s)
+[exit 0]
+
+$ cargo xtask migrate --plan --data /d/one --data /d/two
+== migrate 2 data folder(s)
+   thread-flow-hub --data /d/one --migrate
+   thread-flow-hub --data /d/two --migrate
+[exit 0]
+
+$ cargo xtask fly
+usage: cargo xtask build|test|lint|check|live|app|migrate|keep-dump|keep-tape|release ...
+[exit 2]

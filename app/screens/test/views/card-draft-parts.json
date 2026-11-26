@@ -1,0 +1,94 @@
+{
+  "kind": "card",
+  "number": 11,
+  "what": "Port the editor's door",
+  "state": "draft",
+  "doer": {
+    "kind": "nobody"
+  },
+  "requester": {
+    "kind": "person"
+  },
+  "added": "2026-11-22T11:00:00Z",
+  "lineage": [],
+  "waits_on": [],
+  "waited_by": [],
+  "ready": "ready",
+  "actions": ["withdraw"],
+  "reporting": "none",
+  "run": "idle",
+  "proposals": [],
+  "scripts": [],
+  "log": [
+    {
+      "writer": "person",
+      "text": "invite sixty guests to the gathering"
+    }
+  ],
+  "log_more": 0,
+  "explaining": false,
+  "history": [
+    {
+      "at": "2026-11-22T11:00:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "drafted"
+      },
+      "doer_event": false
+    }
+  ],
+  "history_more": 0,
+  "brief": "",
+  "needs": [],
+  "draft": {
+    "thinking": false,
+    "suggestion": {
+      "doer": {
+        "kind": "person"
+      },
+      "reason": "the only one who can, and free now",
+      "others": [],
+      "filtered": []
+    },
+    "picked": {
+      "kind": "nobody"
+    },
+    "ready": true,
+    "parts": [
+      {
+        "what": "Read what Zed's guide asks for",
+        "brief": "the shapes and the tests",
+        "needs": ["reads a spec"],
+        "doer": "Rowan",
+        "claims": ["docs/zed.md"],
+        "waits_on": [],
+        "conflict": []
+      },
+      {
+        "what": "Write the server",
+        "brief": "the OpenAI-compatible address",
+        "needs": ["writes rust", "runs tests"],
+        "doer": "Rowan",
+        "claims": ["crates/program/src/http.rs", "crates/core/src/protocol.rs"],
+        "waits_on": [0],
+        "conflict": ["crates/core/src/protocol.rs"]
+      },
+      {
+        "what": "Write the tests",
+        "brief": "the six the guide lists",
+        "needs": ["writes rust"],
+        "claims": ["crates/program/tests/http.rs", "crates/core/src/protocol.rs"],
+        "waits_on": [0],
+        "conflict": ["crates/core/src/protocol.rs"]
+      }
+    ]
+  },
+  "attention": {
+    "rows": [],
+    "working": 0,
+    "more": 0
+  },
+  "parts": []
+}

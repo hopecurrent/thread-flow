@@ -1,0 +1,24 @@
+---
+source: app/src-tauri/tests/page.rs
+expression: "html.replace(\"><\", \">\\n<\")"
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Thread Flow</title>
+<style>body{font:1rem/1.5 system-ui,sans-serif;margin:3rem auto;max-width:44rem;padding:0 1.5rem;color:#1c1c1c;background:#fff}h1{font-size:1.5rem}h2{font-size:1rem;margin:1.5rem 0 .25rem}.why{overflow-wrap:anywhere}@media(prefers-color-scheme:dark){body{color:#eee;background:#161616}}</style>
+</head>
+<body>
+<main>
+<h1>Thread Flow</h1>
+<div role="alert">
+<p>Thread Flow could not start.</p>
+<p>Put right what the reason below names, then open Thread Flow again.</p>
+</div>
+<h2>Why</h2>
+<p class="why">the store: database disk image is malformed &lt;and more&gt;</p>
+</main>
+</body>
+</html>

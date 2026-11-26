@@ -1,0 +1,11 @@
+{
+  "about": "The person stops a character at work: the core tells the host to stop, the run settles stopped, and the card shows it.",
+  "events": [
+    { "host": { "t": "ready", "versions": "test-host 1" } },
+    { "intent": { "kind": "new-card", "what": "Rewrite the whole manual", "doer": "character", "waits_on": [], "request": "r1" } },
+    { "intent": { "kind": "stop", "card": 0 } },
+    { "host": { "t": "settled", "run": "card-0", "ending": { "kind": "stopped" }, "spent_ms": 300 } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } },
+    { "intent": { "kind": "stop", "card": 0 } }
+  ]
+}

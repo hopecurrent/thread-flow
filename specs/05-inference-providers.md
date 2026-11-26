@@ -1,0 +1,66 @@
+# The inference providers
+
+## Summary
+
+The crate `inference-providers` calls a model host. One call goes out, one turn comes back, and a
+call that fails comes back as a reason rather than a fault. A profile states what one host
+leaves open, and the crate holds no policy.
+
+The reader. A session that builds the crate or changes an adapter.
+
+## The words
+
+- **call.** One request to a host: a model, messages, tools, the answer's shape, sampling, and the
+  serving preferences.
+- **typed answer.** An answer to one typed question, with its probability, as a decision model gives
+  the answer: whether something holds, which one of a named set holds, or where on a scale it
+  sits.
+- **turn.** What a host answers: text, thought, tool calls, the answer as JSON, the typed answers,
+  the usage, and how it ended.
+- **reason.** Why a call ended without a turn: retryable, quota, too large a context, refused, or
+  fatal.
+- **profile.** What one host states about itself: its name, its base URL, its wire, its models, and
+  its quirks.
+- **quirk.** One difference a host states, named on its own.
+
+## The requirements
+
+**`INF-call`.** The crate MUST take one call and give back one turn.
+
+**`INF-typed`.** The crate MUST carry typed questions to a host that answers them, and MUST give
+back each answer with its probability. A host that answers one wire MUST refuse a call of another
+with words.
+
+**`INF-nosocket`.** The crate MUST open no socket of its own. A caller MUST hand it the transport
+its requests go through, which the program implements over the one client it logs.
+
+**`INF-reason`.** A call that ends without a turn MUST name one reason of the five.
+
+**`INF-usage`.** A turn MUST carry the usage the host stated, and MUST NOT guess one.
+
+**`INF-profile`.** A host MUST be data. The crate MUST hold in its base only what every host has.
+
+**`INF-nopolicy`.** The crate MUST decide no policy. ZDR, the class of the data, and the approval
+for code MUST arrive as fields of the call.
+
+**`INF-apart`.** The crate MUST import no thread-flow crate, and MUST NOT know the store.
+
+**`INF-stop`.** A stop thrown before a call MUST end it before the host's answer.
+
+**`INF-nowire`.** A test MUST reach no network. A test that needs a host MUST read a recording.
+
+**`INF-contract`.** Every adapter MUST pass the crate's one contract suite.
+
+## What is not protected
+
+- **The wire.** A host changes its shape, and the crate changes with it.
+- **A recording's fidelity.** A recording says what one host said once.
+- **The host's behaviour.** A host may answer worse than its profile claims.
+
+## The tests
+
+`INF-call`, `INF-typed`, `INF-reason`, `INF-stop`, `INF-usage`, and `INF-contract` have a test in
+`crates/inference-providers/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
+crate's dependencies and its imports, and `INF-nosocket` and `INF-nowire` against the tests, which
+pass no client of their own and read no network. `INF-usage` reads a recorded answer from each of
+three ways a host states its cached input.

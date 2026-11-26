@@ -1,0 +1,45 @@
+# thread-flow's app shell: the Tauri 2 window the screens show in. A member of the workspace at the
+# repo's root.
+[package]
+name = "thread-flow-shell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "thread_flow_shell_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+default = []
+# Serve the built screens from inside the binary, as an installed app does,
+# instead of from Vite's server on 1420; `tauri build` and `cargo xtask app`
+# turn it on.
+custom-protocol = ["tauri/custom-protocol"]
+# Compile the shell so its core program logs its events at `info` unless
+# `THREAD_FLOW_LOG` says otherwise; the runtime setting is the same one.
+trace = []
+
+[lints]
+workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+tauri.workspace = true
+serde_json.workspace = true
+thread-flow.workspace = true
+thread-flow-core.workspace = true
+thread-flow-program.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+# Tauri's mock runtime, so a test drives the commands through Tauri's IPC.
+tauri = { workspace = true, features = ["test"] }
+insta.workspace = true
+rstest.workspace = true

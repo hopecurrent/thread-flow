@@ -1,0 +1,20 @@
+{
+  "about": "Tasks that wait on others and tasks that are parts of others: what next shows as each one is accepted, and the moves the program refuses.",
+  "lines": [
+    { "args": ["add", "Plan the gathering"], "as": "person" },
+    { "args": ["add", "Book the hall", "--doer", "person"], "as": "person" },
+    { "args": ["add", "Send the invitations", "--doer", "haiku"], "as": "person" },
+    { "args": ["link", "1", "part-of", "0"], "as": "person" },
+    { "args": ["link", "2", "part-of", "0"], "as": "person" },
+    { "args": ["link", "2", "waits-on", "1"], "as": "person" },
+    { "args": ["link", "1", "waits-on", "2"], "as": "person" },
+    { "args": ["next"], "as": "person" },
+    { "args": ["promise", "2"], "as": "haiku" },
+    { "args": ["promise", "1"], "as": "person" },
+    { "args": ["done", "1", "The hall is booked for Saturday."], "as": "person" },
+    { "args": ["accept", "1"], "as": "person" },
+    { "args": ["next"], "as": "person" },
+    { "args": ["show", "0"], "as": "person" },
+    { "args": ["withdraw", "2"], "as": "haiku" }
+  ]
+}

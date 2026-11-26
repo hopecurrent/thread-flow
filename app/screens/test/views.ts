@@ -1,0 +1,499 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// The recorded views, read from test/views/*.json and checked against the
+// generated types. A JSON import widens every word to `string`, so the files
+// are checked as they load instead: each checker below is typed by the
+// generated type it checks, so a variant the core adds fails the typecheck
+// here until the checker names it, and a fixture that drifts fails its test.
+import { readdirSync, readFileSync } from "node:fs";
+import type { Action } from "../../generated/Action.ts";
+import type { AttentionKind } from "../../generated/AttentionKind.ts";
+import type { AttentionRow } from "../../generated/AttentionRow.ts";
+import type { AttentionView } from "../../generated/AttentionView.ts";
+import type { ActionKind } from "../../generated/ActionKind.ts";
+import type { CardLink } from "../../generated/CardLink.ts";
+import type { CardRow } from "../../generated/CardRow.ts";
+import type { CardView } from "../../generated/CardView.ts";
+import type { CharacterSpend } from "../../generated/CharacterSpend.ts";
+import type { CostView } from "../../generated/CostView.ts";
+import type { DoerSuggestion } from "../../generated/DoerSuggestion.ts";
+import type { DraftView } from "../../generated/DraftView.ts";
+import type { Fault } from "../../generated/Fault.ts";
+import type { FilteredDoer } from "../../generated/FilteredDoer.ts";
+import type { HelpView } from "../../generated/HelpView.ts";
+import type { HistoryKind } from "../../generated/HistoryKind.ts";
+import type { HistoryLine } from "../../generated/HistoryLine.ts";
+import type { KeySpend } from "../../generated/KeySpend.ts";
+import type { LineWriter } from "../../generated/LineWriter.ts";
+import type { ListView } from "../../generated/ListView.ts";
+import type { LogLine } from "../../generated/LogLine.ts";
+import type { NewView } from "../../generated/NewView.ts";
+import type { Owed } from "../../generated/Owed.ts";
+import type { Part } from "../../generated/Part.ts";
+import type { PartDraft } from "../../generated/PartDraft.ts";
+import type { Permission } from "../../generated/Permission.ts";
+import type { PermissionRow } from "../../generated/PermissionRow.ts";
+import type { Proposal } from "../../generated/Proposal.ts";
+import type { ScriptKindName } from "../../generated/ScriptKindName.ts";
+import type { ScriptView } from "../../generated/ScriptView.ts";
+import type { Status } from "../../generated/Status.ts";
+import type { StatusRow } from "../../generated/StatusRow.ts";
+import type { SpendView } from "../../generated/SpendView.ts";
+import type { StatusView } from "../../generated/StatusView.ts";
+import type { Readiness } from "../../generated/Readiness.ts";
+import type { Reporting } from "../../generated/Reporting.ts";
+import type { RunState } from "../../generated/RunState.ts";
+import type { StateName } from "../../generated/StateName.ts";
+import type { Who } from "../../generated/Who.ts";
+import type { Screen } from "../src/transport.ts";
+
+type Check<T> = (value: unknown, at: string) => T;
+
+function bad(at: string, value: unknown): never {
+  throw new Error(`${at}: ${JSON.stringify(value)}`);
+}
+
+const text: Check<string> = (value, at) => (typeof value === "string" ? value : bad(at, value));
+const bool: Check<boolean> = (value, at) => (typeof value === "boolean" ? value : bad(at, value));
+const number: Check<number> = (value, at) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : bad(at, value);
+
+const flag: Check<boolean> = (value, at) => (typeof value === "boolean" ? value : bad(at, value));
+const integer: Check<number> = (value, at) =>
+  typeof value === "number" && Number.isSafeInteger(value) ? value : bad(at, value);
+
+const oneOf =
+  <T extends string>(all: Record<T, true>): Check<T> =>
+  (value, at) =>
+    typeof value === "string" && Object.hasOwn(all, value) ? (value as T) : bad(at, value);
+
+const many =
+  <T>(each: Check<T>): Check<T[]> =>
+  (value, at) =>
+    Array.isArray(value) ? value.map((item, i) => each(item, `${at}[${i}]`)) : bad(at, value);
+
+const maybe =
+  <T>(check: Check<T>): Check<T | undefined> =>
+  (value, at) =>
+    value === undefined ? undefined : check(value, at);
+
+/** An object with exactly these keys; a key checked by `maybe` may be missing. */
+function shape<T>(checks: { [K in keyof T]-?: Check<T[K]> }): Check<T> {
+  return (value, at) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return bad(at, value);
+    const given = value as Record<string, unknown>;
+    for (const key of Object.keys(given)) {
+      if (!Object.hasOwn(checks, key)) bad(`${at}.${key}`, given[key]);
+    }
+    const out: Record<string, unknown> = {};
+    for (const [key, check] of Object.entries<Check<unknown>>(checks)) {
+      const checked = check(given[key], `${at}.${key}`);
+      if (checked !== undefined) out[key] = checked;
+    }
+    return out as T;
+  };
+}
+
+const state = oneOf<StateName>({
+  draft: true,
+  requested: true,
+  countered: true,
+  promised: true,
+  "reported-done": true,
+  accepted: true,
+  declined: true,
+  withdrawn: true,
+  released: true,
+  lapsed: true,
+});
+const owed = oneOf<Owed>({
+  answer: true,
+  "yes-to-work": true,
+  "yes-to-terms": true,
+  "yes-to-action": true,
+});
+const ready = oneOf<Readiness>({ ready: true, waits: true, ended: true });
+const run = oneOf<RunState>({
+  idle: true,
+  queued: true,
+  working: true,
+  asks: true,
+  "no-model": true,
+  "host-down": true,
+});
+const action = oneOf<Action>({
+  promise: true,
+  decline: true,
+  release: true,
+  withdraw: true,
+  accept: true,
+  reject: true,
+});
+const actionKind = oneOf<ActionKind>({
+  "call-ai": true,
+  send: true,
+  "write-entry": true,
+  "change-definition": true,
+  erase: true,
+  "read-source": true,
+  "change-file": true,
+  schedule: true,
+  "account-or-money": true,
+});
+const permission = oneOf<Permission>({ alone: true, propose: true, never: true });
+const writer = oneOf<LineWriter>({
+  person: true,
+  character: true,
+  tool: true,
+  check: true,
+  fault: true,
+  explanation: true,
+});
+const reporting = oneOf<Reporting>({ none: true, result: true });
+
+const who: Check<Who> = (value, at) => {
+  const kind = (value as { kind?: unknown } | null)?.kind;
+  if (kind === "person") return shape<Who>({ kind: oneOf({ person: true }) })(value, at);
+  if (kind === "nobody") return shape<Who>({ kind: oneOf({ nobody: true }) })(value, at);
+  return shape<Who>({ kind: oneOf({ character: true }), name: text })(value, at);
+};
+
+const link = shape<CardLink>({ number, what: text, state });
+const row = shape<CardRow>({
+  number,
+  what: text,
+  state,
+  doer: who,
+  queued_ahead: maybe(number),
+  owed: maybe(owed),
+  ready,
+  waiting: number,
+  run,
+});
+const proposal = shape<Proposal>({ ask: text, action: actionKind, tool: text, summary: text });
+const script = shape<ScriptView>({
+  name: text,
+  kind: oneOf<ScriptKindName>({ local: true, build: true }),
+  words: many(text),
+});
+const line = shape<LogLine>({ writer, text });
+type Plain = Exclude<
+  HistoryKind["kind"],
+  "countered" | "reported-done" | "handed-over" | "priority" | "spent" | "linked"
+>;
+const plainKind = shape<{ kind: Plain }>({
+  kind: oneOf<Plain>({
+    drafted: true,
+    added: true,
+    asked: true,
+    promised: true,
+    declined: true,
+    "accepted-terms": true,
+    withdrawn: true,
+    released: true,
+    accepted: true,
+    rejected: true,
+    lapsed: true,
+    dropped: true,
+    retitled: true,
+    brief: true,
+    needs: true,
+    scripts: true,
+    sorted: true,
+  }),
+});
+const historyKind: Check<HistoryKind> = (value, at) => {
+  const kind = (value as { kind?: unknown } | null)?.kind;
+  switch (kind) {
+    case "countered":
+      return shape<Extract<HistoryKind, { kind: "countered" }>>({
+        kind: oneOf({ countered: true }),
+        offer: text,
+      })(value, at);
+    case "reported-done":
+      return shape<Extract<HistoryKind, { kind: "reported-done" }>>({
+        kind: oneOf({ "reported-done": true }),
+        result: text,
+      })(value, at);
+    case "handed-over":
+      return shape<Extract<HistoryKind, { kind: "handed-over" }>>({
+        kind: oneOf({ "handed-over": true }),
+        doer: who,
+      })(value, at);
+    case "priority":
+      return shape<Extract<HistoryKind, { kind: "priority" }>>({
+        kind: oneOf({ priority: true }),
+        priority: maybe(integer),
+      })(value, at);
+    case "spent":
+      return shape<Extract<HistoryKind, { kind: "spent" }>>({
+        kind: oneOf({ spent: true }),
+        ms: number,
+      })(value, at);
+    case "linked":
+      return shape<Extract<HistoryKind, { kind: "linked" }>>({
+        kind: oneOf({ linked: true }),
+        other: number,
+        uses: flag,
+      })(value, at);
+    case "drafted":
+    case "added":
+    case "asked":
+    case "promised":
+    case "declined":
+    case "accepted-terms":
+    case "withdrawn":
+    case "released":
+    case "accepted":
+    case "rejected":
+    case "lapsed":
+    case "dropped":
+    case "retitled":
+    case "brief":
+    case "needs":
+    case "scripts":
+    case "sorted":
+      return plainKind(value, at);
+    default:
+      return bad(at, value);
+  }
+};
+const historyLine = shape<HistoryLine>({
+  at: text,
+  who,
+  event: historyKind,
+  doer_event: flag,
+});
+const permissionRow = shape<PermissionRow>({ action: actionKind, permission });
+
+type Kinded<K extends string, T> = { kind: K } & T;
+
+const attentionKind = oneOf<AttentionKind>({
+  failed: true,
+  question: true,
+  "yes-to-action": true,
+  "yes-to-work": true,
+  "yes-to-terms": true,
+  "do-the-work": true,
+});
+const attentionRow = shape<AttentionRow>({
+  kind: attentionKind,
+  card: number,
+  what: text,
+  ask: maybe(text),
+  tool: maybe(text),
+  summary: maybe(text),
+  unblocks: number,
+  group: number,
+});
+const attentionView = shape<AttentionView>({
+  rows: many(attentionRow),
+  working: number,
+  more: number,
+});
+
+const listView = shape<Kinded<"list", ListView>>({
+  kind: oneOf({ list: true }),
+  cards: many(row),
+  more: number,
+  ended: number,
+  attention: attentionView,
+});
+const doerSuggestion = shape<DoerSuggestion>({
+  doer: who,
+  reason: text,
+  others: many(who),
+  filtered: many(shape<FilteredDoer>({ doer: who, missed: text })),
+});
+const partDraft = shape<PartDraft>({
+  what: text,
+  brief: text,
+  needs: many(text),
+  doer: maybe(text),
+  claims: many(text),
+  waits_on: many(number),
+  conflict: many(text),
+});
+const draftView = shape<DraftView>({
+  asking: maybe(text),
+  thinking: flag,
+  suggestion: doerSuggestion,
+  picked: maybe(who),
+  ready: flag,
+  parts: many(partDraft),
+});
+const costView = shape<CostView>({
+  requests: number,
+  micro_usd: number,
+  estimated_micro_usd: number,
+  unpriced: number,
+  input_tokens: number,
+  output_tokens: number,
+});
+const spendView = shape<SpendView>({
+  keys: many(shape<KeySpend>({ key: text, today: costView, week: costView, month: costView })),
+  characters: many(shape<CharacterSpend>({ name: text, month: costView })),
+});
+const cardView = shape<Kinded<"card", CardView>>({
+  kind: oneOf({ card: true }),
+  number,
+  what: text,
+  state,
+  doer: who,
+  requester: who,
+  result: maybe(text),
+  offer: maybe(text),
+  added: text,
+  lineage: many(text),
+  waits_on: many(link),
+  waited_by: many(link),
+  owed: maybe(owed),
+  ready,
+  actions: many(action),
+  reporting,
+  run,
+  proposals: many(proposal),
+  scripts: many(script),
+  log: many(line),
+  log_more: number,
+  explaining: bool,
+  history: many(historyLine),
+  history_more: number,
+  brief: text,
+  needs: many(text),
+  draft: maybe(draftView),
+  cost: maybe(costView),
+  attention: attentionView,
+  parts: many(link),
+  asked: maybe(text),
+});
+const newView = shape<Kinded<"new", NewView>>({
+  kind: oneOf({ new: true }),
+  text_bytes: number,
+  candidates: many(link),
+  waits_on_most: number,
+  character: run,
+  attention: attentionView,
+});
+const helpView = shape<Kinded<"help", HelpView>>({
+  kind: oneOf({ help: true }),
+  version: text,
+  text_bytes: number,
+  characters_most: number,
+  permissions: many(permissionRow),
+  model: maybe(text),
+});
+
+const statusRow = shape<StatusRow>({
+  number,
+  what: text,
+  status: oneOf<Status>({
+    draft: true,
+    "needs-you": true,
+    "no-doer": true,
+    working: true,
+    queued: true,
+    stalled: true,
+    waiting: true,
+    failed: true,
+    finished: true,
+    stopped: true,
+    withdrawn: true,
+  }),
+  doer: who,
+});
+const fault = shape<Fault>({
+  at: text,
+  part: oneOf<Part>({
+    store: true,
+    session: true,
+    audit: true,
+    source: true,
+    host: true,
+    run: true,
+  }),
+  card: (value, at) => (value === null ? null : number(value, at)),
+  text,
+});
+const statusView = shape<Kinded<"status", StatusView>>({
+  kind: oneOf({ status: true }),
+  cards: many(statusRow),
+  more: number,
+  faults: many(fault),
+  spend: spendView,
+  attention: attentionView,
+});
+
+function read<T>(name: string, check: Check<T>): T {
+  const file = new URL(`./views/${name}.json`, import.meta.url);
+  return check(JSON.parse(readFileSync(file, "utf8")), name);
+}
+
+export const listEmpty = read("list-empty", listView);
+export const listFull = read("list-full", listView);
+export const cardYesToWork = read("card-yes-to-work", cardView);
+export const cardPerson = read("card-person", cardView);
+export const cardCharacterRunning = read("card-character-running", cardView);
+export const cardLinks = read("card-links", cardView);
+export const cardParts = read("card-parts", cardView);
+export const cardAsked = read("card-asked", cardView);
+export const cardFailed = read("card-failed", cardView);
+export const cardExplaining = read("card-explaining", cardView);
+export const cardDraftAsking = read("card-draft-asking", cardView);
+export const cardDraftPlain = read("card-draft-plain", cardView);
+export const cardDraftParts = read("card-draft-parts", cardView);
+export const newModel = read("new-model", newView);
+export const newNoModel = read("new-no-model", newView);
+export const helpModel = read("help", helpView);
+export const helpNoModel = read("help-no-model", helpView);
+export const statusEmpty = read("status-empty", statusView);
+export const statusAll = read("status-all", statusView);
+export const statusFaults = read("status-faults", statusView);
+
+/** Every recorded view, by its file's name. */
+export const ALL: Readonly<Record<string, Screen>> = {
+  "list-empty": listEmpty,
+  "list-full": listFull,
+  "card-yes-to-work": cardYesToWork,
+  "card-person": cardPerson,
+  "card-character-running": cardCharacterRunning,
+  "card-links": cardLinks,
+  "card-parts": cardParts,
+  "card-asked": cardAsked,
+  "card-failed": cardFailed,
+  "card-explaining": cardExplaining,
+  "card-draft-asking": cardDraftAsking,
+  "card-draft-plain": cardDraftPlain,
+  "card-draft-parts": cardDraftParts,
+  "new-model": newModel,
+  "new-no-model": newNoModel,
+  help: helpModel,
+  "help-no-model": helpNoModel,
+  "status-empty": statusEmpty,
+  "status-all": statusAll,
+  "status-faults": statusFaults,
+};
+
+/** The checker for any screen, for the test of the checker itself. */
+export function checkScreen(value: unknown): Screen {
+  const kind = (value as { kind?: unknown } | null)?.kind;
+  if (kind === "list") return listView(value, "list");
+  if (kind === "card") return cardView(value, "card");
+  if (kind === "new") return newView(value, "new");
+  if (kind === "status") return statusView(value, "status");
+  return helpView(value, "help");
+}
+
+/**
+ * The views kept from the app's dumps, as regression fixtures: each file in
+ * test/views/kept/ by its name, checked as it loads (`cargo xtask keep-dump`).
+ */
+export const KEPT: Readonly<Record<string, Screen>> = Object.fromEntries(
+  readdirSync(new URL("./views/kept/", import.meta.url))
+    .filter((file) => file.endsWith(".json"))
+    .sort()
+    .map((file) => {
+      const name = file.slice(0, -".json".length);
+      const path = new URL(`./views/kept/${file}`, import.meta.url);
+      return [`kept/${name}`, checkScreen(JSON.parse(readFileSync(path, "utf8")))];
+    }),
+);

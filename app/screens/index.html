@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: LicenseRef-Proprietary -->
+<!-- thread-flow's screens. Every word a person reads comes from
+     src/strings.json; this file holds none. The script draws the links into
+     the nav, a failure into the alert, and each view into main. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title></title>
+    <link rel="stylesheet" href="./src/screen.css" />
+  </head>
+  <body>
+    <nav id="nav"></nav>
+    <div id="alert" role="alert"></div>
+    <div id="rail"></div>
+    <main id="main" tabindex="-1"></main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

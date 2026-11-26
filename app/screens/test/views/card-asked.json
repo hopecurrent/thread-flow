@@ -1,0 +1,68 @@
+{
+  "kind": "card",
+  "number": 16,
+  "what": "Book the room",
+  "state": "promised",
+  "doer": {
+    "kind": "character",
+    "name": "Rowan"
+  },
+  "requester": {
+    "kind": "character",
+    "name": "Rowan"
+  },
+  "added": "2026-11-19T16:40:12Z",
+  "lineage": ["Plan the autumn gathering", "Run the student board"],
+  "waits_on": [],
+  "waited_by": [],
+  "ready": "ready",
+  "actions": [],
+  "reporting": "result",
+  "run": "asks",
+  "proposals": [],
+  "scripts": [],
+  "log": [],
+  "log_more": 0,
+  "explaining": false,
+  "history": [
+    {
+      "at": "2026-11-19T16:40:12Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "added"
+      },
+      "doer_event": false
+    },
+    {
+      "at": "2026-11-19T16:41:02Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "promised"
+      },
+      "doer_event": false
+    }
+  ],
+  "history_more": 0,
+  "brief": "Find a room for sixty, with a kitchen.",
+  "needs": ["books a room"],
+  "attention": {
+    "rows": [
+      {
+        "kind": "question",
+        "card": 16,
+        "what": "Book the room",
+        "summary": "Which day is the gathering, and should I hold the room for the morning?",
+        "unblocks": 0,
+        "group": 16
+      }
+    ],
+    "working": 1,
+    "more": 0
+  },
+  "parts": [],
+  "asked": "Which day is the gathering, and should I hold the room for the morning?"
+}

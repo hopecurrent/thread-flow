@@ -1,0 +1,337 @@
+---
+source: crates/core/tests/baselines.rs
+expression: turns
+---
+[
+  {
+    "event": {
+      "host": {
+        "t": "ready",
+        "versions": "test-host 1"
+      }
+    },
+    "calls": [],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "new-card",
+        "what": "Book the hall",
+        "doer": "person",
+        "waits_on": [],
+        "request": "r1"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Add { terms: Terms { what: What(\"Book the hall\"), by: None }, done_when: Person, doer: Person } }",
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "go",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "explain",
+        "card": 0
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "cwd": "/work",
+          "entries": [],
+          "model": {
+            "model": "model",
+            "provider": "test"
+          },
+          "prompt": "Explain this card.\nThe card: Book the hall\nState: requested\nDone by: the person",
+          "run": "explain-0",
+          "system": "You explain one card to the person who owns it, and nothing else.\nYou have no tools and change nothing. Answer in a few plain sentences, in this order:\nwhat the card holds, why it exists, where it stands, and what happens next.\nUse only what the request says. When it does not say, say you do not know.",
+          "t": "run",
+          "tools": []
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Book the hall",
+        "state": "requested",
+        "doer": {
+          "kind": "person"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "owed": "answer",
+        "ready": "ready",
+        "actions": [
+          "promise",
+          "decline",
+          "withdraw"
+        ],
+        "reporting": "result",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": true,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [
+            {
+              "kind": "do-the-work",
+              "card": 0,
+              "what": "Book the hall",
+              "unblocks": 0,
+              "group": 0
+            }
+          ],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "settled",
+        "run": "explain-0",
+        "ending": {
+          "kind": "done",
+          "text": "This card asks **you** to book the hall."
+        },
+        "spent_ms": 700
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      },
+      {
+        "call": "files.append",
+        "args": {
+          "bytes": "{\"cwd\":\"/work\",\"id\":\"card-0\",\"timestamp\":\"2026-11-21T12:00:00Z\",\"type\":\"session\",\"version\":3}\n",
+          "path": "/data/sessions/card-0.jsonl"
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.append",
+        "args": {
+          "bytes": "{\"customType\":\"thread-flow-explanation\",\"data\":{\"text\":\"This card asks **you** to book the hall.\"},\"id\":\"x0000000\",\"parentId\":null,\"timestamp\":\"2026-11-21T12:00:00Z\",\"type\":\"custom\"}\n",
+          "path": "/data/sessions/card-0.jsonl"
+        },
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "ok": "{\"cwd\":\"/work\",\"id\":\"card-0\",\"timestamp\":\"2026-11-21T12:00:00Z\",\"type\":\"session\",\"version\":3}\n{\"customType\":\"thread-flow-explanation\",\"data\":{\"text\":\"This card asks **you** to book the hall.\"},\"id\":\"x0000000\",\"parentId\":null,\"timestamp\":\"2026-11-21T12:00:00Z\",\"type\":\"custom\"}\n"
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Book the hall",
+        "state": "requested",
+        "doer": {
+          "kind": "person"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "owed": "answer",
+        "ready": "ready",
+        "actions": [
+          "promise",
+          "decline",
+          "withdraw"
+        ],
+        "reporting": "result",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [
+          {
+            "writer": "explanation",
+            "text": "This card asks **you** to book the hall."
+          }
+        ],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [
+            {
+              "kind": "do-the-work",
+              "card": 0,
+              "what": "Book the hall",
+              "unblocks": 0,
+              "group": 0
+            }
+          ],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  }
+]

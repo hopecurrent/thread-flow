@@ -1,0 +1,67 @@
+# Thread Flow
+
+A task dispatcher with a Tauri 2 desktop app. A person asks for work, a character does it, and the
+person keeps the last word.
+
+> **In development.** Thread Flow is early and unreleased. It is version `0.0.x`, the store's shape
+> still changes, and it has not been run end to end with a real model yet. Expect rough edges and
+> breaking changes. It is proprietary software; see `LICENSE`.
+
+`specs/` says what each part is and does. This README covers how to open the app and what to
+install.
+
+## Opening the app
+
+The app is the Tauri shell in `app/src-tauri`, which links the core in its own process.
+
+```sh
+cargo xtask app            # build and run the app
+cargo xtask app --plan     # print the command it would run, and do neither
+cargo xtask app --model openrouter/MODEL
+```
+
+A provider's model needs that provider's key in the environment, such as `OPENROUTER_API_KEY`.
+With no model, the app opens and no character runs.
+
+`cargo xtask app --name N` keeps a separate data folder, so runs do not collide.
+
+To build a single self-contained binary with the screens inside it:
+
+```sh
+cargo xtask build shell    # writes target/debug/bundle/macos/thread-flow.app
+```
+
+To run just the hub (the core program with the screens) in the foreground instead of the window:
+
+```sh
+cargo xtask live
+```
+
+## Dependencies
+
+Install these before the first build:
+
+- **Rust**, with Cargo, at least the version in `Cargo.toml` (`rust-version`).
+- **Node**, 22.19 or later (builds the screens, runs the model host).
+- On macOS the Tauri build needs the Xcode command line tools (`xcode-select --install`); on
+  Linux the usual Tauri system libraries (WebKitGTK and friends, see the Tauri prerequisites
+  page).
+
+`cargo xtask build` builds the parts in order (`packages`, `tasks`, `rubric`, `core`, `program`,
+`screens`, `shell`). Name parts to build only those. `npm ci` in `app/` installs the frontend
+dependencies.
+
+## Checking and tooling
+
+- `cargo xtask check` is the full run: lint, every test, coverage, and the mutation check.
+- `cargo xtask test [PART...]` runs the parts' tests.
+- `cargo xtask lint` runs the standards checks.
+- `cargo xtask migrate` brings every data folder on the desk forward to the current store shape.
+
+## Where to read next
+
+- `design/`: the architecture, glossary, and the decisions behind them.
+- `roadmap/`: what ships next, by release.
+- `AGENTS.md`: the parts of the tree, the build and check commands, and the rules of this repo.
+- `TESTING.md`: how to write a test here.
+- `specs/`: what each part is and does.

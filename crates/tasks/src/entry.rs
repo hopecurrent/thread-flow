@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! An entry: one change to an undertaking's tasks, written by one writer at
+//! one time. The task graph is a view
+//! built from the entries in order.
+
+use std::time::SystemTime;
+
+use crate::commitment::{Move, NotAllowed, NotDraft, Party, Terms, What};
+use crate::graph::{BadEdge, Edge, Graph, TaskId};
+use crate::scripts::Scripts;
+use crate::task::{Doer, DoneWhen, Needs, NotFree, Sort, Task};
+use crate::usage::ModelUse;
+
+/// Whose log an entry is in.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Writer {
+    /// The person.
+    Person,
+    /// One of the person's characters, by its name.
+    Character(String),
+}
+
+/// One change to the task graph. Each kind does what one function of the
+/// graph or of a task does, with the same values.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// A new task: `Task::new` with these values, then `Graph::add`.
+    Add {
+        /// The terms asked for.
+        terms: Terms,
+        /// What checks the result.
+        done_when: DoneWhen,
+        /// Who does it.
+        doer: Doer,
+    },
+    /// An edge: `Graph::link`.
+    Link {
+        /// Where the edge starts.
+        from: TaskId,
+        /// Its kind.
+        kind: Edge,
+        /// Where it ends.
+        to: TaskId,
+    },
+    /// A move on a task's commitment: `Task::make`.
+    Make {
+        /// The task.
+        task: TaskId,
+        /// Who makes the move.
+        by: Party,
+        /// The move.
+        mv: Move,
+    },
+    /// The doer's counter: `Task::counter`.
+    Counter {
+        /// The task.
+        task: TaskId,
+        /// The terms offered.
+        offer: Terms,
+    },
+    /// The doer's report, with its result: `Task::report_done`.
+    ReportDone {
+        /// The task.
+        task: TaskId,
+        /// The result.
+        result: What,
+    },
+    /// A timer ran out: `Task::lapse`.
+    Lapse {
+        /// The task.
+        task: TaskId,
+    },
+    /// The task goes to another doer: `Task::give_to`.
+    GiveTo {
+        /// The task.
+        task: TaskId,
+        /// The new doer.
+        doer: Doer,
+    },
+    /// What sorting found: `Task::sort_as`.
+    SortAs {
+        /// The task.
+        task: TaskId,
+        /// The finding.
+        sort: Sort,
+    },
+    /// The person's own priority: `Task::set_own_priority`.
+    OwnPriority {
+        /// The task.
+        task: TaskId,
+        /// The priority, or none.
+        priority: Option<i64>,
+    },
+    /// What the core holds against the work, as its own record: which part
+    /// failed and what went wrong. The undertaking
+    /// decides what a finding means, so this carries no name for a concern.
+    Finding {
+        /// The task it is about.
+        task: TaskId,
+        /// The part of thread-flow that failed, as the core names it.
+        about: String,
+        /// What went wrong.
+        note: String,
+    },
+    /// Model time spent: `Task::spend`.
+    Spend {
+        /// The task.
+        task: TaskId,
+        /// The time, in milliseconds.
+        ms: u64,
+    },
+    /// What one model request for the task used: `Task::add_usage`.
+    Use {
+        /// The task.
+        task: TaskId,
+        /// The run that made the request, as the core names runs.
+        run: String,
+        /// What it used.
+        used: ModelUse,
+    },
+    /// A new task as a draft: `Task::draft`, then `Graph::add`.
+    Draft {
+        /// The terms drafted.
+        terms: Terms,
+        /// What checks the result.
+        done_when: DoneWhen,
+        /// Who would do it.
+        doer: Doer,
+    },
+    /// Its brief: `Task::set_brief`.
+    Brief {
+        /// The task.
+        task: TaskId,
+        /// The brief, in place of the one it had.
+        brief: String,
+    },
+    /// Its needs: `Task::set_needs`.
+    Needs {
+        /// The task.
+        task: TaskId,
+        /// The needs, in place of the ones it had.
+        needs: Needs,
+    },
+    /// Its doer leaves it: `Task::drop_doer`.
+    Drop {
+        /// The task.
+        task: TaskId,
+    },
+    /// The scripts its work may run: `Task::set_scripts`.
+    Scripts {
+        /// The task.
+        task: TaskId,
+        /// The scripts, in place of the ones it had.
+        scripts: Scripts,
+    },
+    /// A draft's title changes: `Task::retitle`.
+    Retitle {
+        /// The task.
+        task: TaskId,
+        /// The new title, in place of the one it had.
+        what: What,
+    },
+}
+
+/// One entry in a writer's log.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    /// Whose log it is in.
+    pub writer: Writer,
+    /// When the writer wrote it.
+    pub at: SystemTime,
+    /// What it changes.
+    pub change: Change,
+}
+
+/// Why a change does not apply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// The change names a task the graph does not have. A [`Change::Link`]
+    /// never gives this reason; its unknown task comes back inside
+    /// [`Refused::Edge`].
+    Unknown(TaskId),
+    /// The graph refused the edge.
+    Edge(BadEdge),
+    /// The task's commitment refused the move, the counter, or the report.
+    Move(NotAllowed),
+    /// A [`Change::Make`] carried [`Move::Counter`]. A counter carries terms,
+    /// so it is a [`Change::Counter`]. An unknown task comes before this
+    /// reason.
+    NoTerms,
+    /// The task could not go to another doer.
+    NotFree(NotFree),
+    /// The task is not a draft, so its title does not change.
+    NotDraft(NotDraft),
+}
+
+/// Applies one change to the graph. A refused change changes nothing, and
+/// never panics.
+pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
+    let id = match change {
+        Change::Add {
+            terms,
+            done_when,
+            doer,
+        } => {
+            graph.add(Task::new(terms.clone(), *done_when, doer.clone()));
+            return Ok(());
+        }
+        Change::Draft {
+            terms,
+            done_when,
+            doer,
+        } => {
+            graph.add(Task::draft(terms.clone(), *done_when, doer.clone()));
+            return Ok(());
+        }
+        Change::Link { from, kind, to } => {
+            return graph.link(*from, *kind, *to).map_err(Refused::Edge);
+        }
+        Change::Make { task, .. }
+        | Change::Counter { task, .. }
+        | Change::ReportDone { task, .. }
+        | Change::Lapse { task }
+        | Change::GiveTo { task, .. }
+        | Change::SortAs { task, .. }
+        | Change::OwnPriority { task, .. }
+        | Change::Spend { task, .. }
+        | Change::Use { task, .. }
+        | Change::Scripts { task, .. }
+        | Change::Finding { task, .. }
+        | Change::Brief { task, .. }
+        | Change::Needs { task, .. }
+        | Change::Drop { task }
+        | Change::Retitle { task, .. } => *task,
+    };
+    let task = graph.task_mut(id).ok_or(Refused::Unknown(id))?;
+    match change {
+        Change::Make { by, mv, .. } => {
+            if *mv == Move::Counter {
+                return Err(Refused::NoTerms);
+            }
+            task.make(*by, *mv).map_err(Refused::Move)
+        }
+        Change::Counter { offer, .. } => task.counter(offer.clone()).map_err(Refused::Move),
+        Change::ReportDone { result, .. } => {
+            task.report_done(result.clone()).map_err(Refused::Move)
+        }
+        Change::GiveTo { doer, .. } => task.give_to(doer.clone()).map_err(Refused::NotFree),
+        Change::Lapse { .. } => {
+            task.lapse();
+            Ok(())
+        }
+        Change::SortAs { sort, .. } => {
+            task.sort_as(*sort);
+            Ok(())
+        }
+        Change::OwnPriority { priority, .. } => {
+            task.set_own_priority(*priority);
+            Ok(())
+        }
+        Change::Spend { ms, .. } => {
+            task.spend(*ms);
+            Ok(())
+        }
+        // A finding is a record the core keeps, not a change to the task: it
+        // applies to nothing and every reader takes it from the log.
+        Change::Finding { .. } => Ok(()),
+        Change::Use { used, .. } => {
+            task.add_usage(&used.usage);
+            Ok(())
+        }
+        Change::Scripts { scripts, .. } => {
+            task.set_scripts(scripts.clone());
+            Ok(())
+        }
+        Change::Brief { brief, .. } => {
+            task.set_brief(brief.clone());
+            Ok(())
+        }
+        Change::Needs { needs, .. } => {
+            task.set_needs(needs.clone());
+            Ok(())
+        }
+        Change::Drop { .. } => {
+            task.drop_doer();
+            Ok(())
+        }
+        Change::Retitle { what, .. } => task.retitle(what.clone()).map_err(Refused::NotDraft),
+        Change::Add { .. } | Change::Draft { .. } | Change::Link { .. } => Ok(()),
+    }
+}
+
+/// The graph that the entries build: each change applied in order, starting
+/// from a graph with no task. It stops at the first change that does not
+/// apply, and gives that entry's place in the list, counted from 0, with the
+/// reason.
+pub fn replay(entries: &[Entry]) -> Result<Graph, (usize, Refused)> {
+    let mut graph = Graph::new();
+    for (place, entry) in entries.iter().enumerate() {
+        apply(&mut graph, &entry.change).map_err(|why| (place, why))?;
+    }
+    Ok(graph)
+}

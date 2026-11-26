@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! xtask: thread-flow's tooling as Rust commands. The
+//! build and the tests of each part, the lint, and the full run, each one
+//! command: `cargo xtask build`, `cargo xtask test`, `cargo xtask lint`,
+//! `cargo xtask check`. The full run leaves one JUnit record per run, as the
+//! shell scripts used to. `cargo xtask live` runs one hub from this worktree, and `cargo xtask app`
+//! the app over one.
+
+mod build;
+mod check;
+mod keep;
+mod lint;
+mod live;
+mod migrate;
+mod record;
+mod release;
+mod run;
+
+use std::process::ExitCode;
+
+/// The usage printed when no command is named.
+const USAGE: &str =
+    "usage: cargo xtask build|test|lint|check|live|app|migrate|keep-dump|keep-tape|release ...";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.first().map(String::as_str) {
+        Some("build") => build::build(&args[1..]),
+        Some("test") => build::test(&args[1..]),
+        Some("lint") => lint::lint(&args[1..]),
+        Some("check") => check::check(),
+        Some("live") => live::live(&args[1..]),
+        Some("app") => live::app(&args[1..]),
+        Some("keep-dump") => keep::keep(&args[1..]),
+        Some("keep-tape") => keep::keep_tape(&args[1..]),
+        Some("release") => release::release(&args[1..]),
+        Some("migrate") => migrate::migrate(&args[1..]),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(failed) => {
+            eprintln!("{}", failed.message);
+            ExitCode::from(failed.code)
+        }
+    }
+}

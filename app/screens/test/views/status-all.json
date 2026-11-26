@@ -1,0 +1,133 @@
+{
+  "kind": "status",
+  "cards": [
+    {
+      "number": 4,
+      "what": "Book the room for the 3rd",
+      "status": "needs-you",
+      "doer": {
+        "kind": "person"
+      }
+    },
+    {
+      "number": 7,
+      "what": "Write the meeting notes",
+      "status": "working",
+      "doer": {
+        "kind": "character",
+        "name": "helper"
+      }
+    },
+    {
+      "number": 8,
+      "what": "Summarise the notes",
+      "status": "queued",
+      "doer": {
+        "kind": "character",
+        "name": "helper"
+      }
+    },
+    {
+      "number": 9,
+      "what": "Draft the invite",
+      "status": "stalled",
+      "doer": {
+        "kind": "character",
+        "name": "helper"
+      }
+    },
+    {
+      "number": 6,
+      "what": "Check the budget",
+      "status": "failed",
+      "doer": {
+        "kind": "character",
+        "name": "helper"
+      }
+    },
+    {
+      "number": 10,
+      "what": "Send the invite",
+      "status": "waiting",
+      "doer": {
+        "kind": "person"
+      }
+    },
+    {
+      "number": 5,
+      "what": "Ask who can come",
+      "status": "finished",
+      "doer": {
+        "kind": "person"
+      }
+    },
+    {
+      "number": 3,
+      "what": "Order lunch",
+      "status": "stopped",
+      "doer": {
+        "kind": "character",
+        "name": "helper"
+      }
+    },
+    {
+      "number": 2,
+      "what": "Book the big hall",
+      "status": "withdrawn",
+      "doer": {
+        "kind": "person"
+      }
+    }
+  ],
+  "more": 0,
+  "faults": [],
+  "spend": {
+    "keys": [
+      {
+        "key": "openrouter",
+        "today": {
+          "requests": 12,
+          "micro_usd": 4200,
+          "estimated_micro_usd": 0,
+          "unpriced": 0,
+          "input_tokens": 1200,
+          "output_tokens": 300
+        },
+        "week": {
+          "requests": 80,
+          "micro_usd": 31500,
+          "estimated_micro_usd": 1200,
+          "unpriced": 1,
+          "input_tokens": 1200,
+          "output_tokens": 300
+        },
+        "month": {
+          "requests": 310,
+          "micro_usd": 128000,
+          "estimated_micro_usd": 1200,
+          "unpriced": 1,
+          "input_tokens": 1200,
+          "output_tokens": 300
+        }
+      }
+    ],
+    "characters": [
+      {
+        "name": "helper",
+        "month": {
+          "requests": 310,
+          "micro_usd": 128000,
+          "estimated_micro_usd": 1200,
+          "unpriced": 1,
+          "input_tokens": 1200,
+          "output_tokens": 300
+        }
+      }
+    ]
+  },
+  "attention": {
+    "rows": [],
+    "working": 0,
+    "more": 0
+  }
+}

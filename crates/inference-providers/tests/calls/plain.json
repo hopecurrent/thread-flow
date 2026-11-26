@@ -1,0 +1,11 @@
+{
+  "model": { "profile": "PROFILE", "model": "small" },
+  "messages": [
+    { "role": "system", "parts": [{ "part": "text", "text": "You answer in one word." }] },
+    { "role": "person", "parts": [{ "part": "text", "text": "Say hello." }] }
+  ],
+  "tools": [],
+  "shape": { "shape": "text" },
+  "sampling": { "temperature": null, "max_tokens": null, "stop": [] },
+  "preferences": { "only": [], "first": [], "zdr": false }
+}

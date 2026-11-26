@@ -1,0 +1,16 @@
+{
+  "name": "ollama",
+  "base_url": "http://127.0.0.1:11434/v1",
+  "api": "chat-completions",
+  "models": [],
+  "quirks": {
+    "streams": false,
+    "temperature": true,
+    "json_schema": true,
+    "preferences": false
+  },
+  "key_env": [],
+  "base_env": [
+    "OLLAMA_HOST"
+  ]
+}

@@ -1,0 +1,817 @@
+---
+source: crates/core/tests/baselines.rs
+expression: turns
+---
+[
+  {
+    "event": {
+      "host": {
+        "t": "ready",
+        "versions": "test-host 1"
+      }
+    },
+    "calls": [],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "new-card",
+        "what": "Book the hall",
+        "doer": "person",
+        "waits_on": [],
+        "request": "r1"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Add { terms: Terms { what: What(\"Book the hall\"), by: None }, done_when: Person, doer: Person } }",
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "go",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "new-card",
+        "what": "Send the invitations",
+        "doer": "character",
+        "waits_on": [
+          0
+        ],
+        "request": "r2"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Add { terms: Terms { what: What(\"Send the invitations\"), by: None }, done_when: Person, doer: Character { model: \"helper\" } } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Link { from: TaskId(1), kind: WaitsOn, to: TaskId(0) } }",
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "go",
+        "view": {
+          "kind": "card",
+          "number": 1
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "list"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "list",
+        "cards": [
+          {
+            "number": 0,
+            "what": "Book the hall",
+            "state": "requested",
+            "doer": {
+              "kind": "person"
+            },
+            "owed": "answer",
+            "ready": "ready",
+            "waiting": 1,
+            "run": "idle"
+          },
+          {
+            "number": 1,
+            "what": "Send the invitations",
+            "state": "requested",
+            "doer": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "ready": "waits",
+            "waiting": 0,
+            "run": "idle"
+          }
+        ],
+        "more": 0,
+        "ended": 0,
+        "attention": {
+          "rows": [
+            {
+              "kind": "do-the-work",
+              "card": 0,
+              "what": "Book the hall",
+              "unblocks": 1,
+              "group": 0
+            }
+          ],
+          "working": 0,
+          "more": 0
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "card",
+          "number": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-1.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 1,
+        "what": "Send the invitations",
+        "state": "requested",
+        "doer": {
+          "kind": "character",
+          "name": "helper"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [
+          {
+            "number": 0,
+            "what": "Book the hall",
+            "state": "requested"
+          }
+        ],
+        "waited_by": [],
+        "ready": "waits",
+        "actions": [
+          "withdraw"
+        ],
+        "reporting": "none",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "linked",
+              "other": 0,
+              "uses": true
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [
+            {
+              "kind": "do-the-work",
+              "card": 0,
+              "what": "Book the hall",
+              "unblocks": 1,
+              "group": 0
+            }
+          ],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "move",
+        "card": 0,
+        "action": "promise"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Make { task: TaskId(0), by: Performer, mv: Promise } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Book the hall",
+        "state": "promised",
+        "doer": {
+          "kind": "person"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [
+          {
+            "number": 1,
+            "what": "Send the invitations",
+            "state": "requested"
+          }
+        ],
+        "owed": "answer",
+        "ready": "ready",
+        "actions": [
+          "release",
+          "withdraw"
+        ],
+        "reporting": "result",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "linked",
+              "other": 1,
+              "uses": false
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [
+            {
+              "kind": "do-the-work",
+              "card": 0,
+              "what": "Book the hall",
+              "unblocks": 1,
+              "group": 0
+            }
+          ],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "report",
+        "card": 0,
+        "result": "The hall is booked for Saturday."
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: ReportDone { task: TaskId(0), result: What(\"The hall is booked for Saturday.\") } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Book the hall",
+        "state": "reported-done",
+        "doer": {
+          "kind": "person"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "result": "The hall is booked for Saturday.",
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [
+          {
+            "number": 1,
+            "what": "Send the invitations",
+            "state": "requested"
+          }
+        ],
+        "owed": "yes-to-work",
+        "ready": "ready",
+        "actions": [
+          "accept",
+          "reject"
+        ],
+        "reporting": "none",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "linked",
+              "other": 1,
+              "uses": false
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "reported-done",
+              "result": "The hall is booked for Saturday."
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "move",
+        "card": 0,
+        "action": "accept"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "source.land",
+        "args": {
+          "card": 0,
+          "what": "Book the hall"
+        },
+        "answer": {
+          "ok": "nothing"
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Make { task: TaskId(0), by: Requester, mv: Accept } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-1.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      },
+      {
+        "call": "source.open",
+        "args": {
+          "card": 1
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "cwd": "/work",
+          "entries": [],
+          "model": {
+            "model": "model",
+            "provider": "test"
+          },
+          "prompt": "The task: Send the invitations\nResult of \"Book the hall\": The hall is booked for Saturday.",
+          "run": "card-1",
+          "system": "You do one task for one person, and nothing else.\nRules, which the program checks before every step you take:\n- Work only on files in the working folder.\n- A step the program refuses stays refused. Do not try it another way.\n- tell sends a message to another person, through Banty, and to other people only. It never answers the person you work for: to answer, end your turn with the result in plain words.\n- When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.\n- When you are done, answer with the result in a few plain sentences.\nName every file by its path from the working folder.",
+          "t": "run",
+          "tools": [
+            "read",
+            "edit",
+            "write",
+            "tell",
+            "ask"
+          ]
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Character(\"helper\"), at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Make { task: TaskId(1), by: Performer, mv: Promise } }",
+        "answer": {
+          "ok": null
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "Book the hall",
+        "state": "accepted",
+        "doer": {
+          "kind": "person"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "result": "The hall is booked for Saturday.",
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [
+          {
+            "number": 1,
+            "what": "Send the invitations",
+            "state": "requested"
+          }
+        ],
+        "ready": "ended",
+        "actions": [],
+        "reporting": "none",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "added"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "linked",
+              "other": 1,
+              "uses": false
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "promised"
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "reported-done",
+              "result": "The hall is booked for Saturday."
+            },
+            "doer_event": false
+          },
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "accepted"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "attention": {
+          "rows": [],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      },
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": [
+      {
+        "arm": {
+          "card": 1,
+          "after": {
+            "secs": 1800,
+            "nanos": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "list"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "list",
+        "cards": [
+          {
+            "number": 1,
+            "what": "Send the invitations",
+            "state": "promised",
+            "doer": {
+              "kind": "character",
+              "name": "helper"
+            },
+            "ready": "ready",
+            "waiting": 0,
+            "run": "working"
+          }
+        ],
+        "more": 0,
+        "ended": 1,
+        "attention": {
+          "rows": [],
+          "working": 1,
+          "more": 0
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  }
+]

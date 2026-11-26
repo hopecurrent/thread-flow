@@ -1,0 +1,35 @@
+{
+  "kind": "card",
+  "number": 13,
+  "what": "Collect the replies",
+  "state": "countered",
+  "doer": { "kind": "character", "name": "Rowan" },
+  "requester": { "kind": "person" },
+  "offer": "By Friday, not Wednesday.",
+  "added": "2026-11-18T11:00:00Z",
+  "lineage": ["Plan the autumn gathering"],
+  "waits_on": [
+    { "number": 12, "what": "Draft the invitation", "state": "promised" },
+    { "number": 8, "what": "Choose the room for the gathering", "state": "requested" }
+  ],
+  "waited_by": [
+    { "number": 14, "what": "Summarise the replies", "state": "requested" },
+    { "number": 15, "what": "Print the name badges", "state": "promised" }
+  ],
+  "owed": "yes-to-terms",
+  "ready": "waits",
+  "actions": ["accept", "withdraw"],
+  "reporting": "none",
+  "run": "queued",
+  "proposals": [],
+  "scripts": [],
+  "log": [],
+  "log_more": 0,
+  "explaining": false,
+  "history": [],
+  "history_more": 0,
+  "brief": "",
+  "needs": [],
+  "attention": { "rows": [], "working": 0, "more": 0 },
+  "parts": []
+}

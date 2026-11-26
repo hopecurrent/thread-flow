@@ -1,0 +1,226 @@
+<!-- turn 1: list -->
+<div class="list">
+<h1>Cards</h1>
+<p class="quiet">There are no unfinished cards.</p>
+</div>
+
+<!-- turn 3: card -->
+<div class="card">
+<h1>Water the plants</h1>
+<p>
+<strong class="owed">Yours to answer or to do</strong>
+</p>
+<dl class="facts">
+<dt>State</dt>
+<dd>promised</dd>
+<dt>Done by</dt>
+<dd>you</dd>
+<dt>Asked by</dt>
+<dd>you</dd>
+<dt>Added</dt>
+<dd>
+<time datetime="2026-11-25T03:18:31Z">Nov 24, 2026, 9:18 PM</time>
+</dd>
+</dl>
+<div>
+<p class="buttons">
+<button type="button" id="explain">? Explain this card</button>
+</p>
+</div>
+<section>
+<h2>Your moves</h2>
+<p class="buttons">
+<button type="button" id="move-release">Release</button>
+<button type="button" id="move-withdraw">Withdraw</button>
+</p>
+</section>
+<form id="report" novalidate="">
+<label for="result-0">The result</label>
+<textarea id="result-0" name="result" rows="4" aria-required="true">
+</textarea>
+<p class="buttons">
+<button type="submit" id="report-send">Report it done</button>
+</p>
+</form>
+<section class="history-section">
+<h2>History</h2>
+<ol class="history">
+<li>
+<time datetime="2026-11-25T03:18:31Z">Nov 24, 2026, 9:18 PM</time>
+<span class="writer">you</span>
+<span class="words">Added</span>
+</li>
+<li>
+<time datetime="2026-11-25T03:18:32Z">Nov 24, 2026, 9:18 PM</time>
+<span class="writer">you</span>
+<span class="words">Promised it</span>
+</li>
+</ol>
+</section>
+</div>
+
+<!-- turn 4: card -->
+<div class="card">
+<h1>Water the plants</h1>
+<p>
+<strong class="owed">Reported done, needs your yes</strong>
+</p>
+<dl class="facts">
+<dt>State</dt>
+<dd>reported done</dd>
+<dt>Done by</dt>
+<dd>you</dd>
+<dt>Asked by</dt>
+<dd>you</dd>
+<dt>Added</dt>
+<dd>
+<time datetime="2026-11-25T03:18:31Z">Nov 24, 2026, 9:18 PM</time>
+</dd>
+</dl>
+<div>
+<p class="buttons">
+<button type="button" id="explain">? Explain this card</button>
+</p>
+</div>
+<section>
+<h2>Result</h2>
+<div class="prose">
+<p>Every plant is watered.</p>
+</div>
+</section>
+<section>
+<h2>Your moves</h2>
+<p class="buttons">
+<button type="button" id="move-accept">Accept</button>
+<button type="button" id="move-reject">Reject</button>
+</p>
+</section>
+<section class="history-section">
+<h2>History</h2>
+<ol class="history">
+<li>
+<time datetime="2026-11-25T03:18:31Z">Nov 24, 2026, 9:18 PM</time>
+<span class="writer">you</span>
+<span class="words">Added</span>
+</li>
+<li>
+<time datetime="2026-11-25T03:18:32Z">Nov 24, 2026, 9:18 PM</time>
+<span class="writer">you</span>
+<span class="words">Promised it</span>
+</li>
+<li>
+<time datetime="2026-11-25T03:18:33Z">Nov 24, 2026, 9:18 PM</time>
+<span class="writer">you</span>
+<span class="words">Reported it done: Every plant is watered.</span>
+</li>
+</ol>
+</section>
+</div>
+
+<!-- turn 5: card -->
+<div class="card">
+<h1>Water the plants</h1>
+<dl class="facts">
+<dt>State</dt>
+<dd>accepted</dd>
+<dt>Done by</dt>
+<dd>you</dd>
+<dt>Asked by</dt>
+<dd>you</dd>
+<dt>Added</dt>
+<dd>
+<time datetime="2026-11-25T03:18:31Z">Nov 24, 2026, 9:18 PM</time>
+</dd>
+</dl>
+<div>
+<p class="buttons">
+<button type="button" id="explain">? Explain this card</button>
+</p>
+</div>
+<section>
+<h2>Result</h2>
+<div class="prose">
+<p>Every plant is watered.</p>
+</div>
+</section>
+<section class="history-section">
+<h2>History</h2>
+<ol class="history">
+<li>
+<time datetime="2026-11-25T03:18:31Z">Nov 24, 2026, 9:18 PM</time>
+<span class="writer">you</span>
+<span class="words">Added</span>
+</li>
+<li>
+<time datetime="2026-11-25T03:18:32Z">Nov 24, 2026, 9:18 PM</time>
+<span class="writer">you</span>
+<span class="words">Promised it</span>
+</li>
+<li>
+<time datetime="2026-11-25T03:18:33Z">Nov 24, 2026, 9:18 PM</time>
+<span class="writer">you</span>
+<span class="words">Reported it done: Every plant is watered.</span>
+</li>
+<li>
+<time datetime="2026-11-25T03:18:34Z">Nov 24, 2026, 9:18 PM</time>
+<span class="writer">you</span>
+<span class="words">Accepted the work</span>
+</li>
+</ol>
+</section>
+</div>
+
+<!-- turn 15: status -->
+<div class="status-screen">
+<h1>Status</h1>
+<ul class="statuses">
+<li class="status-stalled">
+<span class="status">
+<span class="icon" aria-hidden="true">⚠︎</span>
+<span class="word">Stalled</span>
+</span>
+<a id="card-1" href="#card/1" data-card="1">Reply with the single word ready, and change no files.</a>
+<span class="doer">done by character</span>
+</li>
+<li class="status-finished">
+<span class="status">
+<span class="icon" aria-hidden="true">✓</span>
+<span class="word">Finished</span>
+</span>
+<a id="card-0" href="#card/0" data-card="0">Water the plants</a>
+<span class="doer">done by you</span>
+</li>
+</ul>
+<section class="faults">
+<h2>What went wrong</h2>
+<ul>
+<li>
+<span class="part">The model host</span>
+<time datetime="2026-11-25T03:19:05Z">Nov 24, 2026, 9:19 PM</time>
+<span class="words">the model host sent a request's use of the run "card-1", which is not running</span>
+</li>
+<li>
+<span class="part">The model host</span>
+<time datetime="2026-11-25T03:18:37Z">Nov 24, 2026, 9:18 PM</time>
+<span class="words">the model host took no record: the tape has no answer for host.send</span>
+</li>
+<li>
+<span class="part">The model host</span>
+<time datetime="2026-11-25T03:18:35Z">Nov 24, 2026, 9:18 PM</time>
+<span class="words">the model host sent an entry of the run "card-1", which is not running</span>
+</li>
+<li>
+<span class="part">The model host</span>
+<a id="fault-3" href="#card/1">Card 1</a>
+<time datetime="2026-11-25T03:18:35Z">Nov 24, 2026, 9:18 PM</time>
+<span class="words">the model host took no record: the tape has no answer for host.send</span>
+</li>
+<li>
+<span class="part">A session</span>
+<a id="fault-4" href="#card/1">Card 1</a>
+<time datetime="2026-11-25T03:18:35Z">Nov 24, 2026, 9:18 PM</time>
+<span class="words">a fault could not be written to the session: the tape has no answer for files.append</span>
+</li>
+</ul>
+</section>
+</div>

@@ -1,0 +1,21 @@
+{
+  "about": "A card's scripts: the person sets two on a card, a character's card starts with them, the run asks to run one, the script ends, its end goes back to the run; a script that fails, and one the card does not have.",
+  "events": [
+    { "intent": { "kind": "new-card", "what": "Keep the build green", "doer": "person", "waits_on": [], "request": "r1" } },
+    { "intent": { "kind": "set-scripts", "card": 0, "scripts": [
+      { "name": "check", "kind": "local", "words": ["cargo", "check"] },
+      { "name": "test", "kind": "local", "words": ["cargo", "test", "--quiet"] }
+    ] } },
+    { "host": { "t": "ready", "versions": "test-host 1" } },
+    { "intent": { "kind": "new-card", "what": "Check the build", "doer": "character", "waits_on": [], "request": "r2" } },
+    { "host": { "t": "ask", "id": 1, "run": "card-1", "question": { "kind": "permit", "tool": "run", "args": { "name": "check" } } } },
+    { "host": { "t": "ask", "id": 2, "run": "card-1", "question": { "kind": "run-script", "name": "check" } } },
+    { "ran": { "card": 1, "id": 2, "outcome": { "kind": "ran", "code": 0, "output": "Finished dev profile in 2.1s" } } },
+    { "host": { "t": "ask", "id": 3, "run": "card-1", "question": { "kind": "permit", "tool": "run", "args": { "name": "test" } } } },
+    { "host": { "t": "ask", "id": 4, "run": "card-1", "question": { "kind": "run-script", "name": "test" } } },
+    { "ran": { "card": 1, "id": 4, "outcome": { "kind": "ran", "code": 101, "output": "test the_list_draws ... FAILED" } } },
+    { "host": { "t": "ask", "id": 5, "run": "card-1", "question": { "kind": "permit", "tool": "run", "args": { "name": "deploy" } } } },
+    { "host": { "t": "ask", "id": 6, "run": "card-1", "question": { "kind": "run-script", "name": "deploy" } } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 1 } } }
+  ]
+}

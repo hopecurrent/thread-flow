@@ -1,0 +1,206 @@
+{
+  "kind": "card",
+  "number": 11,
+  "what": "Tidy the shared folder",
+  "state": "promised",
+  "doer": {
+    "kind": "character",
+    "name": "Juniper"
+  },
+  "requester": {
+    "kind": "person"
+  },
+  "added": "2026-11-21T08:02:33Z",
+  "lineage": [],
+  "waits_on": [],
+  "waited_by": [],
+  "owed": "yes-to-action",
+  "ready": "ready",
+  "actions": ["withdraw"],
+  "reporting": "none",
+  "run": "asks",
+  "proposals": [
+    {
+      "ask": "q-41",
+      "action": "change-file",
+      "tool": "write",
+      "summary": "Write notes/index.md with the new table of contents"
+    },
+    {
+      "ask": "q-42",
+      "action": "erase",
+      "tool": "edit",
+      "summary": "Remove the empty file notes/old.md"
+    }
+  ],
+  "scripts": [
+    {
+      "name": "check",
+      "kind": "local",
+      "words": ["cargo", "check", "--offline"]
+    }
+  ],
+  "log": [
+    {
+      "writer": "person",
+      "text": "Tidy the shared folder: one index, no empty files."
+    },
+    {
+      "writer": "character",
+      "text": "I will read the folder first."
+    },
+    {
+      "writer": "tool",
+      "text": "read notes/ (14 files)"
+    },
+    {
+      "writer": "check",
+      "text": "read: allowed alone"
+    },
+    {
+      "writer": "character",
+      "text": "Three files are empty. The index is out of date."
+    },
+    {
+      "writer": "tool",
+      "text": "read notes/index.md"
+    },
+    {
+      "writer": "check",
+      "text": "read: allowed alone"
+    },
+    {
+      "writer": "character",
+      "text": "I will write a new index."
+    },
+    {
+      "writer": "tool",
+      "text": "write notes/index.md"
+    },
+    {
+      "writer": "check",
+      "text": "write: proposed to the person"
+    },
+    {
+      "writer": "tool",
+      "text": "edit notes/old.md"
+    },
+    {
+      "writer": "check",
+      "text": "edit: proposed to the person"
+    }
+  ],
+  "log_more": 40,
+  "explaining": false,
+  "history": [
+    {
+      "at": "2026-11-19T10:00:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "added"
+      },
+      "doer_event": false
+    },
+    {
+      "at": "2026-11-19T10:05:00Z",
+      "who": {
+        "kind": "character",
+        "name": "Rowan"
+      },
+      "event": {
+        "kind": "declined"
+      },
+      "doer_event": true
+    },
+    {
+      "at": "2026-11-19T10:06:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "handed-over",
+        "doer": {
+          "kind": "character",
+          "name": "Rowan"
+        }
+      },
+      "doer_event": true
+    },
+    {
+      "at": "2026-11-19T10:07:00Z",
+      "who": {
+        "kind": "character",
+        "name": "Rowan"
+      },
+      "event": {
+        "kind": "countered",
+        "offer": "by Friday"
+      },
+      "doer_event": false
+    },
+    {
+      "at": "2026-11-19T10:08:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "priority",
+        "priority": 3
+      },
+      "doer_event": false
+    },
+    {
+      "at": "2026-11-19T10:09:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "linked",
+        "other": 2,
+        "uses": true
+      },
+      "doer_event": false
+    },
+    {
+      "at": "2026-11-19T10:10:00Z",
+      "who": {
+        "kind": "character",
+        "name": "Rowan"
+      },
+      "event": {
+        "kind": "reported-done",
+        "result": "Two names corrected."
+      },
+      "doer_event": false
+    },
+    {
+      "at": "2026-11-19T10:11:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "dropped"
+      },
+      "doer_event": true
+    }
+  ],
+  "history_more": 12,
+  "brief": "",
+  "needs": [],
+  "cost": {
+    "requests": 7,
+    "micro_usd": 2940,
+    "estimated_micro_usd": 0,
+    "unpriced": 0,
+    "input_tokens": 1200,
+    "output_tokens": 300
+  },
+  "attention": {
+    "rows": [],
+    "working": 0,
+    "more": 0
+  },
+  "parts": []
+}

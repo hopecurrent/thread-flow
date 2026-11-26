@@ -1,0 +1,88 @@
+# Read this before touching anything
+
+Thread Flow is a dispatcher over resources. A person turns conversations into tasks, the dispatcher
+assigns each task to a character, and the character does the work with tools the person permits.
+Email is the first channel. Built-in characters ship as templates; a person can clone one or bring
+their own provider on the same runtime.
+
+## The parts
+
+| part | where | its job |
+|---|---|---|
+| task model | `crates/tasks` | tasks, their states, moves, links and entries, and the store; the `thread-flow-cli` program |
+| core | `crates/core` | the library each app links: rules, views, dispatch, runs, attention |
+| inference providers | `crates/inference-providers` | the wire to a model host: one call in, one turn out, a profile for each host as data, and no policy |
+| program | `crates/program` | the composition root, a library each app opens the core's door through, and the `thread-flow-hub` program |
+| rubric | `crates/rubric` | the undertaking's pillars, rules, roles, signals, schema, and catalog |
+| screens | `app/screens` | TypeScript screens that draw whole views, bundled by Vite |
+| shell | `app/src-tauri` | the Tauri 2 shell, which holds the device and links the core in its own process |
+
+`specs/` says what each part does and is the normative layer. `design/` explains the shape and why.
+`roadmap/` says what ships when. Keep those jobs separate.
+
+## Build and check
+
+- `cargo xtask build [PART...]` builds; `cargo xtask test [PART...]` runs those parts' tests.
+- `cargo xtask live [--name N] [--port P] [--model M]` builds the hub and the screens and runs one
+  hub in the foreground, with its own port and data folder; `--plan` prints its command.
+- `cargo xtask app [--name N] [--model M]` builds and runs the Tauri shell with the core in its own
+  process. `cargo xtask build shell` makes `thread-flow.app` under
+  `target/debug/bundle/macos`; with `--dump`, each page the window draws goes to `DATA/dumps/`.
+- `cargo xtask keep-dump [--name N] DUMP FIXTURE` keeps a dump's view as a regression fixture of
+  the screens, whose drawn HTML the screens' tests then keep.
+- `cargo xtask app --tape` and `cargo xtask live --tape` keep a tape of the core's edge in
+  `DATA/tapes/`, and `cargo xtask keep-tape [--name N] TAPE FIXTURE` keeps one for the program's
+  tests to replay.
+- `cargo xtask lint` runs every code, test, prose, and duplication check.
+- `cargo xtask check` is the full run: lint, every test, coverage, the mutation check, and one JUnit
+  record outside the tree. Every build step measures itself against it.
+- `TESTING.md` says how to write a test here. Read it before writing one.
+
+## Releases
+
+Releases are 0.0.x. The workspace states the version the tree builds, and `cargo xtask release`
+tags it and starts the next version. A release works with or without `CHANGELOG.md`; when that file
+exists, its section must say what the release does to the store.
+
+A change to the store's shape adds one step to the end of `MIGRATIONS` in
+`crates/tasks/src/store/sqlite.rs`, never edits a released one. Thread Flow brings an older store
+forward by itself when it opens it, after a copy; `cargo xtask migrate` does it ahead of time for
+every data folder on the desk.
+
+## Rules of this repo
+
+- **Specs, design, roadmap.** A change to behaviour updates `specs/`. A shape or decision updates
+  `design/`. A release plan updates `roadmap/`. Do not make one document do another's job.
+- **Decisions are ADRs.** A decision is a numbered file in `design/decisions/`, append-only. A
+  changed decision gets a new ADR that supersedes the old one.
+- **Design explains; specs require.** Every requirement in a spec has an id and says MUST, MUST
+  NOT, or SHOULD. RFC 2119 and RFC 8174 define those words.
+- **Comments point at the design or a spec, never at a removed document.** If a comment needs a
+  reason, cite `design/` or the spec id.
+- **Traces.** A trace is for test, debug, and triage, never the only oracle. A trace line is a
+  fixed `event` with known fields and the file and line of the code that wrote it (`wrote!`),
+  never a sentence or a field a model chose; text of a person or a model goes only under
+  `verbose`. A test asserts the event stream and the effect (the store, the view, the file, the
+  answer). The model never writes a trace; the composition root does.
+- **A red check is the next step.** A failing test, lint finding, or mutation survivor is work,
+  not a reason to stop.
+- **Held-out tests are the owner's.** They live outside the worktree, and a session neither reads
+  nor edits them. `tools/heldout.sh` runs them from `THREAD_FLOW_HELDOUT` after the public tests.
+  `tests/conformance.rs` checks the event sequence, and `tools/mutation.sh` checks that the tests
+  catch a broken trace.
+- **Other projects.** Before writing a claim about Banty or another project, read that project's
+  docs. Work that belongs to another project goes into `design/` and the shared notes for that
+  project, and the session leaves that project's repo alone.
+
+## Working
+
+- A run works until its goal holds and `cargo xtask check` passes, or until every step left waits
+  on the owner. A commit is a checkpoint: commit, then take up the next step.
+- Before ending a turn, list every step left. While any step needs nothing from the owner, do it.
+- Write large questions down with numbered choices. Take the choice that stays inside the work and
+  that a later commit can undo, write that you took it, and go on. Park a step only when no choice
+  qualifies.
+- State lives on disk. After each commit, write down what the run finished, the next step, and
+  each parked step with its reason.
+- Report to the owner in plain chat text, never in a code block. For a plain question of ideas,
+  answer plainly and keep the shape light.

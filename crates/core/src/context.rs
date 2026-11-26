@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The instruction builder: what the model gets for one run and one request.
+//! The rules come first, then the task, cut from the graph. Nothing here
+//! carries the person's name, a key, or a device's identifier
+//! (`C-ai-unlinkable`).
+
+use crate::cards;
+use crate::ports::{DoerId, DoerInfo};
+use crate::protocol::{LIMITS, LineWriter, LogLine};
+use serde_json::{Value, json};
+use thread_flow::commitment::State;
+use thread_flow::derived::level;
+use thread_flow::graph::{Graph, TaskId};
+use thread_flow::task::{Doer, Task};
+
+/// The most bytes of context a request carries before old tool results are
+/// left out.
+pub const CONTEXT_BYTES: usize = 400_000;
+
+/// The most tokens of context a request carries, counting about four bytes
+/// to a token. The budget is a token count because that is what a host bills
+pub const CONTEXT_TOKENS: usize = CONTEXT_BYTES / BYTES_PER_TOKEN;
+
+/// Bytes to a token, the rough count the budget stands on.
+pub const BYTES_PER_TOKEN: usize = 4;
+
+/// The most lines one tool result keeps. A longer one keeps its first lines
+/// and says how many it left out, so a model that needs more asks `read` for
+/// a range.
+pub const TOOL_RESULT_LINES: usize = 400;
+
+/// The messages at the end of a context that are never cut.
+pub const KEPT_LAST: usize = 4;
+
+/// What stands in for a tool result that was left out.
+pub const LEFT_OUT: &str = "[left out to save room]";
+
+/// The rules every run starts with.
+pub const RULES: &str = "\
+You do one task for one person, and nothing else.
+Rules, which the program checks before every step you take:
+- Work only on files in the working folder.
+- A step the program refuses stays refused. Do not try it another way.
+- tell sends a message to another person, through Banty, and to other people only. It never answers the person you work for: to answer, end your turn with the result in plain words.
+- When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.
+- When you are done, answer with the result in a few plain sentences.";
+
+/// The system prompt for a run. It names no place on the device: a path
+/// there can hold the person's name (`C-ai-unlinkable`).
+#[must_use]
+pub fn system() -> String {
+    format!("{RULES}\nName every file by its path from the working folder.")
+}
+
+/// What a doer and the person have already said to each other on a card, one
+/// exchange on a line, oldest first, for a later run of the same card. Empty
+/// for a card nobody asked about and nobody answered.
+fn said_before(exchanges: &[(String, String)]) -> String {
+    exchanges
+        .iter()
+        .map(|(question, answer)| {
+            format!("\nYou asked the person: {question}\nThe person answered: {answer}")
+        })
+        .collect()
+}
+
+/// The first message of a run: the task, the larger tasks over it, the
+/// results of the tasks it waited on, and what the doer and the person said to
+/// each other on the card before. Empty when the graph has no such task.
+#[must_use]
+pub fn prompt(graph: &Graph, id: TaskId, exchanges: &[(String, String)]) -> String {
+    let Some(task) = graph.task(id) else {
+        return String::new();
+    };
+    let mut text = format!("The task: {}", task.what().as_str());
+    if let Some(result) = task.result() {
+        text.push_str(&format!(
+            "\nYour earlier result, which was sent back: {}",
+            result.as_str()
+        ));
+    }
+    let mut over = Vec::new();
+    let mut at = graph.larger(id);
+    while let Some(larger) = at {
+        if let Some(task) = graph.task(larger) {
+            over.push(task.what().as_str().to_owned());
+        }
+        at = graph.larger(larger);
+    }
+    if !over.is_empty() {
+        debug_assert_eq!(level(graph, id), Some(over.len()));
+        text.push_str(&format!("\nIt is part of: {}", over.join(" < ")));
+    }
+    for needed in graph.waits_on(id) {
+        if let Some(task) = graph.task(needed) {
+            let result = task.result().map_or("(no result)", |r| r.as_str());
+            text.push_str(&format!(
+                "\nResult of \"{}\": {result}",
+                task.what().as_str()
+            ));
+        }
+    }
+    text.push_str(&said_before(exchanges));
+    text
+}
+
+/// The most lines of a card's session an explanation's request carries.
+pub const EXPLAIN_LOG_LINES: usize = 20;
+
+/// The rules an explanation's run starts with. It has no tools.
+pub const EXPLAIN_RULES: &str = "\
+You explain one card to the person who owns it, and nothing else.
+You have no tools and change nothing. Answer in a few plain sentences, in this order:
+what the card holds, why it exists, where it stands, and what happens next.
+Use only what the request says. When it does not say, say you do not know.";
+
+/// The system prompt for an explanation. It names no place on the device.
+#[must_use]
+pub fn explain_system() -> String {
+    String::from(EXPLAIN_RULES)
+}
+
+fn state_word(state: State) -> String {
+    // The protocol's own name for the state, kebab-cased: one list of names.
+    serde_json::to_value(cards::state_name(state))
+        .ok()
+        .and_then(|name| name.as_str().map(|name| name.replace('-', " ")))
+        .unwrap_or_default()
+}
+
+fn writer_word(writer: LineWriter) -> &'static str {
+    match writer {
+        LineWriter::Person => "the person",
+        LineWriter::Character => "the character",
+        LineWriter::Tool => "a tool",
+        LineWriter::Check => "Thread Flow",
+        LineWriter::Fault => "a fault",
+        LineWriter::Explanation => "an earlier explanation",
+    }
+}
+
+/// The brief and the needs of a task, each on a line of its own, when it
+/// has them.
+fn push_brief_and_needs(text: &mut String, task: &Task) {
+    if !task.brief().is_empty() {
+        text.push_str(&format!("\nBrief: {}", task.brief()));
+    }
+    if !task.needs().is_empty() {
+        text.push_str(&format!("\nNeeds: {}", task.needs().join("; ")));
+    }
+}
+
+fn card_line(graph: &Graph, id: TaskId) -> Option<String> {
+    let task = graph.task(id)?;
+    let result = task
+        .result()
+        .map_or(String::new(), |r| format!("; result: {}", r.as_str()));
+    Some(format!(
+        "\"{}\" ({}{result})",
+        task.what().as_str(),
+        state_word(task.commitment().state())
+    ))
+}
+
+/// The request that asks for an explanation of a card: what it holds (its
+/// work, brief, needs, state and doer), the cards it is part of, the cards
+/// whose results it uses and the cards that use its result, and the end of
+/// its session. Empty when the graph has no such card.
+#[must_use]
+pub fn explain_prompt(graph: &Graph, id: TaskId, log: &[LogLine]) -> String {
+    let Some(task) = graph.task(id) else {
+        return String::new();
+    };
+    let doer = match task.doer() {
+        Doer::Person => String::from("the person"),
+        Doer::Character { .. } => String::from("the person's character"),
+        Doer::Nobody => String::from("nobody yet"),
+    };
+    let mut text = format!(
+        "Explain this card.\nThe card: {}\nState: {}\nDone by: {doer}",
+        task.what().as_str(),
+        state_word(task.commitment().state())
+    );
+    push_brief_and_needs(&mut text, task);
+    if let Some(result) = task.result() {
+        text.push_str(&format!("\nResult: {}", result.as_str()));
+    }
+    let mut over = Vec::new();
+    let mut at = graph.larger(id);
+    while let Some(larger) = at {
+        if let Some(line) = card_line(graph, larger) {
+            over.push(line);
+        }
+        at = graph.larger(larger);
+    }
+    if !over.is_empty() {
+        text.push_str(&format!("\nIt is part of: {}", over.join(" < ")));
+    }
+    for (heading, ids) in [
+        ("It uses the result of", graph.waits_on(id)),
+        ("Its result is used by", graph.waiting_on(id)),
+        ("Its parts", graph.parts(id)),
+    ] {
+        for other in ids {
+            if let Some(line) = card_line(graph, other) {
+                text.push_str(&format!("\n{heading}: {line}"));
+            }
+        }
+    }
+    if !log.is_empty() {
+        text.push_str("\nThe end of its session:");
+        for line in log {
+            text.push_str(&format!("\n- {}: {}", writer_word(line.writer), line.text));
+        }
+    }
+    text
+}
+
+/// The most open cards the card maker's instructions list; the rest are
+/// counted.
+pub const DRAFT_CARDS_MOST: usize = 100;
+
+/// What a run's first message ends with when the person has answered the
+/// question that stopped it: the answer is already in the session, so the
+/// message says only to go on.
+pub const GO_ON: &str = "\n\nGo on with the work.";
+
+/// The rules the card maker's run starts with.
+pub const DRAFT_RULES: &str = "\
+You help one person turn what they say into one card, a piece of work for a doer, and nothing else.
+You have eight tools, and the program checks every call:
+- read: read a file in the working folder.
+- ls: list a folder in the working folder.
+- find: find files by a glob pattern in the working folder.
+- grep: search the files in the working folder for a pattern.
+- draft: set the card's title, brief, needs, and the cards whose results it uses. Give only the fields you have; each replaces what the card held.
+- ask: ask the person one question. After you ask, end your turn and wait for the answer.
+- parts: suggest the parts the card breaks into, so several can run at once. Give each part its work, the doer it wants, and the paths it will touch.
+- ready: say the card has enough to go on.
+How to work:
+- Look before you ask. read, ls, find, and grep are read-only, and they show you the working folder. Do not ask the person for what a tool can find.
+- Restate the work as a short title in your own words, not the person's.
+- Write a brief: the intent, what done looks like, and what the doer gets.
+- Write needs: short texts of what the doer must be able to do. Choose them from the capabilities the doers state below where they fit; add another only when the work asks for it.
+- Place the card among the open cards below: name each card whose result this card uses.
+- Ask one question at a time, and only while something a doer would need is missing. When you have enough, call draft, then ready, and stop asking. The person never has to say it is enough.
+- When the work is too large for one doer, call parts with several parts that can run at once. Give each part what its own doer needs, and the paths it will touch, so two parts that would collide show as a collision before anything starts. When the parts wait on each other, a part waits only on a part before it in the list.
+- Change the card only through the tools; your words are the conversation.";
+
+/// The system prompt for the card maker on a draft card: the rules, the
+/// draft as it stands, the open cards, and the doers with what each says it
+/// can do. It names no place on the device and no person (`C-ai-unlinkable`).
+/// The person's words are the run's prompt, and the session its history.
+#[must_use]
+pub fn draft_system(graph: &Graph, id: TaskId, doers: &[DoerInfo]) -> String {
+    let mut text = String::from(DRAFT_RULES);
+    if let Some(task) = graph.task(id) {
+        text.push_str(&format!(
+            "\n\nThe card now: card {}, titled \"{}\"",
+            id.number(),
+            task.what().as_str()
+        ));
+        push_brief_and_needs(&mut text, task);
+        let uses: Vec<String> = graph
+            .waits_on(id)
+            .iter()
+            .map(|other| format!("card {}", other.number()))
+            .collect();
+        if !uses.is_empty() {
+            text.push_str(&format!("\nUses the result of: {}", uses.join(", ")));
+        }
+    }
+    let open: Vec<TaskId> = graph
+        .ids()
+        .into_iter()
+        .filter(|&other| other != id)
+        .filter(|&other| {
+            graph.task(other).is_some_and(|task| {
+                let state = task.commitment().state();
+                !state.is_ended() && state != State::Draft
+            })
+        })
+        .collect();
+    text.push_str("\n\nThe open cards:");
+    if open.is_empty() {
+        text.push_str(" none");
+    }
+    for &other in open.iter().take(DRAFT_CARDS_MOST) {
+        if let Some(task) = graph.task(other) {
+            text.push_str(&format!(
+                "\n- card {}: \"{}\" ({})",
+                other.number(),
+                task.what().as_str(),
+                state_word(task.commitment().state())
+            ));
+        }
+    }
+    if open.len() > DRAFT_CARDS_MOST {
+        text.push_str(&format!("\n({} more)", open.len() - DRAFT_CARDS_MOST));
+    }
+    text.push_str("\n\nThe doers, and what each says it can do:");
+    if doers.is_empty() {
+        text.push_str(" none known");
+    }
+    for doer in doers {
+        let name = match &doer.who {
+            DoerId::Person => String::from("the person"),
+            DoerId::Character { name, .. } => format!("the character {name}"),
+        };
+        let can = if doer.meets_every_need {
+            String::from("anything a person can do")
+        } else if doer.capabilities.is_empty() {
+            String::from("nothing stated")
+        } else {
+            doer.capabilities.join("; ")
+        };
+        text.push_str(&format!("\n- {name}: {can}"));
+    }
+    text.push_str(&format!(
+        "\n\nThe title may be 1 to {} bytes.",
+        LIMITS.text_bytes
+    ));
+    text
+}
+
+fn size(messages: &[Value]) -> usize {
+    messages.iter().map(|m| m.to_string().len()).sum()
+}
+
+/// The context for one request, with a budget in tokens.
+#[must_use]
+pub fn before_request_tokens(messages: Vec<Value>, tokens: usize) -> Vec<Value> {
+    before_request(messages, tokens.saturating_mul(BYTES_PER_TOKEN))
+}
+
+/// The context for one request: the loop's messages, with the oldest tool
+/// results left out, oldest first, until the whole fits `budget` bytes. The
+/// last [`KEPT_LAST`] messages keep their content and lose only the lines a
+/// result holds past [`TOOL_RESULT_LINES`]. No message is removed, so every
+/// tool call keeps its result's place.
+#[must_use]
+pub fn before_request(mut messages: Vec<Value>, budget: usize) -> Vec<Value> {
+    for message in &mut messages {
+        cap_result(message);
+    }
+    let cuttable = messages.len().saturating_sub(KEPT_LAST);
+    for at in 0..cuttable {
+        if size(&messages) <= budget {
+            break;
+        }
+        if messages[at].get("role").and_then(Value::as_str) == Some("toolResult") {
+            messages[at]["content"] = json!([{ "type": "text", "text": LEFT_OUT }]);
+        }
+    }
+    messages
+}
+
+/// Keeps the first [`TOOL_RESULT_LINES`] lines of a tool result, and says how
+/// many it left out. Every other field stays as it was.
+fn cap_result(message: &mut Value) {
+    if message.get("role").and_then(Value::as_str) != Some("toolResult") {
+        return;
+    }
+    let Some(blocks) = message.get_mut("content").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for block in blocks {
+        if block.get("type").and_then(Value::as_str) != Some("text") {
+            continue;
+        }
+        let Some(text) = block.get("text").and_then(Value::as_str) else {
+            continue;
+        };
+        let all: Vec<&str> = text.lines().collect();
+        if all.len() <= TOOL_RESULT_LINES {
+            continue;
+        }
+        let left = all.len() - TOOL_RESULT_LINES;
+        let mut capped = all[..TOOL_RESULT_LINES].join("\n");
+        capped.push_str(&format!(
+            "\n[left out: {left} more lines; ask read for a range]"
+        ));
+        block["text"] = Value::String(capped);
+    }
+}

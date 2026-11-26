@@ -1,0 +1,261 @@
+---
+source: crates/inference-providers/tests/wire_baselines.rs
+expression: hosts
+---
+{
+  "llamacpp": {
+    "body": {
+      "messages": [
+        {
+          "content": "You do one task.",
+          "role": "system"
+        },
+        {
+          "content": "The task: tidy notes.md",
+          "role": "user"
+        },
+        {
+          "content": "I will read it.",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "function": {
+                "arguments": "{\"path\":\"notes.md\"}",
+                "name": "read"
+              },
+              "id": "c1",
+              "type": "function"
+            }
+          ]
+        },
+        {
+          "content": "- milk\n- eggs\n",
+          "role": "tool",
+          "tool_call_id": "c1"
+        }
+      ],
+      "model": "small",
+      "stream": false,
+      "tools": [
+        {
+          "function": {
+            "description": "Read a file in the working folder.",
+            "name": "read",
+            "parameters": {
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Write a file in the working folder.",
+            "name": "write",
+            "parameters": {
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "content"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "url": "http://127.0.0.1:8080/v1/chat/completions"
+  },
+  "ollama": {
+    "body": {
+      "messages": [
+        {
+          "content": "You do one task.",
+          "role": "system"
+        },
+        {
+          "content": "The task: tidy notes.md",
+          "role": "user"
+        },
+        {
+          "content": "I will read it.",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "function": {
+                "arguments": "{\"path\":\"notes.md\"}",
+                "name": "read"
+              },
+              "id": "c1",
+              "type": "function"
+            }
+          ]
+        },
+        {
+          "content": "- milk\n- eggs\n",
+          "role": "tool",
+          "tool_call_id": "c1"
+        }
+      ],
+      "model": "small",
+      "stream": false,
+      "tools": [
+        {
+          "function": {
+            "description": "Read a file in the working folder.",
+            "name": "read",
+            "parameters": {
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Write a file in the working folder.",
+            "name": "write",
+            "parameters": {
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "content"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "url": "http://127.0.0.1:11434/v1/chat/completions"
+  },
+  "openrouter": {
+    "body": {
+      "messages": [
+        {
+          "content": "You do one task.",
+          "role": "system"
+        },
+        {
+          "content": "The task: tidy notes.md",
+          "role": "user"
+        },
+        {
+          "content": "I will read it.",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "function": {
+                "arguments": "{\"path\":\"notes.md\"}",
+                "name": "read"
+              },
+              "id": "c1",
+              "type": "function"
+            }
+          ]
+        },
+        {
+          "content": "- milk\n- eggs\n",
+          "role": "tool",
+          "tool_call_id": "c1"
+        }
+      ],
+      "model": "small",
+      "stream": false,
+      "tools": [
+        {
+          "function": {
+            "description": "Read a file in the working folder.",
+            "name": "read",
+            "parameters": {
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Write a file in the working folder.",
+            "name": "write",
+            "parameters": {
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "content"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "openrouter-decisions": {
+    "refused": "Some(Refused(\"the decisions endpoint asks typed questions, and the call asks another shape\"))"
+  }
+}

@@ -1,0 +1,43 @@
+[package]
+name = "thread-flow-program"
+description = "the hub: the composition root that wires the core and runs it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "thread_flow_program"
+
+[[bin]]
+name = "thread-flow-hub"
+path = "src/main.rs"
+
+[dependencies]
+thread-flow.workspace = true
+thread-flow-core.workspace = true
+inference-providers = { path = "../inference-providers" }
+serde.workspace = true
+serde_json.workspace = true
+getrandom.workspace = true
+humantime.workspace = true
+tracing-appender.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio.workspace = true
+axum.workspace = true
+tower-http.workspace = true
+tokio-stream.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+base64.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+insta.workspace = true

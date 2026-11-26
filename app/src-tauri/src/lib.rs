@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! thread-flow's app shell: one process that links the core, wires its
+//! ports through the composition root, and shows the screens in the
+//! system's web view. The screens reach the core
+//! through two of Tauri's commands, `intent` and `views`, which carry the
+//! core's door as the hub carries it over HTTP: an intent is checked at the
+//! door and handed on, and the views come back on a channel, each to the
+//! screen it answers (`CORE-door`, `CORE-screen`, `CORE-transport`). The
+//! shell holds no rule.
+//!
+//! When the core cannot start, the window shows the shell's own page with
+//! the reason (`waiting`), since there are then no screens to show.
+//!
+//! With `THREAD_FLOW_DUMP=1`, the screens dump each page they draw through
+//! two more commands, `dumping` and `dump`, into the data folder's `dumps/`,
+//! so a session can read what the window showed.
+
+pub mod locate;
+pub mod waiting;
+
+use std::collections::HashMap;
+use std::net::{Ipv4Addr, TcpListener};
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use tauri::ipc::Channel;
+use thread_flow_core::protocol::parse_intent;
+use thread_flow_program::args::{self, Asked, Options};
+use thread_flow_program::dump::{Dump, Dumps};
+use thread_flow_program::http::{Seen, screen_name};
+use thread_flow_program::log::FileSlot;
+use thread_flow_program::run::{self, Door};
+use tokio::sync::broadcast::error::RecvError;
+
+/// What a screen that fell behind the views is sent in place of those it
+/// missed: something changed, so it asks for its view again.
+pub const CATCH_UP: &str = "{\"kind\":\"changed\"}";
+
+/// The shell's hold on the core: its door, and the one stream of views each
+/// window has open, so a page that loads again replaces its stream.
+pub struct Shell {
+    door: Arc<Door>,
+    streams: Mutex<HashMap<String, tokio::task::AbortHandle>>,
+    dumps: Option<Dumps>,
+}
+
+/// Whether `THREAD_FLOW_DUMP`'s word turns dumping on.
+#[must_use]
+pub fn dumping_on(word: Option<&str>) -> bool {
+    matches!(word, Some("1" | "true"))
+}
+
+/// Whether the screens dump what they draw.
+#[tauri::command]
+fn dumping(shell: tauri::State<'_, Shell>) -> bool {
+    shell.dumps.is_some()
+}
+
+/// Keeps one page a screen drew, with the view that drew it; nothing when
+/// dumping is off.
+#[tauri::command]
+fn dump(
+    shell: tauri::State<'_, Shell>,
+    why: String,
+    html: String,
+    view: Option<String>,
+) -> Result<(), String> {
+    let Some(dumps) = &shell.dumps else {
+        return Ok(());
+    };
+    dumps
+        .keep(&Dump { why, html, view })
+        .map(drop)
+        .map_err(|err| format!("the dump could not be kept: {err}"))
+}
+
+/// Whether a view addressed to `to` goes to the screen `me`: one addressed
+/// to none goes to every screen (`CORE-screen`).
+#[must_use]
+pub fn goes_to(to: Option<&str>, me: Option<&str>) -> bool {
+    to.is_none() || to == me
+}
+
+/// Takes one intent from a screen, as JSON, checks it at the door, and
+/// hands it to the core. The answer comes later, as a view.
+#[tauri::command]
+fn intent(
+    shell: tauri::State<'_, Shell>,
+    intent: String,
+    screen: Option<String>,
+) -> Result<(), String> {
+    let intent = parse_intent(intent.as_bytes()).map_err(|failed| failed.text)?;
+    if shell.door.send(intent, screen_name(screen.as_deref())) {
+        Ok(())
+    } else {
+        Err(String::from("the core is stopping"))
+    }
+}
+
+/// Opens the stream of views for one screen of `window`: from now on each
+/// view for that screen, or for every screen, goes down `channel` as its
+/// JSON. A second stream from the same window ends the first.
+#[tauri::command]
+fn views<R: tauri::Runtime>(
+    shell: tauri::State<'_, Shell>,
+    window: tauri::Window<R>,
+    screen: Option<String>,
+    channel: Channel<String>,
+) {
+    let me = screen_name(screen.as_deref());
+    let mut views = shell.door.views();
+    let tell = me.clone();
+    let task = shell.door.runtime().spawn(async move {
+        loop {
+            let view = match views.recv().await {
+                Ok(sent) if goes_to(sent.screen.as_deref(), me.as_deref()) => sent.view.to_string(),
+                Ok(_) => continue,
+                Err(RecvError::Lagged(_)) => String::from(CATCH_UP),
+                Err(RecvError::Closed) => break,
+            };
+            if channel.send(view).is_err() {
+                break;
+            }
+        }
+    });
+    let mut streams = shell.streams.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(before) = streams.insert(window.label().to_owned(), task.abort_handle()) {
+        before.abort();
+        run::log_seen(&Seen::Closed {
+            screen: None,
+            open: streams.len().saturating_sub(1),
+        });
+    }
+    run::log_seen(&Seen::Opened {
+        screen: tell,
+        open: streams.len(),
+    });
+}
+
+/// The core's options from the environment and where the shell runs.
+fn options() -> Result<Options, String> {
+    let env = |name: &str| std::env::var(name).ok();
+    let words = locate::core_args(
+        &env,
+        std::env::current_exe().ok().as_deref(),
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        &|path| path.exists(),
+    );
+    match args::read(&words, std::env::consts::OS, &env)? {
+        Asked::Run(options) => {
+            let mut options = *options;
+            // The core is in this process: no listener, so no token on disk.
+            options.token = Some(run::new_token()?);
+            Ok(options)
+        }
+        Asked::Help | Asked::Version => Err(String::from("the shell asked the core for no run")),
+    }
+}
+
+/// Starts the core, opens the window on the screens, and runs until the
+/// window closes; then the core stops. When the core cannot start, the
+/// window shows why.
+pub fn run() {
+    let file = FileSlot::default();
+    let opened = options().and_then(|options| {
+        let lines = run::subscriber_of(&run::plan(&options), std::io::stderr, file.clone());
+        if tracing::subscriber::set_global_default(lines).is_err() {
+            tracing::debug!("the log was set up already");
+        }
+        let door = run::open(&options, &file)?;
+        let dumps = if dumping_on(std::env::var("THREAD_FLOW_DUMP").ok().as_deref()) {
+            Some(Dumps::open(&options.data).map_err(|err| format!("the dumps' folder: {err}"))?)
+        } else {
+            None
+        };
+        Ok((door, dumps))
+    });
+    let context = tauri::generate_context!();
+    match opened {
+        Ok((door, dumps)) => show_screens(Arc::new(door), dumps, context),
+        Err(why) => show_why(why, context),
+    }
+}
+
+/// `builder` with the core behind `door` in its state and the two commands
+/// that carry the door: what the app runs with, and what a test drives
+/// through Tauri's own IPC.
+pub fn wire<R: tauri::Runtime>(
+    builder: tauri::Builder<R>,
+    door: Arc<Door>,
+    dumps: Option<Dumps>,
+) -> tauri::Builder<R> {
+    builder
+        .manage(Shell {
+            door,
+            streams: Mutex::new(HashMap::new()),
+            dumps,
+        })
+        .invoke_handler(tauri::generate_handler![intent, views, dumping, dump])
+}
+
+/// The window on the screens, over the core behind `door`.
+fn show_screens(door: Arc<Door>, dumps: Option<Dumps>, context: tauri::Context) {
+    let closing = Arc::clone(&door);
+    wire(tauri::Builder::default(), door, dumps)
+        .setup(|app| {
+            tauri::WebviewWindowBuilder::new(
+                app,
+                "main",
+                tauri::WebviewUrl::App("index.html".into()),
+            )
+            .title("Thread Flow")
+            .inner_size(1280.0, 800.0)
+            .min_inner_size(360.0, 480.0)
+            .build()?;
+            Ok(())
+        })
+        .build(context)
+        .expect("the shell could not start")
+        .run(move |_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                closing.close();
+            }
+        });
+}
+
+/// The window on the shell's own page, saying why the core did not start.
+fn show_why(why: String, context: tauri::Context) {
+    eprintln!("thread-flow: the core could not start: {why}");
+    let words = waiting::words().expect("the catalog the shell was built with reads");
+    // Any free port on this device alone: the page holds no secret.
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .expect("the shell can listen on this device for its own page");
+    let port = listener
+        .local_addr()
+        .expect("a bound listener has an address")
+        .port();
+    let shown = waiting::page(&why, &words);
+    thread::spawn(move || {
+        waiting::serve(&listener, &shown, &|what| tracing::info!("{what}"));
+    });
+    tauri::Builder::default()
+        .setup(move |app| {
+            let own: tauri::Url = format!("http://127.0.0.1:{port}/").parse()?;
+            tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(own))
+                .title("Thread Flow")
+                .inner_size(800.0, 600.0)
+                .build()?;
+            Ok(())
+        })
+        .run(context)
+        .expect("the shell could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_turns_dumping_on() {
+        assert!(dumping_on(Some("1")));
+    }
+
+    #[test]
+    fn true_turns_dumping_on() {
+        assert!(dumping_on(Some("true")));
+    }
+
+    #[test]
+    fn no_word_leaves_dumping_off() {
+        assert!(!dumping_on(None));
+    }
+
+    #[test]
+    fn another_word_leaves_dumping_off() {
+        assert!(!dumping_on(Some("yes please")));
+    }
+
+    #[test]
+    fn a_view_for_every_screen_goes_to_each() {
+        assert!(goes_to(None, Some("page-1")));
+    }
+
+    #[test]
+    fn a_view_for_one_screen_goes_to_it() {
+        assert!(goes_to(Some("page-1"), Some("page-1")));
+    }
+
+    #[test]
+    fn a_view_for_one_screen_skips_another() {
+        assert!(!goes_to(Some("page-1"), Some("page-2")));
+    }
+
+    #[test]
+    fn the_catch_up_is_the_core_s_changed_view() {
+        let view: serde_json::Value = serde_json::from_str(CATCH_UP).expect("JSON");
+        assert_eq!(view["kind"], "changed");
+    }
+}

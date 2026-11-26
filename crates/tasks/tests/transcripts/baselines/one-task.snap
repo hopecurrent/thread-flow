@@ -1,0 +1,76 @@
+---
+source: crates/tasks/tests/transcripts.rs
+expression: transcript(&session)
+---
+$ thread-flow-cli next (as person)
+note: no task is ready
+[exit 0]
+
+$ thread-flow-cli add 'Water the plants' --doer haiku (as person)
+task 0: requested
+[exit 0]
+
+$ thread-flow-cli next (as person)
+0 requested haiku: Water the plants
+[exit 0]
+
+$ thread-flow-cli promise 0 (as haiku)
+task 0: promised
+[exit 0]
+
+$ thread-flow-cli done 0 'Every plant is watered.' (as haiku)
+task 0: reported-done
+[exit 0]
+
+$ thread-flow-cli reject 0 (as person)
+task 0: promised
+[exit 0]
+
+$ thread-flow-cli done 0 - (as haiku)
+task 0: reported-done
+[exit 0]
+
+$ thread-flow-cli show 0 (as person)
+task 0: Water the plants
+state: reported-done
+doer: haiku
+requester: person
+done when: person
+level: 0
+ready: yes
+result: Every plant is watered, the fern too.
+[exit 0]
+
+$ thread-flow-cli accept 0 (as person)
+task 0: accepted
+[exit 0]
+
+$ thread-flow-cli add 'Repaint the shed' --doer haiku (as person)
+task 1: requested
+[exit 0]
+
+$ thread-flow-cli counter 1 'Repaint the shed'\''s door only' (as haiku)
+task 1: countered
+[exit 0]
+
+$ thread-flow-cli accept 1 (as person)
+task 1: promised
+[exit 0]
+
+$ thread-flow-cli show 1 (as person)
+task 1: Repaint the shed's door only
+state: promised
+doer: haiku
+requester: person
+done when: person
+level: 0
+ready: yes
+[exit 0]
+
+$ thread-flow-cli next (as person)
+1 promised haiku: Repaint the shed's door only
+[exit 0]
+
+$ thread-flow-cli usage (as person)
+nothing was spent
+[exit 0]

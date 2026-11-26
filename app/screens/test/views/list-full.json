@@ -1,0 +1,93 @@
+{
+  "kind": "list",
+  "cards": [
+    {
+      "number": 5,
+      "what": "Check the minutes of the board meeting",
+      "state": "reported-done",
+      "doer": { "kind": "character", "name": "Rowan" },
+      "owed": "yes-to-work",
+      "ready": "ready",
+      "waiting": 2,
+      "run": "idle"
+    },
+    {
+      "number": 8,
+      "what": "Choose the room for the gathering",
+      "state": "requested",
+      "doer": { "kind": "person" },
+      "owed": "answer",
+      "ready": "ready",
+      "waiting": 1,
+      "run": "idle"
+    },
+    {
+      "number": 9,
+      "what": "Agree the price with the printer",
+      "state": "countered",
+      "doer": { "kind": "character", "name": "Rowan" },
+      "owed": "yes-to-terms",
+      "ready": "ready",
+      "waiting": 0,
+      "run": "idle"
+    },
+    {
+      "number": 11,
+      "what": "Tidy the shared folder",
+      "state": "promised",
+      "doer": { "kind": "character", "name": "Juniper" },
+      "owed": "yes-to-action",
+      "ready": "ready",
+      "waiting": 0,
+      "run": "asks"
+    },
+    {
+      "number": 12,
+      "what": "Draft the invitation",
+      "state": "promised",
+      "doer": { "kind": "character", "name": "Juniper" },
+      "ready": "ready",
+      "waiting": 0,
+      "run": "working"
+    },
+    {
+      "number": 13,
+      "what": "Collect the replies",
+      "state": "requested",
+      "doer": { "kind": "character", "name": "Rowan" },
+      "ready": "waits",
+      "waiting": 0,
+      "run": "queued"
+    },
+    {
+      "number": 14,
+      "what": "Summarise the replies",
+      "state": "requested",
+      "doer": { "kind": "character", "name": "Rowan" },
+      "ready": "waits",
+      "waiting": 0,
+      "run": "no-model"
+    },
+    {
+      "number": 15,
+      "what": "Print the name badges",
+      "state": "promised",
+      "doer": { "kind": "character", "name": "Rowan" },
+      "ready": "ready",
+      "waiting": 0,
+      "run": "host-down"
+    },
+    {
+      "number": 16,
+      "what": "Book the caterer",
+      "state": "released",
+      "doer": { "kind": "person" },
+      "ready": "ended",
+      "waiting": 0,
+      "run": "idle"
+    }
+  ],
+  "more": 3,
+  "ended": 12,
+  "attention": { "rows": [], "working": 0, "more": 0 }
+}

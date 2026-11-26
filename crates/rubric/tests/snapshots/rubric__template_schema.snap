@@ -1,0 +1,276 @@
+---
+source: crates/rubric/tests/rubric.rs
+expression: "Template::schema()"
+---
+{
+  "$defs": {
+    "Bar": {
+      "additionalProperties": false,
+      "description": "`schema.bar`",
+      "properties": {
+        "below": {
+          "description": "`pillar.<name>.bar.below`",
+          "type": "string"
+        },
+        "finding": {
+          "description": "`pillar.<name>.bar.finding`",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding",
+        "below"
+      ],
+      "type": "object"
+    },
+    "Better": {
+      "description": "`schema.better`",
+      "oneOf": [
+        {
+          "const": "higher",
+          "description": "`better.higher`",
+          "type": "string"
+        },
+        {
+          "const": "lower",
+          "description": "`better.lower`",
+          "type": "string"
+        }
+      ]
+    },
+    "Pillar": {
+      "additionalProperties": false,
+      "description": "`schema.pillar`",
+      "properties": {
+        "bar": {
+          "$ref": "#/$defs/Bar",
+          "description": "`field.pillar.bar`"
+        },
+        "id": {
+          "description": "`field.pillar.id`",
+          "type": "string"
+        },
+        "question": {
+          "description": "`pillar.<name>.question`",
+          "type": "string"
+        },
+        "weight": {
+          "description": "`field.pillar.weight`",
+          "format": "uint8",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "question",
+        "weight",
+        "bar"
+      ],
+      "type": "object"
+    },
+    "Reads": {
+      "description": "`schema.reads`",
+      "oneOf": [
+        {
+          "description": "`reads.status`",
+          "properties": {
+            "kind": {
+              "const": "status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "`reads.number`",
+          "properties": {
+            "kind": {
+              "const": "number",
+              "type": "string"
+            },
+            "pattern": {
+              "description": "`field.reads.pattern`",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "pattern"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Role": {
+      "additionalProperties": false,
+      "description": "`schema.role`",
+      "properties": {
+        "id": {
+          "description": "`field.role.id`",
+          "type": "string"
+        },
+        "pillar": {
+          "description": "`field.role.pillar`",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "pillar"
+      ],
+      "type": "object"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "description": "`schema.rule`",
+      "properties": {
+        "id": {
+          "description": "`field.rule.id`",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Signal": {
+      "additionalProperties": false,
+      "description": "`schema.signal`",
+      "properties": {
+        "better": {
+          "$ref": "#/$defs/Better",
+          "description": "`field.signal.better`"
+        },
+        "command": {
+          "description": "`field.signal.command`",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "`field.signal.id`",
+          "type": "string"
+        },
+        "needs": {
+          "description": "`signal.<id>.needs`",
+          "type": "string"
+        },
+        "pillar": {
+          "description": "`field.signal.pillar`",
+          "type": "string"
+        },
+        "reads": {
+          "$ref": "#/$defs/Reads",
+          "description": "`field.signal.reads`"
+        },
+        "unit": {
+          "$ref": "#/$defs/Unit",
+          "description": "`field.signal.unit`"
+        }
+      },
+      "required": [
+        "id",
+        "pillar",
+        "needs",
+        "command",
+        "reads",
+        "unit",
+        "better"
+      ],
+      "type": "object"
+    },
+    "Unit": {
+      "description": "`schema.unit`",
+      "oneOf": [
+        {
+          "const": "percent",
+          "description": "`unit.percent`",
+          "type": "string"
+        },
+        {
+          "const": "count",
+          "description": "`unit.count`",
+          "type": "string"
+        },
+        {
+          "const": "micro-usd",
+          "description": "`unit.micro-usd`",
+          "type": "string"
+        },
+        {
+          "const": "milliseconds",
+          "description": "`unit.milliseconds`",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`schema.template`",
+  "properties": {
+    "direction": {
+      "description": "`field.template.direction`",
+      "type": "string"
+    },
+    "id": {
+      "description": "`field.template.id`",
+      "type": "string"
+    },
+    "lang": {
+      "description": "`field.template.lang`",
+      "type": "string"
+    },
+    "pillars": {
+      "description": "`field.template.pillars`",
+      "items": {
+        "$ref": "#/$defs/Pillar"
+      },
+      "type": "array"
+    },
+    "roles": {
+      "default": [],
+      "description": "`field.template.roles`",
+      "items": {
+        "$ref": "#/$defs/Role"
+      },
+      "type": "array"
+    },
+    "rules": {
+      "default": [],
+      "description": "`field.template.rules`",
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "type": "array"
+    },
+    "signals": {
+      "default": [],
+      "description": "`field.template.signals`",
+      "items": {
+        "$ref": "#/$defs/Signal"
+      },
+      "type": "array"
+    },
+    "title": {
+      "description": "`template.title`",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "lang",
+    "direction",
+    "pillars"
+  ],
+  "title": "schema.template",
+  "type": "object"
+}

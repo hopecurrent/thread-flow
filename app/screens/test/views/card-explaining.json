@@ -1,0 +1,36 @@
+{
+  "kind": "card",
+  "number": 14,
+  "what": "Send the invitations",
+  "state": "draft",
+  "doer": {
+    "kind": "nobody"
+  },
+  "requester": {
+    "kind": "person"
+  },
+  "added": "2026-11-22T10:20:00Z",
+  "lineage": ["Run the autumn gathering"],
+  "waits_on": [],
+  "waited_by": [],
+  "ready": "ready",
+  "actions": ["withdraw"],
+  "reporting": "none",
+  "run": "idle",
+  "proposals": [],
+  "scripts": [],
+  "log": [
+    {
+      "writer": "explanation",
+      "text": "This card holds the work of sending the invitations. It is part of the gathering and has no doer yet."
+    }
+  ],
+  "log_more": 0,
+  "explaining": true,
+  "history": [],
+  "history_more": 0,
+  "brief": "",
+  "needs": [],
+  "attention": { "rows": [], "working": 0, "more": 0 },
+  "parts": []
+}

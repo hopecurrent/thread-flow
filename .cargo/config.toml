@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+# `cargo xtask...` runs the tooling crate's binary.
+[alias]
+xtask = "run --package xtask --"

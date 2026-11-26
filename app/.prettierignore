@@ -1,0 +1,8 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+package-lock.json
+generated/
+# The screens' rendered snapshots: written by the tests, byte for byte.
+screens/test/rendered/

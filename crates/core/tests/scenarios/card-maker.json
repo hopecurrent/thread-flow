@@ -1,0 +1,11 @@
+{
+  "about": "The person talks a card through with the card maker: its run starts with its own prompt, it answers, the person says more, and the draft shows its conversation.",
+  "events": [
+    { "host": { "t": "ready", "versions": "test-host 1" } },
+    { "intent": { "kind": "say", "text": "invite sixty guests to the gathering", "request": "s1" } },
+    { "host": { "t": "settled", "run": "draft-0", "ending": { "kind": "done", "text": "Which day is the gathering?" }, "spent_ms": 900 } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } },
+    { "intent": { "kind": "say", "card": 0, "text": "Saturday the 5th, in the hall", "request": "s2" } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } }
+  ]
+}

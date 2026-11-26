@@ -1,0 +1,14 @@
+{
+  "about": "The person makes a card for themself, promises it, reports it done, and accepts it; the list and the status before and after.",
+  "model": false,
+  "events": [
+    { "intent": { "kind": "show", "view": { "kind": "list" } } },
+    { "intent": { "kind": "new-card", "what": "Water the plants", "doer": "person", "waits_on": [], "request": "r1" } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } },
+    { "intent": { "kind": "move", "card": 0, "action": "promise" } },
+    { "intent": { "kind": "report", "card": 0, "result": "Every plant is watered." } },
+    { "intent": { "kind": "move", "card": 0, "action": "accept" } },
+    { "intent": { "kind": "show", "view": { "kind": "list" } } },
+    { "intent": { "kind": "show", "view": { "kind": "status" } } }
+  ]
+}

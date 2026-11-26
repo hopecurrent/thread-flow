@@ -1,0 +1,13 @@
+{
+  "model": { "profile": "PROFILE", "model": "small" },
+  "messages": [
+    { "role": "person", "parts": [{ "part": "text", "text": "Water the plants on Thursday." }] }
+  ],
+  "tools": [],
+  "shape": { "shape": "typed", "questions": [
+    { "name": "ready", "kind": "noul", "instructions": "Is this card clear enough to start?", "criteria": null },
+    { "name": "size", "kind": "choice", "instructions": "How big is it?", "criteria": { "small": "under an hour", "large": "more than an hour" } }
+  ] },
+  "sampling": { "temperature": null, "max_tokens": null, "stop": [] },
+  "preferences": { "only": [], "first": [], "zdr": true }
+}

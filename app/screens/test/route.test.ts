@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import type { ViewRef } from "../../generated/ViewRef.ts";
+import { shows, toFragment, toRef } from "../src/route.ts";
+import { cardPerson, helpModel, listEmpty, newModel } from "./views.ts";
+
+const REFS: ViewRef[] = [
+  { kind: "home" },
+  { kind: "list" },
+  { kind: "new" },
+  { kind: "help" },
+  { kind: "card", number: 0 },
+  { kind: "card", number: 5 },
+  { kind: "card", number: Number.MAX_SAFE_INTEGER },
+];
+
+test("every screen's fragment names that screen again", () => {
+  for (const ref of REFS) assert.deepEqual(toRef(toFragment(ref)), ref);
+});
+
+test("the fragments are #home, #cards, #new, #help and #card/<number>", () => {
+  assert.deepEqual(REFS.slice(0, 6).map(toFragment), [
+    "#home",
+    "#cards",
+    "#new",
+    "#help",
+    "#card/0",
+    "#card/5",
+  ]);
+});
+
+test("an empty fragment is the home screen", () => {
+  assert.deepEqual(toRef(""), { kind: "home" });
+  assert.deepEqual(toRef("#"), { kind: "home" });
+});
+
+test("a malformed fragment falls back to the home screen", () => {
+  const malformed = [
+    "#card",
+    "#card/",
+    "#card/abc",
+    "#card/-1",
+    "#card/1.5",
+    "#card/1e3",
+    "#card/007",
+    "#card/5/6",
+    "#card/ 5",
+    "#card/9007199254740993",
+    "#cards/5",
+    "#New",
+    "#help/",
+    "new",
+    "#nothing",
+  ];
+  for (const fragment of malformed) assert.deepEqual(toRef(fragment), { kind: "home" }, fragment);
+});
+
+test("a view shows on the screen of its own kind", () => {
+  assert.ok(shows({ kind: "home" }, listEmpty));
+  assert.ok(shows({ kind: "list" }, listEmpty));
+  assert.ok(shows({ kind: "new" }, newModel));
+  assert.ok(shows({ kind: "help" }, helpModel));
+  assert.ok(shows({ kind: "card", number: cardPerson.number }, cardPerson));
+});
+
+test("a view does not show on another screen", () => {
+  assert.ok(!shows({ kind: "list" }, newModel));
+  assert.ok(!shows({ kind: "new" }, listEmpty));
+  assert.ok(!shows({ kind: "card", number: 8 }, listEmpty));
+  assert.ok(!shows({ kind: "list" }, cardPerson));
+});
+
+test("a card's view does not show on another card's screen", () => {
+  assert.ok(!shows({ kind: "card", number: cardPerson.number + 1 }, cardPerson));
+});
+
+test("a view that is not a screen shows nowhere", () => {
+  assert.ok(!shows({ kind: "list" }, { kind: "changed" }));
+});

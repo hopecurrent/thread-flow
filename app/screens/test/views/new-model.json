@@ -1,0 +1,12 @@
+{
+  "kind": "new",
+  "text_bytes": 1000,
+  "candidates": [
+    { "number": 8, "what": "Choose the room for the gathering", "state": "requested" },
+    { "number": 12, "what": "Draft the invitation", "state": "promised" },
+    { "number": 13, "what": "Collect the replies", "state": "countered" }
+  ],
+  "waits_on_most": 2,
+  "character": "idle",
+  "attention": { "rows": [], "working": 0, "more": 0 }
+}

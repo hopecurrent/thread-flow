@@ -1,0 +1,14 @@
+{
+  "about": "A character's card that waits on a person's card: it does not start while it waits, the list says it waits, and its run starts once the person's card is accepted.",
+  "events": [
+    { "host": { "t": "ready", "versions": "test-host 1" } },
+    { "intent": { "kind": "new-card", "what": "Book the hall", "doer": "person", "waits_on": [], "request": "r1" } },
+    { "intent": { "kind": "new-card", "what": "Send the invitations", "doer": "character", "waits_on": [0], "request": "r2" } },
+    { "intent": { "kind": "show", "view": { "kind": "list" } } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 1 } } },
+    { "intent": { "kind": "move", "card": 0, "action": "promise" } },
+    { "intent": { "kind": "report", "card": 0, "result": "The hall is booked for Saturday." } },
+    { "intent": { "kind": "move", "card": 0, "action": "accept" } },
+    { "intent": { "kind": "show", "view": { "kind": "list" } } }
+  ]
+}

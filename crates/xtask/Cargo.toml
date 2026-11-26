@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+# xtask: thread-flow's tooling. The build, the tests, the lint and the full
+# run, as Rust commands: `cargo xtask build`, `cargo xtask test`,
+# `cargo xtask lint`, `cargo xtask check`.
+[package]
+name = "xtask"
+description = "thread-flow's tooling: build, test, lint and the full run"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "xtask"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+insta.workspace = true

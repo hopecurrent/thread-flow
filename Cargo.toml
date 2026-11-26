@@ -1,0 +1,68 @@
+# thread-flow's one Cargo workspace: the task model,
+# the core crate, the core program, the shell, and the tooling, with one lock
+# file and one target folder. `cargo xtask build` builds them in order.
+[workspace]
+resolver = "3"
+members = ["crates/tasks", "crates/core", "crates/program", "crates/inference-providers", "crates/rubric", "crates/xtask", "app/src-tauri"]
+
+[workspace.package]
+version = "0.0.3"
+edition = "2024"
+# A floor, not a pin: an older compiler is refused, a newer one is used.
+rust-version = "1.97.1"
+license = "LicenseRef-Proprietary"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+let_underscore_must_use = "deny"
+
+[workspace.dependencies]
+thread-flow = { path = "crates/tasks" }
+thread-flow-core = { path = "crates/core" }
+thread-flow-program = { path = "crates/program" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+ts-rs = { version = "12.0.1", features = ["serde-json-impl"] }
+humantime = "2.4.0"
+base64 = "0.23.1"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "sync", "net", "time"] }
+axum = "0.8.9"
+tower-http = { version = "0.7.1", features = ["fs"] }
+tokio-stream = { version = "0.1.19", features = ["sync"] }
+tower = { version = "0.5", features = ["util"] }
+getrandom = "0.4.3"
+globset = "0.4.21"
+regex = "1.13.2"
+tracing-appender = "0.2.5"
+futures = "0.3.34"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "charset"] }
+rstest = "0.29.0"
+insta = { version = "1.49.0", features = ["json"] }
+proptest = "1.12.0"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json", "registry", "std"] }
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+schemars = { version = "1.2.3", features = ["derive"] }
+toml = "1.2.3"
+tauri = { version = "2", features = [] }
+tauri-build = { version = "2", features = [] }
+
+# The dev build is the one made on every save, so it trades some debugger
+# depth for speed. `line-tables-only` keeps the line numbers a backtrace and a
+# stepper need and drops the variable and type tables, which are the bulk of
+# a debug binary's `__LINKEDIT` and the part the linker walks on every link.
+# The dependencies get no debug info at all: they are most of the tree (tauri,
+# tokio, the model hosts), they are rarely stepped into, and their symbols are
+# most of what the shell's 85 MB dev binary and 676 MB staticlib carry. Their
+# sources are still there when a dependency needs reading. Incremental and the
+# 256 codegen units are cargo's dev defaults; the flags here only take away.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

@@ -1,0 +1,26 @@
+# Design
+
+Thread Flow's design. This folder says what the system is shaped like and why. It does not define
+required behaviour; `specs/` does.
+
+## Read in this order
+
+1. `architecture.md` — the shape of the system.
+2. `glossary.md` — the words the design depends on.
+3. `decisions/` — the choices behind the shape, one per file.
+4. `../roadmap/0.0.0-first-slice.md` — what ships first.
+
+## Status
+
+Seed, 2026-11-26. This captures the decisions agreed in conversation. None of the new parts is
+built yet.
+
+## Rules
+
+- The architecture changes in place as the system changes.
+- A decision is an ADR, numbered and append-only. A changed decision gets a new ADR that
+  supersedes the old one; the old one stays.
+- Design explains. Specs require. Roadmap schedules. Do not make one do another's job.
+- Every ADR names the parts it affects and the specs it expects to change.
+- A diagram is text first. Prefer Mermaid; add a rendered image only when it carries something
+  text cannot.

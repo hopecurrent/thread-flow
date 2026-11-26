@@ -1,0 +1,30 @@
+# The undertaking's rubric: its pillars, their weights and bars, the rules and
+# roles it defines, and the words a person reads. The core
+# holds none of it: an undertaking brings its own template, and ISO/IEC 25010 is
+# the first one (templates/iso-25010/).
+[package]
+name = "thread-flow-rubric"
+description = "the undertaking's rubric: its pillars, rules and roles, the schema by schemars, and its catalog of words"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "rubric"
+
+[lints]
+workspace = true
+
+[dependencies]
+thread-flow.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+ts-rs.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+rstest.workspace = true

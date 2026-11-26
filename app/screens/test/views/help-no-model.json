@@ -1,0 +1,7 @@
+{
+  "kind": "help",
+  "version": "0.1.0",
+  "text_bytes": 1000,
+  "characters_most": 1,
+  "permissions": [{ "action": "call-ai", "permission": "never" }]
+}

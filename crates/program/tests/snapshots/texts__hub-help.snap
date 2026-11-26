@@ -1,0 +1,55 @@
+---
+source: crates/program/tests/texts.rs
+expression: HELP
+---
+thread-flow-hub: thread-flow's hub.
+
+Usage: thread-flow-hub [OPTIONS]
+
+Options:
+  --data DIR         Where the records are kept. Default: the person's data
+                     folder for thread-flow on this system.
+  --folder DIR       The working folder characters may read and change.
+                     Default: DATA/work.
+  --port N           The port of the core protocol, on 127.0.0.1. Default: 1421.
+  --screens DIR      The built screens to serve. Default: none served.
+  --node PATH        The Node program that runs the sandbox runtime.
+                     Default: node.
+  --sandbox FILE     The sandbox runtime's entry file. A card's local scripts
+                     run inside it, and with none given they are refused.
+  --script-read DIR  A folder a card's local scripts may read, besides the
+                     working folder, such as a toolchain's. Scripts run
+                     only with --sandbox. May be given more than once.
+  --model NAME       The model characters use: PROVIDER/MODEL, as rig's catalog
+                     names it. The provider's key comes from its variable in
+                     the environment, such as ANTHROPIC_API_KEY. Default:
+                     $THREAD_FLOW_MODEL, or none, and then no character runs.
+  --character NAME   The name of the person's character. Default: character.
+  --allow-origin URL An origin, besides the program's own and the shell's,
+                     whose pages may use the core protocol: a developer's server
+                     for the screens. May be given more than once.
+  --log LEVEL        How much the log says, on standard error and in a file
+                     a day in DATA/logs: error, warn, info or verbose. Each
+                     level shows the levels before it. Default: warn. Each
+                     line is one JSON object.
+  --network          Log every network access as well: the core protocol's
+                     listener and each request it serves, and each HTTP
+                     request a character's model makes.
+                     Never a header, a query string or a body.
+  --tape             Keep a tape of everything that crosses the core's edge,
+                     in DATA/tapes, for a test to replay: each event, each
+                     call through a port with its answer, and each view.
+                     It holds what the person and the models wrote.
+  --migrate          Bring the store in DATA forward to the shape this build
+                     holds, keeping a copy of it as it was beside it, and
+                     exit. A start does the same by itself; this does it
+                     ahead of time.
+  -h, --help         Print this help.
+  -V, --version      Print the version.
+
+The core protocol takes intents only from a screen that shows its token. The
+program makes a token at each start and keeps it in DATA/protocol.token,
+unless THREAD_FLOW_TOKEN in the environment holds one of 32 characters or more.
+
+Exit status: 0 after a clean stop, 2 for a bad command line, and 3 when the
+program cannot start.

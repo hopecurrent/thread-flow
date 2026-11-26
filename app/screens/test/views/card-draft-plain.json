@@ -1,0 +1,46 @@
+{
+  "kind": "card",
+  "number": 10,
+  "what": "Invite sixty guests",
+  "state": "draft",
+  "doer": { "kind": "nobody" },
+  "requester": { "kind": "person" },
+  "added": "2026-11-22T11:00:00Z",
+  "lineage": [],
+  "waits_on": [],
+  "waited_by": [],
+  "ready": "ready",
+  "actions": ["withdraw"],
+  "reporting": "none",
+  "run": "idle",
+  "proposals": [],
+  "scripts": [],
+  "log": [{ "writer": "person", "text": "invite sixty guests to the gathering" }],
+  "log_more": 0,
+  "explaining": false,
+  "history": [
+    {
+      "at": "2026-11-22T11:00:00Z",
+      "who": { "kind": "person" },
+      "event": { "kind": "drafted" },
+      "doer_event": false
+    }
+  ],
+  "history_more": 0,
+  "brief": "",
+  "needs": [],
+  "draft": {
+    "thinking": false,
+    "suggestion": {
+      "doer": { "kind": "person" },
+      "reason": "the only one who can, and free now",
+      "others": [],
+      "filtered": []
+    },
+    "picked": { "kind": "nobody" },
+    "ready": false,
+    "parts": []
+  },
+  "attention": { "rows": [], "working": 0, "more": 0 },
+  "parts": []
+}

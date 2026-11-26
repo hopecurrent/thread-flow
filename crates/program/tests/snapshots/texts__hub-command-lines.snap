@@ -1,0 +1,197 @@
+---
+source: crates/program/tests/texts.rs
+expression: said
+---
+$ thread-flow-hub  (on macos, with {})
+Options {
+    data: "/home/p/Library/Application Support/thread-flow",
+    folder: None,
+    port: 1421,
+    screens: None,
+    node: "node",
+    sandbox: None,
+    script_reads: [],
+    model: None,
+    character: "character",
+    origins: [],
+    token: None,
+    log: Warn,
+    network: false,
+    tape: false,
+    migrate: false,
+}
+
+$ thread-flow-hub  (on linux, with {})
+Options {
+    data: "/home/p/.local/share/thread-flow",
+    folder: None,
+    port: 1421,
+    screens: None,
+    node: "node",
+    sandbox: None,
+    script_reads: [],
+    model: None,
+    character: "character",
+    origins: [],
+    token: None,
+    log: Warn,
+    network: false,
+    tape: false,
+    migrate: false,
+}
+
+$ thread-flow-hub  (on windows, with {"APPDATA": "C:\\Users\\p\\AppData\\Roaming"})
+Options {
+    data: "C:\\Users\\p\\AppData\\Roaming/thread-flow",
+    folder: None,
+    port: 1421,
+    screens: None,
+    node: "node",
+    sandbox: None,
+    script_reads: [],
+    model: None,
+    character: "character",
+    origins: [],
+    token: None,
+    log: Warn,
+    network: false,
+    tape: false,
+    migrate: false,
+}
+
+$ thread-flow-hub  (on macos, with {"THREAD_FLOW_MODEL": "anthropic/claude-sonnet-4-6"})
+Options {
+    data: "/home/p/Library/Application Support/thread-flow",
+    folder: None,
+    port: 1421,
+    screens: None,
+    node: "node",
+    sandbox: None,
+    script_reads: [],
+    model: Some(
+        Model {
+            provider: "anthropic",
+            model: "claude-sonnet-4-6",
+        },
+    ),
+    character: "character",
+    origins: [],
+    token: None,
+    log: Warn,
+    network: false,
+    tape: false,
+    migrate: false,
+}
+
+$ thread-flow-hub --data /d --folder /w --port 1430 --log verbose --network (on macos, with {})
+Options {
+    data: "/d",
+    folder: Some(
+        "/w",
+    ),
+    port: 1430,
+    screens: None,
+    node: "node",
+    sandbox: None,
+    script_reads: [],
+    model: None,
+    character: "character",
+    origins: [],
+    token: None,
+    log: Verbose,
+    network: true,
+    tape: false,
+    migrate: false,
+}
+
+$ thread-flow-hub --model openrouter/anthropic/claude-sonnet-4.6 --character wren (on macos, with {})
+Options {
+    data: "/home/p/Library/Application Support/thread-flow",
+    folder: None,
+    port: 1421,
+    screens: None,
+    node: "node",
+    sandbox: None,
+    script_reads: [],
+    model: Some(
+        Model {
+            provider: "openrouter",
+            model: "anthropic/claude-sonnet-4.6",
+        },
+    ),
+    character: "wren",
+    origins: [],
+    token: None,
+    log: Warn,
+    network: false,
+    tape: false,
+    migrate: false,
+}
+
+$ thread-flow-hub --sandbox /s/cli.js --script-read /home/p/.cargo (on macos, with {})
+Options {
+    data: "/home/p/Library/Application Support/thread-flow",
+    folder: None,
+    port: 1421,
+    screens: None,
+    node: "node",
+    sandbox: Some(
+        "/s/cli.js",
+    ),
+    script_reads: [
+        "/home/p/.cargo",
+    ],
+    model: None,
+    character: "character",
+    origins: [],
+    token: None,
+    log: Warn,
+    network: false,
+    tape: false,
+    migrate: false,
+}
+
+$ thread-flow-hub --allow-origin http://localhost:1420 (on macos, with {})
+Options {
+    data: "/home/p/Library/Application Support/thread-flow",
+    folder: None,
+    port: 1421,
+    screens: None,
+    node: "node",
+    sandbox: None,
+    script_reads: [],
+    model: None,
+    character: "character",
+    origins: [
+        "http://localhost:1420",
+    ],
+    token: None,
+    log: Warn,
+    network: false,
+    tape: false,
+    migrate: false,
+}
+
+$ thread-flow-hub --help (on macos, with {})
+Help
+
+$ thread-flow-hub -V (on macos, with {})
+Version
+
+$ thread-flow-hub --port high (on macos, with {})
+error: --port "high" is not a port
+
+$ thread-flow-hub --port (on macos, with {})
+error: --port needs a value
+
+$ thread-flow-hub --log loud (on macos, with {})
+error: --log "loud" is not error, warn, info or verbose
+
+$ thread-flow-hub --model no-slash (on macos, with {})
+error: the model "no-slash" is not PROVIDER/MODEL
+
+$ thread-flow-hub --allow-origin localhost (on macos, with {})
+error: --allow-origin "localhost" is not an origin, or is one too many
+
+$ thread-flow-hub --fly (on macos, with {})
+error: unknown option "--fly"; try --help

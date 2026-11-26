@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! What one host states about itself, as data. The base
+//! holds what every host has; a quirk lives in the host's own profile and
+//! nowhere else.
+
+use serde::{Deserialize, Serialize};
+
+/// The wire a host speaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Api {
+    /// OpenAI's chat completions, which most hosts speak.
+    ChatCompletions,
+    /// OpenRouter's typed decisions, which answers questions with
+    /// probabilities instead of words.
+    Decisions,
+}
+
+/// The differences a host states. Every field names one thing, and a host
+/// that departs from the wire states it here.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Quirks {
+    /// Whether the host streams an answer.
+    pub streams: bool,
+    /// Whether the host takes a temperature; a host that manages it says no.
+    pub temperature: bool,
+    /// Whether the host takes a JSON schema for the answer's shape.
+    pub json_schema: bool,
+    /// Whether the host takes the serving preferences, as OpenRouter does.
+    pub preferences: bool,
+}
+
+/// One host: where it is, which wire it speaks, and what it states about
+/// itself. The credential stays with the adapter that sends, never here.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Profile {
+    /// The name a call uses to reach this host.
+    pub name: String,
+    /// Where the host is, such as `https://openrouter.ai/api/v1`.
+    pub base_url: String,
+    /// Which wire the host speaks.
+    pub api: Api,
+    /// The model ids this host serves, when the profile states them.
+    #[serde(default)]
+    pub models: Vec<String>,
+    /// The environment variables a key may come from, the first one set
+    /// winning. The program reads them; this crate never does.
+    #[serde(default)]
+    pub key_env: Vec<String>,
+    /// The environment variables where the host's address may come from, the
+    /// first one set winning. A local host's address is the person's to set.
+    #[serde(default)]
+    pub base_env: Vec<String>,
+    /// What the host states about itself.
+    pub quirks: Quirks,
+}
+
+/// Why a profile was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BadProfile {
+    /// The profile states no name.
+    NoName,
+    /// The profile states no base URL.
+    NoBase,
+    /// The text is not a profile.
+    NotAProfile(String),
+}
+
+impl Profile {
+    /// The profile a file states.
+    ///
+    /// # Errors
+    ///
+    /// [`BadProfile`] when the text is not a profile, or names no host or no
+    /// place to reach it.
+    pub fn from_json(text: &str) -> Result<Profile, BadProfile> {
+        let profile: Profile = serde_json::from_str(text)
+            .map_err(|err| BadProfile::NotAProfile(format!("a profile's JSON: {err}")))?;
+        profile.check()?;
+        Ok(profile)
+    }
+
+    /// The profile as JSON, for a picker or a test.
+    ///
+    /// # Errors
+    ///
+    /// Words for a profile the JSON writer refuses.
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|err| format!("a profile as JSON: {err}"))
+    }
+
+    /// Whether the profile names its host and where to reach it.
+    ///
+    /// # Errors
+    ///
+    /// [`BadProfile::NoName`] or [`BadProfile::NoBase`].
+    pub fn check(&self) -> Result<(), BadProfile> {
+        if self.name.trim().is_empty() {
+            return Err(BadProfile::NoName);
+        }
+        if self.base_url.trim().is_empty() {
+            return Err(BadProfile::NoBase);
+        }
+        Ok(())
+    }
+}

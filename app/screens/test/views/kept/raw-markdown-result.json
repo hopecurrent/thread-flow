@@ -1,0 +1,51 @@
+{
+  "kind": "card",
+  "number": 4,
+  "what": "Show the markdown",
+  "state": "reported-done",
+  "doer": {
+    "kind": "character",
+    "name": "character"
+  },
+  "requester": {
+    "kind": "person"
+  },
+  "result": "## Result\n\n**Thread Flow** renders markdown safely.\n\n- one card\n- two cards\n\n| name | value |\n|---|---|\n| cards | 3 |\n\n`thread-flow-hub` is a binary.\n\n```rust\nfn main() {}\n```\n",
+  "added": "2026-11-25T00:38:40Z",
+  "lineage": [],
+  "waits_on": [],
+  "waited_by": [],
+  "owed": "yes-to-work",
+  "ready": "ready",
+  "actions": ["accept", "reject"],
+  "reporting": "none",
+  "run": "idle",
+  "proposals": [],
+  "scripts": [],
+  "log": [
+    {
+      "writer": "person",
+      "text": "show me markdown"
+    },
+    {
+      "writer": "character",
+      "text": "Here is the result."
+    },
+    {
+      "writer": "check",
+      "text": "The task: Show the markdown"
+    }
+  ],
+  "log_more": 0,
+  "explaining": false,
+  "history": [],
+  "history_more": 0,
+  "brief": "A short markdown sample to keep the renderer honest.",
+  "needs": [],
+  "attention": {
+    "rows": [],
+    "working": 0,
+    "more": 0
+  },
+  "parts": []
+}

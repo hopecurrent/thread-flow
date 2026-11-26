@@ -1,0 +1,17 @@
+---
+source: crates/core/tests/protocol.rs
+expression: view
+---
+{
+  "kind": "help",
+  "version": "0.1.0",
+  "text_bytes": 1000,
+  "characters_most": 2,
+  "permissions": [
+    {
+      "action": "call-ai",
+      "permission": "alone"
+    }
+  ],
+  "model": "anthropic/claude-x"
+}

@@ -1,0 +1,16 @@
+{
+  "model": { "profile": "PROFILE", "model": "small" },
+  "messages": [
+    { "role": "system", "parts": [{ "part": "text", "text": "You do one task." }] },
+    { "role": "person", "parts": [{ "part": "text", "text": "The task: tidy notes.md" }] },
+    { "role": "model", "parts": [{ "part": "text", "text": "I will read it." }, { "part": "call", "id": "c1", "name": "read", "arguments": { "path": "notes.md" } }] },
+    { "role": "tool", "parts": [{ "part": "result", "call": "c1", "content": "- milk\n- eggs\n", "error": false }] }
+  ],
+  "tools": [
+    { "name": "read", "purpose": "Read a file in the working folder.", "arguments": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] } },
+    { "name": "write", "purpose": "Write a file in the working folder.", "arguments": { "type": "object", "properties": { "path": { "type": "string" }, "content": { "type": "string" } }, "required": ["path", "content"] } }
+  ],
+  "shape": { "shape": "text" },
+  "sampling": { "temperature": null, "max_tokens": null, "stop": [] },
+  "preferences": { "only": [], "first": [], "zdr": false }
+}

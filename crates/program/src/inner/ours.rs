@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! thread-flow's own run loop over the inference port:
+//! call the model, run the tools it asks for, ask the core at every step, and
+//! keep every message in the session. rig's loop did this before, and this
+//! one keeps the same port and the same contract.
+
+use super::{Edges, Loop, LoopRequest, Ran, Stop, pi, steps};
+use futures::future::BoxFuture;
+use inference_providers::{
+    Call, Message, Model, Part, Preferences, Providers, Role, Sampling, Shape, Turn,
+};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Instant, SystemTime};
+use thread_flow::usage::{MicroUsd, ModelUse, Priced};
+use thread_flow_core::host::{Ending, Tool};
+
+/// The most model requests one run may make, which the core sets too.
+pub const TURNS_MOST: usize = 1_000;
+
+/// thread-flow's loop, over whatever the program hands in for a host.
+#[derive(Clone)]
+pub struct Ours {
+    providers: Arc<dyn Providers>,
+}
+
+impl Ours {
+    /// The loop over `providers`.
+    #[must_use]
+    pub fn new(providers: Arc<dyn Providers>) -> Ours {
+        Ours { providers }
+    }
+}
+
+impl Loop for Ours {
+    fn run(
+        &self,
+        request: LoopRequest,
+        edges: Arc<dyn Edges>,
+        stop: Stop,
+    ) -> BoxFuture<'static, Ran> {
+        let providers = Arc::clone(&self.providers);
+        Box::pin(async move { ran(providers.as_ref(), request, edges.as_ref(), &stop).await })
+    }
+}
+
+/// The session a run keeps: its entries, in the format the core reads, and
+/// the header a new session opens with.
+struct Session {
+    entries: Vec<serde_json::Value>,
+    opening: Option<serde_json::Value>,
+    next: u64,
+}
+
+impl Session {
+    fn new(request: &LoopRequest) -> Session {
+        let had_header = request
+            .entries
+            .iter()
+            .any(|entry| entry.get("type").and_then(serde_json::Value::as_str) == Some("session"));
+        Session {
+            entries: request.entries.clone(),
+            opening: (!had_header).then(|| {
+                serde_json::json!({
+                    "type": "session",
+                    "version": pi::VERSION,
+                    "id": request.run,
+                    "timestamp": humantime::format_rfc3339(SystemTime::now()).to_string(),
+                    "cwd": request.cwd.display().to_string(),
+                })
+            }),
+            next: 0,
+        }
+    }
+
+    /// The entries so far, as the core reads them.
+    fn kept(&self) -> Vec<serde_json::Value> {
+        self.entries.clone()
+    }
+
+    /// Keeps `message` as the next entry, and tells the core.
+    fn keep(&mut self, message: &Message, edges: &dyn Edges) -> Result<(), String> {
+        self.next += 1;
+        let id = format!("m{}", self.next);
+        let at = u64::try_from(
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis()),
+        )
+        .unwrap_or(0);
+        for entry in pi::entries(message, at, &id) {
+            self.entries.push(entry.clone());
+            edges
+                .entry(entry)
+                .map_err(|why| format!("a session entry could not be kept: {why}"))?;
+        }
+        Ok(())
+    }
+}
+
+async fn ran(
+    providers: &dyn Providers,
+    request: LoopRequest,
+    edges: &dyn Edges,
+    stop: &Stop,
+) -> Ran {
+    if stop.is_stopped() {
+        return Ran::stopped(0);
+    }
+    let mut session = Session::new(&request);
+    if let Some(header) = session.opening.take()
+        && let Err(why) = edges.entry(header)
+    {
+        return Ran::failed(format!("a session entry could not be kept: {why}"), 0);
+    }
+    if let Err(why) = session.keep(&Message::text(Role::Person, &request.prompt), edges) {
+        return Ran::failed(why, 0);
+    }
+    let mut spent = 0_u64;
+    for _ in 0..TURNS_MOST {
+        if stop.is_stopped() {
+            return Ran::stopped(spent);
+        }
+        let context = match edges.context(session.kept()).await {
+            Ok(messages) => messages,
+            Err(why) => return Ran::failed(why, spent),
+        };
+        let call = Call {
+            model: Model {
+                profile: request.model.provider.clone(),
+                model: request.model.model.clone(),
+            },
+            messages: pi::messages(&context),
+            tools: steps::defs(&request.tools),
+            shape: Shape::Text,
+            sampling: Sampling::default(),
+            preferences: Preferences::default(),
+        };
+        let started = Instant::now();
+        let answer = tokio::select! {
+            answer = providers.call(call, inference_providers::Stop::new()) => Some(answer),
+            () = stop.stopped() => None,
+        };
+        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        spent += ms;
+        let turn = match answer {
+            None => return Ran::stopped(spent),
+            Some(Err(why)) => return Ran::failed(why.why().to_owned(), spent),
+            Some(Ok(turn)) => turn,
+        };
+        let named = format!("{}/{}", request.model.provider, request.model.model);
+        if let Err(why) = edges.used(measured(&named, ms, &turn)) {
+            return Ran::failed(format!("a request's use could not be told: {why}"), spent);
+        }
+        if let Err(why) = session.keep(&answered(&turn), edges) {
+            return Ran::failed(why, spent);
+        }
+        if turn.tool_calls.is_empty() {
+            return Ran {
+                ending: Ending::Done {
+                    text: turn.text.unwrap_or_default(),
+                },
+                spent_ms: spent,
+            };
+        }
+        let mut ended = false;
+        for call in &turn.tool_calls {
+            let result = one_call(edges, stop, &request.cwd, &request.tools, call).await;
+            ended |= result.ends_turn;
+            let message = Message {
+                role: Role::Tool,
+                parts: vec![Part::Result {
+                    call: call.id.clone(),
+                    content: result.said,
+                    error: result.failed,
+                }],
+            };
+            if let Err(why) = session.keep(&message, edges) {
+                return Ran::failed(why, spent);
+            }
+            if stop.is_stopped() {
+                return Ran::stopped(spent);
+            }
+        }
+        if ended {
+            // A card maker's question ends the turn.
+            return Ran {
+                ending: Ending::Done {
+                    text: String::new(),
+                },
+                spent_ms: spent,
+            };
+        }
+    }
+    Ran::failed(
+        String::from("the run made more model requests than a run may"),
+        spent,
+    )
+}
+
+/// What one answered request used. The cost is
+/// what the host billed when its reply says; when it says nothing, the cost
+/// is unknown, and the core's model table supplies the list price later.
+fn measured(model: &str, ms: u64, turn: &Turn) -> ModelUse {
+    let priced = match turn.usage.cost.and_then(MicroUsd::from_usd) {
+        Some(billed) => Priced::Billed(billed),
+        None => Priced::Unknown,
+    };
+    ModelUse {
+        model: model.to_owned(),
+        served_by: turn.usage.provider.clone(),
+        tier: turn.usage.tier.clone(),
+        usage: thread_flow::usage::Usage {
+            ms,
+            input_tokens: turn.usage.input,
+            output_tokens: turn.usage.output,
+            cached_input_tokens: turn.usage.cached_input,
+            reasoning_tokens: turn.usage.reasoning,
+            ..thread_flow::usage::Usage::one(priced)
+        },
+    }
+}
+
+/// What the model said, as the session keeps it.
+fn answered(turn: &Turn) -> Message {
+    let mut parts = Vec::new();
+    if let Some(text) = turn.text.as_ref().filter(|text| !text.is_empty()) {
+        parts.push(Part::Text { text: text.clone() });
+    }
+    for call in &turn.tool_calls {
+        parts.push(Part::Call(call.clone()));
+    }
+    Message {
+        role: Role::Model,
+        parts,
+    }
+}
+
+/// One tool call's result, whether it failed, and whether it ends the turn.
+struct Called {
+    said: String,
+    failed: bool,
+    ends_turn: bool,
+}
+
+impl Called {
+    /// A call that failed, with words for the model.
+    fn failed(said: String) -> Called {
+        Called {
+            said,
+            failed: true,
+            ends_turn: false,
+        }
+    }
+}
+
+/// One tool call: the core's check, then the tool, its error said as one.
+async fn one_call(
+    edges: &dyn Edges,
+    stop: &Stop,
+    cwd: &Path,
+    tools: &[Tool],
+    call: &inference_providers::ToolCall,
+) -> Called {
+    let Some(tool) = steps::tool_of(&call.name) else {
+        return Called::failed(format!("error: no tool named {}", call.name));
+    };
+    if !tools.contains(&tool) {
+        return Called::failed(format!("error: no tool named {}", call.name));
+    }
+    match edges.permit(&call.name, &call.arguments).await {
+        Ok(None) => {}
+        Ok(Some(reason)) | Err(reason) => {
+            return Called::failed(format!("error: {reason}"));
+        }
+    }
+    if stop.is_stopped() {
+        return Called::failed(String::from("error: the run was stopped"));
+    }
+    let (said, failed) = steps::call(edges, cwd, &call.name, &call.arguments).await;
+    Called {
+        said,
+        failed,
+        ends_turn: ends_turn(tool) && !failed,
+    }
+}
+
+/// Whether a call ends the turn: the card maker's question does, because the
+/// core waits for the person's answer. `ready` does not, so the maker goes on
+/// to say what it has.
+#[must_use]
+pub fn ends_turn(tool: Tool) -> bool {
+    matches!(tool, Tool::Ask)
+}
+
+/// Whether a tool is a card maker's, which ends the turn.
+#[must_use]
+pub fn card_maker(tool: Tool) -> bool {
+    matches!(tool, Tool::Draft | Tool::Parts | Tool::Ask | Tool::Ready)
+}

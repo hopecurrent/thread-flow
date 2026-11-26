@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! One live hub from this worktree: `cargo xtask live [OPTIONS] [-- HUB_ARGS]`;
+//! and the app, the Tauri shell with the core in its own process: `cargo
+//! xtask app [OPTIONS]`, which takes the same options but a port, since the
+//! app listens on none.
+//! It builds the program and the screens, gives the instance its own port and
+//! data folder, and runs `thread-flow-hub` in the foreground, so Ctrl-C stops
+//! it and the trace shows on standard error. The provider keys reach the hub
+//! from the environment it inherits; this command neither reads nor sets one.
+
+use crate::run::Failed;
+use std::fs;
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// The usage of `cargo xtask live`.
+pub const USAGE: &str = "usage: cargo xtask live [--name N] [--port P] [--model M] \
+[--folder DIR] [--log LEVEL] [--network] [--tape] [--no-build] [--plan] [-- HUB_ARGS...]";
+
+/// The usage of `cargo xtask app`.
+pub const APP_USAGE: &str = "usage: cargo xtask app [--name N] [--model M] [--folder DIR] \
+[--log LEVEL] [--network] [--dump] [--tape] [--no-build] [--plan]";
+
+/// Vite's port, which a hub never takes.
+const VITE_PORT: u16 = 1420;
+
+/// The token file the hub writes in its data folder at each start.
+const TOKEN: &str = "protocol.token";
+
+/// The sandbox runtime's entry file, under the worktree.
+const SANDBOX: &str = "app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js";
+
+/// What `cargo xtask live` was asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Options {
+    /// The instance's name: `live` uses `~/thread-flow-data`, any other
+    /// name `~/thread-flow-data-NAME`.
+    pub name: String,
+    /// The core protocol's port.
+    pub port: u16,
+    /// The model, or none to leave the hub's own default.
+    pub model: Option<String>,
+    /// The working folder, or none for the worktree.
+    pub folder: Option<PathBuf>,
+    /// The log's level.
+    pub log: String,
+    /// Whether the log holds every network access.
+    pub network: bool,
+    /// Whether the app's screens dump each page they draw.
+    pub dump: bool,
+    /// Whether the core keeps a tape of its edge.
+    pub tape: bool,
+    /// Whether to build the program and the screens first.
+    pub build: bool,
+    /// Whether to print the command and run nothing.
+    pub plan: bool,
+    /// Words passed to the hub as they are.
+    pub rest: Vec<String>,
+}
+
+impl Default for Options {
+    fn default() -> Options {
+        Options {
+            name: String::from("live"),
+            port: 1421,
+            model: None,
+            folder: None,
+            log: String::from("info"),
+            network: false,
+            dump: false,
+            tape: false,
+            build: true,
+            plan: false,
+            rest: Vec::new(),
+        }
+    }
+}
+
+/// Reads the arguments after `live`.
+pub fn parse(args: &[String]) -> Result<Options, Failed> {
+    let mut options = Options::default();
+    let mut words = args.iter();
+    while let Some(word) = words.next() {
+        let mut value = || {
+            words
+                .next()
+                .cloned()
+                .ok_or_else(|| Failed::new(format!("xtask live: {word} needs a value\n{USAGE}"), 2))
+        };
+        match word.as_str() {
+            "--name" => options.name = value()?,
+            "--port" => {
+                let text = value()?;
+                options.port = text
+                    .parse()
+                    .map_err(|_| Failed::new(format!("xtask live: '{text}' is not a port"), 2))?;
+            }
+            "--model" => options.model = Some(value()?),
+            "--folder" => options.folder = Some(PathBuf::from(value()?)),
+            "--log" => options.log = value()?,
+            "--network" => options.network = true,
+            "--dump" => options.dump = true,
+            "--tape" => options.tape = true,
+            "--no-build" => options.build = false,
+            "--plan" => options.plan = true,
+            "--" => {
+                options.rest = words.by_ref().cloned().collect();
+            }
+            other => {
+                return Err(Failed::new(
+                    format!("xtask live: no option '{other}'\n{USAGE}"),
+                    2,
+                ));
+            }
+        }
+    }
+    if options.port == VITE_PORT {
+        return Err(Failed::new(
+            format!("xtask live: {VITE_PORT} is Vite's port; choose 1421 or above"),
+            2,
+        ));
+    }
+    if options.name.is_empty() || options.name.contains('/') {
+        return Err(Failed::new(
+            format!(
+                "xtask live: '{}' is not a name for a data folder",
+                options.name
+            ),
+            2,
+        ));
+    }
+    Ok(options)
+}
+
+/// The instance's data folder under `home`.
+#[must_use]
+pub fn data_folder(home: &Path, name: &str) -> PathBuf {
+    if name == "live" {
+        home.join("thread-flow-data")
+    } else {
+        home.join(format!("thread-flow-data-{name}"))
+    }
+}
+
+/// The hub's arguments for `options`, with the worktree at `root`, the
+/// person's home at `home`, and the sandbox runtime when the desk has it.
+#[must_use]
+pub fn hub_args(
+    options: &Options,
+    root: &Path,
+    home: &Path,
+    sandbox: Option<&Path>,
+) -> Vec<String> {
+    let folder = options.folder.clone().unwrap_or_else(|| root.to_path_buf());
+    let mut args = vec![
+        String::from("--data"),
+        data_folder(home, &options.name).display().to_string(),
+        String::from("--folder"),
+        folder.display().to_string(),
+        String::from("--port"),
+        options.port.to_string(),
+        String::from("--screens"),
+        root.join("app/screens/dist").display().to_string(),
+        String::from("--log"),
+        options.log.clone(),
+    ];
+    if let Some(sandbox) = sandbox {
+        args.push(String::from("--sandbox"));
+        args.push(sandbox.display().to_string());
+        // A card's build reads the Rust toolchain.
+        args.extend([".cargo", ".rustup"].iter().flat_map(|dir| {
+            [
+                String::from("--script-read"),
+                home.join(dir).display().to_string(),
+            ]
+        }));
+    }
+    if let Some(model) = &options.model {
+        args.push(String::from("--model"));
+        args.push(model.clone());
+    }
+    if options.network {
+        args.push(String::from("--network"));
+    }
+    if options.tape {
+        args.push(String::from("--tape"));
+    }
+    args.extend(options.rest.iter().cloned());
+    args
+}
+
+/// The worktree's root: two folders above this crate's manifest.
+pub fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+}
+
+/// Runs `cargo xtask live`.
+pub fn live(args: &[String]) -> Result<(), Failed> {
+    let options = parse(args)?;
+    if options.dump {
+        return Err(Failed::new(
+            format!("xtask live: only the app dumps its screens; see cargo xtask app\n{USAGE}"),
+            2,
+        ));
+    }
+    let root = root();
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| Failed::new("xtask live: HOME is not set", 2))?;
+    let sandbox = Some(root.join(SANDBOX)).filter(|path| path.is_file());
+    let words = hub_args(&options, &root, &home, sandbox.as_deref());
+    let binary = root.join("target/debug/thread-flow-hub");
+
+    println!("== live {}", options.name);
+    if options.plan {
+        println!("   {} {}", binary.display(), words.join(" "));
+        return Ok(());
+    }
+    std::env::set_current_dir(&root)
+        .map_err(|err| Failed::new(format!("xtask live: {}: {err}", root.display()), 1))?;
+    if options.build {
+        crate::build::build(&[String::from("program"), String::from("screens")])?;
+    }
+    if TcpListener::bind(("127.0.0.1", options.port)).is_err() {
+        return Err(Failed::new(
+            format!("xtask live: port {} is already in use", options.port),
+            3,
+        ));
+    }
+    let data = data_folder(&home, &options.name);
+    fs::create_dir_all(&data)
+        .map_err(|err| Failed::new(format!("xtask live: {}: {err}", data.display()), 1))?;
+    // A token left by the last hub is not this hub's.
+    let token = data.join(TOKEN);
+    if let Err(err) = fs::remove_file(&token)
+        && err.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(Failed::new(
+            format!("xtask live: {}: {err}", token.display()),
+            1,
+        ));
+    }
+    let mut child = Command::new(&binary)
+        .args(&words)
+        .spawn()
+        .map_err(|err| Failed::new(format!("xtask live: {}: {err}", binary.display()), 1))?;
+    announce(&token, options.port);
+    let status = child
+        .wait()
+        .map_err(|err| Failed::new(format!("xtask live: the hub: {err}"), 1))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(Failed::new(
+            format!("xtask live: the hub stopped with {status}"),
+            status
+                .code()
+                .and_then(|code| u8::try_from(code).ok())
+                .unwrap_or(1),
+        ))
+    }
+}
+
+/// Prints the page's address once the hub has written its token, or says it
+/// did not within a few seconds.
+fn announce(token: &Path, port: u16) {
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(10) {
+        if let Ok(text) = fs::read_to_string(token) {
+            let text = text.trim();
+            if !text.is_empty() {
+                eprintln!("== open http://127.0.0.1:{port}/#token={text}");
+                return;
+            }
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    eprintln!(
+        "== no token at {} yet; the hub's log says why",
+        token.display()
+    );
+}
+
+/// The environment the shell hands the core it links, for `options`, with the
+/// worktree at `root` and the person's home at `home`. The model goes as
+/// `THREAD_FLOW_MODEL`; the provider keys are already in the environment.
+#[must_use]
+pub fn app_env(options: &Options, root: &Path, home: &Path) -> Vec<(String, String)> {
+    let folder = options.folder.clone().unwrap_or_else(|| root.to_path_buf());
+    let mut env = vec![
+        (
+            String::from("THREAD_FLOW_DATA"),
+            data_folder(home, &options.name).display().to_string(),
+        ),
+        (
+            String::from("THREAD_FLOW_FOLDER"),
+            folder.display().to_string(),
+        ),
+        (String::from("THREAD_FLOW_LOG"), options.log.clone()),
+    ];
+    if let Some(model) = &options.model {
+        env.push((String::from("THREAD_FLOW_MODEL"), model.clone()));
+    }
+    if options.network {
+        env.push((String::from("THREAD_FLOW_NETWORK"), String::from("1")));
+    }
+    if options.dump {
+        env.push((String::from("THREAD_FLOW_DUMP"), String::from("1")));
+    }
+    if options.tape {
+        env.push((String::from("THREAD_FLOW_TAPE"), String::from("1")));
+    }
+    env
+}
+
+/// Runs `cargo xtask app`: builds the screens and the shell, which links
+/// the core, and runs it in the foreground; closing its window, or Ctrl-C,
+/// ends it.
+pub fn app(args: &[String]) -> Result<(), Failed> {
+    let options = parse(args)?;
+    if args.iter().any(|arg| arg == "--port") {
+        return Err(Failed::new(
+            format!("xtask app: the app listens on no port\n{APP_USAGE}"),
+            2,
+        ));
+    }
+    if !options.rest.is_empty() {
+        return Err(Failed::new(
+            format!("xtask app: the app takes no words for the core\n{APP_USAGE}"),
+            2,
+        ));
+    }
+    let root = root();
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| Failed::new("xtask app: HOME is not set", 2))?;
+    let env = app_env(&options, &root, &home);
+    let binary = root.join("target/debug/thread-flow-shell");
+
+    println!("== app {}", options.name);
+    let words: Vec<String> = env
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    if options.plan {
+        println!("   {} {}", words.join(" "), binary.display());
+        return Ok(());
+    }
+    std::env::set_current_dir(&root)
+        .map_err(|err| Failed::new(format!("xtask app: {}: {err}", root.display()), 1))?;
+    if options.build {
+        crate::build::build(&[String::from("screens")])?;
+        // The screens built into the binary, as an installed app has them.
+        crate::run::run(&[
+            "cargo",
+            "build",
+            "-p",
+            "thread-flow-shell",
+            "--features",
+            "custom-protocol",
+        ])?;
+    }
+    let data = data_folder(&home, &options.name);
+    fs::create_dir_all(&data)
+        .map_err(|err| Failed::new(format!("xtask app: {}: {err}", data.display()), 1))?;
+    let status = Command::new(&binary)
+        .envs(env)
+        .status()
+        .map_err(|err| Failed::new(format!("xtask app: {}: {err}", binary.display()), 1))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(Failed::new(
+            format!("xtask app: the shell stopped with {status}"),
+            status
+                .code()
+                .and_then(|code| u8::try_from(code).ok())
+                .unwrap_or(1),
+        ))
+    }
+}

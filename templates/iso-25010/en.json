@@ -1,0 +1,138 @@
+{
+  "template": {
+    "title": "ISO/IEC 25010: product quality"
+  },
+  "pillar": {
+    "functional-suitability": {
+      "title": "Does it do the job?",
+      "question": "Does the work do what it was asked to do, completely and correctly?",
+      "bar": {
+        "finding": "The work does not do what it was asked.",
+        "below": "It does less than the card asked for, or gets a result wrong."
+      }
+    },
+    "performance-efficiency": {
+      "title": "Does it do the job in time?",
+      "question": "Does the work run in the time and resources a person will wait for?",
+      "bar": {
+        "finding": "The work is too slow or takes too much.",
+        "below": "It takes longer, or uses more, than a person will accept."
+      }
+    },
+    "compatibility": {
+      "title": "Does it fit where it goes?",
+      "question": "Does the work fit the software and the systems it has to share a place with?",
+      "bar": {
+        "finding": "The work does not fit where it goes.",
+        "below": "It breaks, or is broken by, something it shares a place with."
+      }
+    },
+    "interaction-capability": {
+      "title": "Can a person use it?",
+      "question": "Can a person use the work, in their own hands and with their own ways of reaching it?",
+      "bar": {
+        "finding": "A person cannot use the work.",
+        "below": "It is hard to use, to read, or to reach without a mouse."
+      }
+    },
+    "reliability": {
+      "title": "Does it keep working?",
+      "question": "Does the work keep working, and keep what it holds, when things go wrong?",
+      "bar": {
+        "finding": "The work does not keep working.",
+        "below": "It loses a result, or stops, when a thing outside it fails."
+      }
+    },
+    "security": {
+      "title": "Does it keep what is not its own?",
+      "question": "Does the work keep a person's data, a secret, and an account where they belong?",
+      "bar": {
+        "finding": "The work does not keep what is not its own.",
+        "below": "A secret, a person's data, or an account is read or changed by someone who should not."
+      }
+    },
+    "maintainability": {
+      "title": "Can it be changed?",
+      "question": "Can the next person read the work, test it, change it, and know it still works?",
+      "bar": {
+        "finding": "The work cannot be changed safely.",
+        "below": "A reader cannot tell what it does, or a change cannot be shown to be safe."
+      }
+    },
+    "flexibility": {
+      "title": "Can it be moved?",
+      "question": "Can the work run somewhere else, or be used for something nearby, without being rewritten?",
+      "bar": {
+        "finding": "The work cannot be moved.",
+        "below": "It fits one place or one use only, and a small change needs a rewrite."
+      }
+    },
+    "safety": {
+      "title": "Can it do harm?",
+      "question": "Can the work, when it fails, harm a person, their data, or the thing it runs on?",
+      "bar": {
+        "finding": "The work can do harm.",
+        "below": "A failure loses data, or changes a thing a person did not ask it to change."
+      }
+    }
+  },
+  "schema": {
+    "pillar": "A pillar: one concern the undertaking holds itself to.",
+    "bar": "What makes a pillar sound enough, and what a finding against it says.",
+    "rule": "A rule the undertaking makes its own.",
+    "role": "A role the undertaking defines.",
+    "template": "An undertaking's rubric: its pillars, its rules and its roles.",
+    "signal": "A number the undertaking measures itself by",
+    "reads": "How to read one number out of a signal's command",
+    "unit": "What a signal's number counts",
+    "better": "Which way a signal's number is good"
+  },
+  "field": {
+    "pillar": {
+      "weight": "How much this pillar counts, out of a hundred.",
+      "bar": "The bar",
+      "id": "The pillar's id, a plain word such as reliability"
+    },
+    "role": {
+      "pillar": "The pillar the role serves",
+      "id": "The role's id, a plain word"
+    },
+    "template": {
+      "id": "The template's id",
+      "lang": "The language the template is written in",
+      "direction": "Which way its words run",
+      "pillars": "The pillars",
+      "rules": "The rules",
+      "roles": "The roles",
+      "signals": "The numbers the undertaking measures itself by"
+    },
+    "rule": {
+      "id": "The rule's id, a plain word"
+    },
+    "signal": {
+      "id": "The signal's id, a plain word",
+      "pillar": "The pillar its number feeds",
+      "command": "The program, then its arguments, run with no shell",
+      "reads": "How to read one number out of what the command prints",
+      "unit": "What the number counts",
+      "better": "Which way is good"
+    },
+    "reads": {
+      "pattern": "A pattern whose first group is the number"
+    }
+  },
+  "unit": {
+    "percent": "A percentage",
+    "count": "A count of things",
+    "micro-usd": "A sum of money, in millionths of a US dollar",
+    "milliseconds": "A time, in milliseconds"
+  },
+  "better": {
+    "higher": "A higher number is better",
+    "lower": "A lower number is better"
+  },
+  "reads": {
+    "status": "The command's exit status, 0 when it passes",
+    "number": "A number the command prints"
+  }
+}

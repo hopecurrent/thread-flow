@@ -1,0 +1,73 @@
+---
+source: crates/tasks/tests/transcripts.rs
+expression: transcript(&session)
+---
+$ thread-flow-cli add 'Plan the gathering' (as person)
+task 0: requested
+[exit 0]
+
+$ thread-flow-cli add 'Book the hall' --doer person (as person)
+task 1: requested
+[exit 0]
+
+$ thread-flow-cli add 'Send the invitations' --doer haiku (as person)
+task 2: requested
+[exit 0]
+
+$ thread-flow-cli link 1 part-of 0 (as person)
+task 1: part-of 0
+[exit 0]
+
+$ thread-flow-cli link 2 part-of 0 (as person)
+task 2: part-of 0
+[exit 0]
+
+$ thread-flow-cli link 2 waits-on 1 (as person)
+task 2: waits-on 1
+[exit 0]
+
+$ thread-flow-cli link 1 waits-on 2 (as person)
+error: task 1 waits-on 2 would close a cycle
+[exit 1]
+
+$ thread-flow-cli next (as person)
+1 requested person: Book the hall
+0 requested person: Plan the gathering
+[exit 0]
+
+$ thread-flow-cli promise 2 (as haiku)
+task 2: promised
+[exit 0]
+
+$ thread-flow-cli promise 1 (as person)
+task 1: promised
+[exit 0]
+
+$ thread-flow-cli done 1 'The hall is booked for Saturday.' (as person)
+task 1: reported-done
+[exit 0]
+
+$ thread-flow-cli accept 1 (as person)
+task 1: accepted
+[exit 0]
+
+$ thread-flow-cli next (as person)
+0 requested person: Plan the gathering
+2 promised haiku: Send the invitations
+[exit 0]
+
+$ thread-flow-cli show 0 (as person)
+task 0: Plan the gathering
+state: requested
+doer: person
+requester: person
+done when: person
+level: 0
+ready: yes
+has part 1, accepted, result: The hall is booked for Saturday.
+has part 2, promised, what: Send the invitations
+[exit 0]
+
+$ thread-flow-cli withdraw 2 (as haiku)
+task 2: withdrawn
+[exit 0]

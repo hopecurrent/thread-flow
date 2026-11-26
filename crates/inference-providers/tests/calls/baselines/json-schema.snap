@@ -1,0 +1,138 @@
+---
+source: crates/inference-providers/tests/wire_baselines.rs
+expression: hosts
+---
+{
+  "llamacpp": {
+    "body": {
+      "max_tokens": 64,
+      "messages": [
+        {
+          "content": "Is the card ready? Answer as JSON.",
+          "role": "user"
+        }
+      ],
+      "model": "small",
+      "response_format": {
+        "json_schema": {
+          "name": "answer",
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "ready": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ready"
+            ],
+            "type": "object"
+          },
+          "strict": true
+        },
+        "type": "json_schema"
+      },
+      "stop": [
+        "\n\n"
+      ],
+      "stream": false,
+      "temperature": 0.2
+    },
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "url": "http://127.0.0.1:8080/v1/chat/completions"
+  },
+  "ollama": {
+    "body": {
+      "max_tokens": 64,
+      "messages": [
+        {
+          "content": "Is the card ready? Answer as JSON.",
+          "role": "user"
+        }
+      ],
+      "model": "small",
+      "response_format": {
+        "json_schema": {
+          "name": "answer",
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "ready": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ready"
+            ],
+            "type": "object"
+          },
+          "strict": true
+        },
+        "type": "json_schema"
+      },
+      "stop": [
+        "\n\n"
+      ],
+      "stream": false,
+      "temperature": 0.2
+    },
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "url": "http://127.0.0.1:11434/v1/chat/completions"
+  },
+  "openrouter": {
+    "body": {
+      "max_tokens": 64,
+      "messages": [
+        {
+          "content": "Is the card ready? Answer as JSON.",
+          "role": "user"
+        }
+      ],
+      "model": "small",
+      "response_format": {
+        "json_schema": {
+          "name": "answer",
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "ready": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ready"
+            ],
+            "type": "object"
+          },
+          "strict": true
+        },
+        "type": "json_schema"
+      },
+      "stop": [
+        "\n\n"
+      ],
+      "stream": false,
+      "temperature": 0.2
+    },
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "openrouter-decisions": {
+    "refused": "Some(Refused(\"the decisions endpoint asks typed questions, and the call asks another shape\"))"
+  }
+}

@@ -1,0 +1,22 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-Proprietary
+# No commit while the code breaks the standards (`cargo xtask lint`) or a
+# changed line of Markdown breaks the prose rules in force. The full run is
+# `cargo xtask check`, at merge time. A warning or an error from the prose check
+# stops the commit; a suggestion shows and lets it through.
+#
+# Turn it on once per clone:  git config core.hooksPath .githooks
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if [ -f Cargo.toml ] && ! cargo xtask lint; then
+  echo "pre-commit: cargo xtask lint found something; nothing was committed" >&2
+  exit 1
+fi
+# The spec sits beside the main checkout. A worktree's top is deeper, so the
+# main checkout is found from git's common directory.
+main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)"
+prose="$main/../spec/vale/prose-check.sh"
+if [ ! -f "$prose" ]; then
+  echo "pre-commit: the spec is not beside this repo; prose not checked" >&2
+  exit 0
+fi
+exec sh "$prose"

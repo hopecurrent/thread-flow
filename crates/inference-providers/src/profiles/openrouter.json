@@ -1,0 +1,16 @@
+{
+  "name": "openrouter",
+  "base_url": "https://openrouter.ai/api/v1",
+  "api": "chat-completions",
+  "models": [],
+  "quirks": {
+    "streams": true,
+    "temperature": true,
+    "json_schema": true,
+    "preferences": true
+  },
+  "key_env": [
+    "OPENROUTER_API_KEY"
+  ],
+  "base_env": []
+}

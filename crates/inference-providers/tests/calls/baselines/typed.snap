@@ -1,0 +1,45 @@
+---
+source: crates/inference-providers/tests/wire_baselines.rs
+expression: hosts
+---
+{
+  "llamacpp": {
+    "refused": "Some(Refused(\"the profile llamacpp takes no typed questions\"))"
+  },
+  "ollama": {
+    "refused": "Some(Refused(\"the profile ollama takes no typed questions\"))"
+  },
+  "openrouter": {
+    "refused": "Some(Refused(\"the profile openrouter takes no typed questions\"))"
+  },
+  "openrouter-decisions": {
+    "body": {
+      "model": "small",
+      "provider": {
+        "zdr": true
+      },
+      "questions": {
+        "ready": {
+          "instructions": "Is this card clear enough to start?",
+          "type": "noul"
+        },
+        "size": {
+          "criteria": {
+            "large": "more than an hour",
+            "small": "under an hour"
+          },
+          "instructions": "How big is it?",
+          "type": "choice"
+        }
+      },
+      "state": "Water the plants on Thursday."
+    },
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "url": "https://openrouter.ai/api/alpha/decisions"
+  }
+}

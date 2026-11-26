@@ -1,0 +1,89 @@
+---
+source: crates/tasks/tests/transcripts.rs
+expression: "transcript(&session).replace(env!(\"CARGO_PKG_VERSION\"), \"<version>\")"
+---
+$ thread-flow-cli --help
+thread-flow-cli records tasks and the promises made about them.
+
+usage: thread-flow-cli [--store PATH] [--as WHO] SUBCOMMAND [OPERANDS]
+
+A task is work that a requester asks for and a doer does. Its state moves:
+requested, promised, reported-done, accepted. A task can also be
+countered, declined, withdrawn, released or lapsed.
+
+read:
+  next [--doer WHO] [--limit N]   the tasks that can be worked on, first one first
+  show N                          one task, what it is part of, and what it waits on
+  usage                           what the models cost, by key, character, and card
+
+ask for work:
+  add WHAT [--doer WHO] [--when check|larger-task|person]
+  link N part-of M                task N is a part of task M
+  link N waits-on M               task N cannot start until task M is accepted
+
+the doer's moves:
+  promise N         take the task on
+  decline N         say no to it
+  counter N WHAT    offer other terms
+  done N RESULT     report it done, with a short result
+  release N         give up a promise
+
+the requester's moves:
+  accept N          accept a result, or a counter
+  reject N          send a result back; the task is promised again
+  withdraw N        take the request back
+
+N and M are task numbers. WHAT and RESULT are one text of 1 to 1000 bytes:
+quote it, or give - to read it from standard input. An option may appear
+anywhere, and -- ends the options.
+
+  --store PATH   the store, a file; or set THREAD_FLOW_STORE
+  --as WHO       the caller: person, or a character's name; or set THREAD_FLOW_AS
+  --help         this help
+  --version      the program's version
+
+example, with both variables set:
+  thread-flow-cli next --doer haiku
+  thread-flow-cli promise 3
+  thread-flow-cli done 3 "the list draws, and cargo test passes"
+
+exit status: 0 done. 1 the tasks' rules refused the change; change the command.
+2 the command line could not be read; see this help. 3 the store failed; tell
+the person.
+[exit 0]
+
+$ thread-flow-cli --version
+thread-flow-cli <version>
+[exit 0]
+
+$ thread-flow-cli 
+error: no subcommand given; run thread-flow-cli --help
+[exit 2]
+
+$ thread-flow-cli next
+error: no caller given; give --as WHO or set THREAD_FLOW_AS
+[exit 2]
+
+$ thread-flow-cli fly (as person)
+error: "fly" is not a subcommand; the subcommands are add, link, promise, decline, release, withdraw, accept, reject, counter, done, show, next, usage and help
+[exit 2]
+
+$ thread-flow-cli show (as person)
+error: show needs a task number: show N
+[exit 2]
+
+$ thread-flow-cli show twelve (as person)
+error: "twelve" is not a task number; a task number is digits only, such as 3
+[exit 2]
+
+$ thread-flow-cli add (as person)
+error: add needs a text: add WHAT
+[exit 2]
+
+$ thread-flow-cli link 0 near 1 (as person)
+error: the kind of link is part-of or waits-on, not "near"
+[exit 2]
+
+$ thread-flow-cli next --limit 0 (as person)
+error: --limit takes a number from 1 to 1000, not "0"
+[exit 2]

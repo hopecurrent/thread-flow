@@ -1,0 +1,375 @@
+{
+  "lang": "en",
+  "title": "Thread Flow",
+  "person": "you",
+  "rail": {
+    "label": "What needs you",
+    "quietNone": "nothing is running",
+    "quiet": {
+      "one": "{n} card at work",
+      "other": "{n} cards at work"
+    },
+    "needs": {
+      "one": "{n} thing needs you",
+      "other": "{n} things need you"
+    },
+    "kind": {
+      "failed": "failed",
+      "question": "asks you",
+      "yes-to-action": "asks before it acts",
+      "yes-to-work": "reported done",
+      "yes-to-terms": "offered other terms",
+      "do-the-work": "yours to do"
+    },
+    "more": {
+      "one": "{n} more",
+      "other": "{n} more"
+    }
+  },
+  "nav": {
+    "label": "Screens",
+    "home": "Home",
+    "list": "Cards",
+    "status": "Status",
+    "new": "New card",
+    "help": "Help"
+  },
+  "state": {
+    "draft": "draft",
+    "requested": "asked",
+    "countered": "other terms offered",
+    "promised": "promised",
+    "reported-done": "reported done",
+    "accepted": "accepted",
+    "declined": "declined",
+    "withdrawn": "withdrawn",
+    "released": "released",
+    "lapsed": "lapsed"
+  },
+  "owed": {
+    "answer": "Yours to answer or to do",
+    "yes-to-work": "Reported done, needs your yes",
+    "yes-to-terms": "Other terms offered, needs your yes",
+    "yes-to-action": "The character asks before it acts"
+  },
+  "run": {
+    "idle": "no character is at work on it",
+    "queued": "starts when a character is free",
+    "working": "the character is at work",
+    "asks": "the character waits for your yes or no",
+    "no-model": "no model is set, so no character can start",
+    "host-down": "the program that runs the model is restarting"
+  },
+  "list": {
+    "heading": "Cards",
+    "empty": "There are no unfinished cards.",
+    "doer": "done by {who}",
+    "waits": "waits",
+    "waiting": {
+      "one": "{n} card uses its result",
+      "other": "{n} cards use its result"
+    },
+    "ahead": {
+      "one": "{n} waits ahead",
+      "other": "{n} wait ahead"
+    },
+    "more": {
+      "one": "{n} more not shown",
+      "other": "{n} more not shown"
+    },
+    "ended": {
+      "one": "{n} finished",
+      "other": "{n} finished"
+    }
+  },
+  "home": {
+    "heading": "The one thing first",
+    "open": "Open it",
+    "later": "Later",
+    "more": {
+      "one": "{n} more card waits behind it",
+      "other": "{n} more cards wait behind it"
+    },
+    "empty": "Nothing wants you now.",
+    "nothing": "Make a card",
+    "why": {
+      "owed": "Yours to deal with",
+      "waiting": {
+        "one": "{n} card uses its result",
+        "other": "{n} cards use its result"
+      },
+      "your-priority": "You put it first",
+      "first": "First in the order"
+    }
+  },
+  "status": {
+    "heading": "Status",
+    "empty": "There are no cards yet.",
+    "more": {
+      "one": "{n} more not shown",
+      "other": "{n} more not shown"
+    },
+    "is": {
+      "draft": "Draft",
+      "needs-you": "Needs you",
+      "no-doer": "Needs a doer",
+      "working": "Working",
+      "queued": "Queued",
+      "stalled": "Stalled",
+      "waiting": "Waiting",
+      "failed": "Failed",
+      "finished": "Finished",
+      "stopped": "Stopped",
+      "withdrawn": "Withdrawn"
+    },
+    "icon": {
+      "draft": "✎︎",
+      "needs-you": "●",
+      "no-doer": "◇",
+      "working": "◐",
+      "queued": "○",
+      "stalled": "⚠︎",
+      "waiting": "◌",
+      "failed": "✕",
+      "finished": "✓",
+      "stopped": "■",
+      "withdrawn": "–"
+    },
+    "faults": "What went wrong",
+    "faultCard": "Card {n}",
+    "part": {
+      "store": "The store",
+      "session": "A session",
+      "audit": "The audit file",
+      "source": "A card's files",
+      "host": "The model host",
+      "run": "A run"
+    },
+    "spend": "Spend",
+    "key": "Key",
+    "today": "Today",
+    "week": "This week",
+    "month": "This month",
+    "character": "Character"
+  },
+  "card": {
+    "state": "State",
+    "doer": "Done by",
+    "requester": "Asked by",
+    "added": "Added",
+    "cost": "Cost",
+    "lineage": "Part of",
+    "brief": "Brief",
+    "needs": "Needs",
+    "character": "Character",
+    "asked": "It asks",
+    "answer": "Answer",
+    "answerSend": "Send the answer",
+    "failed": "The try ended without a result",
+    "retry": "Try it again",
+    "result": "Result",
+    "offer": "Terms offered",
+    "parts": "Its parts",
+    "partsDone": {
+      "one": "{n} of {all} done",
+      "other": "{n} of {all} done"
+    },
+    "waitsOn": "Uses the result of",
+    "waits": "It starts once the card whose result it uses is accepted.",
+    "waitedBy": "Its result is used by",
+    "moves": "Your moves",
+    "move": {
+      "promise": "Promise",
+      "decline": "Decline",
+      "release": "Release",
+      "withdraw": "Withdraw",
+      "accept": "Accept",
+      "reject": "Reject"
+    },
+    "report": {
+      "label": "The result",
+      "send": "Report it done"
+    },
+    "stop": "Stop",
+    "explain": {
+      "button": "? Explain this card",
+      "running": "Explaining this card…"
+    },
+    "asks": "The character asks",
+    "kind": "{kind}, with the tool {tool}",
+    "decide": {
+      "allow": "Allow",
+      "refuse": "Refuse",
+      "name": "{label}: {summary}",
+      "nameOf": "{label} request {n}: {summary}"
+    },
+    "log": "Log",
+    "logMore": {
+      "one": "{n} earlier line not shown",
+      "other": "{n} earlier lines not shown"
+    },
+    "history": "History",
+    "historyMore": {
+      "one": "{n} earlier entry not shown",
+      "other": "{n} earlier entries not shown"
+    },
+    "doerEvent": "About the doer",
+    "event": {
+      "drafted": "Began as a draft",
+      "added": "Added",
+      "asked": "Asked for the work",
+      "promised": "Promised it",
+      "declined": "Declined it",
+      "countered": "Offered other terms: {offer}",
+      "accepted-terms": "Accepted the terms offered",
+      "withdrawn": "Took the request back",
+      "released": "Gave up the promise",
+      "reported-done": "Reported it done: {result}",
+      "accepted": "Accepted the work",
+      "rejected": "Found the work not done",
+      "lapsed": "Ran out of time",
+      "handed-over": "Handed it over to {doer}",
+      "dropped": "Its doer left it",
+      "retitled": "Changed the title",
+      "brief": "Changed the brief",
+      "needs": "Changed what it needs",
+      "scripts": "Changed the scripts it may run",
+      "priority": "Set the priority to {priority}",
+      "priorityCleared": "Cleared the priority",
+      "sorted": "Sorted it",
+      "spent": "Spent {ms} ms of model time",
+      "linkedUses": "Now uses the result of card {other}",
+      "linkedPart": "Linked with card {other} as a part"
+    },
+    "writer": {
+      "person": "You",
+      "character": "The character",
+      "tool": "A tool",
+      "check": "Thread Flow",
+      "fault": "Went wrong",
+      "explanation": "Explanation"
+    }
+  },
+  "new": {
+    "heading": "New card",
+    "what": "The work",
+    "send": "Send",
+    "noModel": "No model is set, so Thread Flow will not reword the work or suggest a doer. You can still make the card."
+  },
+  "draft": {
+    "conversation": "The conversation",
+    "say": "Say more",
+    "send": "Send",
+    "thinking": "Thinking…",
+    "ready": "That is enough to go on.",
+    "doers": "Who does it",
+    "suggested": "Suggested: {who}, {reason}",
+    "nobody": "No doer yet",
+    "add": "Add it",
+    "startOver": "Start over",
+    "parts": "If it runs at once",
+    "partsCount": {
+      "one": "{n} part",
+      "other": "{n} parts"
+    },
+    "partWaits": "starts after {parts}",
+    "partClaim": "touches {paths}",
+    "partConflict": "another part touches {paths}",
+    "partDoer": "for {who}",
+    "partNone": "No fan-out yet. Ask for one, or add the card whole."
+  },
+  "kind": {
+    "call-ai": "Calling the AI",
+    "send": "Sending to other people",
+    "write-entry": "Writing your own entries",
+    "change-definition": "Changing a definition",
+    "erase": "Erasing",
+    "read-source": "Reading a source you have not shown it",
+    "change-file": "Opening or changing a file in the working folder",
+    "schedule": "Setting something to happen later",
+    "account-or-money": "Touching an account, or money"
+  },
+  "permission": {
+    "alone": "does it alone",
+    "propose": "proposes it and waits for you",
+    "never": "never"
+  },
+  "help": {
+    "heading": "Help",
+    "card": {
+      "heading": "What a card is",
+      "text": "A card is one piece of work: what is to be done, who does it, and who asked for it. The list shows the cards that are not finished, with what needs you first."
+    },
+    "start": {
+      "heading": "Starting a card",
+      "text": "Choose New card and say the work in a line. Thread Flow makes a draft, asks what it needs to know, and suggests who does it. You can pick another doer, or add it with no doer yet. A card can use the result of another card, and its work starts once that card is accepted."
+    },
+    "character": {
+      "heading": "What the character may do",
+      "text": "Each kind of action is set to one of three. The character does it alone, or the character proposes it and waits for your yes or no, or it never happens.",
+      "caption": "The permissions",
+      "kind": "Kind of action",
+      "permission": "The character"
+    },
+    "limits": {
+      "heading": "The limits",
+      "text": "The work of a card, or a result, holds {n} bytes at most.",
+      "characters": {
+        "one": "{n} character works at a time.",
+        "other": "{n} characters work at a time."
+      }
+    },
+    "model": {
+      "heading": "The model",
+      "set": "The characters use the model {model}.",
+      "none": "No model is set, so no character can start."
+    },
+    "keys": {
+      "heading": "The keys",
+      "text": "Every move is also a link or a button, so no key is needed.",
+      "list": "On the list, the down and up arrows move along the cards.",
+      "open": "The right arrow or Enter opens the card in focus.",
+      "back": "On the other screens, the left arrow goes back to the list, unless you are writing."
+    },
+    "version": {
+      "heading": "The version",
+      "text": "Thread Flow {version}"
+    }
+  },
+  "failed": {
+    "bad-intent": "The core did not understand that.",
+    "bad-text": "The text is empty or too long.",
+    "no-such-card": "That card does not exist.",
+    "refused": "The card does not allow that now.",
+    "broken-store": "The store could not be read or written.",
+    "no-such-ask": "That question is no longer waiting.",
+    "no-model": "No model is set, so nothing can explain this card.",
+    "explain-failed": "The explanation did not come. Ask again.",
+    "draft-failed": "The card maker did not answer. Say it again.",
+    "lost": "The core is not answering. It will be back when it is.",
+    "not-taken": "The core did not take that. Nothing was changed.",
+    "locked": "This page was not opened by Thread Flow. Open Thread Flow again.",
+    "broke": "This screen failed. Open it again.",
+    "more": "Details"
+  },
+  "shell": {
+    "down": "Thread Flow could not start.",
+    "again": "Put right what the reason below names, then open Thread Flow again.",
+    "why": "Why"
+  },
+  "nobody": "nobody",
+  "cost": {
+    "billed": "{money}",
+    "about": "about {money}",
+    "unpriced": {
+      "one": "and {n} request with no price",
+      "other": "and {n} requests with no price"
+    },
+    "withUnpriced": "{amount} {unpriced}",
+    "tokens": {
+      "one": "{n} input token",
+      "other": "{n} input tokens"
+    },
+    "withTokens": "{amount}, {tokens} in"
+  }
+}

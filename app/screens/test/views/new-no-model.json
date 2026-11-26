@@ -1,0 +1,8 @@
+{
+  "kind": "new",
+  "text_bytes": 1000,
+  "candidates": [],
+  "waits_on_most": 16,
+  "character": "no-model",
+  "attention": { "rows": [], "working": 0, "more": 0 }
+}

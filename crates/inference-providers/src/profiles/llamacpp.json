@@ -1,0 +1,16 @@
+{
+  "name": "llamacpp",
+  "base_url": "http://127.0.0.1:8080/v1",
+  "api": "chat-completions",
+  "models": [],
+  "quirks": {
+    "streams": true,
+    "temperature": true,
+    "json_schema": true,
+    "preferences": false
+  },
+  "key_env": [],
+  "base_env": [
+    "LLAMACPP_API_BASE_URL"
+  ]
+}

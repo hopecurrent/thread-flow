@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! thread-flow's core: every rule and every record, as a library with a port
+//! for everything outside it. The program around it
+//! fills the ports; the tests fill them with the fakes in [`fakes`].
+//!
+//! The task model is the `thread-flow` package at the repo's root, which this
+//! crate builds on (`specs/01-tasks.md`).
+
+pub mod calls;
+pub mod cards;
+pub mod characters;
+pub mod context;
+pub mod core;
+pub mod doer_sources;
+pub mod doers;
+pub mod drafts;
+pub mod fakes;
+pub mod host;
+pub mod model_table;
+pub mod permissions;
+pub mod ports;
+pub mod protocol;
+pub mod roles;
+pub mod runs;
+pub mod scenario;
+pub mod search;
+pub mod sessions;
+pub mod tape;

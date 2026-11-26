@@ -1,0 +1,68 @@
+# ISO/IEC 25010: the first undertaking template. The nine
+# characteristics the standard names, as data: each pillar's id, weight and bar
+# are here, and every word a person reads about them lives in en.json beside
+# this file, under the key each field names.
+#
+# A pillar's id is a plain word. Its title's key is derived from it, so the two
+# cannot disagree.
+#
+# No signals ship here. The undertaking holds its own numbers, and a template
+# gains them the day the undertaking hands them on (the owner, Nov 25, 2026).
+id = "iso-25010"
+title = "template.title"
+lang = "en"
+direction = "ltr"
+
+[[pillars]]
+id = "functional-suitability"
+question = "pillar.functional-suitability.question"
+weight = 20
+bar = { finding = "pillar.functional-suitability.bar.finding", below = "pillar.functional-suitability.bar.below" }
+
+[[pillars]]
+id = "performance-efficiency"
+question = "pillar.performance-efficiency.question"
+weight = 12
+bar = { finding = "pillar.performance-efficiency.bar.finding", below = "pillar.performance-efficiency.bar.below" }
+
+[[pillars]]
+id = "compatibility"
+question = "pillar.compatibility.question"
+weight = 8
+bar = { finding = "pillar.compatibility.bar.finding", below = "pillar.compatibility.bar.below" }
+
+[[pillars]]
+id = "interaction-capability"
+question = "pillar.interaction-capability.question"
+weight = 10
+bar = { finding = "pillar.interaction-capability.bar.finding", below = "pillar.interaction-capability.bar.below" }
+
+[[pillars]]
+id = "reliability"
+question = "pillar.reliability.question"
+weight = 15
+bar = { finding = "pillar.reliability.bar.finding", below = "pillar.reliability.bar.below" }
+
+[[pillars]]
+id = "security"
+question = "pillar.security.question"
+weight = 15
+bar = { finding = "pillar.security.bar.finding", below = "pillar.security.bar.below" }
+
+[[pillars]]
+id = "maintainability"
+question = "pillar.maintainability.question"
+weight = 10
+bar = { finding = "pillar.maintainability.bar.finding", below = "pillar.maintainability.bar.below" }
+
+[[pillars]]
+id = "flexibility"
+question = "pillar.flexibility.question"
+weight = 5
+bar = { finding = "pillar.flexibility.bar.finding", below = "pillar.flexibility.bar.below" }
+
+[[pillars]]
+id = "safety"
+question = "pillar.safety.question"
+weight = 5
+bar = { finding = "pillar.safety.bar.finding", below = "pillar.safety.bar.below" }

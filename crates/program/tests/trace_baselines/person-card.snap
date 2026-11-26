@@ -1,0 +1,13 @@
+---
+source: crates/program/tests/trace_baselines.rs
+expression: logged(&scenario)
+---
+{"event":"intent.taken","kind":"show","level":"DEBUG","span":{"kind":"show","name":"handle"},"spans":[{"kind":"show","name":"handle"}],"target":"core","view":"list"}
+{"doer":"person","event":"intent.taken","kind":"new-card","level":"INFO","span":{"kind":"new-card","name":"handle"},"spans":[{"kind":"new-card","name":"handle"}],"target":"core"}
+{"card":0,"event":"intent.taken","kind":"show","level":"DEBUG","span":{"kind":"show","name":"handle"},"spans":[{"kind":"show","name":"handle"}],"target":"core","view":"card"}
+{"action":"promise","card":0,"event":"intent.taken","kind":"move","level":"INFO","span":{"kind":"move","name":"handle"},"spans":[{"kind":"move","name":"handle"}],"target":"core"}
+{"card":0,"event":"intent.taken","kind":"report","level":"INFO","span":{"kind":"report","name":"handle"},"spans":[{"kind":"report","name":"handle"}],"target":"core"}
+{"action":"accept","card":0,"event":"intent.taken","kind":"move","level":"INFO","span":{"kind":"move","name":"handle"},"spans":[{"kind":"move","name":"handle"}],"target":"core"}
+{"card":0,"ending":"nothing","event":"source.landed","level":"INFO","span":{"kind":"move","name":"handle"},"spans":[{"kind":"move","name":"handle"}],"target":"source"}
+{"event":"intent.taken","kind":"show","level":"DEBUG","span":{"kind":"show","name":"handle"},"spans":[{"kind":"show","name":"handle"}],"target":"core","view":"list"}
+{"event":"intent.taken","kind":"show","level":"DEBUG","span":{"kind":"show","name":"handle"},"spans":[{"kind":"show","name":"handle"}],"target":"core","view":"status"}

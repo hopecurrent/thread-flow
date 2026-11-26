@@ -1,0 +1,21 @@
+{
+  "name": "openrouter-decisions",
+  "base_url": "https://openrouter.ai/api/alpha",
+  "api": "decisions",
+  "models": [
+    "cloudflare/clef-flash",
+    "liquid/d1.2",
+    "typesafe/jev-1.14",
+    "baseten/joey-1"
+  ],
+  "quirks": {
+    "streams": false,
+    "temperature": false,
+    "json_schema": false,
+    "preferences": true
+  },
+  "key_env": [
+    "OPENROUTER_API_KEY"
+  ],
+  "base_env": []
+}

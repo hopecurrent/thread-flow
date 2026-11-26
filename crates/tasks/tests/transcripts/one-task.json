@@ -1,0 +1,20 @@
+{
+  "about": "One task through its life: asked for, promised, reported done, sent back, reported again from standard input, and accepted; and a second task countered before it is promised, with next and show between.",
+  "lines": [
+    { "args": ["next"], "as": "person" },
+    { "args": ["add", "Water the plants", "--doer", "haiku"], "as": "person" },
+    { "args": ["next"], "as": "person" },
+    { "args": ["promise", "0"], "as": "haiku" },
+    { "args": ["done", "0", "Every plant is watered."], "as": "haiku" },
+    { "args": ["reject", "0"], "as": "person" },
+    { "args": ["done", "0", "-"], "as": "haiku", "stdin": "Every plant is watered, the fern too." },
+    { "args": ["show", "0"], "as": "person" },
+    { "args": ["accept", "0"], "as": "person" },
+    { "args": ["add", "Repaint the shed", "--doer", "haiku"], "as": "person" },
+    { "args": ["counter", "1", "Repaint the shed's door only"], "as": "haiku" },
+    { "args": ["accept", "1"], "as": "person" },
+    { "args": ["show", "1"], "as": "person" },
+    { "args": ["next"], "as": "person" },
+    { "args": ["usage"], "as": "person" }
+  ]
+}

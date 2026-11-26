@@ -1,0 +1,15 @@
+{
+  "about": "The help, the version, and what the program says to command lines it cannot run.",
+  "lines": [
+    { "args": ["--help"] },
+    { "args": ["--version"] },
+    { "args": [] },
+    { "args": ["next"] },
+    { "args": ["fly"], "as": "person" },
+    { "args": ["show"], "as": "person" },
+    { "args": ["show", "twelve"], "as": "person" },
+    { "args": ["add"], "as": "person" },
+    { "args": ["link", "0", "near", "1"], "as": "person" },
+    { "args": ["next", "--limit", "0"], "as": "person" }
+  ]
+}

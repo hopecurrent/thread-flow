@@ -1,0 +1,21 @@
+{
+  "about": "A card for the character: the run's start, with its system prompt and first message; the context of a model request; a read and a write, each under the permit its tool call got; a message to someone, which waits for the person; the model's use; the run's end; the person accepts.",
+  "files": { "/work/notes.md": "- milk\n- eggs\n" },
+  "events": [
+    { "host": { "t": "ready", "versions": "test-host 1" } },
+    { "intent": { "kind": "new-card", "what": "Tidy the shopping notes", "doer": "character", "waits_on": [], "request": "r1" } },
+    { "host": { "t": "ask", "id": 1, "run": "card-0", "question": { "kind": "context", "messages": [ { "role": "user", "content": "Tidy the shopping notes" } ] } } },
+    { "host": { "t": "ask", "id": 2, "run": "card-0", "question": { "kind": "permit", "tool": "read", "args": { "path": "notes.md" } } } },
+    { "host": { "t": "ask", "id": 3, "run": "card-0", "question": { "kind": "read-file", "path": "/work/notes.md" } } },
+    { "host": { "t": "ask", "id": 4, "run": "card-0", "question": { "kind": "permit", "tool": "write", "args": { "path": "notes.md", "content": "# Shopping\n\n- eggs\n- milk\n" } } } },
+    { "host": { "t": "ask", "id": 5, "run": "card-0", "question": { "kind": "write-file", "path": "/work/notes.md", "content": "# Shopping\n\n- eggs\n- milk\n" } } },
+    { "host": { "t": "ask", "id": 6, "run": "card-0", "question": { "kind": "permit", "tool": "tell", "args": { "to": "Sam", "text": "The shopping list is tidy." } } } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } },
+    { "intent": { "kind": "decide", "card": 0, "ask": "6", "decision": "allow" } },
+    { "host": { "t": "ask", "id": 7, "run": "card-0", "question": { "kind": "tell", "to": "Sam", "text": "The shopping list is tidy." } } },
+    { "host": { "t": "used", "run": "card-0", "used": { "model": "test/model", "usage": { "input_tokens": 1200, "output_tokens": 80, "requests": 1 } } } },
+    { "host": { "t": "settled", "run": "card-0", "ending": { "kind": "done", "text": "**Done.** The notes are sorted:\n\n- eggs\n- milk" }, "spent_ms": 2400 } },
+    { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } },
+    { "intent": { "kind": "move", "card": 0, "action": "accept" } }
+  ]
+}

@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The build and the tests of each part, in order:
+//! `cargo xtask build [--plan] [PART...]` and `cargo xtask test [--plan]
+//! [PART...]`. Named parts keep the script's order, not the caller's.
+
+use crate::run::{self, Failed};
+
+/// The bundle's settings, relative to `app`: on top of `tauri.conf.json`,
+/// for `cargo xtask build shell` alone, so a plain build makes no bundle.
+const BUNDLE_CONFIG: &str = "src-tauri/tauri.bundle.conf.json";
+
+/// The parts, in the order they build.
+pub const PARTS: [&str; 7] = [
+    "packages", "tasks", "rubric", "core", "program", "screens", "shell",
+];
+
+/// Builds the named parts, or every part in order.
+pub fn build(args: &[String]) -> Result<(), Failed> {
+    go(args, false)
+}
+
+/// Tests the named parts, or every part in order.
+pub fn test(args: &[String]) -> Result<(), Failed> {
+    go(args, true)
+}
+
+/// The command that builds or tests one part, or `None` when the part has no
+/// tests of its own.
+fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
+    match (testing, part) {
+        (false, "packages") => Some(vec!["npm", "--prefix", "app", "ci", "--ignore-scripts"]),
+        (false, "tasks") => Some(vec!["cargo", "build", "-p", "thread-flow"]),
+        (false, "rubric") => Some(vec!["cargo", "build", "-p", "thread-flow-rubric"]),
+        (false, "core") => Some(vec!["cargo", "build", "-p", "thread-flow-core"]),
+        (false, "program") => Some(vec!["cargo", "build", "-p", "thread-flow-program"]),
+        (false, "screens") => Some(vec![
+            "npm", "--prefix", "app", "run", "build", "-w", "screens",
+        ]),
+        (false, "shell") => Some(vec![
+            "npm",
+            "--prefix",
+            "app",
+            "run",
+            "tauri",
+            "--",
+            "build",
+            "--debug",
+            "--config",
+            BUNDLE_CONFIG,
+        ]),
+        (true, "tasks") => Some(vec!["cargo", "test", "-p", "thread-flow", "--all-targets"]),
+        (true, "rubric") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-rubric",
+            "--all-targets",
+        ]),
+        (true, "core") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-core",
+            "--all-targets",
+        ]),
+        (true, "program") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-program",
+            "--all-targets",
+        ]),
+        (true, "screens") => Some(vec!["npm", "--prefix", "app", "test", "-w", "screens"]),
+        (true, "shell") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-shell",
+            "--all-targets",
+        ]),
+        _ => None,
+    }
+}
+
+/// Reads the arguments, prints the plan when `--plan` is given, and runs the
+/// commands otherwise.
+fn go(args: &[String], testing: bool) -> Result<(), Failed> {
+    let mut plan = false;
+    let mut want: Vec<&str> = Vec::new();
+    for arg in args {
+        match arg.as_str() {
+            "--plan" => plan = true,
+            other => {
+                let known = PARTS.contains(&other);
+                if !known {
+                    return Err(Failed::new(
+                        format!(
+                            "xtask: no part named '{other}'; the parts are: {}",
+                            PARTS.join(" ")
+                        ),
+                        2,
+                    ));
+                }
+                want.push(other);
+            }
+        }
+    }
+    if want.is_empty() {
+        want.extend(PARTS);
+    }
+    let verb = if testing { "test" } else { "build" };
+    for part in PARTS {
+        if !want.contains(&part) {
+            continue;
+        }
+        println!("== {verb} {part}");
+        match command(testing, part) {
+            Some(words) => {
+                if plan {
+                    println!("   {}", words.join(" "));
+                } else {
+                    run::run(&words)?;
+                }
+            }
+            None => println!("   no tests of its own here"),
+        }
+    }
+    println!("== done");
+    Ok(())
+}

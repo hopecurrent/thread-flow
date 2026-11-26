@@ -1,0 +1,417 @@
+---
+source: crates/core/tests/baselines.rs
+expression: turns
+---
+[
+  {
+    "event": {
+      "host": {
+        "t": "ready",
+        "versions": "test-host 1"
+      }
+    },
+    "calls": [],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "say",
+        "text": "invite sixty guests to the gathering",
+        "request": "s1"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "store.append",
+        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Draft { terms: Terms { what: What(\"invite sixty guests to the gathering\"), by: None }, done_when: Person, doer: Nobody } }",
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "source.open",
+        "args": {
+          "card": 0
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "cwd": "/work",
+          "entries": [],
+          "model": {
+            "model": "model",
+            "provider": "test"
+          },
+          "prompt": "invite sixty guests to the gathering",
+          "run": "draft-0",
+          "system": "You help one person turn what they say into one card, a piece of work for a doer, and nothing else.\nYou have eight tools, and the program checks every call:\n- read: read a file in the working folder.\n- ls: list a folder in the working folder.\n- find: find files by a glob pattern in the working folder.\n- grep: search the files in the working folder for a pattern.\n- draft: set the card's title, brief, needs, and the cards whose results it uses. Give only the fields you have; each replaces what the card held.\n- ask: ask the person one question. After you ask, end your turn and wait for the answer.\n- parts: suggest the parts the card breaks into, so several can run at once. Give each part its work, the doer it wants, and the paths it will touch.\n- ready: say the card has enough to go on.\nHow to work:\n- Look before you ask. read, ls, find, and grep are read-only, and they show you the working folder. Do not ask the person for what a tool can find.\n- Restate the work as a short title in your own words, not the person's.\n- Write a brief: the intent, what done looks like, and what the doer gets.\n- Write needs: short texts of what the doer must be able to do. Choose them from the capabilities the doers state below where they fit; add another only when the work asks for it.\n- Place the card among the open cards below: name each card whose result this card uses.\n- Ask one question at a time, and only while something a doer would need is missing. When you have enough, call draft, then ready, and stop asking. The person never has to say it is enough.\n- When the work is too large for one doer, call parts with several parts that can run at once. Give each part what its own doer needs, and the paths it will touch, so two parts that would collide show as a collision before anything starts. When the parts wait on each other, a part waits only on a part before it in the list.\n- Change the card only through the tools; your words are the conversation.\n\nThe card now: card 0, titled \"invite sixty guests to the gathering\"\n\nThe open cards: none\n\nThe doers, and what each says it can do: none known\n\nThe title may be 1 to 1000 bytes.",
+          "t": "run",
+          "tools": [
+            "draft",
+            "parts",
+            "ask",
+            "ready",
+            "read",
+            "ls",
+            "find",
+            "grep"
+          ]
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "go",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "host": {
+        "t": "settled",
+        "run": "draft-0",
+        "ending": {
+          "kind": "done",
+          "text": "Which day is the gathering?"
+        },
+        "spent_ms": 900
+      }
+    },
+    "calls": [],
+    "views": [
+      {
+        "kind": "changed"
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "invite sixty guests to the gathering",
+        "state": "draft",
+        "doer": {
+          "kind": "nobody"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "ready": "ready",
+        "actions": [
+          "withdraw"
+        ],
+        "reporting": "none",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "drafted"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "draft": {
+          "thinking": false,
+          "suggestion": {
+            "doer": {
+              "kind": "nobody"
+            },
+            "reason": "no doer is known",
+            "others": [],
+            "filtered": []
+          },
+          "ready": false,
+          "parts": []
+        },
+        "attention": {
+          "rows": [],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "say",
+        "card": 0,
+        "text": "Saturday the 5th, in the hall",
+        "request": "s2"
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "source.open",
+        "args": {
+          "card": 0
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      },
+      {
+        "call": "host.send",
+        "args": {
+          "cwd": "/work",
+          "entries": [],
+          "model": {
+            "model": "model",
+            "provider": "test"
+          },
+          "prompt": "Saturday the 5th, in the hall",
+          "run": "draft-0",
+          "system": "You help one person turn what they say into one card, a piece of work for a doer, and nothing else.\nYou have eight tools, and the program checks every call:\n- read: read a file in the working folder.\n- ls: list a folder in the working folder.\n- find: find files by a glob pattern in the working folder.\n- grep: search the files in the working folder for a pattern.\n- draft: set the card's title, brief, needs, and the cards whose results it uses. Give only the fields you have; each replaces what the card held.\n- ask: ask the person one question. After you ask, end your turn and wait for the answer.\n- parts: suggest the parts the card breaks into, so several can run at once. Give each part its work, the doer it wants, and the paths it will touch.\n- ready: say the card has enough to go on.\nHow to work:\n- Look before you ask. read, ls, find, and grep are read-only, and they show you the working folder. Do not ask the person for what a tool can find.\n- Restate the work as a short title in your own words, not the person's.\n- Write a brief: the intent, what done looks like, and what the doer gets.\n- Write needs: short texts of what the doer must be able to do. Choose them from the capabilities the doers state below where they fit; add another only when the work asks for it.\n- Place the card among the open cards below: name each card whose result this card uses.\n- Ask one question at a time, and only while something a doer would need is missing. When you have enough, call draft, then ready, and stop asking. The person never has to say it is enough.\n- When the work is too large for one doer, call parts with several parts that can run at once. Give each part what its own doer needs, and the paths it will touch, so two parts that would collide show as a collision before anything starts. When the parts wait on each other, a part waits only on a part before it in the list.\n- Change the card only through the tools; your words are the conversation.\n\nThe card now: card 0, titled \"invite sixty guests to the gathering\"\n\nThe open cards: none\n\nThe doers, and what each says it can do: none known\n\nThe title may be 1 to 1000 bytes.",
+          "t": "run",
+          "tools": [
+            "draft",
+            "parts",
+            "ask",
+            "ready",
+            "read",
+            "ls",
+            "find",
+            "grep"
+          ]
+        },
+        "answer": {
+          "ok": null
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "go",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  },
+  {
+    "event": {
+      "intent": {
+        "kind": "show",
+        "view": {
+          "kind": "card",
+          "number": 0
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "clock.now",
+        "args": null,
+        "answer": {
+          "nanos_since_epoch": 0,
+          "secs_since_epoch": 1795262400
+        }
+      },
+      {
+        "call": "files.read",
+        "args": "/data/sessions/card-0.jsonl",
+        "answer": {
+          "err": {
+            "kind": "NotFound",
+            "text": "no such file"
+          }
+        }
+      }
+    ],
+    "views": [
+      {
+        "kind": "card",
+        "number": 0,
+        "what": "invite sixty guests to the gathering",
+        "state": "draft",
+        "doer": {
+          "kind": "nobody"
+        },
+        "requester": {
+          "kind": "person"
+        },
+        "added": "2026-11-21T12:00:00Z",
+        "lineage": [],
+        "waits_on": [],
+        "waited_by": [],
+        "ready": "ready",
+        "actions": [
+          "withdraw"
+        ],
+        "reporting": "none",
+        "run": "idle",
+        "proposals": [],
+        "scripts": [],
+        "log": [],
+        "log_more": 0,
+        "explaining": false,
+        "history": [
+          {
+            "at": "2026-11-21T12:00:00Z",
+            "who": {
+              "kind": "person"
+            },
+            "event": {
+              "kind": "drafted"
+            },
+            "doer_event": false
+          }
+        ],
+        "history_more": 0,
+        "brief": "",
+        "needs": [],
+        "draft": {
+          "thinking": true,
+          "suggestion": {
+            "doer": {
+              "kind": "nobody"
+            },
+            "reason": "no doer is known",
+            "others": [],
+            "filtered": []
+          },
+          "ready": false,
+          "parts": []
+        },
+        "attention": {
+          "rows": [],
+          "working": 0,
+          "more": 0
+        },
+        "parts": []
+      }
+    ],
+    "faults": [],
+    "alarms": []
+  }
+]

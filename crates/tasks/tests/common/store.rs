@@ -1,0 +1,381 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The contract every store keeps (`src/store.rs`): the fake and the SQLite
+//! adapter both pass it. It starts from an empty store, and holds only what
+//! both stores do.
+
+use std::time::Duration;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
+
+use thread_flow::commitment::{Move, Party, Terms, What};
+use thread_flow::entry::{Change, Entry, Writer};
+use thread_flow::graph::{Edge, TaskId};
+use thread_flow::store::Store;
+use thread_flow::task::{Doer, DoneWhen, Sort};
+use thread_flow::usage::{MicroUsd, ModelUse, Priced, Usage};
+
+fn what(text: &str) -> What {
+    What::new(text).expect("a short what")
+}
+
+fn terms(text: &str, by: Option<SystemTime>) -> Terms {
+    Terms {
+        what: what(text),
+        by,
+    }
+}
+
+fn at(secs: u64, nanos: u32) -> SystemTime {
+    UNIX_EPOCH + Duration::new(secs, nanos)
+}
+
+fn entry(writer: Writer, secs: u64, change: Change) -> Entry {
+    Entry {
+        writer,
+        at: at(secs, 0),
+        change,
+    }
+}
+
+fn id(n: u64) -> TaskId {
+    TaskId::numbered(n)
+}
+
+fn character(name: &str) -> Writer {
+    Writer::Character(name.to_owned())
+}
+
+fn model(name: &str) -> Doer {
+    Doer::Character {
+        model: name.to_owned(),
+    }
+}
+
+/// Every kind of change, both kinds of writer, and the awkward values.
+fn sample() -> Vec<Entry> {
+    let p = || Writer::Person;
+    let by = Some(at(1_800_000_000, 0));
+    let odd = "naïve café \"quoted\" 'single' ' OR 1=1; -- \\ 日本語 😀";
+    vec![
+        entry(
+            p(),
+            1,
+            Change::Add {
+                terms: terms("plain", None),
+                done_when: DoneWhen::Person,
+                doer: Doer::Person,
+            },
+        ),
+        entry(
+            character("scribe"),
+            2,
+            Change::Add {
+                terms: terms("due soon", by),
+                done_when: DoneWhen::Check,
+                doer: model("sonnet"),
+            },
+        ),
+        entry(
+            character("larger"),
+            3,
+            Change::Add {
+                terms: terms("big", None),
+                done_when: DoneWhen::LargerTask,
+                doer: Doer::Person,
+            },
+        ),
+        entry(
+            p(),
+            4,
+            Change::Link {
+                from: id(0),
+                kind: Edge::PartOf,
+                to: id(2),
+            },
+        ),
+        entry(
+            p(),
+            5,
+            Change::Link {
+                from: id(1),
+                kind: Edge::WaitsOn,
+                to: id(0),
+            },
+        ),
+        entry(
+            character(""),
+            6,
+            Change::Make {
+                task: id(1),
+                by: Party::Performer,
+                mv: Move::Promise,
+            },
+        ),
+        entry(
+            p(),
+            7,
+            Change::Make {
+                task: id(1),
+                by: Party::Requester,
+                mv: Move::Withdraw,
+            },
+        ),
+        entry(
+            p(),
+            8,
+            Change::Counter {
+                task: id(0),
+                offer: terms("later", by),
+            },
+        ),
+        entry(
+            p(),
+            9,
+            Change::Counter {
+                task: id(0),
+                offer: terms("sooner", None),
+            },
+        ),
+        entry(
+            p(),
+            10,
+            Change::ReportDone {
+                task: id(0),
+                result: what("it is done"),
+            },
+        ),
+        entry(p(), 11, Change::Lapse { task: id(1) }),
+        entry(
+            p(),
+            12,
+            Change::GiveTo {
+                task: id(0),
+                doer: model("opus"),
+            },
+        ),
+        entry(
+            p(),
+            13,
+            Change::GiveTo {
+                task: id(0),
+                doer: Doer::Person,
+            },
+        ),
+        entry(
+            p(),
+            14,
+            Change::SortAs {
+                task: id(2),
+                sort: Sort::NotSorted,
+            },
+        ),
+        entry(
+            p(),
+            15,
+            Change::SortAs {
+                task: id(2),
+                sort: Sort::Concrete,
+            },
+        ),
+        entry(
+            p(),
+            16,
+            Change::SortAs {
+                task: id(2),
+                sort: Sort::Abstract,
+            },
+        ),
+        entry(
+            p(),
+            17,
+            Change::OwnPriority {
+                task: id(0),
+                priority: Some(-7),
+            },
+        ),
+        entry(
+            p(),
+            18,
+            Change::OwnPriority {
+                task: id(0),
+                priority: Some(7),
+            },
+        ),
+        entry(
+            p(),
+            19,
+            Change::OwnPriority {
+                task: id(0),
+                priority: None,
+            },
+        ),
+        entry(p(), 20, Change::Spend { task: id(0), ms: 0 }),
+        // A finding keeps the card it is about, the part that failed and its
+        // note apart, so a note that holds the part's words and a colon comes
+        // back as it went in.
+        entry(
+            p(),
+            20,
+            Change::Finding {
+                task: id(1),
+                about: String::from("run"),
+                note: String::from("store: the store could not be read: no such table"),
+            },
+        ),
+        entry(
+            character("Zoë"),
+            20,
+            Change::Use {
+                task: id(0),
+                run: String::from("card-0"),
+                used: ModelUse {
+                    model: String::from("openrouter/deepseek/deepseek-v4.1-flash"),
+                    served_by: Some(String::from("Particle AI")),
+                    tier: Some(String::from("flex")),
+                    usage: Usage {
+                        input_tokens: 1200,
+                        output_tokens: 300,
+                        cached_input_tokens: 1000,
+                        reasoning_tokens: 40,
+                        ..Usage::one(Priced::Billed(MicroUsd::new(87)))
+                    },
+                },
+            },
+        ),
+        entry(
+            p(),
+            20,
+            Change::Use {
+                task: id(0),
+                run: String::from("draft-0"),
+                used: ModelUse {
+                    model: String::from("mödel \"x\""),
+                    served_by: None,
+                    tier: None,
+                    usage: Usage::one(Priced::Unknown),
+                },
+            },
+        ),
+        entry(
+            p(),
+            21,
+            Change::Spend {
+                task: id(0),
+                ms: 123_456,
+            },
+        ),
+        entry(
+            character("Zoë \"Ünï\" 'q' – 日本語"),
+            22,
+            Change::Add {
+                terms: terms(odd, None),
+                done_when: DoneWhen::Person,
+                doer: model("mödel \"x\""),
+            },
+        ),
+        Entry {
+            writer: p(),
+            at: at(1_700_000_000, 123_456_789),
+            change: Change::Lapse { task: id(2) },
+        },
+        Entry {
+            writer: character("fine"),
+            at: at(0, 1),
+            change: Change::Counter {
+                task: id(2),
+                offer: terms("tiny", Some(at(5, 999_999_999))),
+            },
+        },
+    ]
+}
+
+/// Panics, with a message that says what broke, when `store` breaks the
+/// contract. `store` must be empty.
+pub fn contract(store: &mut dyn Store) {
+    let none = store.entries().expect("entries of an empty store");
+    assert!(none.is_empty(), "a new store has an entry: {none:?}");
+
+    let all = sample();
+    all.iter().enumerate().for_each(|(n, e)| {
+        store
+            .append(e)
+            .unwrap_or_else(|err| panic!("append {n} ({e:?}) failed: {err}"));
+        let got = store.entries().expect("entries after an append");
+        assert_eq!(
+            got.len(),
+            n + 1,
+            "after append {n} the store holds {} entries",
+            got.len()
+        );
+        assert_eq!(
+            &got[n], e,
+            "entry {n} does not come back equal to the one appended"
+        );
+    });
+
+    let got = store.entries().expect("entries at the end");
+    assert_eq!(got.len(), all.len(), "the store lost or added entries");
+    got.iter().zip(&all).enumerate().for_each(|(n, (g, e))| {
+        assert_eq!(g, e, "entry {n} is not at its place or not equal");
+    });
+    assert_eq!(
+        store.entries().expect("a second read"),
+        got,
+        "reading changes what is read"
+    );
+    assert_ne!(
+        character(""),
+        Writer::Person,
+        "the test's own character with an empty name must differ from the person"
+    );
+    assert!(
+        got.iter().any(|e| e.writer == character("")),
+        "a character with an empty name became someone else"
+    );
+
+    assert_eq!(
+        store
+            .setting("model table")
+            .expect("a setting the store never held"),
+        None,
+        "a new store holds a setting the test never kept"
+    );
+    store
+        .keep_setting("model table", b"{\"one\":1}")
+        .expect("keep a setting");
+    assert_eq!(
+        store
+            .setting("model table")
+            .expect("the setting back")
+            .as_deref(),
+        Some(&b"{\"one\":1}"[..]),
+        "the setting does not come back equal to the one kept"
+    );
+    store
+        .keep_setting("model table", b"{\"two\":2}")
+        .expect("keep the setting again");
+    assert_eq!(
+        store
+            .setting("model table")
+            .expect("the setting back")
+            .as_deref(),
+        Some(&b"{\"two\":2}"[..]),
+        "a later setting does not replace the one before it"
+    );
+    store
+        .keep_setting("empty", b"")
+        .expect("keep an empty setting");
+    assert_eq!(
+        store
+            .setting("empty")
+            .expect("the empty setting back")
+            .as_deref(),
+        Some(&b""[..]),
+        "an empty setting does not come back"
+    );
+    assert_eq!(
+        store.entries().expect("entries after the settings"),
+        got,
+        "a setting changed the entries"
+    );
+}

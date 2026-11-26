@@ -1,0 +1,6 @@
+{"id":"gen-dec-1791209504-cXRBLHSCBmsjQX93jkWe","model":"cloudflare/clef-flash","provider":"Cloudflare",
+ "answers":{"has_enough":{"type":"noul","noul":0.91,"confidence":0.91},
+            "doer":{"type":"choice","choice":"person","probabilities":{"person":0.72,"ada":0.28},"confidence":0.72},
+            "size":{"type":"score","score":0.4,"legend":{"0":"small","1":"medium","2":"large"},
+                    "probabilities":{"0":0.6,"1":0.4,"2":0.0},"confidence":0.6}},
+ "usage":{"input_tokens":475,"output_tokens":0,"cost":0.0000095}}

@@ -1,0 +1,5 @@
+---
+source: crates/program/tests/texts.rs
+expression: "VERSION.replace(env!(\"CARGO_PKG_VERSION\"), \"<version>\")"
+---
+thread-flow-hub <version>

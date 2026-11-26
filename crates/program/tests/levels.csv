@@ -1,0 +1,9 @@
+command line,events written
+--log error,fault
+--log error --network,fault
+--log warn,fault
+--log warn --network,fault
+--log info,host.ready fault
+--log info --network,host.ready net.request.sent fault
+--log verbose,host.ready question.asked fault
+--log verbose --network,host.ready question.asked net.request.sent fault
