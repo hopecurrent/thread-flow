@@ -52,6 +52,13 @@ pub fn system() -> String {
     format!("{RULES}\nName every file by its path from the working folder.")
 }
 
+/// The system prompt for one character: the rules every run keeps, then the
+/// character's own instructions.
+#[must_use]
+pub fn system_with(character: &str) -> String {
+    format!("{}\n\n{}", system(), character.trim())
+}
+
 /// What a doer and the person have already said to each other on a card, one
 /// exchange on a line, oldest first, for a later run of the same card. Empty
 /// for a card nobody asked about and nobody answered.

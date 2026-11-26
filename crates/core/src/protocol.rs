@@ -68,6 +68,8 @@ pub enum ViewRef {
     New,
     /// The help.
     Help,
+    /// Providers, characters, templates, and roles.
+    Settings,
     /// Every card, ended ones too, each with one status.
     Status,
 }
@@ -235,6 +237,253 @@ pub enum Intent {
         #[ts(type = "number")]
         card: u64,
     },
+    /// Change a provider, a character, or a role.
+    Settings {
+        /// What to change or test.
+        op: SettingsOp,
+    },
+}
+
+/// Where a provider profile or character came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourceName {
+    /// Shipped with the program.
+    Builtin,
+    /// The person's own.
+    User,
+}
+
+/// One role in the orchestration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum RoleName {
+    /// Shapes a card by conversation.
+    CardMaker,
+    /// Does a card's work.
+    Doer,
+    /// Explains a card.
+    Explainer,
+}
+
+/// A provider profile as the person adds or edits it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderInput {
+    /// Its stable id.
+    pub id: String,
+    /// The name a person reads.
+    pub label: String,
+    /// Where the host is.
+    pub base_url: String,
+    /// The environment variables a key may come from.
+    #[serde(default)]
+    pub key_env: Vec<String>,
+    /// The environment variables its address may come from.
+    #[serde(default)]
+    pub base_env: Vec<String>,
+    /// The model ids it serves, or none for any.
+    #[serde(default)]
+    pub models: Vec<String>,
+    /// Whether it is hosted.
+    pub hosted: bool,
+    /// Whether the person allows it.
+    pub enabled: bool,
+}
+
+/// A character as the person edits it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterInput {
+    /// Its stable id.
+    pub id: String,
+    /// The name a card's doer carries.
+    pub name: String,
+    /// The provider profile it uses.
+    pub provider: String,
+    /// The model it uses.
+    pub model: String,
+    /// The instructions for its runs.
+    pub prompt: String,
+    /// What it can do.
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    /// The tools its runs may use, by name.
+    #[serde(default)]
+    pub tools: Vec<String>,
+    /// The permissions its runs start with.
+    #[serde(default)]
+    pub permissions: Vec<PermissionRow>,
+    /// Whether the person allows it.
+    pub enabled: bool,
+}
+
+/// One settings change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum SettingsOp {
+    /// Add one of the person's providers.
+    AddProvider {
+        /// The profile.
+        profile: ProviderInput,
+    },
+    /// Replace one of the person's providers.
+    UpdateProvider {
+        /// The profile.
+        profile: ProviderInput,
+    },
+    /// Remove one of the person's providers.
+    RemoveProvider {
+        /// Its id.
+        id: String,
+    },
+    /// Test one provider.
+    TestProvider {
+        /// Its id.
+        id: String,
+    },
+    /// Clone a template into a character.
+    CloneCharacter {
+        /// The template id.
+        template: String,
+        /// The new character's id.
+        id: String,
+        /// The new character's name.
+        name: String,
+        /// The provider profile it uses.
+        provider: String,
+        /// The model it uses.
+        model: String,
+    },
+    /// Replace one of the person's characters.
+    UpdateCharacter {
+        /// The character.
+        character: CharacterInput,
+    },
+    /// Remove one of the person's characters.
+    RemoveCharacter {
+        /// Its id.
+        id: String,
+    },
+    /// Assign a character to a role.
+    AssignRole {
+        /// The role.
+        role: RoleName,
+        /// The character's name.
+        character: String,
+    },
+}
+
+/// A provider test result as the screen reads it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderTestView {
+    /// Whether the host answered.
+    pub ok: bool,
+    /// What the test said.
+    pub text: String,
+    /// When it ran.
+    pub at: String,
+}
+
+/// One provider in the Settings view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderRow {
+    /// Its id.
+    pub id: String,
+    /// Its label.
+    pub label: String,
+    /// Where it is.
+    pub base_url: String,
+    /// Its key variables.
+    pub key_env: Vec<String>,
+    /// Its address variables.
+    pub base_env: Vec<String>,
+    /// Its models.
+    pub models: Vec<String>,
+    /// Whether it is hosted.
+    pub hosted: bool,
+    /// Whether it is allowed.
+    pub enabled: bool,
+    /// Built in or the person's.
+    pub source: SourceName,
+    /// Its last test.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub last_test: Option<ProviderTestView>,
+}
+
+/// One template in the Settings view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateRow {
+    /// Its id.
+    pub id: String,
+    /// Its version.
+    pub version: u32,
+    /// Its name.
+    pub name: String,
+    /// What it can do.
+    pub capabilities: Vec<String>,
+}
+
+/// One character in the Settings view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterRow {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Its provider id.
+    pub provider: String,
+    /// Its model.
+    pub model: String,
+    /// Its prompt.
+    pub prompt: String,
+    /// What it can do.
+    pub capabilities: Vec<String>,
+    /// Its tools, by name.
+    pub tools: Vec<String>,
+    /// Its permissions.
+    pub permissions: Vec<PermissionRow>,
+    /// Whether it is allowed.
+    pub enabled: bool,
+    /// The template it came from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub template: Option<String>,
+    /// The roles it fills.
+    pub roles: Vec<RoleName>,
+}
+
+/// One role in the Settings view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleRow {
+    /// The role.
+    pub role: RoleName,
+    /// The character it names, when one is named.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub character: Option<String>,
+}
+
+/// The Settings screen: every provider, template, character, and role.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsView {
+    /// The providers, built in and the person's.
+    pub providers: Vec<ProviderRow>,
+    /// The built-in templates.
+    pub templates: Vec<TemplateRow>,
+    /// The person's characters.
+    pub characters: Vec<CharacterRow>,
+    /// The role assignments.
+    pub roles: Vec<RoleRow>,
+    /// What wants the person now, which the rail shows.
+    pub attention: AttentionView,
 }
 
 /// A doer the person picks for a draft.
@@ -1034,10 +1283,14 @@ pub enum ErrorKind {
     NoSuchAsk,
     /// No model is set, so nothing can be explained.
     NoModel,
+    /// The card names a character the cast does not hold, or holds disabled.
+    NoCharacter,
     /// A model's explanation did not come.
     ExplainFailed,
     /// The card maker's run failed.
     DraftFailed,
+    /// A settings change was refused.
+    SettingsFailed,
 }
 
 /// A failure, sent as a normal view in the one error shape.
@@ -1062,6 +1315,8 @@ pub enum View {
     New(NewView),
     /// The help.
     Help(HelpView),
+    /// Providers, characters, templates, and roles.
+    Settings(SettingsView),
     /// Every card and where it stands.
     Status(StatusView),
     /// Go to another screen: the answer to an intent that moved the person.
@@ -1137,7 +1392,8 @@ pub fn parse_intent(bytes: &[u8]) -> Result<Intent, Failed> {
         | Intent::AddDraft { .. }
         | Intent::Later { .. }
         | Intent::Retry { .. }
-        | Intent::SetScripts { .. } => {}
+        | Intent::SetScripts { .. }
+        | Intent::Settings { .. } => {}
     }
     Ok(intent)
 }

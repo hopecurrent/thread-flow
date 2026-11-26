@@ -14,6 +14,7 @@ test("the nav links to every screen there is, by name", () => {
     [S.nav.list, "#cards", undefined],
     [S.nav.status, "#status", undefined],
     [S.nav.new, "#new", undefined],
+    [S.nav.settings, "#settings", undefined],
     [S.nav.help, "#help", undefined],
   ]);
 });
@@ -21,22 +22,26 @@ test("the nav links to every screen there is, by name", () => {
 test("the nav marks the link of the screen in view as the current page", () => {
   assert.deepEqual(
     links({ kind: "home" }).map((l) => l[2]),
-    ["page", undefined, undefined, undefined, undefined],
+    ["page", undefined, undefined, undefined, undefined, undefined],
   );
   assert.deepEqual(
     links({ kind: "list" }).map((l) => l[2]),
-    [undefined, "page", undefined, undefined, undefined],
+    [undefined, "page", undefined, undefined, undefined, undefined],
   );
   assert.deepEqual(
     links({ kind: "status" }).map((l) => l[2]),
-    [undefined, undefined, "page", undefined, undefined],
+    [undefined, undefined, "page", undefined, undefined, undefined],
   );
   assert.deepEqual(
     links({ kind: "new" }).map((l) => l[2]),
-    [undefined, undefined, undefined, "page", undefined],
+    [undefined, undefined, undefined, "page", undefined, undefined],
+  );
+  assert.deepEqual(
+    links({ kind: "settings" }).map((l) => l[2]),
+    [undefined, undefined, undefined, undefined, "page", undefined],
   );
   assert.deepEqual(
     links({ kind: "help" }).map((l) => l[2]),
-    [undefined, undefined, undefined, undefined, "page"],
+    [undefined, undefined, undefined, undefined, undefined, "page"],
   );
 });

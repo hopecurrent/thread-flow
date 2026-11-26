@@ -1,0 +1,48 @@
+{
+  "kind": "settings",
+  "providers": [
+    {
+      "id": "local",
+      "label": "Local",
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "keyEnv": [],
+      "baseEnv": [],
+      "models": [],
+      "hosted": false,
+      "enabled": true,
+      "source": "builtin"
+    }
+  ],
+  "templates": [
+    {
+      "id": "assistant",
+      "version": 1,
+      "name": "Assistant",
+      "capabilities": ["write text", "read and change files"]
+    }
+  ],
+  "characters": [
+    {
+      "id": "scribe",
+      "name": "Scribe",
+      "provider": "local",
+      "model": "small",
+      "prompt": "Help the person.",
+      "capabilities": ["write text"],
+      "tools": ["read", "write"],
+      "permissions": [
+        { "action": "call-ai", "permission": "alone" },
+        { "action": "send", "permission": "propose" }
+      ],
+      "enabled": true,
+      "template": "assistant",
+      "roles": ["doer"]
+    }
+  ],
+  "roles": [
+    { "role": "card-maker", "character": "Scribe" },
+    { "role": "doer", "character": "Scribe" },
+    { "role": "explainer", "character": "Scribe" }
+  ],
+  "attention": { "rows": [], "working": 0, "more": 0 }
+}

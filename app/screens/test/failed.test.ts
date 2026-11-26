@@ -15,6 +15,7 @@ const KINDS: ErrorKind[] = [
   "broken-store",
   "no-such-ask",
   "no-model",
+  "no-character",
   "explain-failed",
   "draft-failed",
 ];

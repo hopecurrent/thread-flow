@@ -11,6 +11,7 @@ use std::io;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc::{self, Receiver, Sender};
 use thread_flow::entry::Entry;
+use thread_flow::resource::{Kind, Resource};
 use thread_flow::store::Store;
 
 /// One thing asked of the store, with where its answer goes.
@@ -33,6 +34,14 @@ enum Job {
     KeepSetting(String, Vec<u8>, Sender<io::Result<()>>),
     /// What a name holds.
     Setting(String, Sender<io::Result<Option<Vec<u8>>>>),
+    /// Keep a resource in place of the resource of the same kind and id.
+    KeepResource(Resource, Sender<io::Result<()>>),
+    /// The resource of one kind and id.
+    Resource(Kind, String, Sender<io::Result<Option<Resource>>>),
+    /// Every resource of one kind, in name order.
+    Resources(Kind, Sender<io::Result<Vec<Resource>>>),
+    /// Remove one resource by kind and id.
+    RemoveResource(Kind, String, Sender<io::Result<()>>),
 }
 
 /// The handle a strand hands its writes and reads to. It is `Store`, so a
@@ -105,6 +114,54 @@ impl Writer {
         answer.recv().map_err(|_| gone("a setting's read"))?
     }
 
+    /// Keeps `resource`, and waits for it.
+    ///
+    /// # Errors
+    ///
+    /// When the writer is gone, when the store refuses the write, or when
+    /// the write panics.
+    pub fn keep_resource(&self, resource: &Resource) -> io::Result<()> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Job::KeepResource(resource.clone(), reply))?;
+        answer.recv().map_err(|_| gone("a resource's write"))?
+    }
+
+    /// The resource of one kind and id, and waits for it.
+    ///
+    /// # Errors
+    ///
+    /// When the writer is gone, when the store refuses the read, or when
+    /// the read panics.
+    pub fn resource(&self, kind: Kind, id: &str) -> io::Result<Option<Resource>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Job::Resource(kind, id.to_owned(), reply))?;
+        answer.recv().map_err(|_| gone("a resource's read"))?
+    }
+
+    /// Every resource of one kind, in name order.
+    ///
+    /// # Errors
+    ///
+    /// When the writer is gone, when the store refuses the read, or when
+    /// the read panics.
+    pub fn resources(&self, kind: Kind) -> io::Result<Vec<Resource>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Job::Resources(kind, reply))?;
+        answer.recv().map_err(|_| gone("a resources' read"))?
+    }
+
+    /// Removes one resource by kind and id, and waits for it.
+    ///
+    /// # Errors
+    ///
+    /// When the writer is gone, when the store refuses the write, or when
+    /// the write panics.
+    pub fn remove_resource(&self, kind: Kind, id: &str) -> io::Result<()> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Job::RemoveResource(kind, id.to_owned(), reply))?;
+        answer.recv().map_err(|_| gone("a resource's write"))?
+    }
+
     fn send(&self, job: Job) -> io::Result<()> {
         self.jobs
             .send(job)
@@ -127,6 +184,22 @@ impl Store for Writer {
 
     fn setting(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
         Writer::setting(self, name)
+    }
+
+    fn keep_resource(&mut self, resource: &Resource) -> io::Result<()> {
+        Writer::keep_resource(self, resource)
+    }
+
+    fn resource(&self, kind: Kind, id: &str) -> io::Result<Option<Resource>> {
+        Writer::resource(self, kind, id)
+    }
+
+    fn resources(&self, kind: Kind) -> io::Result<Vec<Resource>> {
+        Writer::resources(self, kind)
+    }
+
+    fn remove_resource(&mut self, kind: Kind, id: &str) -> io::Result<()> {
+        Writer::remove_resource(self, kind, id)
     }
 }
 
@@ -153,6 +226,28 @@ fn run(mut store: Box<dyn Store + Send>, inbox: &Receiver<Job>) {
             Job::Setting(name, reply) => {
                 let outcome = panic::catch_unwind(AssertUnwindSafe(|| store.setting(&name)))
                     .unwrap_or_else(|_| Err(panicked("a setting's read")));
+                drop(reply.send(outcome));
+            }
+            Job::KeepResource(resource, reply) => {
+                let outcome =
+                    panic::catch_unwind(AssertUnwindSafe(|| store.keep_resource(&resource)))
+                        .unwrap_or_else(|_| Err(panicked("a resource's write")));
+                drop(reply.send(outcome));
+            }
+            Job::Resource(kind, id, reply) => {
+                let outcome = panic::catch_unwind(AssertUnwindSafe(|| store.resource(kind, &id)))
+                    .unwrap_or_else(|_| Err(panicked("a resource's read")));
+                drop(reply.send(outcome));
+            }
+            Job::Resources(kind, reply) => {
+                let outcome = panic::catch_unwind(AssertUnwindSafe(|| store.resources(kind)))
+                    .unwrap_or_else(|_| Err(panicked("a resources' read")));
+                drop(reply.send(outcome));
+            }
+            Job::RemoveResource(kind, id, reply) => {
+                let outcome =
+                    panic::catch_unwind(AssertUnwindSafe(|| store.remove_resource(kind, &id)))
+                        .unwrap_or_else(|_| Err(panicked("a resource's write")));
                 drop(reply.send(outcome));
             }
         }

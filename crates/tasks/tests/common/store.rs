@@ -10,6 +10,7 @@ use std::time::UNIX_EPOCH;
 use thread_flow::commitment::{Move, Party, Terms, What};
 use thread_flow::entry::{Change, Entry, Writer};
 use thread_flow::graph::{Edge, TaskId};
+use thread_flow::resource::{BODY_BYTES, Kind, Resource, Source};
 use thread_flow::store::Store;
 use thread_flow::task::{Doer, DoneWhen, Sort};
 use thread_flow::usage::{MicroUsd, ModelUse, Priced, Usage};
@@ -377,5 +378,112 @@ pub fn contract(store: &mut dyn Store) {
         store.entries().expect("entries after the settings"),
         got,
         "a setting changed the entries"
+    );
+
+    // Resources: one list for each kind, unique names, an update that keeps
+    // the creation time, and a remove.
+    assert!(
+        store
+            .resources(Kind::Provider)
+            .expect("providers")
+            .is_empty(),
+        "a new store has a provider"
+    );
+    let alpha = Resource::new(
+        Kind::Provider,
+        "alpha",
+        "Alpha",
+        Source::User,
+        b"{\"v\":1}".to_vec(),
+        at(10, 0),
+    )
+    .expect("a resource");
+    let beta = Resource::new(
+        Kind::Provider,
+        "beta",
+        "Beta",
+        Source::Builtin,
+        b"{}".to_vec(),
+        at(11, 0),
+    )
+    .expect("a resource");
+    let scribe = Resource::new(
+        Kind::Character,
+        "scribe",
+        "Scribe",
+        Source::User,
+        b"{}".to_vec(),
+        at(11, 0),
+    )
+    .expect("a resource");
+    store.keep_resource(&alpha).expect("keep alpha");
+    store.keep_resource(&beta).expect("keep beta");
+    store.keep_resource(&scribe).expect("keep scribe");
+    assert_eq!(
+        store.resources(Kind::Provider).expect("providers"),
+        vec![alpha.clone(), beta.clone()],
+        "providers do not come back in name order"
+    );
+    assert_eq!(
+        store.resources(Kind::Character).expect("characters"),
+        vec![scribe.clone()],
+        "characters do not come back by kind"
+    );
+    assert_eq!(
+        store.resource(Kind::Provider, "alpha").expect("alpha"),
+        Some(alpha.clone()),
+        "one resource does not come back"
+    );
+    assert_eq!(
+        store
+            .resource(Kind::Provider, "scribe")
+            .expect("no provider"),
+        None,
+        "a character came back as a provider"
+    );
+    let mut changed = alpha.clone();
+    changed
+        .update("Alpha again", b"{\"v\":2}".to_vec(), at(12, 0))
+        .expect("update");
+    store.keep_resource(&changed).expect("keep the update");
+    assert_eq!(
+        store.resource(Kind::Provider, "alpha").expect("alpha"),
+        Some(changed.clone()),
+        "an update does not come back equal"
+    );
+    assert_eq!(
+        changed.created_at, alpha.created_at,
+        "an update changed the creation time"
+    );
+    let same_name = Resource::new(
+        Kind::Provider,
+        "gamma",
+        "Alpha again",
+        Source::User,
+        b"{}".to_vec(),
+        at(13, 0),
+    )
+    .expect("a resource");
+    assert!(
+        store.keep_resource(&same_name).is_err(),
+        "a second provider took a name another holds"
+    );
+    let mut too_big = alpha.clone();
+    too_big.body = vec![b'x'; BODY_BYTES + 1];
+    assert!(
+        store.keep_resource(&too_big).is_err(),
+        "a body over the largest size was kept"
+    );
+    store
+        .remove_resource(Kind::Provider, "alpha")
+        .expect("remove alpha");
+    assert_eq!(
+        store.resources(Kind::Provider).expect("providers"),
+        vec![beta],
+        "a removed provider stayed"
+    );
+    assert!(
+        store.remove_resource(Kind::Provider, "no-such").is_ok(),
+        "removing a missing resource failed"
     );
 }

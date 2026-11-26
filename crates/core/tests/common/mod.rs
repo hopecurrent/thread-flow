@@ -19,9 +19,11 @@ use std::time::{Duration, SystemTime};
 use thread_flow::commitment::{Move, Party, Terms, What};
 use thread_flow::entry::{Change, Entry, Writer};
 use thread_flow::graph::{Edge, TaskId};
+use thread_flow::resource::{Kind, Resource};
 use thread_flow::store::{MemoryStore, Request, Store};
 use thread_flow::task::{Doer, DoneWhen};
 use thread_flow_core::core::{Core, Event, Ports, Settings};
+use thread_flow_core::fakes::FakeProbe;
 use thread_flow_core::fakes::{
     FakeBanty, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
 };
@@ -31,6 +33,7 @@ use thread_flow_core::ports::{Clock, Files, Source};
 use thread_flow_core::protocol::{
     CardView, Decision, DoerChoice, Failed, Fault, Intent, ListView, Part, View, ViewRef,
 };
+use thread_flow_core::resources::{ProviderProfile, Registry};
 use thread_flow_core::runs::run_id;
 
 /// The working folder of every test.
@@ -123,7 +126,7 @@ impl SharedStore {
             .into_iter()
             .filter_map(|r| match r {
                 Request::Append(entry) => Some(entry),
-                Request::Entries | Request::KeepSetting(..) | Request::Setting(..) => None,
+                _ => None,
             })
             .collect()
     }
@@ -182,6 +185,34 @@ impl Store for SharedStore {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .setting(name)
+    }
+
+    fn keep_resource(&mut self, resource: &Resource) -> io::Result<()> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keep_resource(resource)
+    }
+
+    fn resource(&self, kind: Kind, id: &str) -> io::Result<Option<Resource>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .resource(kind, id)
+    }
+
+    fn resources(&self, kind: Kind) -> io::Result<Vec<Resource>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .resources(kind)
+    }
+
+    fn remove_resource(&mut self, kind: Kind, id: &str) -> io::Result<()> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove_resource(kind, id)
     }
 }
 
@@ -311,6 +342,7 @@ pub fn settings() -> Settings {
         folder: PathBuf::from(FOLDER),
         data: PathBuf::from(DATA),
         permissions: Permissions::for_a_new_character(),
+        registry: std::sync::Arc::new(std::sync::Mutex::new(Registry::default())),
         version: String::from("0.1.0-test"),
     }
 }
@@ -350,6 +382,24 @@ pub struct Kit {
     /// The runner of scripts.
     pub runner: FakeRunner,
     next: u64,
+}
+
+/// The provider the settings tests use: a local host with nothing else set.
+#[must_use]
+pub fn local_provider() -> ProviderProfile {
+    ProviderProfile {
+        id: String::from("local"),
+        label: String::from("Local"),
+        base_url: String::from("http://127.0.0.1:11434/v1"),
+        key_env: Vec::new(),
+        base_env: Vec::new(),
+        models: Vec::new(),
+        hosted: false,
+        enabled: true,
+        preferences: Default::default(),
+        quirks: Default::default(),
+        last_test: None,
+    }
 }
 
 /// A core with the usual settings, an empty store, and the host down.
@@ -410,6 +460,7 @@ fn kit_from(settings: Settings, entries: &[Entry], source: Box<dyn Source + Send
         source,
         runner: Box::new(runner.clone()),
         doers: Vec::new(),
+        probe: Box::new(FakeProbe::new()),
     };
     let core = Core::new(ports, settings);
     Kit {
@@ -952,5 +1003,6 @@ pub fn plain_ports(doers: Vec<Box<dyn thread_flow_core::ports::DoerSource + Send
         source: Box::new(thread_flow_core::fakes::InPlace::new(PathBuf::from(FOLDER))),
         runner: Box::new(thread_flow_core::fakes::FakeRunner::new()),
         doers,
+        probe: Box::new(FakeProbe::new()),
     }
 }

@@ -11,6 +11,7 @@ pub mod entry;
 pub mod graph;
 pub mod needs;
 pub mod page;
+pub mod resource;
 pub mod run;
 pub mod screen;
 pub mod scripts;

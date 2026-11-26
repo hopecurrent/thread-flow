@@ -51,15 +51,15 @@ and per-channel spend limits.
 | part | job | current state |
 |---|---|---|
 | task ledger | tasks, commitments, moves, links, readiness, priority, usage, store | built |
-| core and dispatcher | rules, views, runs, attention, scheduling | built; dispatch is task-only today |
-| resource registry | provider profiles, character specs, templates, roles, availability | planned |
-| character templates and cast | built-in templates, user clones, role assignments | planned |
+| core and dispatcher | rules, views, runs, attention, scheduling | built; a card names its character, and resource ranking waits |
+| resource registry | provider profiles, character specs, templates, roles, availability | built |
+| character templates and cast | built-in templates, user clones, role assignments | built |
 | assignment ledger | task-to-resource assignments, states, leases, reasons, artifacts | planned |
 | channel port | normalized threads, messages, drafts, sends, watches | planned |
 | email adapter | IMAP and SMTP; maildir for tests | planned |
 | agent runtime | run loop, tools, permissions, sessions, context, cost | built |
-| provider profiles | model endpoint, key reference, models, quirks, preferences | built-ins ship; only compiled-in today; user profiles planned |
-| settings screen | providers, characters, templates, and roles | planned |
+| provider profiles | model endpoint, key reference, models, quirks, preferences | built-ins and user profiles |
+| settings screen | providers, characters, templates, and roles | built |
 | screens and shell | home, cards, card, new card, settings, status, help, rail | built |
 | hub | HTTP and SSE for the screens | built |
 

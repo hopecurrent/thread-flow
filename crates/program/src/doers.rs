@@ -10,7 +10,7 @@
 
 use thread_flow_core::doer_sources::{CharacterDoers, CharacterModel, PersonDoers};
 use thread_flow_core::model_table::{Entry, Offered};
-use thread_flow_core::ports::DoerSource;
+use thread_flow_core::ports::{DoerSource, Slots};
 
 /// The environment variable that holds the model's price, read by
 /// [`crate::models::offered`].
@@ -67,4 +67,39 @@ fn approved(offered: &[Offered], row: &Entry) -> bool {
         .iter()
         .find(|one| one.model == row.model)
         .is_some_and(|one| one.code)
+}
+
+/// The person's cast, read from the shared registry.
+pub struct RegistryDoers {
+    registry: std::sync::Arc<std::sync::Mutex<thread_flow_core::resources::Registry>>,
+}
+
+impl RegistryDoers {
+    /// A source over `registry`.
+    #[must_use]
+    pub fn new(
+        registry: std::sync::Arc<std::sync::Mutex<thread_flow_core::resources::Registry>>,
+    ) -> RegistryDoers {
+        RegistryDoers { registry }
+    }
+}
+
+impl DoerSource for RegistryDoers {
+    fn doers(&self, slots: &Slots) -> Vec<thread_flow_core::ports::DoerInfo> {
+        self.registry
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .doers(*slots)
+    }
+}
+
+/// The sources the running program gives the core: the person and the cast.
+#[must_use]
+pub fn sources_of(
+    registry: std::sync::Arc<std::sync::Mutex<thread_flow_core::resources::Registry>>,
+) -> Vec<Box<dyn DoerSource + Send>> {
+    vec![
+        Box::new(PersonDoers::new()),
+        Box::new(RegistryDoers::new(registry)),
+    ]
 }

@@ -11,6 +11,7 @@ use rusqlite::{Connection, params};
 use crate::commitment::{Move, Party, Terms, What};
 use crate::entry::{Change, Entry, Writer};
 use crate::graph::{Edge, TaskId};
+use crate::resource::{Kind, Resource, Source};
 use crate::scripts::Scripts;
 use crate::store::Store;
 use crate::task::{Doer, DoneWhen, Needs, Sort};
@@ -109,6 +110,21 @@ fn time_from((s, n): (i64, i64)) -> io::Result<SystemTime> {
     let d = Duration::new(uint(s)?, n);
     UNIX_EPOCH
         .checked_add(d)
+        .map_or_else(|| corrupt("bad time"), Ok)
+}
+
+/// A resource time as the store keeps it: whole seconds since 1970.
+fn secs_to(t: SystemTime) -> io::Result<i64> {
+    let d = t
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| bad("before 1970"))?;
+    int(d.as_secs())
+}
+
+/// A resource time as the store read it.
+fn secs_from(secs: i64) -> io::Result<SystemTime> {
+    UNIX_EPOCH
+        .checked_add(Duration::from_secs(uint(secs)?))
         .map_or_else(|| corrupt("bad time"), Ok)
 }
 
@@ -403,6 +419,31 @@ fn decode(r: Row) -> io::Result<Entry> {
     })
 }
 
+/// A resource as the store read it, refused when a column does not fit.
+fn decode_resource(
+    kind: String,
+    id: String,
+    name: String,
+    source: String,
+    body: Vec<u8>,
+    created_at: i64,
+    updated_at: i64,
+) -> io::Result<Resource> {
+    let bad = |err: String| io::Error::new(io::ErrorKind::InvalidData, err);
+    let kind = Kind::named(&kind).map_err(|err| bad(err.to_string()))?;
+    let source = Source::named(&source).map_err(|err| bad(err.to_string()))?;
+    Resource::restore(
+        kind,
+        &id,
+        &name,
+        source,
+        body,
+        secs_from(created_at)?,
+        secs_from(updated_at)?,
+    )
+    .map_err(|err| bad(err.to_string()))
+}
+
 /// The newest shape the store has: the count of [`MIGRATIONS`].
 pub const SHAPE: u32 = MIGRATIONS.len() as u32;
 
@@ -425,7 +466,11 @@ pub const SHAPE: u32 = MIGRATIONS.len() as u32;
 /// settings keep, so each fills again from the person's settings as they
 /// are: a table kept from an older build named models thread-flow no longer
 /// ships.
-pub const MIGRATIONS: [&str; 4] = [
+///
+/// Shape 5 adds the resources table: provider profiles and characters, each
+/// with its kind, id, name, source, body, and two times. Settings stay for
+/// settings; resources are records.
+pub const MIGRATIONS: [&str; 5] = [
     "CREATE TABLE IF NOT EXISTS entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kind TEXT NOT NULL, writer TEXT, at_s INTEGER NOT NULL, at_n INTEGER NOT NULL,
@@ -434,6 +479,10 @@ pub const MIGRATIONS: [&str; 4] = [
     "CREATE INDEX IF NOT EXISTS entries_kind ON entries (kind)",
     "CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, body BLOB NOT NULL)",
     "DELETE FROM settings WHERE name IN ('model-table', 'model-catalog')",
+    "CREATE TABLE IF NOT EXISTS resources (
+        kind TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL,
+        body BLOB NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        PRIMARY KEY (kind, id), UNIQUE (kind, name))",
 ];
 
 /// The first copy a migration keeps of the store at `path` while it holds
@@ -647,6 +696,99 @@ impl Store for SqliteStore {
         };
         let body: Vec<u8> = row.get(0).map_err(other)?;
         Ok(Some(body))
+    }
+
+    /// As [`Store::keep_resource`]. A resource this adapter cannot keep is
+    /// refused with [`io::ErrorKind::InvalidInput`], and a name another
+    /// resource of the same kind holds is refused.
+    fn keep_resource(&mut self, resource: &Resource) -> io::Result<()> {
+        resource.check()?;
+        self.db
+            .execute(
+                "INSERT INTO resources (kind, id, name, source, body, created_at, updated_at) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?7) \
+                 ON CONFLICT(kind, id) DO UPDATE SET name = excluded.name, \
+                 source = excluded.source, body = excluded.body, updated_at = excluded.updated_at",
+                params![
+                    resource.kind.word(),
+                    resource.id,
+                    resource.name,
+                    resource.source.word(),
+                    resource.body,
+                    secs_to(resource.created_at)?,
+                    secs_to(resource.updated_at)?,
+                ],
+            )
+            .map_err(other)?;
+        Ok(())
+    }
+
+    /// As [`Store::resource`].
+    fn resource(&self, kind: Kind, id: &str) -> io::Result<Option<Resource>> {
+        let mut ask = self
+            .db
+            .prepare(
+                "SELECT kind, id, name, source, body, created_at, updated_at \
+                 FROM resources WHERE kind = ?1 AND id = ?2",
+            )
+            .map_err(other)?;
+        let mut rows = ask.query(params![kind.word(), id]).map_err(other)?;
+        let Some(row) = rows.next().map_err(other)? else {
+            return Ok(None);
+        };
+        decode_resource(
+            row.get(0).map_err(other)?,
+            row.get(1).map_err(other)?,
+            row.get(2).map_err(other)?,
+            row.get(3).map_err(other)?,
+            row.get(4).map_err(other)?,
+            row.get(5).map_err(other)?,
+            row.get(6).map_err(other)?,
+        )
+        .map(Some)
+    }
+
+    /// As [`Store::resources`].
+    fn resources(&self, kind: Kind) -> io::Result<Vec<Resource>> {
+        let mut ask = self
+            .db
+            .prepare(
+                "SELECT kind, id, name, source, body, created_at, updated_at \
+                 FROM resources WHERE kind = ?1 ORDER BY name, id",
+            )
+            .map_err(other)?;
+        let rows = ask
+            .query_map(params![kind.word()], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                ))
+            })
+            .map_err(other)?;
+        let mut all = Vec::new();
+        for row in rows {
+            let (kind, id, name, source, body, created_at, updated_at) = row.map_err(other)?;
+            all.push(decode_resource(
+                kind, id, name, source, body, created_at, updated_at,
+            )?);
+        }
+        Ok(all)
+    }
+
+    /// As [`Store::remove_resource`].
+    fn remove_resource(&mut self, kind: Kind, id: &str) -> io::Result<()> {
+        self.db
+            .execute(
+                "DELETE FROM resources WHERE kind = ?1 AND id = ?2",
+                params![kind.word(), id],
+            )
+            .map_err(other)?;
+        Ok(())
     }
 
     /// As [`Store::entries`]. A row this adapter could not have written,

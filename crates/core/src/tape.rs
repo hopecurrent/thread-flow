@@ -135,6 +135,9 @@ impl From<&TapedSettings> for Settings {
                 .fold(Permissions::none(), |all, row| {
                     all.with(row.action, row.permission)
                 }),
+            registry: std::sync::Arc::new(std::sync::Mutex::new(
+                crate::resources::Registry::default(),
+            )),
             version: taped.version.clone(),
         }
     }
@@ -732,6 +735,7 @@ impl TapeDeck {
             host: Box::new(TapedHost::new(self.clone(), Some(ports.host))),
             source: Box::new(TapedSource::new(self.clone(), Some(ports.source))),
             runner: Box::new(TapedRunner::new(self.clone(), Some(ports.runner))),
+            probe: Box::new(crate::fakes::FakeProbe::new()),
             doers: ports
                 .doers
                 .into_iter()
@@ -756,6 +760,7 @@ impl TapeDeck {
             host: Box::new(TapedHost::new(self.clone(), None)),
             source: Box::new(TapedSource::new(self.clone(), None)),
             runner: Box::new(TapedRunner::new(self.clone(), None)),
+            probe: Box::new(crate::fakes::FakeProbe::new()),
             doers: (0..doers)
                 .map(|index| {
                     Box::new(TapedDoers::new(self.clone(), index, None))

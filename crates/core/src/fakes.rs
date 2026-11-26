@@ -687,3 +687,43 @@ impl DoerSource for FakeDoers {
             .clone()
     }
 }
+
+/// A provider probe that always answers, and records the profiles tested.
+#[derive(Debug, Default)]
+pub struct FakeProbe {
+    tested: std::sync::Mutex<Vec<String>>,
+}
+
+impl FakeProbe {
+    /// A probe with nothing tested.
+    #[must_use]
+    pub fn new() -> FakeProbe {
+        FakeProbe::default()
+    }
+
+    /// The provider ids tested so far, in order.
+    #[must_use]
+    pub fn tested(&self) -> Vec<String> {
+        self.tested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl crate::ports::ProviderProbe for FakeProbe {
+    fn test(
+        &self,
+        profile: &crate::resources::ProviderProfile,
+    ) -> Result<crate::resources::ProviderTest, String> {
+        self.tested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(profile.id.clone());
+        Ok(crate::resources::ProviderTest {
+            ok: true,
+            text: String::from("the fake answered"),
+            at: String::from("1970-01-01T00:00:00Z"),
+        })
+    }
+}

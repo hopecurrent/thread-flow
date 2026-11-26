@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The Settings screen's view and operations (`specs/06-resources.md`, section
+//! 2.5). The core calls this module; the registry and the store own the
+//! records.
+
+use crate::host::Tool;
+use crate::model_table::Preferences;
+use crate::permissions::Permissions;
+use crate::ports::ProviderProbe;
+use crate::protocol::{
+    AttentionView, CharacterInput, CharacterRow, ProviderInput, ProviderRow, ProviderTestView,
+    RoleName, RoleRow, SettingsOp, SettingsView, SourceName, TemplateRow,
+};
+use crate::resources::{CharacterSpec, ProviderProfile, ProviderQuirks, Registry};
+use crate::roles::Role;
+use std::time::SystemTime;
+use thread_flow::resource::Source;
+use thread_flow::store::Store;
+
+/// Every provider, template, character, and role as one screen's snapshot.
+#[must_use]
+pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
+    SettingsView {
+        providers: registry
+            .providers()
+            .iter()
+            .map(|one| ProviderRow {
+                id: one.profile.id.clone(),
+                label: one.profile.label.clone(),
+                base_url: one.profile.base_url.clone(),
+                key_env: one.profile.key_env.clone(),
+                base_env: one.profile.base_env.clone(),
+                models: one.profile.models.clone(),
+                hosted: one.profile.hosted,
+                enabled: one.profile.enabled,
+                source: match one.source {
+                    Source::Builtin => SourceName::Builtin,
+                    Source::User => SourceName::User,
+                },
+                last_test: one.profile.last_test.as_ref().map(|test| ProviderTestView {
+                    ok: test.ok,
+                    text: test.text.clone(),
+                    at: test.at.clone(),
+                }),
+            })
+            .collect(),
+        templates: registry
+            .templates()
+            .iter()
+            .map(|one| TemplateRow {
+                id: one.id.clone(),
+                version: one.version,
+                name: one.name.clone(),
+                capabilities: one.capabilities.clone(),
+            })
+            .collect(),
+        characters: registry
+            .characters()
+            .iter()
+            .map(|one| CharacterRow {
+                id: one.id.clone(),
+                name: one.name.clone(),
+                provider: one.provider.clone(),
+                model: one.model.clone(),
+                prompt: one.prompt.clone(),
+                capabilities: one.capabilities.clone(),
+                tools: one
+                    .tools
+                    .iter()
+                    .map(|tool| tool.name().to_owned())
+                    .collect(),
+                permissions: one.permissions.rows(),
+                enabled: one.enabled,
+                template: one.template.as_ref().map(|template| template.id.clone()),
+                roles: registry
+                    .roles()
+                    .of(&one.name)
+                    .into_iter()
+                    .map(role_name)
+                    .collect(),
+            })
+            .collect(),
+        roles: Role::ALL
+            .into_iter()
+            .map(|role| RoleRow {
+                role: role_name(role),
+                character: registry.roles().get(role).map(str::to_owned),
+            })
+            .collect(),
+        attention,
+    }
+}
+
+/// Applies one Settings operation and writes what it changes.
+///
+/// # Errors
+///
+/// Words for the first part the operation refuses.
+pub fn apply(
+    registry: &mut Registry,
+    store: &mut dyn Store,
+    probe: &dyn ProviderProbe,
+    op: SettingsOp,
+    now: SystemTime,
+) -> Result<(), String> {
+    match op {
+        SettingsOp::AddProvider { profile } => {
+            registry.add_provider(store, provider_profile(profile), now)
+        }
+        SettingsOp::UpdateProvider { profile } => {
+            registry.update_provider(store, provider_profile(profile), now)
+        }
+        SettingsOp::RemoveProvider { id } => registry.remove_provider(store, &id),
+        SettingsOp::TestProvider { id } => {
+            let profile = registry
+                .provider(&id)
+                .cloned()
+                .ok_or_else(|| format!("there is no provider {id}"))?;
+            let test = probe.test(&profile)?;
+            registry.set_test(store, &id, test, now)
+        }
+        SettingsOp::CloneCharacter {
+            template,
+            id,
+            name,
+            provider,
+            model,
+        } => registry.clone_character(store, &template, &id, &name, &provider, &model, now),
+        SettingsOp::UpdateCharacter { character } => {
+            let existing = registry
+                .character(&character.id)
+                .cloned()
+                .ok_or_else(|| format!("there is no character {}", character.id))?;
+            registry.update_character(store, character_spec(character, existing)?, now)
+        }
+        SettingsOp::RemoveCharacter { id } => registry.remove_character(store, &id),
+        SettingsOp::AssignRole { role, character } => {
+            registry.assign(store, role_of(role), &character)
+        }
+    }
+}
+
+fn provider_profile(input: ProviderInput) -> ProviderProfile {
+    ProviderProfile {
+        id: input.id,
+        label: input.label,
+        base_url: input.base_url,
+        key_env: input.key_env,
+        base_env: input.base_env,
+        models: input.models,
+        hosted: input.hosted,
+        enabled: input.enabled,
+        preferences: Preferences {
+            zdr: true,
+            ..Preferences::default()
+        },
+        quirks: ProviderQuirks::default(),
+        last_test: None,
+    }
+}
+
+fn character_spec(input: CharacterInput, existing: CharacterSpec) -> Result<CharacterSpec, String> {
+    let tools: Option<Vec<Tool>> = input.tools.iter().map(|name| Tool::named(name)).collect();
+    let tools = tools.ok_or_else(|| String::from("a character tool is not one the core knows"))?;
+    let permissions = input
+        .permissions
+        .iter()
+        .fold(Permissions::none(), |all, row| {
+            all.with(row.action, row.permission)
+        });
+    Ok(CharacterSpec {
+        id: input.id,
+        name: input.name,
+        template: existing.template,
+        provider: input.provider,
+        model: input.model,
+        prompt: input.prompt,
+        capabilities: input.capabilities,
+        tools,
+        permissions,
+        enabled: input.enabled,
+    })
+}
+
+fn role_name(role: Role) -> RoleName {
+    match role {
+        Role::CardMaker => RoleName::CardMaker,
+        Role::Doer => RoleName::Doer,
+        Role::Explainer => RoleName::Explainer,
+    }
+}
+
+fn role_of(role: RoleName) -> Role {
+    if role == RoleName::CardMaker {
+        Role::CardMaker
+    } else if role == RoleName::Doer {
+        Role::Doer
+    } else {
+        Role::Explainer
+    }
+}

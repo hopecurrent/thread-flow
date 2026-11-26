@@ -12,9 +12,9 @@ required behaviour; `specs/` does.
 
 ## Status
 
-Seed, 2026-11-26. This captures the decisions agreed in conversation. None of the new parts is
-built yet. The first refactor is the resource registry and the cast: ADR 0006, ADR 0007, and
-`specs/06-resources.md`.
+Seed, 2026-11-26. The first refactor is built: the resource registry, provider profiles,
+character templates and clones, the cast and its roles, and the Settings screen. Email, the
+assignment ledger, artifacts, and external agents are not built.
 
 ## Rules
 

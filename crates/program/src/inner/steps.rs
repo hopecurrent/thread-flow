@@ -13,41 +13,13 @@ use thread_flow_core::host::{Outcome, Question, Tool};
 /// The name the model and the core's check know a tool by.
 #[must_use]
 pub fn name_of(tool: Tool) -> &'static str {
-    match tool {
-        Tool::Read => "read",
-        Tool::Edit => "edit",
-        Tool::Write => "write",
-        Tool::Tell => "tell",
-        Tool::Ls => "ls",
-        Tool::Find => "find",
-        Tool::Grep => "grep",
-        Tool::Run => "run",
-        Tool::Draft => "draft",
-        Tool::Parts => "parts",
-        Tool::Ask => "ask",
-        Tool::Ready => "ready",
-    }
+    tool.name()
 }
 
 /// The tool a name stands for.
 #[must_use]
 pub fn tool_of(name: &str) -> Option<Tool> {
-    [
-        Tool::Read,
-        Tool::Edit,
-        Tool::Write,
-        Tool::Tell,
-        Tool::Ls,
-        Tool::Find,
-        Tool::Grep,
-        Tool::Run,
-        Tool::Draft,
-        Tool::Parts,
-        Tool::Ask,
-        Tool::Ready,
-    ]
-    .into_iter()
-    .find(|tool| name_of(*tool) == name)
+    Tool::named(name)
 }
 
 /// `path` taken from `cwd`, with every `.` and `..` folded by its text alone:

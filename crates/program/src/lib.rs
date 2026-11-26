@@ -15,6 +15,7 @@ pub mod log;
 pub mod model_host;
 pub mod models;
 pub mod places;
+pub mod registry;
 pub mod relay;
 pub mod run;
 pub mod runner;

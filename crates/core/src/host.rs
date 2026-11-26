@@ -62,6 +62,47 @@ pub enum Tool {
     Parts,
 }
 
+impl Tool {
+    /// The name the model and the core's check know a tool by.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Tool::Read => "read",
+            Tool::Edit => "edit",
+            Tool::Write => "write",
+            Tool::Tell => "tell",
+            Tool::Ls => "ls",
+            Tool::Find => "find",
+            Tool::Grep => "grep",
+            Tool::Run => "run",
+            Tool::Draft => "draft",
+            Tool::Ask => "ask",
+            Tool::Ready => "ready",
+            Tool::Parts => "parts",
+        }
+    }
+
+    /// The tool a name stands for, when it names one.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Tool> {
+        match name {
+            "read" => Some(Tool::Read),
+            "edit" => Some(Tool::Edit),
+            "write" => Some(Tool::Write),
+            "tell" => Some(Tool::Tell),
+            "ls" => Some(Tool::Ls),
+            "find" => Some(Tool::Find),
+            "grep" => Some(Tool::Grep),
+            "run" => Some(Tool::Run),
+            "draft" => Some(Tool::Draft),
+            "ask" => Some(Tool::Ask),
+            "ready" => Some(Tool::Ready),
+            "parts" => Some(Tool::Parts),
+            _ => None,
+        }
+    }
+}
+
 /// What the core sends the model host.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "kebab-case")]

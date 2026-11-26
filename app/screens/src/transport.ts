@@ -10,7 +10,10 @@ import type { VNode } from "./h.ts";
 import { shows, toFragment, toRef } from "./route.ts";
 
 /** A view that is a screen. */
-export type Screen = Extract<View, { kind: "list" | "card" | "new" | "help" | "status" }>;
+export type Screen = Extract<
+  View,
+  { kind: "list" | "card" | "new" | "help" | "settings" | "status" }
+>;
 
 /** What a stream of views tells the protocol. */
 export type Listening = {
@@ -76,6 +79,7 @@ export function start(world: World): Protocol {
       case "card":
       case "new":
       case "help":
+      case "settings":
       case "status":
         if (shows(here(), view)) world.draw(view);
         break;

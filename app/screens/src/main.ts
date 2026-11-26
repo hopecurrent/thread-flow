@@ -14,6 +14,7 @@ import { list } from "./screens/list.ts";
 import { nav } from "./screens/nav.ts";
 import { newCard } from "./screens/new.ts";
 import { rail } from "./screens/rail.ts";
+import { settings } from "./screens/settings.ts";
 import { status } from "./screens/status.ts";
 import type { Send } from "./screens/send.ts";
 import { S } from "./strings.ts";
@@ -130,6 +131,8 @@ function screen(view: Screen) {
       return newCard(view, send, crypto.randomUUID());
     case "help":
       return help(view);
+    case "settings":
+      return settings(view, send);
     case "status":
       return status(view);
   }

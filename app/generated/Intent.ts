@@ -5,6 +5,7 @@ import type { Decision } from "./Decision.ts";
 import type { DoerChoice } from "./DoerChoice.ts";
 import type { DoerPick } from "./DoerPick.ts";
 import type { ScriptView } from "./ScriptView.ts";
+import type { SettingsOp } from "./SettingsOp.ts";
 import type { ViewRef } from "./ViewRef.ts";
 
 /**
@@ -120,4 +121,8 @@ request: string, } | { "kind": "add-draft",
 /**
  * The draft.
  */
-card: number, };
+card: number, } | { "kind": "settings", 
+/**
+ * What to change or test.
+ */
+op: SettingsOp, };

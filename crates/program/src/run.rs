@@ -384,6 +384,15 @@ fn compose(
     if let Some(migrated) = opened.migrated() {
         told_migrated(migrated);
     }
+    let mut registry = crate::registry::load(&opened)?;
+    crate::registry::seed(
+        &mut opened,
+        &mut registry,
+        plan.model.as_ref(),
+        &options.character,
+        SystemTime::now(),
+    )?;
+    let registry = Arc::new(Mutex::new(registry));
     let offered = crate::models::offered(plan.model.as_ref(), &|name| std::env::var(name).ok())?;
     // The prices come from a catalog the store keeps, read again when it is
     // stale: a price is a list price, and the reply's own bill always wins. A
@@ -421,18 +430,49 @@ fn compose(
     };
     // The table's `run` row says which model does a card's work, and the
     // character takes it from there.
-    let table = crate::models::load(&mut opened, &offered, catalog.as_ref())?;
+    crate::models::load(&mut opened, &offered, catalog.as_ref())?;
     drop(opened);
-    let run_model = table
-        .for_call(thread_flow_core::calls::Call::Run)
-        .map_or_else(|| plan.model.clone(), |entry| Some(entry.model.clone()));
+    let run_model = plan.model.clone().or_else(|| {
+        registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .default_character()
+            .map(|one| thread_flow_core::host::Model {
+                provider: one.provider.clone(),
+                model: one.model.clone(),
+            })
+    });
     // A model that cannot run says so at the start, before a card finds out.
     if let Some(model) = &run_model {
-        let profiles =
-            inference_providers::profiles::all().map_err(|why| format!("a profile: {why:?}"))?;
-        if let Some(why) =
-            crate::models::unready(model, &profiles, &|name| std::env::var(name).ok())
-        {
+        let registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+        let why = registry.provider(&model.provider).map_or_else(
+            || {
+                Some(format!(
+                    "thread-flow knows no provider named {}",
+                    model.provider
+                ))
+            },
+            |profile| {
+                if !profile.enabled {
+                    return Some(format!("the provider {} is disabled", profile.id));
+                }
+                if profile.key_env.is_empty()
+                    || profile
+                        .key_env
+                        .iter()
+                        .any(|name| std::env::var(name).is_ok_and(|key| !key.is_empty()))
+                {
+                    None
+                } else {
+                    Some(format!(
+                        "no key for {}: set {}",
+                        profile.id,
+                        profile.key_env.join(" or ")
+                    ))
+                }
+            },
+        );
+        if let Some(why) = why {
             let model = crate::trace::model_name(model);
             wrote!(warn, target: PROGRAM, event = "model.unready", model = model.as_str(), why = why.as_str());
         }
@@ -452,6 +492,7 @@ fn compose(
             token
         }
     };
+    let env: crate::registry::Env = Arc::new(|name| std::env::var(name).ok());
     let (events, inbox) = mpsc::channel::<Message>();
     let tell = events.clone();
     let host = InProcessHost::start(
@@ -462,8 +503,13 @@ fn compose(
                 client.clone(),
                 Arc::new(move |run: &str, sent| tracer.sent(run, &sent)),
             );
-            let adapters = crate::inference::build(Arc::new(transport))?;
-            Ours::new(Arc::new(adapters))
+            let adapters = crate::registry::Providers::new(
+                Arc::clone(&registry),
+                Arc::new(transport),
+                Arc::clone(&env),
+            );
+            let providers: Arc<dyn inference_providers::Providers> = Arc::new(adapters);
+            Ours::new(providers)
         }),
         Arc::new(move |record| {
             // The core's thread is gone only when the program is stopping,
@@ -535,8 +581,18 @@ fn compose(
         }
         Scripts::Refused => Box::new(NoRunner),
     };
+    let character = {
+        let registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+        if registry.character_named(&options.character).is_some() {
+            options.character.clone()
+        } else {
+            registry
+                .default_character()
+                .map_or_else(|| options.character.clone(), |one| one.name.clone())
+        }
+    };
     let settings = Settings {
-        character: options.character.clone(),
+        character,
         model: run_model.clone(),
         tools: vec![
             Tool::Read,
@@ -551,6 +607,7 @@ fn compose(
         folder,
         data: data.clone(),
         permissions: Permissions::for_a_new_character(),
+        registry: Arc::clone(&registry),
         version: String::from(env!("CARGO_PKG_VERSION")),
     };
     let tell = events.clone();
@@ -568,12 +625,7 @@ fn compose(
         }),
     );
     let relay = OutboxRelay::new(data.join(OUTBOX));
-    let doers = crate::doers::sources(
-        table.for_call(thread_flow_core::calls::Call::Run),
-        &offered,
-        &settings.character,
-    )
-    .map_err(|err| format!("the doers: {err}"))?;
+    let doers = crate::doers::sources_of(Arc::clone(&registry));
     // A tape starts from the store as it stands before the core's writer
     // opens it.
     let taping = if options.tape {
@@ -601,6 +653,11 @@ fn compose(
         source: Box::new(TracedSource::new(cards_source, tracer.clone())),
         runner: Box::new(TracedRunner::new(cards_runner, tracer.clone())),
         doers,
+        probe: Box::new(crate::registry::Probe::new(
+            client.clone(),
+            runtime.clone(),
+            Arc::clone(&env),
+        )),
     };
     let ports = match &taping {
         Some((tape, _)) => tape.recording_ports(ports),

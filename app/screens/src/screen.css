@@ -527,3 +527,28 @@ thead th {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+/* Settings: providers, templates, characters, and roles. */
+.settings section {
+  margin: 1.5rem 0;
+}
+.settings-form .field {
+  display: inline-block;
+  margin: 0 0.75rem 0.75rem 0;
+}
+.settings-form input[type="text"],
+.settings-form select {
+  display: block;
+  min-width: 16rem;
+  margin-top: 0.25rem;
+}
+.settings ul {
+  padding: 0;
+  list-style: none;
+}
+.settings li {
+  margin: 0.75rem 0;
+}
+.settings .buttons button[aria-pressed="true"] {
+  font-weight: bold;
+}

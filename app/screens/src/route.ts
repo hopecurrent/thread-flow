@@ -9,6 +9,7 @@ import {
   HELP_FRAGMENT,
   HOME_FRAGMENT,
   NEW_FRAGMENT,
+  SETTINGS_FRAGMENT,
   STATUS_FRAGMENT,
 } from "./names.ts";
 
@@ -20,6 +21,7 @@ export function toRef(fragment: string): ViewRef {
   if (fragment === NEW_FRAGMENT) return { kind: "new" };
   if (fragment === HELP_FRAGMENT) return { kind: "help" };
   if (fragment === STATUS_FRAGMENT) return { kind: "status" };
+  if (fragment === SETTINGS_FRAGMENT) return { kind: "settings" };
   if (fragment.startsWith(CARD_FRAGMENT)) {
     const digits = fragment.slice(CARD_FRAGMENT.length);
     const number = Number(digits);
@@ -41,6 +43,8 @@ export function toFragment(ref: ViewRef): string {
       return HELP_FRAGMENT;
     case "status":
       return STATUS_FRAGMENT;
+    case "settings":
+      return SETTINGS_FRAGMENT;
     case "card":
       return `${CARD_FRAGMENT}${ref.number}`;
   }

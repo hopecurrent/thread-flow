@@ -19,6 +19,7 @@ pub const FALLBACKS: usize = 8;
 /// Where a job's request may go, in rig's terms (`ProviderPreferences`,
 /// section 5.2 of the design's AI provider port).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Preferences {
     /// The serving providers that may answer, and no others. Empty means any.
     pub only: Vec<String>,
@@ -123,22 +124,17 @@ impl ModelTable {
         self.entries.is_empty()
     }
 
-    /// The rule of thumb that fills the table first. A run takes the model the person set, the first one offered;
-    /// every other call takes the cheapest model that does it, then the rest
-    /// of the cheapest, in order. Every row asks for a provider that keeps
-    /// nothing, since the owner chose ZDR.
+    /// The rule of thumb that fills the table first. Every call takes the
+    /// cheapest model that does it, then the rest of the cheapest, in order;
+    /// a run takes its model from its character and holds no row here. Every
+    /// row asks for a provider that keeps nothing, since the owner chose ZDR.
     ///
     /// A call with no model to offer holds no row.
     #[must_use]
     pub fn first_fill(offered: &[Offered]) -> ModelTable {
         let mut entries = Vec::with_capacity(crate::calls::ALL.len());
         for call in crate::calls::ALL {
-            let row = if call == Call::Run {
-                offered.first().map(|one| row(call, one, Vec::new()))
-            } else {
-                fill(call, offered)
-            };
-            if let Some(entry) = row {
+            if let Some(entry) = fill(call, offered) {
                 entries.push(entry);
             }
         }

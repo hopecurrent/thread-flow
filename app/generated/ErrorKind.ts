@@ -4,4 +4,4 @@
 /**
  * What can go wrong, as one named set (the spec's `protocol-one-error-shape`).
  */
-export type ErrorKind = "bad-intent" | "bad-text" | "no-such-card" | "refused" | "broken-store" | "no-such-ask" | "no-model" | "explain-failed" | "draft-failed";
+export type ErrorKind = "bad-intent" | "bad-text" | "no-such-card" | "refused" | "broken-store" | "no-such-ask" | "no-model" | "no-character" | "explain-failed" | "draft-failed" | "settings-failed";

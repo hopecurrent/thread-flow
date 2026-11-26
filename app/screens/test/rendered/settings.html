@@ -1,0 +1,125 @@
+<div class="settings">
+<h1>Settings</h1>
+<section>
+<h2>Providers</h2>
+<form id="provider-add" class="settings-form" novalidate="">
+<h3>Add a provider</h3>
+<p>
+<span class="field">
+<label for="provider-id">Id</label>
+<input id="provider-id" name="id" type="text">
+</span>
+<span class="field">
+<label for="provider-label">Name</label>
+<input id="provider-label" name="label" type="text">
+</span>
+<span class="field">
+<label for="provider-url">Base URL</label>
+<input id="provider-url" name="base_url" type="text">
+</span>
+<span class="field">
+<label for="provider-key">Key variable</label>
+<input id="provider-key" name="key_env" type="text">
+</span>
+<span class="field">
+<label for="provider-base">Address variable</label>
+<input id="provider-base" name="base_env" type="text">
+</span>
+<span class="field">
+<label for="provider-models">Models, comma separated</label>
+<input id="provider-models" name="models" type="text">
+</span>
+</p>
+<p class="buttons">
+<label for="provider-hosted">
+<input id="provider-hosted" type="checkbox" name="hosted">Hosted</label>
+<button type="submit" id="provider-add-send">Add</button>
+</p>
+</form>
+<ul>
+<li id="provider-local">
+<strong>Local</strong>
+<span class="quiet">built in</span>
+<p class="quiet">
+<span>local</span>
+<span>http://127.0.0.1:11434/v1</span>
+</p>
+<p class="buttons">
+<button type="button" id="provider-test-local">Test</button>
+</p>
+</li>
+</ul>
+</section>
+<section>
+<h2>Character templates</h2>
+<form id="character-clone" class="settings-form" novalidate="">
+<h3>Clone a character</h3>
+<p>
+<span class="field">
+<label for="clone-template">Template</label>
+<select id="clone-template" name="template">
+<option value="assistant">Assistant</option>
+</select>
+</span>
+<span class="field">
+<label for="clone-id">Id</label>
+<input id="clone-id" name="id" type="text">
+</span>
+<span class="field">
+<label for="clone-name">Name</label>
+<input id="clone-name" name="name" type="text">
+</span>
+<span class="field">
+<label for="clone-provider">Provider</label>
+<select id="clone-provider" name="provider">
+<option value="local">Local</option>
+</select>
+</span>
+<span class="field">
+<label for="clone-model">Model</label>
+<input id="clone-model" name="model" type="text">
+</span>
+</p>
+<p class="buttons">
+<button type="submit" id="character-clone-send">Clone a character</button>
+</p>
+</form>
+</section>
+<section>
+<h2>Characters</h2>
+<ul>
+<li id="character-scribe">
+<strong>Scribe</strong>
+<p class="quiet">
+<span>local</span>
+<span>small</span>
+</p>
+<p class="buttons">
+<button type="button" id="role-card-maker-scribe" aria-pressed="false">Card maker</button>
+<button type="button" id="role-doer-scribe" aria-pressed="true">Doer</button>
+<button type="button" id="role-explainer-scribe" aria-pressed="false">Explainer</button>
+</p>
+<p class="buttons">
+<button type="button" id="character-remove-scribe">Remove</button>
+</p>
+</li>
+</ul>
+</section>
+<section>
+<h2>Roles</h2>
+<ul>
+<li>
+<span>Card maker</span>
+<span>Scribe</span>
+</li>
+<li>
+<span>Doer</span>
+<span>Scribe</span>
+</li>
+<li>
+<span>Explainer</span>
+<span>Scribe</span>
+</li>
+</ul>
+</section>
+</div>

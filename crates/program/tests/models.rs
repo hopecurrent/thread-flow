@@ -116,7 +116,7 @@ fn text_that_is_no_table_is_a_line_for_the_person() {
 }
 
 #[test]
-fn the_first_fill_keeps_the_model_the_settings_name_for_a_run() {
+fn the_first_fill_holds_no_row_for_a_run() {
     let mut store = MemoryStore::new();
     let set = Offered {
         model: Model {
@@ -139,10 +139,7 @@ fn the_first_fill_keeps_the_model_the_settings_name_for_a_run() {
         code: false,
     };
     let table = load(&mut store, &[set, cheap], None).expect("a table");
-    assert_eq!(
-        table.for_call(Call::Run).expect("a run row").model.provider,
-        "set"
-    );
+    assert!(table.for_call(Call::Run).is_none());
     assert_eq!(
         table
             .for_call(Call::Title)

@@ -11,6 +11,10 @@ use tokio::task::AbortHandle;
 
 /// What reaches the core's dispatcher.
 #[derive(Debug)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one message at a time, and the event is already the unit of work"
+)]
 pub enum Message {
     /// One event, with the screen that sent it when it is an intent.
     Event(Event, Option<String>),

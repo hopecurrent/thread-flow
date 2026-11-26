@@ -8,4 +8,4 @@ export type ViewRef = { "kind": "home" } | { "kind": "list" } | { "kind": "card"
 /**
  * The card's number.
  */
-number: number, } | { "kind": "new" } | { "kind": "help" } | { "kind": "status" };
+number: number, } | { "kind": "new" } | { "kind": "help" } | { "kind": "settings" } | { "kind": "status" };

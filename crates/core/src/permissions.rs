@@ -6,13 +6,15 @@
 
 use crate::ports::Files;
 use crate::protocol::{ActionKind, LIMITS, Permission, PermissionRow, cut};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// What the permissions say for each kind of action. A kind with no
 /// row is *never*.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct Permissions {
     rows: BTreeMap<ActionKind, Permission>,
 }

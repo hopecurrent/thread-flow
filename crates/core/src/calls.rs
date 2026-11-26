@@ -32,9 +32,10 @@ pub enum Call {
     Dispatch,
 }
 
-/// Every call, in the order the design names them.
-pub const ALL: [Call; 10] = [
-    Call::Run,
+/// Every call the model table answers, in the order the design names them.
+/// A run's model comes from its character, so `Run` is not here; it stays on
+/// [`Call`] so a store written before the character refactor still reads.
+pub const ALL: [Call; 9] = [
     Call::Title,
     Call::Explain,
     Call::Ready,

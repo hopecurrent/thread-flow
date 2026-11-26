@@ -29,6 +29,7 @@ pub fn ports(
         source: Box::new(InPlace::new(PathBuf::from(FOLDER))),
         runner: Box::new(FakeRunner::new()),
         doers,
+        probe: Box::new(thread_flow_core::fakes::FakeProbe::new()),
     }
 }
 

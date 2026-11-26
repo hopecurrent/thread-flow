@@ -8,6 +8,7 @@ import { card } from "../src/screens/card.ts";
 import { help } from "../src/screens/help.ts";
 import { list } from "../src/screens/list.ts";
 import { newCard } from "../src/screens/new.ts";
+import { settings } from "../src/screens/settings.ts";
 import { status } from "../src/screens/status.ts";
 import type { Send } from "../src/screens/send.ts";
 import type { Screen } from "../src/transport.ts";
@@ -129,6 +130,8 @@ export function draw(view: Screen, send: Send = () => {}): VNode {
       return newCard(view, send, REQUEST);
     case "help":
       return help(view);
+    case "settings":
+      return settings(view, send);
     case "status":
       return status(view);
   }

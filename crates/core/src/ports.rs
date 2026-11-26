@@ -5,6 +5,7 @@
 //! `thread_flow::store::Store`.
 
 use crate::host::ToHost;
+use crate::resources::{ProviderProfile, ProviderTest};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -244,6 +245,16 @@ pub struct DoerInfo {
     /// What it costs, a relative number: 0 for the person, and the cheapest
     /// that can comes first.
     pub cost: f64,
+}
+
+/// Tests one provider profile against its host.
+pub trait ProviderProbe: Send + Sync {
+    /// Asks the host for its model list, with no completion.
+    ///
+    /// # Errors
+    ///
+    /// Words for a request that could not be made.
+    fn test(&self, profile: &ProviderProfile) -> Result<ProviderTest, String>;
 }
 
 /// How many characters are at work, for a source that is free when a slot is.

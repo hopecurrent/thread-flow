@@ -32,7 +32,8 @@
     "list": "Cards",
     "status": "Status",
     "new": "New card",
-    "help": "Help"
+    "help": "Help",
+    "settings": "Settings"
   },
   "state": {
     "draft": "draft",
@@ -344,13 +345,15 @@
     "broken-store": "The store could not be read or written.",
     "no-such-ask": "That question is no longer waiting.",
     "no-model": "No model is set, so nothing can explain this card.",
+    "no-character": "That character is missing or disabled.",
     "explain-failed": "The explanation did not come. Ask again.",
     "draft-failed": "The card maker did not answer. Say it again.",
     "lost": "The core is not answering. It will be back when it is.",
     "not-taken": "The core did not take that. Nothing was changed.",
     "locked": "This page was not opened by Thread Flow. Open Thread Flow again.",
     "broke": "This screen failed. Open it again.",
-    "more": "Details"
+    "more": "Details",
+    "settings-failed": "That settings change was refused."
   },
   "shell": {
     "down": "Thread Flow could not start.",
@@ -371,5 +374,44 @@
       "other": "{n} input tokens"
     },
     "withTokens": "{amount}, {tokens} in"
+  },
+  "settings": {
+    "heading": "Settings",
+    "providers": "Providers",
+    "templates": "Character templates",
+    "characters": "Characters",
+    "roles": "Roles",
+    "addProvider": "Add a provider",
+    "clone": "Clone a character",
+    "id": "Id",
+    "label": "Name",
+    "baseUrl": "Base URL",
+    "keyEnv": "Key variable",
+    "baseEnv": "Address variable",
+    "models": "Models, comma separated",
+    "model": "Model",
+    "hosted": "Hosted",
+    "enabled": "Enabled",
+    "add": "Add",
+    "test": "Test",
+    "remove": "Remove",
+    "source": {
+      "builtin": "built in",
+      "user": "yours"
+    },
+    "template": "Template",
+    "characterName": "Name",
+    "provider": "Provider",
+    "noProvider": "No provider yet. Add one above.",
+    "noCharacter": "No character yet. Clone a template above.",
+    "role": {
+      "card-maker": "Card maker",
+      "doer": "Doer",
+      "explainer": "Explainer"
+    },
+    "assign": "Assign",
+    "testing": "Testing the provider…",
+    "tested": "Last test: {text}",
+    "disabled": "disabled"
   }
 }

@@ -5,10 +5,13 @@
 //! the same files (`crates/core/tests/scenarios/`).
 
 use crate::core::{Event, Ports, Settings};
-use crate::fakes::{FakeBanty, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost};
+use crate::fakes::{
+    FakeBanty, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
+};
 use crate::host::{Model, Tool};
 use crate::permissions::Permissions;
 use crate::ports::Files;
+use crate::resources::Registry;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -63,6 +66,7 @@ impl Scenario {
             folder: PathBuf::from("/work"),
             data: PathBuf::from("/data"),
             permissions: Permissions::for_a_new_character(),
+            registry: std::sync::Arc::new(std::sync::Mutex::new(Registry::default())),
             version: String::from("0.1.0-test"),
         }
     }
@@ -90,6 +94,7 @@ impl Scenario {
             source: Box::new(InPlace::new(PathBuf::from("/work"))),
             runner: Box::new(FakeRunner::new()),
             doers: Vec::new(),
+            probe: Box::new(FakeProbe::new()),
         }
     }
 }

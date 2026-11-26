@@ -14,12 +14,16 @@ use crate::host::{
 };
 use crate::permissions::{self, Lines, Permissions};
 use crate::ports::{
-    Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
+    Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, ProviderProbe, Runner, Slots,
+    Source,
 };
 use crate::protocol::{
     Action, ActionKind, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault, HelpView,
-    Intent, LIMITS, Part, PartDraft, Permission, RunState, View, ViewRef, cut, failed,
+    Intent, LIMITS, Part, PartDraft, Permission, RunState, SettingsOp, SettingsView, View, ViewRef,
+    cut, failed,
 };
+use crate::resources::{CharacterSpec, Registry};
+use crate::roles::Role;
 use crate::runs::{self, CHARACTERS_MOST, HostState, Lasting, PROPOSALS_MOST, Pending, Run, Step};
 use crate::search::{self, LINES_MOST};
 use crate::sessions::{self, Audit, Decided};
@@ -27,6 +31,7 @@ use base64::Engine as _;
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use thread_flow::commitment::{Move, Party, State, What};
 use thread_flow::derived::{by_priority, ready};
@@ -85,6 +90,8 @@ pub struct Settings {
     pub data: PathBuf,
     /// What the characters may do.
     pub permissions: Permissions,
+    /// The providers, characters, templates, and roles the person holds.
+    pub registry: Arc<Mutex<Registry>>,
     /// The program's version, for the help.
     pub version: String,
 }
@@ -127,7 +134,7 @@ impl Event {
                 Intent::Show {
                     view: ViewRef::Card { number },
                 } => Some(*number),
-                Intent::Show { .. } | Intent::NewCard { .. } => None,
+                Intent::Show { .. } | Intent::NewCard { .. } | Intent::Settings { .. } => None,
                 Intent::Move { card, .. }
                 | Intent::SetScripts { card, .. }
                 | Intent::Report { card, .. }
@@ -199,6 +206,8 @@ pub struct Ports {
     pub runner: Box<dyn Runner + Send>,
     /// The sources of doers: the person, the person's characters.
     pub doers: Vec<Box<dyn DoerSource + Send>>,
+    /// Tests a provider profile when Settings asks.
+    pub probe: Box<dyn ProviderProbe + Send>,
 }
 
 /// thread-flow's core.
@@ -211,6 +220,7 @@ pub struct Core {
     source: Box<dyn Source + Send>,
     runner: Box<dyn Runner + Send>,
     doers: Vec<Box<dyn DoerSource + Send>>,
+    probe: Box<dyn ProviderProbe + Send>,
     settings: Settings,
     /// Whether the model host is up.
     host_state: HostState,
@@ -310,6 +320,7 @@ impl Core {
             source,
             runner,
             doers,
+            probe,
         } = ports;
         Core {
             store,
@@ -320,6 +331,7 @@ impl Core {
             source,
             runner,
             doers,
+            probe,
             settings,
             host_state: HostState::Down,
             cards: BTreeMap::new(),
@@ -442,6 +454,50 @@ impl Core {
         self.card_mut(card).run.as_mut()
     }
 
+    fn character_named(&self, name: &str) -> Option<CharacterSpec> {
+        self.settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .character_named(name)
+            .cloned()
+    }
+
+    fn role_character(&self, role: Role) -> Option<CharacterSpec> {
+        self.settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .character_for(role)
+            .cloned()
+    }
+
+    fn role_model(&self, role: Role) -> Option<Model> {
+        self.role_character(role)
+            .map(|one| Model {
+                provider: one.provider,
+                model: one.model,
+            })
+            .or_else(|| self.settings.model.clone())
+    }
+
+    fn role_permissions(&self, role: Role) -> Permissions {
+        self.role_character(role)
+            .map_or_else(|| self.settings.permissions.clone(), |one| one.permissions)
+    }
+
+    fn has_a_character(&self) -> bool {
+        self.settings.model.is_some()
+            || self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .characters()
+                .iter()
+                .any(|one| one.enabled)
+    }
+
     /// How many runs are at work.
     fn at_work(&self) -> usize {
         self.cards
@@ -457,11 +513,18 @@ impl Core {
 
     /// Records a run on `card` as started at `now`. False, and nothing
     /// changes, when the card has a run already or no room is left.
-    fn start_run(&mut self, card: u64, now: std::time::SystemTime) -> bool {
+    fn start_run(
+        &mut self,
+        card: u64,
+        now: std::time::SystemTime,
+        permissions: Permissions,
+    ) -> bool {
         if self.run(card).is_some() || !self.has_room() {
             return false;
         }
-        self.card_mut(card).run = Some(Run::started_at(card, now));
+        let mut run = Run::started_at(card, now);
+        run.permissions = permissions;
+        self.card_mut(card).run = Some(run);
         true
     }
 
@@ -830,6 +893,7 @@ impl Core {
                 self.pick_doer(card, doer)?;
                 self.view(&ViewRef::Card { number: card })
             }
+            Intent::Settings { op } => self.settings(op),
             Intent::AddDraft { card } => {
                 self.add_draft(card, now)?;
                 self.view(&ViewRef::Card { number: card })
@@ -918,11 +982,11 @@ impl Core {
         self.cards.insert(number, CardState::default());
         // A character's card starts at once where one may; the scheduler takes
         // it otherwise, and a card with no doer waits for the person.
-        if let Some(model) = self.settings.model.clone() {
+        if self.has_a_character() {
             let mut board = cards::load(self.store.as_ref())?;
             let tried = TaskId::numbered(number);
             if self.has_room() && Self::is_a_characters_card(&board, tried) {
-                drop(self.start(&mut board, tried, &model));
+                drop(self.start(&mut board, tried));
             }
         }
         Ok(View::Go {
@@ -957,9 +1021,9 @@ impl Core {
                 "the card's character is already at work",
             ));
         }
-        let Some(model) = self.settings.model.clone() else {
-            return Err(failed(ErrorKind::NoModel, "no model is set"));
-        };
+        if !self.has_a_character() {
+            return Err(failed(ErrorKind::NoModel, "no character is set"));
+        }
         if !self.has_room() {
             return Err(failed(
                 ErrorKind::Refused,
@@ -987,7 +1051,7 @@ impl Core {
         // The answer stands recorded, so the ask is over even when the run
         // cannot begin: the card starts when it can, and its first message
         // keeps what was said.
-        self.start_with(&mut board, id, &model, Going::FromAnAnswer)?;
+        self.start_with(&mut board, id, Going::FromAnAnswer)?;
         if self.requests.len() == REQUESTS_KEPT {
             self.requests.pop_front();
         }
@@ -1043,8 +1107,8 @@ impl Core {
     /// Starts a run of the card maker on a draft card's session, with the
     /// person's words as the prompt and the session as the history.
     fn start_card_maker(&mut self, card: u64, said: &str) -> Result<(), Failed> {
-        let Some(model) = self.settings.model.clone() else {
-            return Err(failed(ErrorKind::NoModel, "no model is set"));
+        let Some(model) = self.role_model(Role::CardMaker) else {
+            return Err(failed(ErrorKind::NoModel, "no character is set"));
         };
         if self
             .card(card)
@@ -1070,7 +1134,14 @@ impl Core {
         let run = ToHost::Run {
             run: runs::draft_id(card),
             cwd: self.settings.folder.display().to_string(),
-            system: context::draft_system(&board.graph, TaskId::numbered(card), &self.doers()),
+            system: {
+                let draft =
+                    context::draft_system(&board.graph, TaskId::numbered(card), &self.doers());
+                match self.role_character(Role::CardMaker) {
+                    Some(one) => format!("{draft}\n\n{}", one.prompt.trim()),
+                    None => draft,
+                }
+            },
             prompt: said.to_owned(),
             model,
             tools: vec![
@@ -1168,8 +1239,8 @@ impl Core {
     /// Starts a run with no tools that explains a card, beside the card's
     /// character. The run's end writes the explanation into the card's session.
     fn explain(&mut self, card: u64) -> Result<(), Failed> {
-        let Some(model) = self.settings.model.clone() else {
-            return Err(failed(ErrorKind::NoModel, "no model is set"));
+        let Some(model) = self.role_model(Role::Explainer) else {
+            return Err(failed(ErrorKind::NoModel, "no character is set"));
         };
         let board = cards::load(self.store.as_ref())?;
         let id = TaskId::numbered(card);
@@ -1294,6 +1365,7 @@ impl Core {
                 form.attention = self.attention(&board);
                 View::New(form)
             }
+            ViewRef::Settings => View::Settings(self.settings_view(&board)),
             ViewRef::Status => {
                 let mut status = cards::status(
                     &board,
@@ -1307,6 +1379,35 @@ impl Core {
             }
             ViewRef::Help => self.help(),
         })
+    }
+
+    /// Applies one Settings operation and sends the screen the new snapshot.
+    fn settings(&mut self, op: SettingsOp) -> Result<View, Failed> {
+        let now = self.clock.now();
+        let registry = Arc::clone(&self.settings.registry);
+        let mut registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Err(text) = crate::settings::apply(
+            &mut registry,
+            self.store.as_mut(),
+            self.probe.as_ref(),
+            op,
+            now,
+        ) {
+            return Err(failed(ErrorKind::SettingsFailed, &text));
+        }
+        drop(registry);
+        self.view(&ViewRef::Settings)
+    }
+
+    /// Every provider, template, character, and role, with the rail's rows.
+    fn settings_view(&self, board: &cards::Board) -> SettingsView {
+        let attention = self.attention(board);
+        let registry = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        crate::settings::view(&registry, attention)
     }
 
     /// What wants the person now, for the rail every screen carries.
@@ -1344,10 +1445,9 @@ impl Core {
             version: self.settings.version.clone(),
             text_bytes: LIMITS.text_bytes as u64,
             characters_most: runs::CHARACTERS_MOST as u64,
-            permissions: self.settings.permissions.rows(),
+            permissions: self.role_permissions(Role::CardMaker).rows(),
             model: self
-                .settings
-                .model
+                .role_model(Role::CardMaker)
                 .as_ref()
                 .map(|model| format!("{}/{}", model.provider, model.model)),
         })
@@ -1355,7 +1455,7 @@ impl Core {
 
     /// What a character would do with a card that is its to start.
     fn character_state(&self) -> RunState {
-        if self.settings.model.is_none() {
+        if !self.has_a_character() {
             RunState::NoModel
         } else if self.host_state == HostState::Down {
             RunState::HostDown
@@ -1414,10 +1514,7 @@ impl Core {
     /// order of `TASK-order`, while characters are free. A card that waits on
     /// another starts only once that one is accepted (`TASK-ready`).
     fn schedule(&mut self) -> Vec<View> {
-        let Some(model) = self.settings.model.clone() else {
-            return Vec::new();
-        };
-        if self.host_state == HostState::Down || !self.has_room() {
+        if self.host_state == HostState::Down || !self.has_room() || !self.has_a_character() {
             return Vec::new();
         }
         let mut board = match cards::load(self.store.as_ref()) {
@@ -1444,7 +1541,7 @@ impl Core {
             {
                 continue;
             }
-            match self.start(&mut board, id, &model) {
+            match self.start(&mut board, id) {
                 Ok(()) => views.push(View::Changed),
                 Err(broken) => {
                     self.fault(Part::Run, Some(id.number()), &broken.text);
@@ -1455,20 +1552,14 @@ impl Core {
         views
     }
 
-    fn start(&mut self, board: &mut Board, id: TaskId, model: &Model) -> Result<(), Failed> {
-        self.start_with(board, id, model, Going::On)
+    fn start(&mut self, board: &mut Board, id: TaskId) -> Result<(), Failed> {
+        self.start_with(board, id, Going::On)
     }
 
     /// Starts a character on a card: the first message is the card's context
     /// and what the doer and the person already said to each other, and it says
     /// to go on when the person has just answered a question.
-    fn start_with(
-        &mut self,
-        board: &mut Board,
-        id: TaskId,
-        model: &Model,
-        going: Going,
-    ) -> Result<(), Failed> {
+    fn start_with(&mut self, board: &mut Board, id: TaskId, going: Going) -> Result<(), Failed> {
         let card = id.number();
         let entries =
             sessions::entries(self.files.as_ref(), &self.settings.data, card).map_err(|err| {
@@ -1495,6 +1586,63 @@ impl Core {
         let Doer::Character { model: name } = task.doer().clone() else {
             return Ok(());
         };
+        let character = self.character_named(&name);
+        let empty_cast = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .characters()
+            .is_empty();
+        let (model, system, tools, permissions) = match character {
+            Some(one) if one.enabled => (
+                Model {
+                    provider: one.provider,
+                    model: one.model,
+                },
+                context::system_with(&one.prompt),
+                {
+                    let mut tools = one.tools;
+                    if !tools.contains(&Tool::Ask) {
+                        tools.push(Tool::Ask);
+                    }
+                    tools
+                },
+                one.permissions,
+            ),
+            Some(one) => {
+                return Err(failed(
+                    ErrorKind::NoCharacter,
+                    &format!("the character {} is disabled", one.name),
+                ));
+            }
+            None if empty_cast => {
+                let Some(model) = self.settings.model.clone() else {
+                    return Err(failed(
+                        ErrorKind::NoCharacter,
+                        &format!("the character {name} is not in the cast"),
+                    ));
+                };
+                (
+                    model,
+                    context::system(),
+                    {
+                        let mut tools = self.settings.tools.clone();
+                        if !tools.contains(&Tool::Ask) {
+                            tools.push(Tool::Ask);
+                        }
+                        tools
+                    },
+                    self.settings.permissions.clone(),
+                )
+            }
+            None => {
+                return Err(failed(
+                    ErrorKind::NoCharacter,
+                    &format!("the character {name} is not in the cast"),
+                ));
+            }
+        };
         if let Err(err) = self.source.open(card) {
             return Err(failed(
                 ErrorKind::BrokenStore,
@@ -1504,23 +1652,17 @@ impl Core {
         let run = ToHost::Run {
             run: runs::run_id(card),
             cwd: self.settings.folder.display().to_string(),
-            system: context::system(),
+            system,
             prompt: prompt.to_owned(),
-            model: model.clone(),
-            tools: {
-                let mut tools = self.settings.tools.clone();
-                if !tools.contains(&Tool::Ask) {
-                    tools.push(Tool::Ask);
-                }
-                tools
-            },
+            model,
+            tools,
             entries,
         };
         if !self.tell_host(Some(card), &run) {
             return Ok(());
         }
         // The slot was checked by the caller, so this records the run.
-        if self.start_run(card, self.clock.now()) {
+        if self.start_run(card, self.clock.now(), permissions) {
             self.alarms.push(Alarm::Arm {
                 card,
                 after: runs::RUN_TIME_MOST,
@@ -1732,6 +1874,7 @@ impl Core {
     /// write the person's own entries on the person's own draft, so they
     /// happen alone, unless the permissions never allow writing entries.
     fn answer_draft(&mut self, card: u64, question: Question) -> Outcome {
+        let permissions = self.role_permissions(Role::CardMaker);
         if self
             .card(card)
             .and_then(|state| state.drafting.as_ref())
@@ -1779,7 +1922,7 @@ impl Core {
             Question::Permit { tool, args } => {
                 if matches!(tool.as_str(), "read" | "ls" | "find" | "grep") {
                     let mut checked = permissions::check(
-                        &self.settings.permissions,
+                        &permissions,
                         self.files.as_ref(),
                         &self.settings.folder,
                         &tool,
@@ -1810,8 +1953,7 @@ impl Core {
                     };
                 }
                 let known = matches!(tool.as_str(), "draft" | "ask" | "ready");
-                let allowed = known
-                    && self.settings.permissions.get(ActionKind::WriteEntry) != Permission::Never;
+                let allowed = known && permissions.get(ActionKind::WriteEntry) != Permission::Never;
                 let checked = permissions::Checked {
                     permission: if allowed {
                         Permission::Alone
@@ -2110,13 +2252,12 @@ impl Core {
         let folder = self.settings.folder.clone();
         match question {
             Question::Permit { tool, args } => {
-                let checked = permissions::check(
-                    &self.settings.permissions,
-                    self.files.as_ref(),
-                    &folder,
-                    &tool,
-                    &args,
+                let permissions = self.run(card).map_or_else(
+                    || self.settings.permissions.clone(),
+                    |run| run.permissions.clone(),
                 );
+                let checked =
+                    permissions::check(&permissions, self.files.as_ref(), &folder, &tool, &args);
                 let bound = self.bound_of(&tool, &args);
                 let decided = match checked.permission {
                     Permission::Alone => Decided::Alone,

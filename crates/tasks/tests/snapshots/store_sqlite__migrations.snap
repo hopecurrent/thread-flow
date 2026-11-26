@@ -13,3 +13,8 @@ CREATE INDEX IF NOT EXISTS entries_kind ON entries (kind)
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, body BLOB NOT NULL)
 ;
 DELETE FROM settings WHERE name IN ('model-table', 'model-catalog')
+;
+CREATE TABLE IF NOT EXISTS resources (
+        kind TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL,
+        body BLOB NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        PRIMARY KEY (kind, id), UNIQUE (kind, name))

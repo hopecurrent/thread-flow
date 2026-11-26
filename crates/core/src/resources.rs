@@ -1,0 +1,1011 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Resources: provider profiles, character templates and specs, the cast, and
+//! its roles (`specs/06-resources.md`). The store keeps the records; this
+//! module checks them and is the one in-memory registry the core and the
+//! program share.
+
+use crate::host::Tool;
+use crate::model_table::Preferences;
+use crate::permissions::Permissions;
+use crate::ports::{DoerId, DoerInfo, Slots};
+use crate::roles::Role;
+use serde::{Deserialize, Serialize};
+use std::time::SystemTime;
+use thread_flow::resource::{Kind, Resource, Source, check_id, check_name};
+use thread_flow::store::Store;
+
+/// The setting that keeps the role assignments.
+pub const ROLES: &str = "cast-roles";
+
+/// The setting that records the first seed ran.
+pub const BOOTSTRAP: &str = "bootstrap";
+
+/// The most models one provider profile may name.
+pub const MODELS_MOST: usize = 32;
+
+/// The longest model id.
+pub const MODEL_BYTES: usize = 200;
+
+/// The longest character prompt.
+pub const PROMPT_BYTES: usize = 4_000;
+
+/// The most capabilities one character may hold.
+pub const CAPABILITIES_MOST: usize = 32;
+
+/// The longest capability.
+pub const CAPABILITY_BYTES: usize = 200;
+
+/// One model host as the person allows it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProviderProfile {
+    /// Its stable id.
+    pub id: String,
+    /// The name a person reads.
+    pub label: String,
+    /// Where the host is.
+    pub base_url: String,
+    /// The environment variables a key may come from, in order.
+    #[serde(default)]
+    pub key_env: Vec<String>,
+    /// The environment variables its address may come from, in order.
+    #[serde(default)]
+    pub base_env: Vec<String>,
+    /// The model ids it serves, or none for any.
+    #[serde(default)]
+    pub models: Vec<String>,
+    /// Whether it is a hosted provider.
+    pub hosted: bool,
+    /// Whether the person allows it.
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// What a request carries, and where it may go.
+    #[serde(default = "zdr_preferences")]
+    pub preferences: Preferences,
+    /// What the host states about itself.
+    #[serde(default)]
+    pub quirks: ProviderQuirks,
+    /// The result of its last test, or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_test: Option<ProviderTest>,
+}
+
+/// The differences a host states.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProviderQuirks {
+    /// Whether the host streams an answer.
+    pub streams: bool,
+    /// Whether the host takes a temperature.
+    pub temperature: bool,
+    /// Whether the host takes a JSON schema.
+    pub json_schema: bool,
+    /// Whether the host takes the serving preferences.
+    pub preferences: bool,
+}
+
+/// What one provider test found.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderTest {
+    /// Whether the host answered.
+    pub ok: bool,
+    /// What a person reads about it.
+    pub text: String,
+    /// When it ran, as RFC 3339.
+    pub at: String,
+}
+
+/// One provider profile with where it came from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RegistryProvider {
+    /// The profile.
+    pub profile: ProviderProfile,
+    /// Built in or the person's.
+    pub source: Source,
+}
+
+impl ProviderProfile {
+    /// The profile as JSON for the store.
+    ///
+    /// # Errors
+    ///
+    /// Words for a profile the JSON writer refuses.
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|err| format!("a provider profile as JSON: {err}"))
+    }
+
+    /// The profile a store kept.
+    ///
+    /// # Errors
+    ///
+    /// Words for text that is not a provider profile, or a profile that does
+    /// not fit.
+    pub fn from_json(text: &str) -> Result<ProviderProfile, String> {
+        let profile: ProviderProfile = serde_json::from_str(text)
+            .map_err(|err| format!("a provider profile's JSON: {err}"))?;
+        profile.check()?;
+        Ok(profile)
+    }
+
+    /// Whether the profile fits `PROV-validate`.
+    ///
+    /// # Errors
+    ///
+    /// One sentence for the first part that does not.
+    pub fn check(&self) -> Result<(), String> {
+        check_id(&self.id).map_err(|err| err.to_string())?;
+        check_name(&self.label).map_err(|err| err.to_string())?;
+        if !(self.base_url.starts_with("http://") || self.base_url.starts_with("https://")) {
+            return Err(String::from(
+                "a provider's base URL is not http:// or https://",
+            ));
+        }
+        for name in self.key_env.iter().chain(&self.base_env) {
+            if !env_name(name) {
+                return Err(format!(
+                    "the environment variable {name:?} is not uppercase letters, digits, and _"
+                ));
+            }
+        }
+        if self.models.len() > MODELS_MOST {
+            return Err(format!("a provider names more than {MODELS_MOST} models"));
+        }
+        if let Some(model) = self.models.iter().find(|model| {
+            model.trim().is_empty()
+                || model.len() > MODEL_BYTES
+                || model.chars().any(char::is_control)
+        }) {
+            return Err(format!(
+                "the model {model:?} is empty, too long, or holds a control character"
+            ));
+        }
+        Ok(())
+    }
+
+    /// The base URL without a final slash, so `/models` joins cleanly.
+    #[must_use]
+    pub fn base(&self) -> &str {
+        self.base_url.trim_end_matches('/')
+    }
+}
+
+/// A built-in character definition a person may clone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CharacterTemplate {
+    /// Its stable id.
+    pub id: String,
+    /// Its version, from 1.
+    pub version: u32,
+    /// The name a person reads.
+    pub name: String,
+    /// The system prompt for the character.
+    pub prompt: String,
+    /// What it can do.
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    /// The tools its runs may use.
+    #[serde(default)]
+    pub tools: Vec<Tool>,
+    /// The permissions its runs start with.
+    #[serde(default)]
+    pub permissions: Permissions,
+}
+
+impl CharacterTemplate {
+    /// Whether the template fits `CHAR-template`.
+    ///
+    /// # Errors
+    ///
+    /// One sentence for the first part that does not.
+    pub fn check(&self) -> Result<(), String> {
+        check_id(&self.id).map_err(|err| err.to_string())?;
+        check_name(&self.name).map_err(|err| err.to_string())?;
+        if self.version == 0 {
+            return Err(String::from("a character template's version is 0"));
+        }
+        check_prompt(&self.prompt)?;
+        check_capabilities(&self.capabilities)?;
+        check_tools(&self.tools)?;
+        Ok(())
+    }
+}
+
+/// The template a clone came from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TemplateRef {
+    /// The template id.
+    pub id: String,
+    /// The template version.
+    pub version: u32,
+}
+
+/// One character the person owns.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CharacterSpec {
+    /// Its stable id.
+    pub id: String,
+    /// The name a person reads and a card's doer carries.
+    pub name: String,
+    /// The template it came from, when it is a clone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<TemplateRef>,
+    /// The provider profile it uses.
+    pub provider: String,
+    /// The model it uses.
+    pub model: String,
+    /// The system prompt for its runs.
+    pub prompt: String,
+    /// What it can do.
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    /// The tools its runs may use.
+    #[serde(default)]
+    pub tools: Vec<Tool>,
+    /// The permissions its runs start with.
+    #[serde(default)]
+    pub permissions: Permissions,
+    /// Whether the person allows it to run.
+    #[serde(default = "yes")]
+    pub enabled: bool,
+}
+
+impl CharacterSpec {
+    /// A character cloned from `template`.
+    #[must_use]
+    pub fn from_template(
+        template: &CharacterTemplate,
+        id: &str,
+        name: &str,
+        provider: &str,
+        model: &str,
+    ) -> CharacterSpec {
+        CharacterSpec {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            template: Some(TemplateRef {
+                id: template.id.clone(),
+                version: template.version,
+            }),
+            provider: provider.to_owned(),
+            model: model.to_owned(),
+            prompt: template.prompt.clone(),
+            capabilities: template.capabilities.clone(),
+            tools: template.tools.clone(),
+            permissions: template.permissions.clone(),
+            enabled: true,
+        }
+    }
+
+    /// The spec as JSON for the store.
+    ///
+    /// # Errors
+    ///
+    /// Words for a spec the JSON writer refuses.
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|err| format!("a character as JSON: {err}"))
+    }
+
+    /// The character a store kept.
+    ///
+    /// # Errors
+    ///
+    /// Words for text that is not a character, or a character that does not
+    /// fit.
+    pub fn from_json(text: &str) -> Result<CharacterSpec, String> {
+        let character: CharacterSpec =
+            serde_json::from_str(text).map_err(|err| format!("a character's JSON: {err}"))?;
+        character.check()?;
+        Ok(character)
+    }
+
+    /// Whether the spec fits `CHAR-spec`.
+    ///
+    /// # Errors
+    ///
+    /// One sentence for the first part that does not.
+    pub fn check(&self) -> Result<(), String> {
+        check_id(&self.id).map_err(|err| err.to_string())?;
+        check_name(&self.name).map_err(|err| err.to_string())?;
+        check_id(&self.provider).map_err(|err| format!("the provider: {err}"))?;
+        if self.model.trim().is_empty()
+            || self.model.len() > MODEL_BYTES
+            || self.model.chars().any(char::is_control)
+        {
+            return Err(String::from(
+                "a character's model is empty, too long, or holds a control character",
+            ));
+        }
+        check_prompt(&self.prompt)?;
+        check_capabilities(&self.capabilities)?;
+        check_tools(&self.tools)?;
+        if let Some(template) = &self.template {
+            check_id(&template.id).map_err(|err| format!("the template: {err}"))?;
+            if template.version == 0 {
+                return Err(String::from("a character's template version is 0"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The doer this character offers, free when a slot is.
+    #[must_use]
+    pub fn doer(&self, slots: Slots) -> DoerInfo {
+        DoerInfo {
+            who: DoerId::Character {
+                name: self.name.clone(),
+                model: self.model.clone(),
+            },
+            capabilities: self.capabilities.clone(),
+            meets_every_need: false,
+            free_now: slots.has_room(),
+            cost: 0.0,
+        }
+    }
+}
+
+/// Which character fills each role.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoleAssignments {
+    /// The card maker's character, when one is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_maker: Option<String>,
+    /// The doer's character, when one is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doer: Option<String>,
+    /// The explainer's character, when one is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explainer: Option<String>,
+}
+
+impl RoleAssignments {
+    /// The character a role names.
+    #[must_use]
+    pub fn get(&self, role: Role) -> Option<&str> {
+        match role {
+            Role::CardMaker => self.card_maker.as_deref(),
+            Role::Doer => self.doer.as_deref(),
+            Role::Explainer => self.explainer.as_deref(),
+        }
+    }
+
+    /// Puts `character` in `role`, or takes the role away with none.
+    pub fn set(&mut self, role: Role, character: Option<String>) {
+        match role {
+            Role::CardMaker => self.card_maker = character,
+            Role::Doer => self.doer = character,
+            Role::Explainer => self.explainer = character,
+        }
+    }
+
+    /// The roles `character` fills.
+    #[must_use]
+    pub fn of(&self, character: &str) -> Vec<Role> {
+        Role::ALL
+            .into_iter()
+            .filter(|role| self.get(*role) == Some(character))
+            .collect()
+    }
+
+    /// The assignments as JSON for the store.
+    ///
+    /// # Errors
+    ///
+    /// Words for assignments the JSON writer refuses.
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|err| format!("the roles as JSON: {err}"))
+    }
+
+    /// The assignments a store kept.
+    ///
+    /// # Errors
+    ///
+    /// Words for text that is not role assignments.
+    pub fn from_json(text: &str) -> Result<RoleAssignments, String> {
+        serde_json::from_str(text).map_err(|err| format!("the stored roles: {err}"))
+    }
+}
+
+/// The one registry the core and the program share.
+#[derive(Clone, Debug, Default)]
+pub struct Registry {
+    providers: Vec<RegistryProvider>,
+    characters: Vec<CharacterSpec>,
+    templates: Vec<CharacterTemplate>,
+    roles: RoleAssignments,
+}
+
+impl Registry {
+    /// A registry with the built-in providers and templates and nothing the
+    /// person owns.
+    #[must_use]
+    pub fn new(
+        builtin_providers: Vec<ProviderProfile>,
+        templates: Vec<CharacterTemplate>,
+    ) -> Registry {
+        Registry {
+            providers: builtin_providers
+                .into_iter()
+                .map(|profile| RegistryProvider {
+                    profile,
+                    source: Source::Builtin,
+                })
+                .collect(),
+            characters: Vec::new(),
+            templates,
+            roles: RoleAssignments::default(),
+        }
+    }
+
+    /// Loads the person's resources and roles from `store`, and joins the
+    /// built-in providers and templates the program has.
+    ///
+    /// # Errors
+    ///
+    /// Words for a resource the store cannot read, a resource that does not
+    /// fit, or a provider id that is both built in and the person's.
+    pub fn load(
+        store: &dyn Store,
+        mut builtin_providers: Vec<ProviderProfile>,
+        templates: Vec<CharacterTemplate>,
+    ) -> Result<Registry, String> {
+        for template in &templates {
+            template.check()?;
+        }
+        for profile in &builtin_providers {
+            profile.check()?;
+        }
+        let mut providers: Vec<RegistryProvider> = builtin_providers
+            .drain(..)
+            .map(|profile| RegistryProvider {
+                profile,
+                source: Source::Builtin,
+            })
+            .collect();
+        if let Some(one) = providers
+            .iter()
+            .enumerate()
+            .find(|(at, one)| {
+                providers[..*at]
+                    .iter()
+                    .any(|before| before.profile.id == one.profile.id)
+            })
+            .map(|(_, one)| one)
+        {
+            return Err(format!(
+                "the built-in provider {} comes twice",
+                one.profile.id
+            ));
+        }
+        for resource in store
+            .resources(Kind::Provider)
+            .map_err(|err| format!("the providers: {err}"))?
+        {
+            if resource.source != Source::User {
+                return Err(format!(
+                    "the store holds a {} provider, and only the person's belong there",
+                    resource.source.word()
+                ));
+            }
+            let text = String::from_utf8(resource.body.clone())
+                .map_err(|err| format!("the provider {}: {err}", resource.id))?;
+            let profile = ProviderProfile::from_json(&text)?;
+            if profile.id != resource.id {
+                return Err(format!(
+                    "the provider row {} holds the profile {}",
+                    resource.id, profile.id
+                ));
+            }
+            if providers.iter().any(|one| one.profile.id == profile.id) {
+                return Err(format!(
+                    "the provider {} is both built in and the person's",
+                    profile.id
+                ));
+            }
+            providers.push(RegistryProvider {
+                profile,
+                source: Source::User,
+            });
+        }
+        let mut characters = Vec::new();
+        for resource in store
+            .resources(Kind::Character)
+            .map_err(|err| format!("the characters: {err}"))?
+        {
+            if resource.source != Source::User {
+                return Err(format!(
+                    "the store holds a {} character, and only the person's belong there",
+                    resource.source.word()
+                ));
+            }
+            let text = String::from_utf8(resource.body.clone())
+                .map_err(|err| format!("the character {}: {err}", resource.id))?;
+            let spec = CharacterSpec::from_json(&text)?;
+            if spec.id != resource.id {
+                return Err(format!(
+                    "the character row {} holds the character {}",
+                    resource.id, spec.id
+                ));
+            }
+            if !providers
+                .iter()
+                .any(|one| one.profile.id == spec.provider && one.profile.enabled)
+            {
+                return Err(format!(
+                    "the character {} names the provider {}, which is missing or disabled",
+                    spec.name, spec.provider
+                ));
+            }
+            characters.push(spec);
+        }
+        let roles = match store
+            .setting(ROLES)
+            .map_err(|err| format!("the roles: {err}"))?
+        {
+            None => RoleAssignments::default(),
+            Some(body) => {
+                let text = String::from_utf8(body).map_err(|err| format!("the roles: {err}"))?;
+                RoleAssignments::from_json(&text)?
+            }
+        };
+        Ok(Registry {
+            providers,
+            characters,
+            templates,
+            roles,
+        })
+    }
+
+    /// Every provider, built-in and the person's.
+    #[must_use]
+    pub fn providers(&self) -> &[RegistryProvider] {
+        &self.providers
+    }
+
+    /// One provider by id.
+    #[must_use]
+    pub fn provider(&self, id: &str) -> Option<&ProviderProfile> {
+        self.providers
+            .iter()
+            .find(|one| one.profile.id == id)
+            .map(|one| &one.profile)
+    }
+
+    /// One provider's source.
+    #[must_use]
+    pub fn provider_source(&self, id: &str) -> Option<Source> {
+        self.providers
+            .iter()
+            .find(|one| one.profile.id == id)
+            .map(|one| one.source)
+    }
+
+    /// The person's provider, when the id names one.
+    #[must_use]
+    pub fn user_provider(&self, id: &str) -> Option<&ProviderProfile> {
+        self.providers
+            .iter()
+            .find(|one| one.profile.id == id && one.source == Source::User)
+            .map(|one| &one.profile)
+    }
+
+    /// Every character the person owns, in name order.
+    #[must_use]
+    pub fn characters(&self) -> &[CharacterSpec] {
+        &self.characters
+    }
+
+    /// One character by id.
+    #[must_use]
+    pub fn character(&self, id: &str) -> Option<&CharacterSpec> {
+        self.characters.iter().find(|one| one.id == id)
+    }
+
+    /// One character by the name a card's doer carries.
+    #[must_use]
+    pub fn character_named(&self, name: &str) -> Option<&CharacterSpec> {
+        self.characters.iter().find(|one| one.name == name)
+    }
+
+    /// Every built-in template.
+    #[must_use]
+    pub fn templates(&self) -> &[CharacterTemplate] {
+        &self.templates
+    }
+
+    /// One template by id.
+    #[must_use]
+    pub fn template(&self, id: &str) -> Option<&CharacterTemplate> {
+        self.templates.iter().find(|one| one.id == id)
+    }
+
+    /// The role assignments.
+    #[must_use]
+    pub fn roles(&self) -> &RoleAssignments {
+        &self.roles
+    }
+
+    /// The first enabled character in name order.
+    #[must_use]
+    pub fn default_character(&self) -> Option<&CharacterSpec> {
+        self.characters.iter().find(|one| one.enabled)
+    }
+
+    /// The character a role runs as: the one it names when that one is
+    /// enabled, else the default character.
+    #[must_use]
+    pub fn character_for(&self, role: Role) -> Option<&CharacterSpec> {
+        self.roles
+            .get(role)
+            .and_then(|name| self.character_named(name))
+            .filter(|one| one.enabled)
+            .or_else(|| self.default_character())
+    }
+
+    /// The doers the cast offers, in name order.
+    #[must_use]
+    pub fn doers(&self, slots: Slots) -> Vec<DoerInfo> {
+        self.characters
+            .iter()
+            .filter(|one| one.enabled)
+            .map(|one| one.doer(slots))
+            .collect()
+    }
+
+    /// Writes the role assignments to `store`.
+    ///
+    /// # Errors
+    ///
+    /// Words for a store that refuses the write, or roles the JSON writer
+    /// refuses.
+    pub fn keep_roles(&self, store: &mut dyn Store) -> Result<(), String> {
+        let text = self.roles.to_json()?;
+        store
+            .keep_setting(ROLES, text.as_bytes())
+            .map_err(|err| format!("the roles: {err}"))
+    }
+
+    /// Adds one of the person's providers.
+    ///
+    /// # Errors
+    ///
+    /// Words for a profile that does not fit, an id or label already taken,
+    /// or a store that refuses the write.
+    pub fn add_provider(
+        &mut self,
+        store: &mut dyn Store,
+        profile: ProviderProfile,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        profile.check()?;
+        if self.provider(&profile.id).is_some() {
+            return Err(format!("the provider {} is already known", profile.id));
+        }
+        if self
+            .providers
+            .iter()
+            .any(|one| one.profile.label == profile.label)
+        {
+            return Err(format!(
+                "the provider name {:?} is already taken",
+                profile.label
+            ));
+        }
+        let body = profile.to_json()?.into_bytes();
+        let resource = Resource::new(
+            Kind::Provider,
+            &profile.id,
+            &profile.label,
+            Source::User,
+            body,
+            now,
+        )
+        .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the provider: {err}"))?;
+        self.providers.push(RegistryProvider {
+            profile,
+            source: Source::User,
+        });
+        Ok(())
+    }
+
+    /// Replaces one of the person's providers.
+    ///
+    /// # Errors
+    ///
+    /// Words for a prompt that does not fit, a built-in provider, a label
+    /// already taken, or a store that refuses the write.
+    pub fn update_provider(
+        &mut self,
+        store: &mut dyn Store,
+        profile: ProviderProfile,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        profile.check()?;
+        if self.provider_source(&profile.id) != Some(Source::User) {
+            return Err(format!(
+                "the provider {} is not one the person made",
+                profile.id
+            ));
+        }
+        if self
+            .providers
+            .iter()
+            .any(|one| one.profile.id != profile.id && one.profile.label == profile.label)
+        {
+            return Err(format!(
+                "the provider name {:?} is already taken",
+                profile.label
+            ));
+        }
+        let mut resource = store
+            .resource(Kind::Provider, &profile.id)
+            .map_err(|err| format!("the provider: {err}"))?
+            .ok_or_else(|| format!("the provider {} is not in the store", profile.id))?;
+        let body = profile.to_json()?.into_bytes();
+        resource
+            .update(&profile.label, body, now)
+            .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the provider: {err}"))?;
+        if let Some(one) = self
+            .providers
+            .iter_mut()
+            .find(|one| one.profile.id == profile.id)
+        {
+            one.profile = profile;
+        }
+        Ok(())
+    }
+
+    /// Records a provider test on the registry, and on the store when the
+    /// provider is the person's.
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing provider or a store that refuses the write.
+    pub fn set_test(
+        &mut self,
+        store: &mut dyn Store,
+        id: &str,
+        test: ProviderTest,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        let Some(at) = self.providers.iter().position(|one| one.profile.id == id) else {
+            return Err(format!("there is no provider {id}"));
+        };
+        let mut profile = self.providers[at].profile.clone();
+        profile.last_test = Some(test);
+        if self.providers[at].source == Source::User {
+            self.update_provider(store, profile, now)?;
+        } else {
+            self.providers[at].profile = profile;
+        }
+        Ok(())
+    }
+
+    /// Removes one of the person's providers, when no character uses it.
+    ///
+    /// # Errors
+    ///
+    /// Words for a built-in provider, a provider a character uses, or a
+    /// store that refuses the write.
+    pub fn remove_provider(&mut self, store: &mut dyn Store, id: &str) -> Result<(), String> {
+        if self.provider_source(id) != Some(Source::User) {
+            return Err(format!("the provider {id} is not one the person made"));
+        }
+        if let Some(one) = self.characters.iter().find(|one| one.provider == id) {
+            return Err(format!("the character {} uses the provider {id}", one.name));
+        }
+        store
+            .remove_resource(Kind::Provider, id)
+            .map_err(|err| format!("the provider: {err}"))?;
+        self.providers.retain(|one| one.profile.id != id);
+        Ok(())
+    }
+
+    /// Clones a template into one of the person's characters.
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing template or provider, a name already taken, a
+    /// character that does not fit, or a store that refuses the write.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a clone's five names are the fields of the form that makes it"
+    )]
+    pub fn clone_character(
+        &mut self,
+        store: &mut dyn Store,
+        template_id: &str,
+        id: &str,
+        name: &str,
+        provider: &str,
+        model: &str,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        let template = self
+            .template(template_id)
+            .cloned()
+            .ok_or_else(|| format!("there is no template {template_id}"))?;
+        if self.provider(provider).is_none_or(|one| !one.enabled) {
+            return Err(format!("the provider {provider} is missing or disabled"));
+        }
+        if self.character(id).is_some() {
+            return Err(format!("the character id {id} is already known"));
+        }
+        if self.character_named(name).is_some() {
+            return Err(format!("the character name {name:?} is already taken"));
+        }
+        let spec = CharacterSpec::from_template(&template, id, name, provider, model);
+        spec.check()?;
+        let body = spec.to_json()?.into_bytes();
+        let resource = Resource::new(Kind::Character, id, name, Source::User, body, now)
+            .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the character: {err}"))?;
+        self.characters.push(spec);
+        self.characters.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(())
+    }
+
+    /// Replaces one of the person's characters.
+    ///
+    /// # Errors
+    ///
+    /// Words for a character that does not fit, a missing provider, a name
+    /// already taken, or a store that refuses the write.
+    pub fn update_character(
+        &mut self,
+        store: &mut dyn Store,
+        spec: CharacterSpec,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        spec.check()?;
+        if self.characters.iter().all(|one| one.id != spec.id) {
+            return Err(format!("there is no character {}", spec.id));
+        }
+        if self.provider(&spec.provider).is_none_or(|one| !one.enabled) {
+            return Err(format!(
+                "the provider {} is missing or disabled",
+                spec.provider
+            ));
+        }
+        if self
+            .characters
+            .iter()
+            .any(|one| one.id != spec.id && one.name == spec.name)
+        {
+            return Err(format!(
+                "the character name {:?} is already taken",
+                spec.name
+            ));
+        }
+        let mut resource = store
+            .resource(Kind::Character, &spec.id)
+            .map_err(|err| format!("the character: {err}"))?
+            .ok_or_else(|| format!("the character {} is not in the store", spec.id))?;
+        let body = spec.to_json()?.into_bytes();
+        resource
+            .update(&spec.name, body, now)
+            .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the character: {err}"))?;
+        if let Some(one) = self.characters.iter_mut().find(|one| one.id == spec.id) {
+            *one = spec;
+        }
+        self.characters.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(())
+    }
+
+    /// Removes one of the person's characters and clears any role that
+    /// named it.
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing character or a store that refuses the write.
+    pub fn remove_character(&mut self, store: &mut dyn Store, id: &str) -> Result<(), String> {
+        let Some(spec) = self.character(id).cloned() else {
+            return Err(format!("there is no character {id}"));
+        };
+        store
+            .remove_resource(Kind::Character, id)
+            .map_err(|err| format!("the character: {err}"))?;
+        self.characters.retain(|one| one.id != id);
+        let roles = Role::ALL;
+        let mut changed = false;
+        for role in roles {
+            if self.roles.get(role) == Some(spec.name.as_str()) {
+                self.roles.set(role, None);
+                changed = true;
+            }
+        }
+        if changed {
+            self.keep_roles(store)?;
+        }
+        Ok(())
+    }
+
+    /// Assigns one of the person's enabled characters to a role.
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing or disabled character, or a store that refuses
+    /// the write.
+    pub fn assign(
+        &mut self,
+        store: &mut dyn Store,
+        role: Role,
+        character: &str,
+    ) -> Result<(), String> {
+        let spec = self
+            .character_named(character)
+            .filter(|one| one.enabled)
+            .ok_or_else(|| format!("the character {character} is missing or disabled"))?;
+        let old = self.roles.get(role).map(str::to_owned);
+        self.roles.set(role, Some(spec.name.clone()));
+        if let Err(err) = self.keep_roles(store) {
+            self.roles.set(role, old);
+            return Err(err);
+        }
+        Ok(())
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn zdr_preferences() -> Preferences {
+    Preferences {
+        zdr: true,
+        ..Preferences::default()
+    }
+}
+
+fn env_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+}
+
+fn check_prompt(prompt: &str) -> Result<(), String> {
+    if prompt.trim().is_empty() || prompt.len() > PROMPT_BYTES {
+        return Err(format!(
+            "a character prompt is empty or over {PROMPT_BYTES} bytes"
+        ));
+    }
+    Ok(())
+}
+
+fn check_capabilities(capabilities: &[String]) -> Result<(), String> {
+    if capabilities.len() > CAPABILITIES_MOST {
+        return Err(format!(
+            "a character holds more than {CAPABILITIES_MOST} capabilities"
+        ));
+    }
+    if let Some(capability) = capabilities.iter().find(|one| {
+        one.trim().is_empty() || one.len() > CAPABILITY_BYTES || one.chars().any(char::is_control)
+    }) {
+        return Err(format!(
+            "the capability {capability:?} is empty, too long, or holds a control character"
+        ));
+    }
+    Ok(())
+}
+
+fn check_tools(tools: &[Tool]) -> Result<(), String> {
+    let mut seen = Vec::new();
+    for tool in tools {
+        if seen.contains(tool) {
+            return Err(format!("the tool {} comes twice", tool.name()));
+        }
+        seen.push(*tool);
+    }
+    Ok(())
+}

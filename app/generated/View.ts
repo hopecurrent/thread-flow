@@ -5,13 +5,14 @@ import type { Failed } from "./Failed.ts";
 import type { HelpView } from "./HelpView.ts";
 import type { ListView } from "./ListView.ts";
 import type { NewView } from "./NewView.ts";
+import type { SettingsView } from "./SettingsView.ts";
 import type { StatusView } from "./StatusView.ts";
 import type { ViewRef } from "./ViewRef.ts";
 
 /**
  * What goes up to the screens.
  */
-export type View = { "kind": "list" } & ListView | { "kind": "card" } & CardView | { "kind": "new" } & NewView | { "kind": "help" } & HelpView | { "kind": "status" } & StatusView | { "kind": "go", 
+export type View = { "kind": "list" } & ListView | { "kind": "card" } & CardView | { "kind": "new" } & NewView | { "kind": "help" } & HelpView | { "kind": "settings" } & SettingsView | { "kind": "status" } & StatusView | { "kind": "go", 
 /**
  * Where to.
  */

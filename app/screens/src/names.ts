@@ -38,6 +38,7 @@ export const CARDS_FRAGMENT = "#cards";
 export const NEW_FRAGMENT = "#new";
 export const HELP_FRAGMENT = "#help";
 export const STATUS_FRAGMENT = "#status";
+export const SETTINGS_FRAGMENT = "#settings";
 export const CARD_FRAGMENT = "#card/";
 
 /**

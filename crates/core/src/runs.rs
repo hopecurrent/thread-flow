@@ -4,6 +4,7 @@
 //! step on the device happens only against a grant the permissions check
 //! gave this run, so a host that skips the question gets nothing.
 
+use crate::permissions::Permissions;
 use crate::protocol::{ActionKind, Proposal, RunState};
 use std::time::{Duration, SystemTime};
 
@@ -169,6 +170,8 @@ pub struct Run {
     pub card: u64,
     /// The actions waiting for the person.
     pub pending: Vec<Pending>,
+    /// The permissions in force for this run's character.
+    pub permissions: Permissions,
     standing: Vec<Step>,
     once: Vec<(Step, String)>,
     started: Option<SystemTime>,
@@ -182,6 +185,7 @@ impl Run {
         Run {
             card,
             pending: Vec::new(),
+            permissions: Permissions::none(),
             standing: Vec::new(),
             once: Vec::new(),
             started: None,

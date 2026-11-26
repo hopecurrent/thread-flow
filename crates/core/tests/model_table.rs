@@ -51,13 +51,11 @@ fn the_first_fill_takes_the_cheapest_output_then_the_cheapest_input(
 }
 
 #[test]
-fn the_first_fill_gives_a_run_the_model_the_person_set_not_the_cheapest() {
+fn the_first_fill_holds_no_row_for_a_run_and_the_cheapest_for_a_title() {
     let set = offered("set", "a", 5.0, 5.0);
     let cheap = offered("cheap", "b", 0.1, 0.1);
     let table = ModelTable::first_fill(&[set, cheap]);
-    let run = table.for_call(Call::Run).expect("a row for a run");
-    assert_eq!(run.model.provider, "set");
-    assert!(run.fallbacks.is_empty());
+    assert!(table.for_call(Call::Run).is_none());
     let title = table.for_call(Call::Title).expect("a row for a title");
     assert_eq!(title.model.provider, "cheap");
 }

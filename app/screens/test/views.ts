@@ -14,6 +14,15 @@ import type { CardLink } from "../../generated/CardLink.ts";
 import type { CardRow } from "../../generated/CardRow.ts";
 import type { CardView } from "../../generated/CardView.ts";
 import type { CharacterSpend } from "../../generated/CharacterSpend.ts";
+import type { CharacterRow } from "../../generated/CharacterRow.ts";
+import type { ProviderRow } from "../../generated/ProviderRow.ts";
+import type { ProviderTestView } from "../../generated/ProviderTestView.ts";
+import type { RoleName } from "../../generated/RoleName.ts";
+import type { RoleRow } from "../../generated/RoleRow.ts";
+import type { SettingsView } from "../../generated/SettingsView.ts";
+import type { SourceName } from "../../generated/SourceName.ts";
+import type { TemplateRow } from "../../generated/TemplateRow.ts";
+
 import type { CostView } from "../../generated/CostView.ts";
 import type { DoerSuggestion } from "../../generated/DoerSuggestion.ts";
 import type { DraftView } from "../../generated/DraftView.ts";
@@ -291,6 +300,50 @@ const attentionView = shape<AttentionView>({
   more: number,
 });
 
+const sourceName = oneOf<SourceName>({ builtin: true, user: true });
+const roleName = oneOf<RoleName>({ "card-maker": true, doer: true, explainer: true });
+const providerTest = shape<ProviderTestView>({ ok: flag, text, at: text });
+const providerRow = shape<ProviderRow>({
+  id: text,
+  label: text,
+  baseUrl: text,
+  keyEnv: many(text),
+  baseEnv: many(text),
+  models: many(text),
+  hosted: flag,
+  enabled: flag,
+  source: sourceName,
+  lastTest: maybe(providerTest),
+});
+const templateRow = shape<TemplateRow>({
+  id: text,
+  version: number,
+  name: text,
+  capabilities: many(text),
+});
+const characterRow = shape<CharacterRow>({
+  id: text,
+  name: text,
+  provider: text,
+  model: text,
+  prompt: text,
+  capabilities: many(text),
+  tools: many(text),
+  permissions: many(permissionRow),
+  enabled: flag,
+  template: maybe(text),
+  roles: many(roleName),
+});
+const roleRow = shape<RoleRow>({ role: roleName, character: maybe(text) });
+const settingsView = shape<Kinded<"settings", SettingsView>>({
+  kind: oneOf({ settings: true }),
+  providers: many(providerRow),
+  templates: many(templateRow),
+  characters: many(characterRow),
+  roles: many(roleRow),
+  attention: attentionView,
+});
+
 const listView = shape<Kinded<"list", ListView>>({
   kind: oneOf({ list: true }),
   cards: many(row),
@@ -448,6 +501,7 @@ export const helpNoModel = read("help-no-model", helpView);
 export const statusEmpty = read("status-empty", statusView);
 export const statusAll = read("status-all", statusView);
 export const statusFaults = read("status-faults", statusView);
+export const settingsViewFixture = read("settings", settingsView);
 
 /** Every recorded view, by its file's name. */
 export const ALL: Readonly<Record<string, Screen>> = {
@@ -471,6 +525,7 @@ export const ALL: Readonly<Record<string, Screen>> = {
   "status-empty": statusEmpty,
   "status-all": statusAll,
   "status-faults": statusFaults,
+  settings: settingsViewFixture,
 };
 
 /** The checker for any screen, for the test of the checker itself. */
@@ -480,6 +535,7 @@ export function checkScreen(value: unknown): Screen {
   if (kind === "card") return cardView(value, "card");
   if (kind === "new") return newView(value, "new");
   if (kind === "status") return statusView(value, "status");
+  if (kind === "settings") return settingsView(value, "settings");
   return helpView(value, "help");
 }
 
