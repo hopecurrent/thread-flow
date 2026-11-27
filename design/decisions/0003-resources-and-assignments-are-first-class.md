@@ -23,7 +23,7 @@ Add three records above the task ledger:
 - person
 - character
 - channel account
-- workspace
+- folder (a working folder, repository, or document set; renamed from *workspace* in ADR 0008)
 - budget
 
 **Assignment** — the dispatcher's unit of work. It links a task to a resource and carries:

@@ -105,7 +105,7 @@ it without a restart.
 person. A built-in stays a versioned default.
 
 **Permissions.** A run uses the permissions of its character. Reading and drafting may run alone.
-Sending, spending, writing outside the workspace, and erasing are proposed or refused by default.
+Sending, spending, writing outside the working folder, and erasing are proposed or refused by default.
 The permission check happens before the action, never after.
 
 **Trust.** A BYO provider sees whatever the character sends it. A channel may carry a per-channel

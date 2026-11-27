@@ -14,15 +14,18 @@ the code gets a different word.
 | channel account | one configured identity on a channel, such as a mailbox. |
 | channel port | the interface every channel adapter implements. |
 | email adapter | the channel adapter for IMAP and SMTP, with maildir for tests. |
-| tenant | the unit of isolation: a team or organization whose people, resources, cast, policy, and data do not mix with another tenant's. The unit of experience is the person. |
-| tenant registry | the record of tenants: each tenant's id, name, people, and limits. |
-| resource | a provider profile, character, or mailbox stored as a record: one kind, one id, one name, one source. |
+| workspace | the container of a body of work: its tasks, resources, sessions, routines, policy, and artifacts. Many people may share one. Isolation is between workspaces. |
+| workspace registry | the record of workspaces: each workspace's id, name, people, and limits. |
+| practice | a shareable way of working: a goal, roles, routines, policy, required resources, and character templates. |
+| routine | a reusable sequence inside a practice: outcomes, approvals, escalations, and handoffs. |
+| person | the one human whose work a workspace keeps. A person may belong to many workspaces. |
+| resource | a provider profile, character, mailbox, folder, or budget stored as a record: one kind, one id, one name, one source. |
 | resource registry | the store's resources, and the program's and core's one shared view of them. |
-| character | a named resource that acts for a person, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. |
+| character | a named resource that acts for a person or a workspace, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. |
 | character spec | one character's definition: model, prompt, capabilities, tools, permissions, template and version. |
 | template | a built-in character definition that a person may clone. |
 | clone | a user-owned character made from a template, with its own settings and empty session. |
-| cast | the enabled characters of one person. |
+| cast | the enabled characters of one workspace, with personal characters allowed. |
 | role | a named part in the orchestration: card maker, doer, or explainer. |
 | role assignment | the character a role names. |
 | settings operation | one provider, character, mailbox, or role change asked from the Settings screen. |
@@ -43,5 +46,6 @@ the code gets a different word.
 | waiting-on-external | an assignment state for a sent message or requested reply that has not come back yet. |
 | attention | what needs the person now: a question, approval, term, failure, or finished work to check. |
 | builtin | a provider profile or character template shipped with Thread Flow, not a resource row. |
-| user | a resource a person created or cloned. |
+| user | a resource's source when a person created or cloned it. Not a person; see *person*. |
+| folder | a resource kind: a working folder, repository, or document set. Renamed from *workspace* to free the word. |
 | external | a resource reached through a contract outside Thread Flow's runtime. |

@@ -3,14 +3,15 @@
 **Status:** design note, draft. Proposes a model and records the seams another session must resolve.
 It is not a spec and changes no code.
 **Date:** 2026-11-27
-**Companions:** `design/tenancy.md`, `design/outcomes.md`,
-`design/decisions/0008-tenancy-is-a-design-task-from-the-start.md`
+**Companions:** `design/outcomes.md`,
+`design/decisions/0008-work-is-shared-in-one-workspace.md`,
+`design/notes/2026-11-27-collaboration-challenges.md`
 
 ## What this note is
 
 This is the artifact from a conversation about what the product is after the first slice. It
-keeps the model that survived the conversation, records where that model refines
-`design/tenancy.md`, and names the questions the next session must settle.
+keeps the model that survived the conversation, records where that model refines the workspace
+decision (ADR 0008), and names the questions the next session must settle.
 
 The short version:
 
@@ -131,60 +132,61 @@ This is a naming and boundary change, not a behavioural one. The sentence to rea
 the workspace owns the dispatcher instance; the dispatcher owns assignments; the runtime executes
 one assignment at a time; the policy decides what the assignment may do.
 
-## How this refines `design/tenancy.md`
+## How this refines the workspace decision
 
-The existing tenancy design says the tenant is the unit of isolation, the person is the unit of
-experience, the store port takes a tenant, and the first adapter is one SQLite file per tenant.
-This note keeps that direction and adds the workspace/practice layer.
+The workspace decision (ADR 0008) says the workspace is the container of a body of work, many
+people share one workspace, isolation is between workspaces, and the store boundary is the
+workspace. This note keeps that direction and adds the practice and routine layer.
 
 Agreements:
 
 - Isolation is a boundary, not a flag.
-- Policy and ledger are scoped.
+- The workspace is the collaboration and container boundary.
+- Policy and ledger are scoped to the workspace.
 - The personal experience stays personal.
 - Deployment can be rented.
 - The store port is the rewrite point.
 
 Refinements:
 
-- A tenant may hold more than one workspace. The workspace is the collaboration and container
-  boundary; the tenant is the organization and billing boundary.
 - A workspace may be a file or a network database; portability is a property, not a format.
-- A practice is the shareable unit between people and organizations.
+- A practice is the shareable unit between people and workspaces.
+- A routine is the reusable sequence inside a practice.
 - Characters, routines, and practices are exportable units.
 - The core is split into ledger, dispatcher, runtime, resources, policy, channels, hub, and shell.
 
-The seam to resolve first: **is the store boundary the tenant or the workspace?**
+The seam to resolve first: **is a practice instantiated as a workspace, or imported into one?**
 
-If the store boundary is the tenant, one tenant database holds many workspaces, and every row
-needs a workspace id as well as a tenant id. If the store boundary is the workspace, one database
-per workspace holds the ledger and resources, and the tenant is a registry that groups workspaces.
-The first is more conventional for an enterprise server; the second is closer to the current
-one-store-one-writer model and to portable workspaces. This note does not pick one.
+If a practice instantiates as a workspace, the practice is the template and the workspace is the
+instance. If a practice is imported into an existing workspace, the workspace is the container and
+the practice is a set of assets. The first is cleaner for a corporate workspace; the second is
+closer to how a person shares a way of working. This note does not pick one.
 
 ## Questions for the next session
 
-1. Is the store boundary the tenant or the workspace? Write the answer as an ADR.
-2. Can a person belong to many workspaces and many tenants? The product starts with prosumers
-   sharing practices, so the first answer is many workspaces, at least.
-3. Does the task model need user attribution in the entry, or does the workspace's owner stand in
+1. Does a practice instantiate as a workspace, or import into one? Write the answer as an ADR.
+2. Can a person belong to many workspaces? The product starts with prosumers sharing practices,
+   so the first answer is many workspaces, at least.
+3. Does the task model need person attribution in the entry, or does the workspace's owner stand in
    for the person? This note does not propose a `Writer` → `Actor` rename. The current
    `Person`/`Character` shape is left alone.
 4. What is the session key? This note proposes workspace + task/thread + character, and treats the
    current global `character-NAME` session file as too coarse.
-5. What is the policy scope order? This note proposes org → workspace → task/character, with
-   explicit deny winning and every decision naming its rule.
-6. Does a practice instantiate as a workspace, or as a set of assets imported into one?
-7. What is the export format for a workspace, a practice, a routine, and a character? The manifest
+5. What is the policy scope order? This note proposes workspace → task/character, with explicit
+   deny winning and every decision naming its rule. An organization layer may sit above the
+   workspace later.
+6. What is the export format for a workspace, a practice, a routine, and a character? The manifest
    should carry a version, and keys should never be in it.
-8. How does a corporate workspace relate to a personal workspace? Import, copy, or a live link?
+7. How does a corporate workspace relate to a personal workspace? Import, copy, or a live link?
    The first answer is import/copy, not a live link, so the person's data never becomes the
    company's by accident.
+8. Does the workspace registry hold billing and limits, or does a later organization layer? The
+   first answer is the registry holds people and limits; billing is a later layer.
 
 ## What this note does not settle
 
 - No schema, migration, or code change.
-- No decision on tenant vs workspace as the store boundary.
+- No decision on whether a practice instantiates as a workspace or imports into one.
 - No policy language or rule syntax.
 - No billing or plan packaging.
 - No implementation order beyond the core split.

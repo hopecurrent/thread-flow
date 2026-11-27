@@ -10,5 +10,7 @@ it does not settle.
 ## Notes
 
 - `2026-11-27-workspaces-practices-and-governed-work.md` — workspaces, practices, routines,
-  portable and networked data, policy scope, and the dispatcher split. Must resolve with
-  `../tenancy.md`.
+  portable and networked data, policy scope, and the dispatcher split. Resolves with
+  `2026-11-27-collaboration-challenges.md` and ADR 0008.
+- `2026-11-27-collaboration-challenges.md` — the ten challenges of sharing a workspace: store,
+  hub, core, resources, cast, policy and ledger, screens, deployment, billing, and data.
