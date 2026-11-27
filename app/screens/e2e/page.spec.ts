@@ -22,11 +22,13 @@ async function open(page: Page): Promise<void> {
   await page.goto(`${app.base}/#token=${app.token}`);
 }
 
-test("the page opens on the home screen, with its nav and no alert", async ({ page }) => {
+test("the first page asks what the person wants to do, with its nav and no alert", async ({
+  page,
+}) => {
   await open(page);
   await expect(page.locator("#nav")).toContainText("Inbox");
-  await expect(page.locator("#main h2")).toHaveText("The one thing first");
-  await expect(page.locator("#main")).toContainText("Nothing wants you now.");
+  await expect(page.locator("#main h1")).toHaveText("What do you want to do?");
+  await expect(page.locator("#what")).toBeVisible();
   await expect(page.locator("#alert")).toHaveText("");
 });
 

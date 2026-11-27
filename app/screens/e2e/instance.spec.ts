@@ -25,7 +25,30 @@ test("a restarted hub makes a new token and refuses the old one", async ({ page 
     expect(refused.status).toBe(401);
 
     await page.goto(`${second.base}/#token=${second.token}`);
-    await expect(page.locator("#main h2")).toHaveText("The one thing first");
+    await expect(page.locator("#main h1")).toHaveText("What do you want to do?");
+  } finally {
+    await second.stop();
+  }
+});
+
+test("a card made from the first question survives a restart", async ({ page }) => {
+  buildScreens();
+  const first = await start();
+  const data = first.data;
+  try {
+    await page.goto(`${first.base}/#token=${first.token}`);
+    await expect(page.locator("#main h1")).toHaveText("What do you want to do?");
+    await page.locator("#what").fill("Write the practice note");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.locator("#main h1")).toHaveText("Write the practice note");
+  } finally {
+    await first.stop();
+  }
+
+  const second = await start(data);
+  try {
+    await page.goto(`${second.base}/#token=${second.token}`);
+    await expect(page.locator("#main")).toContainText("Write the practice note");
   } finally {
     await second.stop();
   }

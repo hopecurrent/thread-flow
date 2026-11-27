@@ -254,8 +254,8 @@
     "waiting": "Waiting for a reply from outside. The card goes on when one arrives."
   },
   "new": {
-    "heading": "New card",
-    "what": "The work",
+    "heading": "What do you want to do?",
+    "what": "In a line",
     "send": "Send",
     "noModel": "No model is set, so Thread Flow will not reword the work or suggest a doer. You can still make the card."
   },

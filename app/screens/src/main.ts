@@ -85,6 +85,10 @@ for (const gesture of ["pointerdown", "keydown"] as const) {
   );
 }
 
+// The first page a person ever sees is the question, not an empty list. It
+// happens once: after that, an empty Home says how to start.
+let firstPage = true;
+
 const protocol = start({
   screen: crypto.randomUUID(),
   carrier,
@@ -93,6 +97,12 @@ const protocol = start({
     location.hash = fragment;
   },
   draw: (view) => {
+    if (firstPage && view.kind === "list" && view.cards.length === 0 && view.ended === 0) {
+      firstPage = false;
+      location.hash = "#new";
+      return;
+    }
+    firstPage = false;
     // The help needs no store, so it carries no attention and no rail.
     if ("attention" in view) mount(rail(view.attention), railRegion, document);
     else railRegion.replaceChildren();
