@@ -10,7 +10,8 @@ required behaviour; `specs/` does.
 3. `tenancy.md` — the tenant boundary, worked as a design task.
 4. `glossary.md` — the words the design depends on.
 5. `decisions/` — the choices behind the shape, one per file.
-6. `../roadmap/0.0.0-first-slice.md` — what ships first.
+6. `notes/` — dated proposals and reconciliations that are not decisions yet.
+7. `../roadmap/0.0.0-first-slice.md` — what ships first.
 
 ## Status
 

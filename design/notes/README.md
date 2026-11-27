@@ -1,0 +1,14 @@
+# Design notes
+
+Dated notes that are not decisions. A note proposes, compares, or reconciles. It is not normative;
+`specs/` is. When the owner accepts a decision, it becomes an ADR in `decisions/`. When it becomes
+required behaviour, it becomes a spec.
+
+A note names the documents it must resolve with, ends with the questions still open, and says what
+it does not settle.
+
+## Notes
+
+- `2026-11-27-workspaces-practices-and-governed-work.md` — workspaces, practices, routines,
+  portable and networked data, policy scope, and the dispatcher split. Must resolve with
+  `../tenancy.md`.
