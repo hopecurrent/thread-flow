@@ -17,6 +17,10 @@ Audience: a session that writes or changes a test.
 - **An invariant over many inputs is a property test**, not a hand-rolled loop of cases.
 - **Each test record is one JUnit XML file** for the run, written to the store outside the tree.
 - **A covered line that changes fails a test**, so the mutation score measures the suite.
+- **The page has a browser test.** `app/screens/e2e/page.spec.ts` opens the built screens in
+  Chromium against a hub the test starts. It is the only test that sees the token in the fragment,
+  the session cookie, the stream, the nav, and the static bundle. Run it from `app` with
+  `npm run e2e`; the screens' happy-dom tests are faster but do not see that layer.
 - **The tests keep what each screen draws, as HTML.** `app/screens/test/rendered.test.ts` draws
   every recorded view into a DOM and keeps its HTML under `test/rendered/`. A change to a screen
   shows as a diff there, and stands once a person reviews it and writes the files again with
@@ -30,7 +34,7 @@ Audience: a session that writes or changes a test.
   tape with `cargo xtask keep-tape --name N NUMBER FIXTURE`. The program's tests replay it into a
   fresh core and expect the same outcome, turn by turn. A change to the protocol re-records every
   tape from its own session with `THREAD_FLOW_WRITE_TAPES=1 cargo test -p thread-flow-program
-  --test tapes`; review the diff, and never edit a tape by hand.
+--test tapes`; review the diff, and never edit a tape by hand.
 - **A fault seen in the app becomes a kept view.** Run the app with `--dump`, find the dump that
   shows the fault, and keep it with `cargo xtask keep-dump --name N NUMBER FIXTURE`. Its view goes
   to `test/views/kept/`, and its HTML to `test/rendered/kept/`. The fix then shows as a diff in
@@ -39,16 +43,16 @@ Audience: a session that writes or changes a test.
 
 ## The tools
 
-| where | tool | its purpose |
-|---|---|---|
-| the core, runner | `cargo-nextest` | one process for each test, retries, sharding, JUnit output |
-| the core, tables | `rstest` | `#[case]` and `#[values]` rows, and fixtures |
-| the core, snapshots | `insta` | a view or a session kept as one small file, reviewed in the terminal |
-| the core, properties | `proptest` | an invariant over generated inputs |
-| the core, doubles | the crate's own fakes | one fake for each port |
-| the screens, runner | `vitest` | Vite-native tables and snapshots |
-| the screens, DOM | `@testing-library/dom` and `happy-dom` | a mounted view read back by role and text |
-| the screens, properties | `fast-check` | an invariant over generated inputs |
+| where                   | tool                                   | its purpose                                                          |
+| ----------------------- | -------------------------------------- | -------------------------------------------------------------------- |
+| the core, runner        | `cargo-nextest`                        | one process for each test, retries, sharding, JUnit output           |
+| the core, tables        | `rstest`                               | `#[case]` and `#[values]` rows, and fixtures                         |
+| the core, snapshots     | `insta`                                | a view or a session kept as one small file, reviewed in the terminal |
+| the core, properties    | `proptest`                             | an invariant over generated inputs                                   |
+| the core, doubles       | the crate's own fakes                  | one fake for each port                                               |
+| the screens, runner     | `vitest`                               | Vite-native tables and snapshots                                     |
+| the screens, DOM        | `@testing-library/dom` and `happy-dom` | a mounted view read back by role and text                            |
+| the screens, properties | `fast-check`                           | an invariant over generated inputs                                   |
 
 `cargo xtask check` runs `cargo nextest run` when the desk has nextest and `cargo test` otherwise,
 then the screens' tests, the coverage report, and the mutation check. The tooling's own record
@@ -56,12 +60,12 @@ module writes the JUnit record.
 
 ## The sources
 
-- Gerard Meszaros, *xUnit Test Patterns* (2007). "Conditional Test Logic" is the smell;
+- Gerard Meszaros, _xUnit Test Patterns_ (2007). "Conditional Test Logic" is the smell;
   "Data-Driven Test" is the pattern; the book's whole vocabulary for test doubles (dummy, stub,
   spy, mock, fake) is Thread Flow's.
-- *Software Engineering at Google* (Winters, Manshreck, and Wright, 2020), section 11, the testing
+- _Software Engineering at Google_ (Winters, Manshreck, and Wright, 2020), section 11, the testing
   overview, on test sizes, the test pyramid, and testing behaviour over implementation.
-- Kent Beck, *Test-Driven Development* (2002), for the red-green-refactor step the
+- Kent Beck, _Test-Driven Development_ (2002), for the red-green-refactor step the
   fix-carries-a-test rule follows.
 - Bill Wake, "Arrange-Act-Assert" (2001), the shape every test body here takes.
 - Koen Claessen and John Hughes, "QuickCheck: A Lightweight Tool for Random Testing of Haskell

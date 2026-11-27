@@ -11,13 +11,15 @@
     "build": "tauri build",
     "tauri": "tauri",
     "lint": "prettier --check . && eslint .",
-    "lint:fix": "prettier --write . && eslint --fix ."
+    "lint:fix": "prettier --write . && eslint --fix .",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.83"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "^1.65.1",
     "@tauri-apps/cli": "2.12.6",
     "eslint": "10.15.0",
     "globals": "17.14.0",

@@ -16,7 +16,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["screens/test/**/*.ts"],
+    files: ["screens/test/**/*.ts", "screens/e2e/**/*.ts"],
     languageOptions: { globals: globals.node },
   },
   {
@@ -41,7 +41,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["*.js", "screens/vite.config.ts"],
+    files: ["*.js", "playwright.config.ts", "screens/vite.config.ts"],
     ...tseslint.configs.disableTypeChecked,
   },
 );
