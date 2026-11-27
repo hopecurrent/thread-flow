@@ -121,7 +121,20 @@ request: string, } | { "kind": "add-draft",
 /**
  * The draft.
  */
-card: number, } | { "kind": "settings", 
+card: number, } | { "kind": "from-thread", 
+/**
+ * The mailbox's id.
+ */
+account: string, 
+/**
+ * The thread's external id.
+ */
+id: string, 
+/**
+ * An idempotency key: a second intent with the same key makes
+ * nothing.
+ */
+request: string, } | { "kind": "settings", 
 /**
  * What to change or test.
  */

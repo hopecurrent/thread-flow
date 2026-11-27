@@ -12,7 +12,7 @@ use crate::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
     Tool,
 };
-use crate::mail::Mail;
+use crate::mail::{Mail, MailAccount};
 use crate::permissions::{self, Lines, Permissions};
 use crate::ports::{
     Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, ProviderProbe, Runner, Slots,
@@ -135,7 +135,10 @@ impl Event {
                 Intent::Show {
                     view: ViewRef::Card { number },
                 } => Some(*number),
-                Intent::Show { .. } | Intent::NewCard { .. } | Intent::Settings { .. } => None,
+                Intent::Show { .. }
+                | Intent::NewCard { .. }
+                | Intent::Settings { .. }
+                | Intent::FromThread { .. } => None,
                 Intent::Move { card, .. }
                 | Intent::SetScripts { card, .. }
                 | Intent::Report { card, .. }
@@ -904,6 +907,11 @@ impl Core {
                 self.add_draft(card, now)?;
                 self.view(&ViewRef::Card { number: card })
             }
+            Intent::FromThread {
+                account,
+                id,
+                request,
+            } => self.draft_from_thread(&account, &id, request, now),
         }
     }
 
@@ -1014,6 +1022,12 @@ impl Core {
                 view: ViewRef::Card { number: card },
             });
         }
+        self.answer_card(card, text, request)
+    }
+
+    /// Records the answer and starts the character again, once the question
+    /// and the answer are in the session.
+    fn answer_card(&mut self, card: u64, text: &str, request: String) -> Result<View, Failed> {
         self.resume_ask(card);
         let Some(question) = self.card(card).and_then(|state| state.asked.clone()) else {
             return Err(failed(
@@ -1058,11 +1072,25 @@ impl Core {
         // cannot begin: the card starts when it can, and its first message
         // keeps what was said.
         self.start_with(&mut board, id, Going::FromAnAnswer)?;
+        self.remember(request, card);
+        self.view(&ViewRef::Card { number: card })
+    }
+
+    /// The card an idempotency key already made, if it made one.
+    fn already_made(&self, request: &str) -> Option<u64> {
+        self.requests
+            .iter()
+            .find(|(key, _)| key == request)
+            .map(|&(_, number)| number)
+    }
+
+    /// Remembers that a request key made a card, so a second intent under the
+    /// same key does nothing.
+    fn remember(&mut self, request: String, number: u64) {
         if self.requests.len() == REQUESTS_KEPT {
             self.requests.pop_front();
         }
-        self.requests.push_back((request, card));
-        self.view(&ViewRef::Card { number: card })
+        self.requests.push_back((request, number));
     }
 
     /// The person says something to the card maker: on a new card, or on a
@@ -1074,12 +1102,7 @@ impl Core {
         request: String,
         now: std::time::SystemTime,
     ) -> Result<View, Failed> {
-        let known = self
-            .requests
-            .iter()
-            .find(|(key, _)| *key == request)
-            .map(|&(_, n)| n);
-        if let Some(number) = known {
+        if let Some(number) = self.already_made(&request) {
             return Ok(View::Go {
                 view: ViewRef::Card { number },
             });
@@ -1101,10 +1124,46 @@ impl Core {
                 number
             }
         };
-        if self.requests.len() == REQUESTS_KEPT {
-            self.requests.pop_front();
+        self.remember(request, number);
+        Ok(View::Go {
+            view: ViewRef::Card { number },
+        })
+    }
+
+    /// Makes a draft card from one email thread: the thread's messages become
+    /// the card maker's prompt, and the card stands as a draft the person edits
+    /// and adds. Asking twice under one key makes one card.
+    fn draft_from_thread(
+        &mut self,
+        account: &str,
+        id: &str,
+        request: String,
+        now: std::time::SystemTime,
+    ) -> Result<View, Failed> {
+        if let Some(number) = self.already_made(&request) {
+            return Ok(View::Go {
+                view: ViewRef::Card { number },
+            });
         }
-        self.requests.push_back((request, number));
+        let mailbox = self.mailbox_of(account)?;
+        let thread = self.mail.thread(&mailbox, id).map_err(|text| {
+            failed(
+                ErrorKind::MailFailed,
+                &format!("the mailbox {}: {text}", mailbox.label),
+            )
+        })?;
+        let title = if thread.subject.trim().is_empty() {
+            String::from("Email thread")
+        } else {
+            thread.subject.clone()
+        };
+        let number = cards::draft(self.store.as_mut(), now, &title)?;
+        // A card the core has just made has no session to read.
+        self.cards.insert(number, CardState::default());
+        // The card stands whether or not the card maker could start: with no
+        // model, or a host that is down, the person still edits and adds it.
+        drop(self.start_card_maker(number, &crate::mail::prompt_for(&thread)));
+        self.remember(request, number);
         Ok(View::Go {
             view: ViewRef::Card { number },
         })
@@ -1427,25 +1486,27 @@ impl Core {
         })
     }
 
+    /// One of the person's enabled mailboxes, or the failure that says it is
+    /// missing or disabled.
+    fn mailbox_of(&self, account: &str) -> Result<MailAccount, Failed> {
+        self.settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .mailbox(account)
+            .filter(|one| one.enabled)
+            .cloned()
+            .ok_or_else(|| {
+                failed(
+                    ErrorKind::MailFailed,
+                    &format!("the mailbox {account} is missing or disabled"),
+                )
+            })
+    }
+
     /// One thread of one mailbox, with every message.
     fn thread(&self, account: &str, id: &str) -> Result<ThreadView, Failed> {
-        let mailbox = {
-            let registry = self
-                .settings
-                .registry
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            registry
-                .mailbox(account)
-                .filter(|one| one.enabled)
-                .cloned()
-                .ok_or_else(|| {
-                    failed(
-                        ErrorKind::MailFailed,
-                        &format!("the mailbox {account} is missing or disabled"),
-                    )
-                })?
-        };
+        let mailbox = self.mailbox_of(account)?;
         let thread = self.mail.thread(&mailbox, id).map_err(|text| {
             failed(
                 ErrorKind::MailFailed,

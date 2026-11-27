@@ -16,7 +16,8 @@ Email is the first channel. One mailbox account is a resource the person owns, a
 one normalized thread and message shape, so no screen depends on Maildir or IMAP.
 
 The first release reads. It does not draft, send, or watch a mailbox. A person adds a mailbox in
-Settings, opens the Inbox, and reads one thread.
+Settings, opens the Inbox, and reads one thread. From a thread, the person can make a card: the
+card maker reads the thread and drafts the work, and the person edits and adds the card.
 
 ## 1. Words
 
@@ -33,6 +34,7 @@ follow.
 | thread id | the external key that groups a thread's messages |
 | Inbox | the view of every enabled mailbox's threads |
 | unread | a thread whose latest message the mailbox marks unseen |
+| thread to task | the action that makes a draft card from one thread's messages |
 
 ## 2. Requirements
 
@@ -101,6 +103,22 @@ the same way. A thread view's messages MUST be oldest first.
 add, replace, remove, or test one mailbox account. A refused operation MUST change nothing. A test
 MUST read the mailbox and MUST NOT keep a test result.
 
+### 2.4 A thread into a card
+
+**`MAIL-to-task`.** The core MUST take a `FromThread` intent naming one enabled account and one
+thread id, and MUST make a draft card from that thread. The card's work MUST be the thread's
+subject, or a fixed title when the subject is empty. The card MUST stand as a draft the person can
+edit and add, so the action MUST NOT add the card on the person's behalf.
+
+**`MAIL-to-task-prompt`.** The card maker's first message MUST hold the thread's subject, its
+people, and every message in order with its sender, recipients, subject, time, and body. The
+message MUST be bounded at 8192 bytes and MUST be cut on a character boundary when the thread is
+longer. The card's session MUST keep that message, so the card records the thread it came from.
+
+**`MAIL-to-task-once`.** A second `FromThread` intent under the same request key MUST make no
+second card and MUST answer with the first card's screen. A thread or account that cannot be read
+MUST fail with `ErrorKind::MailFailed` and MUST make no card.
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.
@@ -123,3 +141,7 @@ This spec makes no security claim, so it names no attacker.
 
 **`MAIL-view-tests`.** The Inbox and thread tests MUST cover enabled and disabled accounts, newest
 first, oldest first, a missing thread, a missing mailbox, and the mail failure shape.
+
+**`MAIL-to-task-tests`.** The thread-to-task tests MUST cover the draft card it makes, the work it
+takes from the subject, the prompt that carries the thread, one card under one request key, and a
+thread that cannot be read. They MUST NOT reach the network.

@@ -137,7 +137,7 @@ export function draw(view: Screen, send: Send = () => {}): VNode {
     case "inbox":
       return inbox(view);
     case "thread":
-      return thread(view);
+      return thread(view, send, REQUEST);
     case "status":
       return status(view);
   }

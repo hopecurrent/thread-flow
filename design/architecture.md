@@ -55,7 +55,7 @@ and per-channel spend limits.
 | resource registry | provider profiles, character specs, templates, roles, availability | built |
 | character templates and cast | built-in templates, user clones, role assignments | built |
 | assignment ledger | task-to-resource assignments, states, leases, reasons, artifacts | planned |
-| channel port | normalized threads, messages, drafts, sends, watches | reading built; drafts, sends, and watches wait |
+| channel port | normalized threads, messages, drafts, sends, watches | reading and thread-to-card built; drafts, sends, and watches wait |
 | email adapter | IMAP and SMTP; maildir for tests | IMAP and maildir reading built; SMTP waits |
 | agent runtime | run loop, tools, permissions, sessions, context, cost | built |
 | provider profiles | model endpoint, key reference, models, quirks, preferences | built-ins and user profiles |

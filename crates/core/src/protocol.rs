@@ -246,6 +246,17 @@ pub enum Intent {
         #[ts(type = "number")]
         card: u64,
     },
+    /// Make a card from one email thread: the card maker reads the thread's
+    /// messages and drafts the work, which the person edits and adds.
+    FromThread {
+        /// The mailbox's id.
+        account: String,
+        /// The thread's external id.
+        id: String,
+        /// An idempotency key: a second intent with the same key makes
+        /// nothing.
+        request: String,
+    },
     /// Change a provider, a character, a mailbox, or a role.
     Settings {
         /// What to change or test.
@@ -1569,6 +1580,18 @@ pub fn parse_intent(bytes: &[u8]) -> Result<Intent, Failed> {
         } => {
             if name.is_empty() || name.len() > crate::permissions::NAME_BYTES {
                 return Err(failed(ErrorKind::BadIntent, "the character's name"));
+            }
+        }
+        Intent::FromThread {
+            account,
+            id,
+            request,
+        } => {
+            if account.is_empty() || id.is_empty() {
+                return Err(failed(ErrorKind::BadIntent, "the thread's mailbox or id"));
+            }
+            if request.is_empty() || request.len() > LIMITS.request_bytes {
+                return Err(failed(ErrorKind::BadIntent, "the request key"));
             }
         }
         Intent::Report { result, .. } => check_text(result)?,

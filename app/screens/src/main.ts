@@ -138,7 +138,7 @@ function screen(view: Screen) {
     case "inbox":
       return inbox(view);
     case "thread":
-      return thread(view);
+      return thread(view, send, crypto.randomUUID());
     case "status":
       return status(view);
   }

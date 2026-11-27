@@ -10,9 +10,10 @@ use std::time::SystemTime;
 use thread_flow::resource::Kind;
 use thread_flow::store::{MemoryStore, Store};
 use thread_flow_core::core::Settings;
+use thread_flow_core::host::ToHost;
 use thread_flow_core::mail::{Mail, MailAccount, MailKind, Message, Thread};
 use thread_flow_core::protocol::{
-    ErrorKind, Intent, MailboxInput, MailboxKind, SettingsOp, View, ViewRef,
+    ErrorKind, Intent, MailboxInput, MailboxKind, SettingsOp, StateName, View, ViewRef,
 };
 use thread_flow_core::resources::Registry;
 
@@ -406,4 +407,87 @@ fn a_registry_loads_a_users_mailbox_back_from_the_store() {
         .expect("work");
     let loaded = Registry::load(&store, Vec::new(), Vec::new()).expect("load");
     assert_eq!(loaded.mailbox("work").expect("work").label, "Work");
+}
+
+#[test]
+fn a_thread_becomes_a_draft_card_the_person_edits_and_adds() {
+    let mut kit = kit_with(with_mailboxes(&[mailbox("work", "Work", true)]));
+    kit.mail.add(
+        "work",
+        thread(
+            "bridge",
+            vec![
+                message("one", "2026-11-01T10:00:00Z", "the question"),
+                message("two", "2026-11-02T10:00:00Z", "the answer"),
+            ],
+        ),
+    );
+
+    let views = kit.intent(Intent::FromThread {
+        account: String::from("work"),
+        id: String::from("bridge"),
+        request: String::from("key"),
+    });
+    let Some(View::Go {
+        view: ViewRef::Card { number },
+    }) = views.first()
+    else {
+        panic!("a thread makes a card, and goes to it: {views:?}");
+    };
+    let views = kit.show(ViewRef::Card { number: *number });
+    let Some(View::Card(card)) = views.first() else {
+        panic!("the card answers with its view, not {views:?}");
+    };
+    assert_eq!(card.state, StateName::Draft);
+    assert_eq!(card.what, "The bridge");
+    let Some(ToHost::Run { prompt, .. }) = kit
+        .host
+        .records()
+        .into_iter()
+        .rev()
+        .find(|record| matches!(record, ToHost::Run { .. }))
+    else {
+        panic!("the card maker was told to start");
+    };
+    assert!(prompt.contains("Subject: The bridge"), "{prompt}");
+    assert!(prompt.contains("the question"), "{prompt}");
+    assert!(prompt.contains("the answer"), "{prompt}");
+}
+
+#[test]
+fn a_thread_asked_for_twice_makes_one_card() {
+    let mut kit = kit_with(with_mailboxes(&[mailbox("work", "Work", true)]));
+    kit.mail.add(
+        "work",
+        thread(
+            "bridge",
+            vec![message("one", "2026-11-01T10:00:00Z", "the question")],
+        ),
+    );
+    let ask = |kit: &mut common::Kit| {
+        kit.intent(Intent::FromThread {
+            account: String::from("work"),
+            id: String::from("bridge"),
+            request: String::from("key"),
+        })
+    };
+    let first = ask(&mut kit);
+    let second = ask(&mut kit);
+    assert_eq!(first, second);
+    assert_eq!(kit.list().cards.len(), 1);
+}
+
+#[test]
+fn a_thread_that_is_not_there_makes_no_card() {
+    let mut kit = kit_with(with_mailboxes(&[mailbox("work", "Work", true)]));
+    let views = kit.intent(Intent::FromThread {
+        account: String::from("work"),
+        id: String::from("missing"),
+        request: String::from("key"),
+    });
+    let Some(View::Failed(failed)) = views.first() else {
+        panic!("a missing thread fails, not {views:?}");
+    };
+    assert_eq!(failed.error, ErrorKind::MailFailed);
+    assert!(kit.list().cards.is_empty());
 }

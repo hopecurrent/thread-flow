@@ -199,6 +199,32 @@ fn parse_intent_reads_a_stop() {
 }
 
 #[test]
+fn parse_intent_reads_a_thread_into_a_card() {
+    let intent = parse(&json!({
+        "kind": "from-thread", "account": "work", "id": "bridge", "request": "k1",
+    }));
+    assert_eq!(
+        intent,
+        Ok(Intent::FromThread {
+            account: String::from("work"),
+            id: String::from("bridge"),
+            request: String::from("k1"),
+        })
+    );
+    [
+        json!({ "kind": "from-thread", "id": "bridge", "request": "k1" }),
+        json!({ "kind": "from-thread", "account": "", "id": "bridge", "request": "k1" }),
+        json!({ "kind": "from-thread", "account": "work", "id": "", "request": "k1" }),
+        json!({ "kind": "from-thread", "account": "work", "id": "bridge" }),
+        json!({ "kind": "from-thread", "account": "work", "id": "bridge", "request": "" }),
+    ]
+    .into_iter()
+    .for_each(|value| {
+        assert_eq!(kind_of_error(&value), ErrorKind::BadIntent, "{value}");
+    });
+}
+
+#[test]
 fn parse_intent_refuses_bytes_that_are_not_json() {
     [
         &b""[..],
@@ -515,6 +541,14 @@ fn c_generated_types_every_intent_keeps_its_value_and_its_kebab_case_tag() {
     round_trip(
         &Intent::Stop { card: 1 },
         &json!({ "kind": "stop", "card": 1 }),
+    );
+    round_trip(
+        &Intent::FromThread {
+            account: String::from("work"),
+            id: String::from("bridge"),
+            request: String::from("k"),
+        },
+        &json!({ "kind": "from-thread", "account": "work", "id": "bridge", "request": "k" }),
     );
 }
 

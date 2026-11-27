@@ -455,6 +455,8 @@
     "message": {
       "one": "{n} message",
       "other": "{n} messages"
-    }
+    },
+    "make": "Make a card from this thread: the card maker drafts the work, and you edit and add it.",
+    "makeCard": "Make a card"
   }
 }

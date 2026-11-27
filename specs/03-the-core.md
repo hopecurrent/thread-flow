@@ -70,7 +70,7 @@ holds its capabilities and the person's approval.
 **`CORE-door`.** The core MUST take an intent and give back zero or more views. A wrapper MUST
 reach the core through the door alone.
 
-**`CORE-intents`.** The core MUST know these twelve intents.
+**`CORE-intents`.** The core MUST know these sixteen intents.
 
 | intent | what it asks |
 |---|---|
@@ -84,10 +84,14 @@ reach the core through the door alone.
 | `Explain` | ask a model to explain a card |
 | `Say` | say something to the card maker |
 | `PickDoer` | choose the doer of a draft |
+| `Retry` | try a failed card's work again |
+| `Later` | leave a card for later |
+| `Answer` | answer the question a character stopped on |
 | `AddDraft` | agree the read-back of a draft |
-| `Settings` | add, edit, remove, or test a provider; clone, edit, or remove a character; assign a role |
+| `FromThread` | make a draft card from one email thread |
+| `Settings` | add, edit, remove, or test a provider; clone, edit, or remove a character; add, edit, remove, or test a mailbox; assign a role |
 
-**`CORE-views`.** The core MUST send these nine views.
+**`CORE-views`.** The core MUST send these eleven views.
 
 | view | what it holds |
 |---|---|
@@ -95,7 +99,9 @@ reach the core through the door alone.
 | `Card` | one card |
 | `New` | the new-card form |
 | `Help` | the help |
-| `Settings` | every provider, character, template, and role assignment |
+| `Settings` | every provider, character, template, mailbox, and role assignment |
+| `Inbox` | the connected mailboxes and their threads |
+| `Thread` | one email thread and its messages |
 | `Status` | every card and where it stands, and what the models cost |
 | `Go` | go to another screen, as the answer to an intent that moved the person |
 | `Changed` | something the core holds changed, so a screen asks for its view again |
