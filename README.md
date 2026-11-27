@@ -60,6 +60,7 @@ dependencies.
 
 ## Where to read next
 
+- `USING.md`: one workflow, start to finish, from a mailbox to an approved reply.
 - `design/`: the architecture, glossary, and the decisions behind them.
 - `roadmap/`: what ships next, by release.
 - `AGENTS.md`: the parts of the tree, the build and check commands, and the rules of this repo.
