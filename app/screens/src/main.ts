@@ -2,22 +2,14 @@
 // The composition root: the page, the protocol, the screens and the keys,
 // wired together. Nothing is decided here.
 import { Bell, due, top } from "./beep.ts";
+import { draw } from "./draw.ts";
 import { mount } from "./h.ts";
 import { onKey } from "./keys.ts";
 import { broke } from "./failed.ts";
 import { ALERT_ID, coreOf, HOME_FRAGMENT, MAIN_ID, NAV_ID, RAIL_ID, tokenOf } from "./names.ts";
 import { toFragment, toRef } from "./route.ts";
-import { card } from "./screens/card.ts";
-import { home } from "./screens/home.ts";
-import { help } from "./screens/help.ts";
-import { list } from "./screens/list.ts";
 import { nav } from "./screens/nav.ts";
-import { newCard } from "./screens/new.ts";
 import { rail } from "./screens/rail.ts";
-import { settings } from "./screens/settings.ts";
-import { inbox } from "./screens/inbox.ts";
-import { thread } from "./screens/thread.ts";
-import { status } from "./screens/status.ts";
 import type { Send } from "./screens/send.ts";
 import { S } from "./strings.ts";
 import { overHttp } from "./http.ts";
@@ -105,7 +97,7 @@ const protocol = start({
     if ("attention" in view) mount(rail(view.attention), railRegion, document);
     else railRegion.replaceChildren();
     heard(view);
-    mount(screen(view), mainRegion, document);
+    mount(draw(view, send, location.hash), mainRegion, document);
     // A screen the person has just moved to takes the focus, so a screen
     // reader and the keys start from it.
     const was = mainRegion.dataset.at;
@@ -121,28 +113,6 @@ const protocol = start({
 });
 
 const send: Send = (intent) => void protocol.send(intent);
-
-function screen(view: Screen) {
-  switch (view.kind) {
-    case "list":
-      // The home screen and the cards screen are two drawings of one view.
-      return toRef(location.hash).kind === "home" ? home(view, send) : list(view);
-    case "card":
-      return card(view, send, crypto.randomUUID());
-    case "new":
-      return newCard(view, send, crypto.randomUUID());
-    case "help":
-      return help(view);
-    case "settings":
-      return settings(view, send);
-    case "inbox":
-      return inbox(view);
-    case "thread":
-      return thread(view, send, crypto.randomUUID());
-    case "status":
-      return status(view);
-  }
-}
 
 addEventListener("hashchange", () => {
   drawNav();
