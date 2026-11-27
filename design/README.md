@@ -6,9 +6,10 @@ required behaviour; `specs/` does.
 ## Read in this order
 
 1. `architecture.md` — the shape of the system.
-2. `glossary.md` — the words the design depends on.
-3. `decisions/` — the choices behind the shape, one per file.
-4. `../roadmap/0.0.0-first-slice.md` — what ships first.
+2. `outcomes.md` — why states are the outcome, and why waiting is a first-class state.
+3. `glossary.md` — the words the design depends on.
+4. `decisions/` — the choices behind the shape, one per file.
+5. `../roadmap/0.0.0-first-slice.md` — what ships first.
 
 ## Status
 
