@@ -6,6 +6,8 @@ import type { Field, Fields } from "../src/form.ts";
 import type { Happening, VNode } from "../src/h.ts";
 import { card } from "../src/screens/card.ts";
 import { help } from "../src/screens/help.ts";
+import { inbox } from "../src/screens/inbox.ts";
+import { thread } from "../src/screens/thread.ts";
 import { list } from "../src/screens/list.ts";
 import { newCard } from "../src/screens/new.ts";
 import { settings } from "../src/screens/settings.ts";
@@ -132,6 +134,10 @@ export function draw(view: Screen, send: Send = () => {}): VNode {
       return help(view);
     case "settings":
       return settings(view, send);
+    case "inbox":
+      return inbox(view);
+    case "thread":
+      return thread(view);
     case "status":
       return status(view);
   }

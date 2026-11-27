@@ -20,6 +20,12 @@ import type { ProviderTestView } from "../../generated/ProviderTestView.ts";
 import type { RoleName } from "../../generated/RoleName.ts";
 import type { RoleRow } from "../../generated/RoleRow.ts";
 import type { SettingsView } from "../../generated/SettingsView.ts";
+import type { InboxRow } from "../../generated/InboxRow.ts";
+import type { InboxView } from "../../generated/InboxView.ts";
+import type { MailboxKind } from "../../generated/MailboxKind.ts";
+import type { MailboxRow } from "../../generated/MailboxRow.ts";
+import type { ThreadMessageView } from "../../generated/ThreadMessageView.ts";
+import type { ThreadView } from "../../generated/ThreadView.ts";
 import type { SourceName } from "../../generated/SourceName.ts";
 import type { TemplateRow } from "../../generated/TemplateRow.ts";
 
@@ -335,13 +341,60 @@ const characterRow = shape<CharacterRow>({
   roles: many(roleName),
 });
 const roleRow = shape<RoleRow>({ role: roleName, character: maybe(text) });
+const mailboxKind = oneOf<MailboxKind>({ maildir: true, imap: true });
+const mailboxRow = shape<MailboxRow>({
+  id: text,
+  label: text,
+  address: text,
+  kind: mailboxKind,
+  path: maybe(text),
+  host: maybe(text),
+  port: maybe(number),
+  user: maybe(text),
+  keyEnv: maybe(text),
+  folder: maybe(text),
+  enabled: flag,
+});
 const settingsView = shape<Kinded<"settings", SettingsView>>({
   kind: oneOf({ settings: true }),
   providers: many(providerRow),
   templates: many(templateRow),
   characters: many(characterRow),
   roles: many(roleRow),
+  mailboxes: many(mailboxRow),
   attention: attentionView,
+});
+const inboxRow = shape<InboxRow>({
+  account: text,
+  id: text,
+  subject: text,
+  participants: many(text),
+  at: text,
+  messages: number,
+  unread: flag,
+});
+const inboxView = shape<Kinded<"inbox", InboxView>>({
+  kind: oneOf({ inbox: true }),
+  mailboxes: many(mailboxRow),
+  threads: many(inboxRow),
+  attention: attentionView,
+});
+const threadMessage = shape<ThreadMessageView>({
+  id: text,
+  from: text,
+  to: many(text),
+  subject: text,
+  at: text,
+  body: text,
+  attachments: many(text),
+});
+const threadView = shape<Kinded<"thread", ThreadView>>({
+  kind: oneOf({ thread: true }),
+  account: text,
+  id: text,
+  subject: text,
+  participants: many(text),
+  messages: many(threadMessage),
 });
 
 const listView = shape<Kinded<"list", ListView>>({
@@ -502,6 +555,8 @@ export const statusEmpty = read("status-empty", statusView);
 export const statusAll = read("status-all", statusView);
 export const statusFaults = read("status-faults", statusView);
 export const settingsViewFixture = read("settings", settingsView);
+export const inboxViewFixture = read("inbox", inboxView);
+export const threadViewFixture = read("thread", threadView);
 
 /** Every recorded view, by its file's name. */
 export const ALL: Readonly<Record<string, Screen>> = {
@@ -526,6 +581,8 @@ export const ALL: Readonly<Record<string, Screen>> = {
   "status-all": statusAll,
   "status-faults": statusFaults,
   settings: settingsViewFixture,
+  inbox: inboxViewFixture,
+  thread: threadViewFixture,
 };
 
 /** The checker for any screen, for the test of the checker itself. */
@@ -536,6 +593,8 @@ export function checkScreen(value: unknown): Screen {
   if (kind === "new") return newView(value, "new");
   if (kind === "status") return statusView(value, "status");
   if (kind === "settings") return settingsView(value, "settings");
+  if (kind === "inbox") return inboxView(value, "inbox");
+  if (kind === "thread") return threadView(value, "thread");
   return helpView(value, "help");
 }
 

@@ -1,0 +1,27 @@
+{
+  "kind": "thread",
+  "account": "work",
+  "id": "bridge",
+  "subject": "The bridge",
+  "participants": ["ada@example.invalid", "grace@example.invalid"],
+  "messages": [
+    {
+      "id": "one@example.invalid",
+      "from": "ada@example.invalid",
+      "to": ["grace@example.invalid"],
+      "subject": "The bridge",
+      "at": "2026-11-02T10:00:00Z",
+      "body": "the question",
+      "attachments": []
+    },
+    {
+      "id": "two@example.invalid",
+      "from": "grace@example.invalid",
+      "to": ["ada@example.invalid"],
+      "subject": "Re: The bridge",
+      "at": "2026-11-02T11:00:00Z",
+      "body": "the answer",
+      "attachments": ["plan.pdf"]
+    }
+  ]
+}

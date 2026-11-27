@@ -658,6 +658,7 @@ fn compose(
             runtime.clone(),
             Arc::clone(&env),
         )),
+        mail: Box::new(crate::mail::Mailboxes::new()),
     };
     let ports = match &taping {
         Some((tape, _)) => tape.recording_ports(ports),

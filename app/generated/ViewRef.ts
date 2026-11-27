@@ -8,4 +8,12 @@ export type ViewRef = { "kind": "home" } | { "kind": "list" } | { "kind": "card"
 /**
  * The card's number.
  */
-number: number, } | { "kind": "new" } | { "kind": "help" } | { "kind": "settings" } | { "kind": "status" };
+number: number, } | { "kind": "new" } | { "kind": "help" } | { "kind": "settings" } | { "kind": "inbox" } | { "kind": "thread", 
+/**
+ * The mailbox's id.
+ */
+account: string, 
+/**
+ * The thread's external id.
+ */
+id: string, } | { "kind": "status" };

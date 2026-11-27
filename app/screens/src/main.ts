@@ -15,6 +15,8 @@ import { nav } from "./screens/nav.ts";
 import { newCard } from "./screens/new.ts";
 import { rail } from "./screens/rail.ts";
 import { settings } from "./screens/settings.ts";
+import { inbox } from "./screens/inbox.ts";
+import { thread } from "./screens/thread.ts";
 import { status } from "./screens/status.ts";
 import type { Send } from "./screens/send.ts";
 import { S } from "./strings.ts";
@@ -133,6 +135,10 @@ function screen(view: Screen) {
       return help(view);
     case "settings":
       return settings(view, send);
+    case "inbox":
+      return inbox(view);
+    case "thread":
+      return thread(view);
     case "status":
       return status(view);
   }

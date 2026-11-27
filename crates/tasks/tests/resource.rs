@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! A resource's kind words (`specs/06-resources.md`, `RES-store`).
+
+use thread_flow::resource::Kind;
+
+#[test]
+fn a_mailbox_is_a_kind_the_store_reads_and_writes() {
+    assert_eq!(Kind::named("mailbox"), Ok(Kind::Mailbox));
+    assert_eq!(Kind::Mailbox.word(), "mailbox");
+}

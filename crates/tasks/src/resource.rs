@@ -23,6 +23,8 @@ pub enum Kind {
     Provider,
     /// One character the person owns.
     Character,
+    /// One mailbox the person connected.
+    Mailbox,
 }
 
 impl Kind {
@@ -32,6 +34,7 @@ impl Kind {
         match self {
             Kind::Provider => "provider",
             Kind::Character => "character",
+            Kind::Mailbox => "mailbox",
         }
     }
 
@@ -44,6 +47,7 @@ impl Kind {
         match word {
             "provider" => Ok(Kind::Provider),
             "character" => Ok(Kind::Character),
+            "mailbox" => Ok(Kind::Mailbox),
             _ => Err(BadResource::Kind(word.to_owned())),
         }
     }
@@ -121,7 +125,10 @@ pub enum BadResource {
 impl fmt::Display for BadResource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            BadResource::Kind(word) => write!(f, "the kind {word:?} is not provider or character"),
+            BadResource::Kind(word) => write!(
+                f,
+                "the kind {word:?} is not provider, character, or mailbox"
+            ),
             BadResource::Id(id) => write!(
                 f,
                 "the id {id:?} is not 1 to {ID_BYTES} lowercase letters, digits, and -, beginning with a letter and not ending with -"

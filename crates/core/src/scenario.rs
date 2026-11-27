@@ -6,7 +6,7 @@
 
 use crate::core::{Event, Ports, Settings};
 use crate::fakes::{
-    FakeBanty, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
+    FakeBanty, FakeMail, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
 };
 use crate::host::{Model, Tool};
 use crate::permissions::Permissions;
@@ -95,6 +95,7 @@ impl Scenario {
             runner: Box::new(FakeRunner::new()),
             doers: Vec::new(),
             probe: Box::new(FakeProbe::new()),
+            mail: Box::new(FakeMail::new()),
         }
     }
 }

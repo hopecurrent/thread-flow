@@ -11,16 +11,17 @@ marked *Informative* is informative too, and so is every example.
 
 ## Summary
 
-A resource is one provider profile or one character the person owns or may use. Resources live in
-the store, not in a compiled-in setting. A built-in provider profile and a built-in character
-template ship with the program and are not resource rows. A clone is the person's resource.
+A resource is one provider profile, one character, or one mailbox account the person owns or may
+use. Resources live in the store, not in a compiled-in setting. A built-in provider profile and a
+built-in character template ship with the program and are not resource rows. A clone and a mailbox
+account are the person's resources.
 
 A character owns its model, prompt, capabilities, tools, and permissions. The cast is the set of
 enabled characters. Three roles name the characters that make cards, do cards, and explain cards.
 A run uses its character's model and rules, never one global model.
 
-The Settings screen lists providers, characters, templates, and roles, and sends settings
-operations through the core's door.
+The Settings screen lists providers, characters, templates, roles, and mailboxes, and sends
+settings operations through the core's door.
 
 ## 1. Words
 
@@ -29,8 +30,8 @@ define keeps its meaning here. This spec's own words follow.
 
 | word | meaning here |
 |---|---|
-| resource | one provider profile or character stored as a record |
-| kind | what a resource is: `provider` or `character` |
+| resource | one provider profile, character, or mailbox account stored as a record |
+| kind | what a resource is: `provider`, `character`, or `mailbox` |
 | source | where a resource comes from: `builtin` or `user` |
 | provider profile | what one model host states about itself and how to reach it |
 | character template | a built-in definition a person may clone |
@@ -47,8 +48,9 @@ define keeps its meaning here. This spec's own words follow.
 ### 2.1 The resource registry
 
 **`RES-store`.** The store MUST keep resources in a table of its shape 5, with columns `kind`,
-`id`, `name`, `source`, `body`, `created_at`, and `updated_at`. The pair `kind` and `id` MUST be
-the key. The pair `kind` and `name` MUST be unique.
+`id`, `name`, `source`, `body`, `created_at`, and `updated_at`. A resource's kind MUST be
+`provider`, `character`, or `mailbox`. The pair `kind` and `id` MUST be the key. The pair `kind` and
+`name` MUST be unique.
 
 **`RES-id`.** A resource id MUST be 1 to 64 bytes of lowercase ASCII letters, digits, and `-`,
 MUST start with a letter, and MUST NOT end with `-`.
@@ -73,7 +75,7 @@ refused write MUST change nothing.
 
 **`RES-remove`.** The core MUST remove a user resource by kind and id. The core MUST refuse to
 remove a provider profile while any character names it. The core MUST leave a built-in profile or
-template untouched, since it has no row.
+template untouched, since it has no row. A removed mailbox account MUST NOT be read again.
 
 **`RES-migration`.** A store older than shape 5 MUST come forward to shape 5 after a copy, keeping
 every entry and setting it held. The migration MUST add the resources table and MUST NOT rewrite an
@@ -157,13 +159,14 @@ different character because the named one is busy, missing, or disabled.
 ### 2.5 The Settings screen
 
 **`SET-view`.** The core MUST send a `Settings` view that holds every built-in and user provider
-profile, every character template and user character, and every role assignment. The view MUST be
-the whole snapshot, as every view is.
+profile, every character template and user character, every role assignment, and every mailbox
+account. The view MUST be the whole snapshot, as every view is.
 
 **`SET-intent`.** The core MUST take one `Settings` intent whose operation is one of:
 
 - add, edit, remove, or test a provider profile
 - clone, edit, or remove a character
+- add, edit, remove, or test a mailbox account
 - assign a character to a role
 
 **`SET-refused`.** A settings operation that does not fit this spec MUST fail with a `Failed` view,
@@ -215,7 +218,7 @@ fake probe, and never the network.
 one test for each refusal.
 
 **`SET-tests`.** The Settings view and intent tests MUST cover every operation, a refused
-operation, and a restart that keeps the person's profiles, characters, and roles.
+operation, and a restart that keeps the person's profiles, characters, roles, and mailboxes.
 
 **`RES-tests-mutation`.** The repo's full run, `cargo xtask check`, MUST pass, including the
 mutation check.

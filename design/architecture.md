@@ -55,12 +55,12 @@ and per-channel spend limits.
 | resource registry | provider profiles, character specs, templates, roles, availability | built |
 | character templates and cast | built-in templates, user clones, role assignments | built |
 | assignment ledger | task-to-resource assignments, states, leases, reasons, artifacts | planned |
-| channel port | normalized threads, messages, drafts, sends, watches | planned |
-| email adapter | IMAP and SMTP; maildir for tests | planned |
+| channel port | normalized threads, messages, drafts, sends, watches | reading built; drafts, sends, and watches wait |
+| email adapter | IMAP and SMTP; maildir for tests | IMAP and maildir reading built; SMTP waits |
 | agent runtime | run loop, tools, permissions, sessions, context, cost | built |
 | provider profiles | model endpoint, key reference, models, quirks, preferences | built-ins and user profiles |
-| settings screen | providers, characters, templates, and roles | built |
-| screens and shell | home, cards, card, new card, settings, status, help, rail | built |
+| settings screen | providers, characters, templates, roles, and mailboxes | built |
+| screens and shell | home, inbox, thread, cards, card, new card, settings, status, help, rail | built |
 | hub | HTTP and SSE for the screens | built |
 
 The task ledger and run loop are the strongest existing foundations. The new work sits above and

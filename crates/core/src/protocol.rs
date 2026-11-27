@@ -68,8 +68,17 @@ pub enum ViewRef {
     New,
     /// The help.
     Help,
-    /// Providers, characters, templates, and roles.
+    /// Providers, characters, templates, roles, and mailboxes.
     Settings,
+    /// Every thread in the connected mailboxes.
+    Inbox,
+    /// One email thread, opened.
+    Thread {
+        /// The mailbox's id.
+        account: String,
+        /// The thread's external id.
+        id: String,
+    },
     /// Every card, ended ones too, each with one status.
     Status,
 }
@@ -237,11 +246,101 @@ pub enum Intent {
         #[ts(type = "number")]
         card: u64,
     },
-    /// Change a provider, a character, or a role.
+    /// Change a provider, a character, a mailbox, or a role.
     Settings {
         /// What to change or test.
         op: SettingsOp,
     },
+}
+
+/// How a mailbox is reached.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum MailboxKind {
+    /// A Maildir folder on this device.
+    Maildir,
+    /// An IMAP host.
+    Imap,
+}
+
+/// One mailbox as the person adds or edits it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MailboxInput {
+    /// Its stable id.
+    pub id: String,
+    /// The name a person reads.
+    pub label: String,
+    /// The address it belongs to.
+    pub address: String,
+    /// How it is reached.
+    pub kind: MailboxKind,
+    /// The Maildir folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub path: Option<String>,
+    /// The IMAP host.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub host: Option<String>,
+    /// The IMAP port.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub port: Option<u16>,
+    /// The IMAP user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub user: Option<String>,
+    /// The environment variable holding the IMAP password.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub key_env: Option<String>,
+    /// The folder to read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub folder: Option<String>,
+    /// Whether the person allows it.
+    pub enabled: bool,
+}
+
+/// One mailbox in the Settings view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MailboxRow {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub label: String,
+    /// Its address.
+    pub address: String,
+    /// How it is reached.
+    pub kind: MailboxKind,
+    /// The Maildir folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub path: Option<String>,
+    /// The IMAP host.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub host: Option<String>,
+    /// The IMAP port.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub port: Option<u16>,
+    /// The IMAP user.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub user: Option<String>,
+    /// The key variable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub key_env: Option<String>,
+    /// The folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub folder: Option<String>,
+    /// Whether it is allowed.
+    pub enabled: bool,
 }
 
 /// Where a provider profile or character came from.
@@ -365,6 +464,26 @@ pub enum SettingsOp {
         /// Its id.
         id: String,
     },
+    /// Add one of the person's mailboxes.
+    AddMailbox {
+        /// The mailbox.
+        mailbox: MailboxInput,
+    },
+    /// Replace one of the person's mailboxes.
+    UpdateMailbox {
+        /// The mailbox.
+        mailbox: MailboxInput,
+    },
+    /// Remove one of the person's mailboxes.
+    RemoveMailbox {
+        /// Its id.
+        id: String,
+    },
+    /// Test one mailbox.
+    TestMailbox {
+        /// Its id.
+        id: String,
+    },
     /// Assign a character to a role.
     AssignRole {
         /// The role.
@@ -482,6 +601,8 @@ pub struct SettingsView {
     pub characters: Vec<CharacterRow>,
     /// The role assignments.
     pub roles: Vec<RoleRow>,
+    /// The person's mailboxes.
+    pub mailboxes: Vec<MailboxRow>,
     /// What wants the person now, which the rail shows.
     pub attention: AttentionView,
 }
@@ -1291,6 +1412,8 @@ pub enum ErrorKind {
     DraftFailed,
     /// A settings change was refused.
     SettingsFailed,
+    /// A mailbox could not be read.
+    MailFailed,
 }
 
 /// A failure, sent as a normal view in the one error shape.
@@ -1301,6 +1424,74 @@ pub struct Failed {
     /// What it was about, for a log; the screens show their own words for
     /// `error`.
     pub text: String,
+}
+
+/// One thread in the Inbox.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxRow {
+    /// The mailbox's id.
+    pub account: String,
+    /// The thread's external id.
+    pub id: String,
+    /// The subject.
+    pub subject: String,
+    /// Everyone in it.
+    pub participants: Vec<String>,
+    /// When the latest message arrived.
+    pub at: String,
+    /// How many messages it holds.
+    pub messages: usize,
+    /// Whether the latest is unread.
+    pub unread: bool,
+}
+
+/// The Inbox: the connected mailboxes and their threads.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxView {
+    /// The mailboxes.
+    pub mailboxes: Vec<MailboxRow>,
+    /// Every thread, latest first.
+    pub threads: Vec<InboxRow>,
+    /// What wants the person now, which the rail shows.
+    pub attention: AttentionView,
+}
+
+/// One message in an opened thread.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadMessageView {
+    /// Its external id.
+    pub id: String,
+    /// The sender.
+    pub from: String,
+    /// The recipients.
+    pub to: Vec<String>,
+    /// The subject as the message states it.
+    pub subject: String,
+    /// When it arrived.
+    pub at: String,
+    /// Its text body.
+    pub body: String,
+    /// Its attachments, by name.
+    pub attachments: Vec<String>,
+}
+
+/// One email thread, opened.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadView {
+    /// The mailbox's id.
+    pub account: String,
+    /// The thread's external id.
+    pub id: String,
+    /// The subject.
+    pub subject: String,
+    /// Everyone in it.
+    pub participants: Vec<String>,
+    /// Its messages, oldest first.
+    pub messages: Vec<ThreadMessageView>,
 }
 
 /// What goes up to the screens.
@@ -1317,6 +1508,10 @@ pub enum View {
     Help(HelpView),
     /// Providers, characters, templates, and roles.
     Settings(SettingsView),
+    /// The connected mailboxes and their threads.
+    Inbox(InboxView),
+    /// One email thread.
+    Thread(Box<ThreadView>),
     /// Every card and where it stands.
     Status(StatusView),
     /// Go to another screen: the answer to an intent that moved the person.

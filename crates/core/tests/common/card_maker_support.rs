@@ -30,6 +30,7 @@ pub fn ports(
         runner: Box::new(FakeRunner::new()),
         doers,
         probe: Box::new(thread_flow_core::fakes::FakeProbe::new()),
+        mail: Box::new(thread_flow_core::fakes::FakeMail::new()),
     }
 }
 

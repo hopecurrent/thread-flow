@@ -44,6 +44,15 @@ test("every text on every recorded view is the catalog's or the view's own", () 
       data.push(when(view.added), ...view.history.map((line) => when(line.at)));
     }
     if (view.kind === "status") data.push(...view.faults.map((fault) => when(fault.at)));
+    if (view.kind === "inbox") {
+      data.push(...view.threads.map((thread) => when(thread.at)));
+      data.push(...view.threads.map((thread) => thread.participants.join(", ")));
+    }
+    if (view.kind === "thread") {
+      data.push(...view.messages.map((message) => when(message.at)));
+      data.push(view.participants.join(", "));
+      data.push(...view.messages.map((message) => message.to.join(", ")));
+    }
     const root = draw(view);
     assert.ok(texts(root).length > 0, name);
     assertOneCatalog(root, data, name);

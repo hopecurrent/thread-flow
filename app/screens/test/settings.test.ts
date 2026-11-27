@@ -91,3 +91,49 @@ test("a character's role button sends the assignment", () => {
     { kind: "settings", op: { kind: "assign-role", role: "explainer", character: "Scribe" } },
   ]);
 });
+
+test("the mailbox form sends one add-mailbox intent", () => {
+  const { sent, send } = recorder();
+  const fields = form("mailbox-add", send);
+  field(fields, "mailbox-id").value = "work";
+  field(fields, "mailbox-label").value = "Work";
+  field(fields, "mailbox-address").value = "work@example.invalid";
+  field(fields, "mailbox-path").value = "/mail/work";
+  const root = draw(settingsViewFixture, send);
+  const add = byTag(root, "form").find((one) => one.attrs.id === "mailbox-add");
+  add?.on.submit?.(happening(fields));
+  assert.deepEqual(sent, [
+    {
+      kind: "settings",
+      op: {
+        kind: "add-mailbox",
+        mailbox: {
+          id: "work",
+          label: "Work",
+          address: "work@example.invalid",
+          kind: "maildir",
+          path: "/mail/work",
+          enabled: true,
+        },
+      },
+    },
+  ]);
+});
+
+test("a mailbox's test button sends the test", () => {
+  const { sent, send } = recorder();
+  const root = draw(settingsViewFixture, send);
+  const testButton = byTag(root, "button").find((one) => one.attrs.id === "mailbox-test-work");
+  assert.ok(testButton);
+  click(testButton);
+  assert.deepEqual(sent, [{ kind: "settings", op: { kind: "test-mailbox", id: "work" } }]);
+});
+
+test("a mailbox's remove button sends the removal", () => {
+  const { sent, send } = recorder();
+  const root = draw(settingsViewFixture, send);
+  const remove = byTag(root, "button").find((one) => one.attrs.id === "mailbox-remove-work");
+  assert.ok(remove);
+  click(remove);
+  assert.deepEqual(sent, [{ kind: "settings", op: { kind: "remove-mailbox", id: "work" } }]);
+});

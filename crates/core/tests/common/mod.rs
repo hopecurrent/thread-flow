@@ -23,10 +23,10 @@ use thread_flow::resource::{Kind, Resource};
 use thread_flow::store::{MemoryStore, Request, Store};
 use thread_flow::task::{Doer, DoneWhen};
 use thread_flow_core::core::{Core, Event, Ports, Settings};
-use thread_flow_core::fakes::FakeProbe;
 use thread_flow_core::fakes::{
     FakeBanty, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
 };
+use thread_flow_core::fakes::{FakeMail, FakeProbe};
 use thread_flow_core::host::{Ending, FromHost, Model, Outcome, Question, ToHost, Tool};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::ports::{Clock, Files, Source};
@@ -381,6 +381,8 @@ pub struct Kit {
     pub host: RecordingHost,
     /// The runner of scripts.
     pub runner: FakeRunner,
+    /// The mailboxes.
+    pub mail: FakeMail,
     next: u64,
 }
 
@@ -451,6 +453,7 @@ fn kit_from(settings: Settings, entries: &[Entry], source: Box<dyn Source + Send
     let banty = FakeBanty::new();
     let host = RecordingHost::new();
     let runner = FakeRunner::new();
+    let mail = FakeMail::new();
     let ports = Ports {
         store: Box::new(store.clone()),
         clock: Box::new(SharedClock(Arc::clone(&clock))),
@@ -461,6 +464,7 @@ fn kit_from(settings: Settings, entries: &[Entry], source: Box<dyn Source + Send
         runner: Box::new(runner.clone()),
         doers: Vec::new(),
         probe: Box::new(FakeProbe::new()),
+        mail: Box::new(mail.clone()),
     };
     let core = Core::new(ports, settings);
     Kit {
@@ -472,6 +476,7 @@ fn kit_from(settings: Settings, entries: &[Entry], source: Box<dyn Source + Send
         banty,
         host,
         runner,
+        mail,
         next: 100,
     }
 }
@@ -1004,5 +1009,6 @@ pub fn plain_ports(doers: Vec<Box<dyn thread_flow_core::ports::DoerSource + Send
         runner: Box::new(thread_flow_core::fakes::FakeRunner::new()),
         doers,
         probe: Box::new(FakeProbe::new()),
+        mail: Box::new(FakeMail::new()),
     }
 }

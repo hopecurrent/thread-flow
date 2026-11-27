@@ -122,4 +122,69 @@
 </li>
 </ul>
 </section>
+<section>
+<h2>Mailboxes</h2>
+<form id="mailbox-add" class="settings-form" novalidate="">
+<h3>Add a mailbox</h3>
+<p>
+<span class="field">
+<label for="mailbox-kind">Kind</label>
+<select id="mailbox-kind" name="kind">
+<option value="maildir">Maildir</option>
+<option value="imap">IMAP</option>
+</select>
+</span>
+<span class="field">
+<label for="mailbox-id">Id</label>
+<input id="mailbox-id" name="id" type="text">
+</span>
+<span class="field">
+<label for="mailbox-label">Name</label>
+<input id="mailbox-label" name="label" type="text">
+</span>
+<span class="field">
+<label for="mailbox-address">Address</label>
+<input id="mailbox-address" name="address" type="text">
+</span>
+<span class="field">
+<label for="mailbox-path">Folder</label>
+<input id="mailbox-path" name="path" type="text">
+</span>
+<span class="field">
+<label for="mailbox-host">Host</label>
+<input id="mailbox-host" name="host" type="text">
+</span>
+<span class="field">
+<label for="mailbox-port">Port</label>
+<input id="mailbox-port" name="port" type="text">
+</span>
+<span class="field">
+<label for="mailbox-user">User</label>
+<input id="mailbox-user" name="user" type="text">
+</span>
+<span class="field">
+<label for="mailbox-key">Key variable</label>
+<input id="mailbox-key" name="key_env" type="text">
+</span>
+<span class="field">
+<label for="mailbox-folder">Folder</label>
+<input id="mailbox-folder" name="folder" type="text">
+</span>
+</p>
+<p class="buttons">
+<button type="submit" id="mailbox-add-send">Add a mailbox</button>
+</p>
+</form>
+<ul>
+<li id="mailbox-work">
+<strong>Work</strong>
+<span class="quiet">work@example.invalid</span>
+<p class="quiet">/mail/work</p>
+<p class="buttons">
+<button type="button" id="mailbox-test-work">Test Work</button>
+<button type="button" id="mailbox-remove-work">Remove Work</button>
+</p>
+</li>
+</ul>
+</section>
 </div>

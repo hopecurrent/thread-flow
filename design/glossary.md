@@ -14,7 +14,7 @@ the code gets a different word.
 | channel account | one configured identity on a channel, such as a mailbox. |
 | channel port | the interface every channel adapter implements. |
 | email adapter | the channel adapter for IMAP and SMTP, with maildir for tests. |
-| resource | a provider profile or character stored as a record: one kind, one id, one name, one source. |
+| resource | a provider profile, character, or mailbox stored as a record: one kind, one id, one name, one source. |
 | resource registry | the store's resources, and the program's and core's one shared view of them. |
 | character | a named resource that acts for a person, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. |
 | character spec | one character's definition: model, prompt, capabilities, tools, permissions, template and version. |
@@ -23,7 +23,7 @@ the code gets a different word.
 | cast | the enabled characters of one person. |
 | role | a named part in the orchestration: card maker, doer, or explainer. |
 | role assignment | the character a role names. |
-| settings operation | one provider, character, or role change asked from the Settings screen. |
+| settings operation | one provider, character, mailbox, or role change asked from the Settings screen. |
 | bootstrap | the first seed of one provider and character from the command line. |
 | external agent | a process or endpoint that runs its own loop. It is not a model-turn adapter. |
 | dispatcher | the part that chooses a resource for a ready task, creates an assignment, and handles what happens next. |

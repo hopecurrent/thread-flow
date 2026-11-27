@@ -727,3 +727,85 @@ impl crate::ports::ProviderProbe for FakeProbe {
         })
     }
 }
+
+/// A mail port that answers from threads kept in memory.
+#[derive(Clone, Debug, Default)]
+pub struct FakeMail {
+    threads: Arc<Mutex<Vec<(String, crate::mail::Thread)>>>,
+    tested: Arc<Mutex<Vec<String>>>,
+}
+
+impl FakeMail {
+    /// A mail port with no thread.
+    #[must_use]
+    pub fn new() -> FakeMail {
+        FakeMail::default()
+    }
+
+    /// Adds one thread to `account`.
+    pub fn add(&self, account: &str, thread: crate::mail::Thread) {
+        self.threads
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((account.to_owned(), thread));
+    }
+
+    /// The mailboxes tested so far.
+    #[must_use]
+    pub fn tested(&self) -> Vec<String> {
+        self.tested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl crate::mail::Mail for FakeMail {
+    fn threads(
+        &self,
+        account: &crate::mail::MailAccount,
+    ) -> Result<Vec<crate::mail::ThreadSummary>, String> {
+        let mut all: Vec<crate::mail::ThreadSummary> = self
+            .threads
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter(|(id, _)| id == &account.id)
+            .map(|(_, thread)| crate::mail::ThreadSummary {
+                id: thread.id.clone(),
+                subject: thread.subject.clone(),
+                participants: thread.participants.clone(),
+                at: thread
+                    .messages
+                    .last()
+                    .map_or_else(String::new, |message| message.at.clone()),
+                messages: thread.messages.len(),
+                unread: false,
+            })
+            .collect();
+        all.sort_by(|a, b| b.at.cmp(&a.at));
+        Ok(all)
+    }
+
+    fn thread(
+        &self,
+        account: &crate::mail::MailAccount,
+        id: &str,
+    ) -> Result<crate::mail::Thread, String> {
+        self.threads
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|(account_id, thread)| account_id == &account.id && thread.id == id)
+            .map(|(_, thread)| thread.clone())
+            .ok_or_else(|| format!("the mailbox {} has no thread {id}", account.id))
+    }
+
+    fn test(&self, account: &crate::mail::MailAccount) -> Result<String, String> {
+        self.tested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(account.id.clone());
+        Ok(String::from("the fake mailbox answered"))
+    }
+}

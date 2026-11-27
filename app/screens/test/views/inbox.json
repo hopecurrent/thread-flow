@@ -1,0 +1,34 @@
+{
+  "kind": "inbox",
+  "mailboxes": [
+    {
+      "id": "work",
+      "label": "Work",
+      "address": "work@example.invalid",
+      "kind": "maildir",
+      "path": "/mail/work",
+      "enabled": true
+    }
+  ],
+  "threads": [
+    {
+      "account": "work",
+      "id": "bridge",
+      "subject": "The bridge",
+      "participants": ["ada@example.invalid", "grace@example.invalid"],
+      "at": "2026-11-02T11:00:00Z",
+      "messages": 2,
+      "unread": true
+    },
+    {
+      "account": "work",
+      "id": "garden",
+      "subject": "The garden",
+      "participants": ["ada@example.invalid"],
+      "at": "2026-11-01T09:00:00Z",
+      "messages": 1,
+      "unread": false
+    }
+  ],
+  "attention": { "rows": [], "working": 0, "more": 0 }
+}

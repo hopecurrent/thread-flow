@@ -16,6 +16,8 @@ const KINDS: ErrorKind[] = [
   "no-such-ask",
   "no-model",
   "no-character",
+  "settings-failed",
+  "mail-failed",
   "explain-failed",
   "draft-failed",
 ];

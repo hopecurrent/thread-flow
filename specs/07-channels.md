@@ -1,0 +1,125 @@
+# The specification of Thread Flow's email channel
+
+**Reader.** Anyone who builds or changes the mailbox account, the mail port, the Inbox screen, or
+the email read path. After reading, they can connect a mailbox and read its threads and messages
+in Thread Flow.
+
+MUST, MUST NOT, and SHOULD in capitals have the meaning that RFC 2119 and RFC 8174 give them, and
+stand only in requirements. Requirements start with their ids, and sit in sections 2 and 4. The
+Summary and sections 1 and 3 are informative: they explain, and require nothing. Every paragraph
+marked *Informative* is informative too, and so is every example.
+
+## Summary
+
+Email is the first channel. One mailbox account is a resource the person owns, as
+[`specs/06-resources.md`](06-resources.md) defines resources. The mail port reads an account into
+one normalized thread and message shape, so no screen depends on Maildir or IMAP.
+
+The first release reads. It does not draft, send, or watch a mailbox. A person adds a mailbox in
+Settings, opens the Inbox, and reads one thread.
+
+## 1. Words
+
+Every word that [`specs/03-the-core.md`](03-the-core.md) and
+[`specs/06-resources.md`](06-resources.md) define keeps its meaning here. This spec's own words
+follow.
+
+| word | meaning here |
+|---|---|
+| mailbox account | one address and how Thread Flow reaches it |
+| mail port | the core's read-only port over mailbox accounts |
+| thread | one conversation, with a stable id and its messages |
+| message | one email, normalized to text and attachment names |
+| thread id | the external key that groups a thread's messages |
+| Inbox | the view of every enabled mailbox's threads |
+| unread | a thread whose latest message the mailbox marks unseen |
+
+## 2. Requirements
+
+### 2.1 A mailbox account
+
+**`MAIL-account`.** A mailbox account MUST hold an id, a label, an address, its kind, whether it is
+enabled, and the fields its kind needs:
+
+- a Maildir account MUST hold a folder path
+- an IMAP account MUST hold a host, a port from 1 to 65535, a user, and a folder, which defaults
+  to `INBOX`
+
+**`MAIL-validate`.** The core MUST refuse a mailbox account whose id is not a resource id, whose
+label is not a resource name, whose address is empty, over 320 bytes, or holds a control character,
+or whose kind's fields are missing or do not fit. It MUST refuse an IMAP key variable that is not
+1 to 128 bytes of uppercase ASCII letters, digits, and `_`.
+
+**`MAIL-key`.** An IMAP password MUST come from the environment variable the account names. The
+account MUST NOT hold the password, and the core MUST NOT write it to a view, an entry, or a log.
+A missing or empty key MUST fail as a mailbox that cannot be read.
+
+**`MAIL-resource`.** A mailbox account MUST be a resource whose kind is `mailbox` and whose source
+is `user`. It MUST NOT be a built-in resource.
+
+### 2.2 The read port
+
+**`MAIL-port`.** The core MUST read every mailbox through one mail port with three operations:
+list an account's threads, open one thread, and test an account. The port MUST NOT change a
+mailbox.
+
+**`MAIL-thread`.** A thread summary MUST hold its thread id, subject, participants, the time of its
+latest message, its message count, and whether its latest message is unread. An opened thread MUST
+hold its id, subject, participants, and every message.
+
+**`MAIL-message`.** A message MUST hold its external id, sender, recipients, subject, arrival time,
+plain-text body, and attachment names. A time MUST be RFC 3339 in UTC. A body MUST hold no markup
+and MUST be empty when the message has no text part.
+
+**`MAIL-group`.** The adapter MUST group a message by the first message id in its `References`
+header, else its `In-Reply-To` header, else its own `Message-ID`, else its file name or IMAP uid.
+That key MUST be the thread id. A thread's messages MUST be oldest first. A summary's subject MUST
+drop leading `Re:`, `Fw:`, and `Fwd:` words, whatever their case.
+
+**`MAIL-maildir`.** The Maildir adapter MUST read regular files in `new` and `cur`, MUST treat a
+file in `new`, or one in `cur` without the `S` flag, as unread, and MUST skip a file it cannot
+parse as a message.
+
+**`MAIL-imap`.** The IMAP adapter MUST connect over TLS, select the account's folder, read at most
+the 200 most recent messages, and sign out. It MUST NOT mark a message seen or change a mailbox.
+
+**`MAIL-test`.** A test MUST answer in one line and MUST read no message body. A Maildir test MUST
+say the folder is not there when it is not. An IMAP test MUST select the folder and name its
+message count. A test MUST NOT send mail.
+
+### 2.3 The Inbox and one thread
+
+**`MAIL-inbox`.** The core MUST send an `Inbox` view holding every mailbox account and the threads
+of every enabled account, newest first across accounts. An account that cannot be read MUST fail
+the view with `ErrorKind::MailFailed`. A disabled account MUST NOT be read.
+
+**`MAIL-open`.** The core MUST send a `Thread` view for one account and thread id. A missing or
+disabled account MUST fail with `ErrorKind::MailFailed`. A thread the adapter cannot find MUST fail
+the same way. A thread view's messages MUST be oldest first.
+
+**`MAIL-settings`.** The Settings view MUST hold every mailbox account. A settings operation MUST
+add, replace, remove, or test one mailbox account. A refused operation MUST change nothing. A test
+MUST read the mailbox and MUST NOT keep a test result.
+
+## 3. What is not protected
+
+This spec makes no security claim, so it names no attacker.
+
+- **A mailbox password.** An environment variable is visible to the process and to anything that
+  can read its environment.
+- **An email body.** Email can carry markup, links, and scripts. The screens show the text as
+  text, and no message is executed.
+- **A sender.** The `From` address is what the message states; it is not verified.
+- **A Maildir folder.** Thread Flow reads the files the operating system lets it read.
+- **A remote mailbox.** IMAP trusts the TLS connection and the host it reaches.
+- **A message between reads.** The read path holds no message. A change in the mailbox shows on
+  the next read.
+
+## 4. Tests
+
+**`MAIL-tests`.** The mail tests MUST cover `MAIL-account`, `MAIL-validate`, `MAIL-key`,
+`MAIL-resource`, `MAIL-port`, `MAIL-thread`, `MAIL-message`, `MAIL-group`, `MAIL-maildir`,
+`MAIL-imap`, and `MAIL-test` with a Maildir folder or a fake, and never the network.
+
+**`MAIL-view-tests`.** The Inbox and thread tests MUST cover enabled and disabled accounts, newest
+first, oldest first, a missing thread, a missing mailbox, and the mail failure shape.

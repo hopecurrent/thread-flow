@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Resources: provider profiles, character templates and specs, the cast, and
-//! its roles (`specs/06-resources.md`). The store keeps the records; this
+//! Resources: provider profiles, character templates and specs, mailbox
+//! accounts, the cast, and its roles (`specs/06-resources.md`). The store keeps the records; this
 //! module checks them and is the one in-memory registry the core and the
 //! program share.
 
 use crate::host::Tool;
+use crate::mail::MailAccount;
 use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::ports::{DoerId, DoerInfo, Slots};
@@ -410,6 +411,7 @@ pub struct Registry {
     providers: Vec<RegistryProvider>,
     characters: Vec<CharacterSpec>,
     templates: Vec<CharacterTemplate>,
+    mailboxes: Vec<MailAccount>,
     roles: RoleAssignments,
 }
 
@@ -431,6 +433,7 @@ impl Registry {
                 .collect(),
             characters: Vec::new(),
             templates,
+            mailboxes: Vec::new(),
             roles: RoleAssignments::default(),
         }
     }
@@ -536,6 +539,28 @@ impl Registry {
             }
             characters.push(spec);
         }
+        let mut mailboxes = Vec::new();
+        for resource in store
+            .resources(Kind::Mailbox)
+            .map_err(|err| format!("the mailboxes: {err}"))?
+        {
+            if resource.source != Source::User {
+                return Err(format!(
+                    "the store holds a {} mailbox, and only the person's belong there",
+                    resource.source.word()
+                ));
+            }
+            let text = String::from_utf8(resource.body.clone())
+                .map_err(|err| format!("the mailbox {}: {err}", resource.id))?;
+            let account = MailAccount::from_json(&text)?;
+            if account.id != resource.id {
+                return Err(format!(
+                    "the mailbox row {} holds the mailbox {}",
+                    resource.id, account.id
+                ));
+            }
+            mailboxes.push(account);
+        }
         let roles = match store
             .setting(ROLES)
             .map_err(|err| format!("the roles: {err}"))?
@@ -550,6 +575,7 @@ impl Registry {
             providers,
             characters,
             templates,
+            mailboxes,
             roles,
         })
     }
@@ -615,6 +641,118 @@ impl Registry {
     #[must_use]
     pub fn template(&self, id: &str) -> Option<&CharacterTemplate> {
         self.templates.iter().find(|one| one.id == id)
+    }
+
+    /// Every mailbox the person connected, in name order.
+    #[must_use]
+    pub fn mailboxes(&self) -> &[MailAccount] {
+        &self.mailboxes
+    }
+
+    /// One mailbox by id.
+    #[must_use]
+    pub fn mailbox(&self, id: &str) -> Option<&MailAccount> {
+        self.mailboxes.iter().find(|one| one.id == id)
+    }
+
+    /// Adds one of the person's mailboxes.
+    ///
+    /// # Errors
+    ///
+    /// Words for an account that does not fit, an id or label already taken,
+    /// or a store that refuses the write.
+    pub fn add_mailbox(
+        &mut self,
+        store: &mut dyn Store,
+        account: MailAccount,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        account.check()?;
+        if self.mailbox(&account.id).is_some() {
+            return Err(format!("the mailbox {} is already known", account.id));
+        }
+        if self.mailboxes.iter().any(|one| one.label == account.label) {
+            return Err(format!(
+                "the mailbox name {:?} is already taken",
+                account.label
+            ));
+        }
+        let body = account.to_json()?.into_bytes();
+        let resource = Resource::new(
+            Kind::Mailbox,
+            &account.id,
+            &account.label,
+            Source::User,
+            body,
+            now,
+        )
+        .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the mailbox: {err}"))?;
+        self.mailboxes.push(account);
+        self.mailboxes.sort_by(|a, b| a.label.cmp(&b.label));
+        Ok(())
+    }
+
+    /// Replaces one of the person's mailboxes.
+    ///
+    /// # Errors
+    ///
+    /// Words for an account that does not fit, a missing mailbox, a label
+    /// already taken, or a store that refuses the write.
+    pub fn update_mailbox(
+        &mut self,
+        store: &mut dyn Store,
+        account: MailAccount,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        account.check()?;
+        if self.mailbox(&account.id).is_none() {
+            return Err(format!("there is no mailbox {}", account.id));
+        }
+        if self
+            .mailboxes
+            .iter()
+            .any(|one| one.id != account.id && one.label == account.label)
+        {
+            return Err(format!(
+                "the mailbox name {:?} is already taken",
+                account.label
+            ));
+        }
+        let mut resource = store
+            .resource(Kind::Mailbox, &account.id)
+            .map_err(|err| format!("the mailbox: {err}"))?
+            .ok_or_else(|| format!("the mailbox {} is not in the store", account.id))?;
+        let body = account.to_json()?.into_bytes();
+        resource
+            .update(&account.label, body, now)
+            .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the mailbox: {err}"))?;
+        if let Some(one) = self.mailboxes.iter_mut().find(|one| one.id == account.id) {
+            *one = account;
+        }
+        self.mailboxes.sort_by(|a, b| a.label.cmp(&b.label));
+        Ok(())
+    }
+
+    /// Removes one of the person's mailboxes.
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing mailbox or a store that refuses the write.
+    pub fn remove_mailbox(&mut self, store: &mut dyn Store, id: &str) -> Result<(), String> {
+        if self.mailbox(id).is_none() {
+            return Err(format!("there is no mailbox {id}"));
+        }
+        store
+            .remove_resource(Kind::Mailbox, id)
+            .map_err(|err| format!("the mailbox: {err}"))?;
+        self.mailboxes.retain(|one| one.id != id);
+        Ok(())
     }
 
     /// The role assignments.

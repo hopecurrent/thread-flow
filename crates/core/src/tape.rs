@@ -736,6 +736,7 @@ impl TapeDeck {
             source: Box::new(TapedSource::new(self.clone(), Some(ports.source))),
             runner: Box::new(TapedRunner::new(self.clone(), Some(ports.runner))),
             probe: Box::new(crate::fakes::FakeProbe::new()),
+            mail: Box::new(crate::fakes::FakeMail::new()),
             doers: ports
                 .doers
                 .into_iter()
@@ -761,6 +762,7 @@ impl TapeDeck {
             source: Box::new(TapedSource::new(self.clone(), None)),
             runner: Box::new(TapedRunner::new(self.clone(), None)),
             probe: Box::new(crate::fakes::FakeProbe::new()),
+            mail: Box::new(crate::fakes::FakeMail::new()),
             doers: (0..doers)
                 .map(|index| {
                     Box::new(TapedDoers::new(self.clone(), index, None))

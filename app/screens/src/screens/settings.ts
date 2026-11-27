@@ -3,6 +3,8 @@
 // characters, and the roles they fill. Every change is one settings intent;
 // the core answers with the whole screen again.
 import type { CharacterRow } from "../../../generated/CharacterRow.ts";
+import type { MailboxKind } from "../../../generated/MailboxKind.ts";
+import type { MailboxRow } from "../../../generated/MailboxRow.ts";
 import type { ProviderRow } from "../../../generated/ProviderRow.ts";
 import type { RoleName } from "../../../generated/RoleName.ts";
 import type { SettingsView } from "../../../generated/SettingsView.ts";
@@ -15,6 +17,7 @@ const ROLES: RoleName[] = ["card-maker", "doer", "explainer"];
 
 const line = (form: Fields, name: string): string => named(form, name)[0]?.value.trim() ?? "";
 const tick = (form: Fields, name: string): boolean => named(form, name)[0]?.checked ?? false;
+const optional = (text: string): string | undefined => (text === "" ? undefined : text);
 const words = (text: string): string[] =>
   text
     .split(",")
@@ -194,6 +197,109 @@ function cloneForm(view: SettingsView, send: Send): VNode {
   );
 }
 
+function mailboxForm(send: Send): VNode {
+  const submit: Handler = (event) => {
+    event.preventDefault();
+    const form = event.currentTarget as Fields;
+    const id = line(form, "id");
+    const label = line(form, "label");
+    const address = line(form, "address");
+    const kind: MailboxKind = line(form, "kind") === "imap" ? "imap" : "maildir";
+    if (!id || !label || !address) return;
+    const path = optional(line(form, "path"));
+    const host = optional(line(form, "host"));
+    const port = optional(line(form, "port"));
+    const user = optional(line(form, "user"));
+    const keyEnv = optional(line(form, "key_env"));
+    const folder = optional(line(form, "folder"));
+    send({
+      kind: "settings",
+      op: {
+        kind: "add-mailbox",
+        mailbox: {
+          id,
+          label,
+          address,
+          kind,
+          ...(path === undefined ? {} : { path }),
+          ...(host === undefined ? {} : { host }),
+          ...(port !== undefined && /^\d+$/.test(port) ? { port: Number(port) } : {}),
+          ...(user === undefined ? {} : { user }),
+          ...(keyEnv === undefined ? {} : { keyEnv }),
+          ...(folder === undefined ? {} : { folder }),
+          enabled: true,
+        },
+      },
+    });
+  };
+  return h(
+    "form",
+    { id: "mailbox-add", class: "settings-form", novalidate: true, on: { submit } },
+    h("h3", {}, S.settings.addMailbox),
+    h(
+      "p",
+      {},
+      h(
+        "span",
+        { class: "field" },
+        h("label", { for: "mailbox-kind" }, S.settings.kind),
+        h(
+          "select",
+          { id: "mailbox-kind", name: "kind" },
+          h("option", { value: "maildir" }, S.settings.mailboxKind.maildir),
+          h("option", { value: "imap" }, S.settings.mailboxKind.imap),
+        ),
+      ),
+      field("mailbox-id", "id", S.settings.id),
+      field("mailbox-label", "label", S.settings.label),
+      field("mailbox-address", "address", S.settings.address),
+      field("mailbox-path", "path", S.settings.path),
+      field("mailbox-host", "host", S.settings.host),
+      field("mailbox-port", "port", S.settings.port),
+      field("mailbox-user", "user", S.settings.user),
+      field("mailbox-key", "key_env", S.settings.keyEnv),
+      field("mailbox-folder", "folder", S.settings.folder),
+    ),
+    h(
+      "p",
+      { class: "buttons" },
+      h("button", { type: "submit", id: "mailbox-add-send" }, S.settings.addMailbox),
+    ),
+  );
+}
+
+function mailboxRow(mailbox: MailboxRow, send: Send): VNode {
+  const test: Handler = () =>
+    send({ kind: "settings", op: { kind: "test-mailbox", id: mailbox.id } });
+  const remove: Handler = () =>
+    send({ kind: "settings", op: { kind: "remove-mailbox", id: mailbox.id } });
+  const where =
+    mailbox.kind === "maildir"
+      ? (mailbox.path ?? S.settings.mailboxKind.maildir)
+      : `${mailbox.host ?? ""}:${mailbox.port ?? ""}`;
+  return h(
+    "li",
+    { id: `mailbox-${mailbox.id}` },
+    h("strong", {}, mailbox.label),
+    h("span", { class: "quiet" }, mailbox.address),
+    h("p", { class: "quiet" }, where),
+    h(
+      "p",
+      { class: "buttons" },
+      h(
+        "button",
+        { type: "button", id: `mailbox-test-${mailbox.id}`, on: { click: test } },
+        fill(S.settings.testMailbox, { name: mailbox.label }),
+      ),
+      h(
+        "button",
+        { type: "button", id: `mailbox-remove-${mailbox.id}`, on: { click: remove } },
+        fill(S.settings.removeMailbox, { name: mailbox.label }),
+      ),
+    ),
+  );
+}
+
 function roleButton(character: CharacterRow, role: RoleName, send: Send): VNode {
   const assign: Handler = () =>
     send({
@@ -292,6 +398,19 @@ export function settings(view: SettingsView, send: Send): VNode {
           h("li", {}, h("span", {}, S.settings.role[one.role]), h("span", {}, one.character ?? "")),
         ),
       ),
+    ),
+    h(
+      "section",
+      {},
+      h("h2", {}, S.settings.mailboxes),
+      mailboxForm(send),
+      view.mailboxes.length === 0
+        ? h("p", { class: "quiet" }, S.settings.noMailbox)
+        : h(
+            "ul",
+            {},
+            view.mailboxes.map((one) => mailboxRow(one, send)),
+          ),
     ),
   );
 }

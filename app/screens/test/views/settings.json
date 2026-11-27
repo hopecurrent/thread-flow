@@ -31,8 +31,14 @@
       "capabilities": ["write text"],
       "tools": ["read", "write"],
       "permissions": [
-        { "action": "call-ai", "permission": "alone" },
-        { "action": "send", "permission": "propose" }
+        {
+          "action": "call-ai",
+          "permission": "alone"
+        },
+        {
+          "action": "send",
+          "permission": "propose"
+        }
       ],
       "enabled": true,
       "template": "assistant",
@@ -40,9 +46,32 @@
     }
   ],
   "roles": [
-    { "role": "card-maker", "character": "Scribe" },
-    { "role": "doer", "character": "Scribe" },
-    { "role": "explainer", "character": "Scribe" }
+    {
+      "role": "card-maker",
+      "character": "Scribe"
+    },
+    {
+      "role": "doer",
+      "character": "Scribe"
+    },
+    {
+      "role": "explainer",
+      "character": "Scribe"
+    }
   ],
-  "attention": { "rows": [], "working": 0, "more": 0 }
+  "attention": {
+    "rows": [],
+    "working": 0,
+    "more": 0
+  },
+  "mailboxes": [
+    {
+      "id": "work",
+      "label": "Work",
+      "address": "work@example.invalid",
+      "kind": "maildir",
+      "path": "/mail/work",
+      "enabled": true
+    }
+  ]
 }

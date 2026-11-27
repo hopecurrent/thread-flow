@@ -33,7 +33,8 @@
     "status": "Status",
     "new": "New card",
     "help": "Help",
-    "settings": "Settings"
+    "settings": "Settings",
+    "inbox": "Inbox"
   },
   "state": {
     "draft": "draft",
@@ -124,17 +125,17 @@
       "withdrawn": "Withdrawn"
     },
     "icon": {
-      "draft": "✎︎",
-      "needs-you": "●",
-      "no-doer": "◇",
-      "working": "◐",
-      "queued": "○",
-      "stalled": "⚠︎",
-      "waiting": "◌",
-      "failed": "✕",
-      "finished": "✓",
-      "stopped": "■",
-      "withdrawn": "–"
+      "draft": "\u270e\ufe0e",
+      "needs-you": "\u25cf",
+      "no-doer": "\u25c7",
+      "working": "\u25d0",
+      "queued": "\u25cb",
+      "stalled": "\u26a0\ufe0e",
+      "waiting": "\u25cc",
+      "failed": "\u2715",
+      "finished": "\u2713",
+      "stopped": "\u25a0",
+      "withdrawn": "\u2013"
     },
     "faults": "What went wrong",
     "faultCard": "Card {n}",
@@ -194,7 +195,7 @@
     "stop": "Stop",
     "explain": {
       "button": "? Explain this card",
-      "running": "Explaining this card…"
+      "running": "Explaining this card\u2026"
     },
     "asks": "The character asks",
     "kind": "{kind}, with the tool {tool}",
@@ -261,7 +262,7 @@
     "conversation": "The conversation",
     "say": "Say more",
     "send": "Send",
-    "thinking": "Thinking…",
+    "thinking": "Thinking\u2026",
     "ready": "That is enough to go on.",
     "doers": "Who does it",
     "suggested": "Suggested: {who}, {reason}",
@@ -353,7 +354,8 @@
     "locked": "This page was not opened by Thread Flow. Open Thread Flow again.",
     "broke": "This screen failed. Open it again.",
     "more": "Details",
-    "settings-failed": "That settings change was refused."
+    "settings-failed": "That settings change was refused.",
+    "mail-failed": "That mailbox could not be read."
   },
   "shell": {
     "down": "Thread Flow could not start.",
@@ -410,8 +412,49 @@
       "explainer": "Explainer"
     },
     "assign": "Assign",
-    "testing": "Testing the provider…",
+    "testing": "Testing the provider\u2026",
     "tested": "Last test: {text}",
-    "disabled": "disabled"
+    "disabled": "disabled",
+    "mailboxes": "Mailboxes",
+    "addMailbox": "Add a mailbox",
+    "noMailbox": "No mailbox yet. Add one above.",
+    "maildir": "Maildir folder",
+    "imap": "IMAP",
+    "path": "Folder",
+    "host": "Host",
+    "port": "Port",
+    "user": "User",
+    "folder": "Folder",
+    "kind": "Kind",
+    "address": "Address",
+    "mailboxKind": {
+      "maildir": "Maildir",
+      "imap": "IMAP"
+    },
+    "testMailbox": "Test {name}",
+    "removeMailbox": "Remove {name}"
+  },
+  "inbox": {
+    "heading": "Inbox",
+    "empty": "No thread is here yet.",
+    "noMailbox": "No mailbox is connected. Add one in Settings.",
+    "from": "from {who}",
+    "messages": {
+      "one": "{n} message",
+      "other": "{n} messages"
+    },
+    "account": "{name}"
+  },
+  "thread": {
+    "heading": "Thread",
+    "participants": "Participants",
+    "from": "From",
+    "to": "To",
+    "attachments": "Attachments",
+    "noBody": "This message has no text.",
+    "message": {
+      "one": "{n} message",
+      "other": "{n} messages"
+    }
   }
 }

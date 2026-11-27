@@ -12,6 +12,7 @@ use crate::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
     Tool,
 };
+use crate::mail::Mail;
 use crate::permissions::{self, Lines, Permissions};
 use crate::ports::{
     Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, ProviderProbe, Runner, Slots,
@@ -19,8 +20,8 @@ use crate::ports::{
 };
 use crate::protocol::{
     Action, ActionKind, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault, HelpView,
-    Intent, LIMITS, Part, PartDraft, Permission, RunState, SettingsOp, SettingsView, View, ViewRef,
-    cut, failed,
+    InboxRow, InboxView, Intent, LIMITS, Part, PartDraft, Permission, RunState, SettingsOp,
+    SettingsView, ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
 };
 use crate::resources::{CharacterSpec, Registry};
 use crate::roles::Role;
@@ -208,6 +209,8 @@ pub struct Ports {
     pub doers: Vec<Box<dyn DoerSource + Send>>,
     /// Tests a provider profile when Settings asks.
     pub probe: Box<dyn ProviderProbe + Send>,
+    /// Reads the person's connected mailboxes.
+    pub mail: Box<dyn Mail + Send>,
 }
 
 /// thread-flow's core.
@@ -221,6 +224,7 @@ pub struct Core {
     runner: Box<dyn Runner + Send>,
     doers: Vec<Box<dyn DoerSource + Send>>,
     probe: Box<dyn ProviderProbe + Send>,
+    mail: Box<dyn Mail + Send>,
     settings: Settings,
     /// Whether the model host is up.
     host_state: HostState,
@@ -321,6 +325,7 @@ impl Core {
             runner,
             doers,
             probe,
+            mail,
         } = ports;
         Core {
             store,
@@ -332,6 +337,7 @@ impl Core {
             runner,
             doers,
             probe,
+            mail,
             settings,
             host_state: HostState::Down,
             cards: BTreeMap::new(),
@@ -1366,6 +1372,8 @@ impl Core {
                 View::New(form)
             }
             ViewRef::Settings => View::Settings(self.settings_view(&board)),
+            ViewRef::Inbox => View::Inbox(self.inbox(&board)?),
+            ViewRef::Thread { account, id } => View::Thread(Box::new(self.thread(account, id)?)),
             ViewRef::Status => {
                 let mut status = cards::status(
                     &board,
@@ -1381,6 +1389,90 @@ impl Core {
         })
     }
 
+    /// Every enabled mailbox's threads, latest first, with the mailboxes the
+    /// Settings view lists.
+    fn inbox(&self, board: &cards::Board) -> Result<InboxView, Failed> {
+        let attention = self.attention(board);
+        let registry = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mailboxes = crate::settings::view(&registry, attention.clone()).mailboxes;
+        let mut threads = Vec::new();
+        for account in registry.mailboxes().iter().filter(|one| one.enabled) {
+            let listed = self.mail.threads(account).map_err(|text| {
+                failed(
+                    ErrorKind::MailFailed,
+                    &format!("the mailbox {}: {text}", account.label),
+                )
+            })?;
+            for thread in listed {
+                threads.push(InboxRow {
+                    account: account.id.clone(),
+                    id: thread.id,
+                    subject: thread.subject,
+                    participants: thread.participants,
+                    at: thread.at,
+                    messages: thread.messages,
+                    unread: thread.unread,
+                });
+            }
+        }
+        threads.sort_by(|a, b| b.at.cmp(&a.at));
+        Ok(InboxView {
+            mailboxes,
+            threads,
+            attention,
+        })
+    }
+
+    /// One thread of one mailbox, with every message.
+    fn thread(&self, account: &str, id: &str) -> Result<ThreadView, Failed> {
+        let mailbox = {
+            let registry = self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            registry
+                .mailbox(account)
+                .filter(|one| one.enabled)
+                .cloned()
+                .ok_or_else(|| {
+                    failed(
+                        ErrorKind::MailFailed,
+                        &format!("the mailbox {account} is missing or disabled"),
+                    )
+                })?
+        };
+        let thread = self.mail.thread(&mailbox, id).map_err(|text| {
+            failed(
+                ErrorKind::MailFailed,
+                &format!("the mailbox {}: {text}", mailbox.label),
+            )
+        })?;
+        Ok(ThreadView {
+            account: account.to_owned(),
+            id: thread.id,
+            subject: thread.subject,
+            participants: thread.participants,
+            messages: thread
+                .messages
+                .into_iter()
+                .map(|message| ThreadMessageView {
+                    id: message.id,
+                    from: message.from,
+                    to: message.to,
+                    subject: message.subject,
+                    at: message.at,
+                    body: message.body,
+                    attachments: message.attachments,
+                })
+                .collect(),
+        })
+    }
+
     /// Applies one Settings operation and sends the screen the new snapshot.
     fn settings(&mut self, op: SettingsOp) -> Result<View, Failed> {
         let now = self.clock.now();
@@ -1390,6 +1482,7 @@ impl Core {
             &mut registry,
             self.store.as_mut(),
             self.probe.as_ref(),
+            self.mail.as_ref(),
             op,
             now,
         ) {

@@ -16,6 +16,7 @@ pub mod doers;
 pub mod drafts;
 pub mod fakes;
 pub mod host;
+pub mod mail;
 pub mod model_table;
 pub mod permissions;
 pub mod ports;

@@ -4,12 +4,14 @@
 //! records.
 
 use crate::host::Tool;
+use crate::mail::{Mail, MailAccount, MailKind};
 use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::ports::ProviderProbe;
 use crate::protocol::{
-    AttentionView, CharacterInput, CharacterRow, ProviderInput, ProviderRow, ProviderTestView,
-    RoleName, RoleRow, SettingsOp, SettingsView, SourceName, TemplateRow,
+    AttentionView, CharacterInput, CharacterRow, MailboxInput, MailboxKind, MailboxRow,
+    ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp, SettingsView,
+    SourceName, TemplateRow,
 };
 use crate::resources::{CharacterSpec, ProviderProfile, ProviderQuirks, Registry};
 use crate::roles::Role;
@@ -80,6 +82,7 @@ pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
                     .collect(),
             })
             .collect(),
+        mailboxes: registry.mailboxes().iter().map(mailbox_row).collect(),
         roles: Role::ALL
             .into_iter()
             .map(|role| RoleRow {
@@ -100,6 +103,7 @@ pub fn apply(
     registry: &mut Registry,
     store: &mut dyn Store,
     probe: &dyn ProviderProbe,
+    mail: &dyn Mail,
     op: SettingsOp,
     now: SystemTime,
 ) -> Result<(), String> {
@@ -134,6 +138,21 @@ pub fn apply(
             registry.update_character(store, character_spec(character, existing)?, now)
         }
         SettingsOp::RemoveCharacter { id } => registry.remove_character(store, &id),
+        SettingsOp::AddMailbox { mailbox } => {
+            registry.add_mailbox(store, mail_account(mailbox), now)
+        }
+        SettingsOp::UpdateMailbox { mailbox } => {
+            registry.update_mailbox(store, mail_account(mailbox), now)
+        }
+        SettingsOp::RemoveMailbox { id } => registry.remove_mailbox(store, &id),
+        SettingsOp::TestMailbox { id } => {
+            let account = registry
+                .mailbox(&id)
+                .cloned()
+                .ok_or_else(|| format!("there is no mailbox {id}"))?;
+            let _ = mail.test(&account)?;
+            Ok(())
+        }
         SettingsOp::AssignRole { role, character } => {
             registry.assign(store, role_of(role), &character)
         }
@@ -180,6 +199,44 @@ fn character_spec(input: CharacterInput, existing: CharacterSpec) -> Result<Char
         permissions,
         enabled: input.enabled,
     })
+}
+
+fn mailbox_row(account: &MailAccount) -> MailboxRow {
+    MailboxRow {
+        id: account.id.clone(),
+        label: account.label.clone(),
+        address: account.address.clone(),
+        kind: match account.kind {
+            MailKind::Maildir => MailboxKind::Maildir,
+            MailKind::Imap => MailboxKind::Imap,
+        },
+        path: account.path.clone(),
+        host: account.host.clone(),
+        port: account.port,
+        user: account.user.clone(),
+        key_env: account.key_env.clone(),
+        folder: account.folder.clone(),
+        enabled: account.enabled,
+    }
+}
+
+fn mail_account(input: MailboxInput) -> MailAccount {
+    MailAccount {
+        id: input.id,
+        label: input.label,
+        address: input.address,
+        kind: match input.kind {
+            MailboxKind::Maildir => MailKind::Maildir,
+            MailboxKind::Imap => MailKind::Imap,
+        },
+        path: input.path,
+        host: input.host,
+        port: input.port,
+        user: input.user,
+        key_env: input.key_env,
+        folder: input.folder,
+        enabled: input.enabled,
+    }
 }
 
 fn role_name(role: Role) -> RoleName {
