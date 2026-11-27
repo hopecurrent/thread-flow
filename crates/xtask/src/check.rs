@@ -186,6 +186,37 @@ impl State {
             self.skips.push(String::from("app/node_modules"));
             self.case("check.sh", "npm test", "skipped");
         }
+
+        // The page in a browser: the one check that sees the token in the
+        // fragment, the session cookie, the stream, and the built screens.
+        let target = env::var("CARGO_TARGET_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("target"));
+        let hub = target.join("debug/thread-flow-hub");
+        if run::have("npm") && Path::new("app/node_modules").is_dir() && hub.exists() {
+            println!("== npm --prefix app run e2e (the page in a browser)");
+            let (status, text) = capture(&["npm", "--prefix", "app", "run", "--silent", "e2e"]);
+            for line in text.lines() {
+                println!("{line}");
+            }
+            if status.success() {
+                self.passed += 1;
+                self.case("tests/npm e2e", "passed", "");
+            } else {
+                self.failed += 1;
+                self.status = 1;
+                self.case(
+                    "tests/npm e2e",
+                    "failed",
+                    "the page did not open in a browser",
+                );
+            }
+        } else {
+            if !hub.exists() {
+                self.skips.push(String::from("thread-flow-hub"));
+            }
+            self.case("check.sh", "npm e2e", "skipped");
+        }
     }
 
     /// Runs the coverage report and prints it. It is a view, not a gate.

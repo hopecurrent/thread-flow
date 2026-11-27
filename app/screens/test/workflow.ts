@@ -20,6 +20,7 @@ import { rail } from "../src/screens/rail.ts";
 import type { Send } from "../src/screens/send.ts";
 import { toRef } from "../src/route.ts";
 import { start, type Protocol, type Screen } from "../src/transport.ts";
+import { freePort } from "./hub.ts";
 
 /** The token the hub and the page share. */
 const TOKEN = "a-workflow-token-0123456789abcdef";
@@ -134,19 +135,6 @@ class Stream {
       this.#emit("error");
     }
   }
-}
-
-/** A port nothing is listening on. */
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = typeof address === "object" && address !== null ? address.port : 0;
-      server.close(() => resolve(port));
-    });
-  });
 }
 
 /** Waits until the hub listens on its port. */
