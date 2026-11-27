@@ -14,6 +14,8 @@ the code gets a different word.
 | channel account | one configured identity on a channel, such as a mailbox. |
 | channel port | the interface every channel adapter implements. |
 | email adapter | the channel adapter for IMAP and SMTP, with maildir for tests. |
+| tenant | the unit of isolation: a team or organization whose people, resources, cast, policy, and data do not mix with another tenant's. The unit of experience is the person. |
+| tenant registry | the record of tenants: each tenant's id, name, people, and limits. |
 | resource | a provider profile, character, or mailbox stored as a record: one kind, one id, one name, one source. |
 | resource registry | the store's resources, and the program's and core's one shared view of them. |
 | character | a named resource that acts for a person, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. |
