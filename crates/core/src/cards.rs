@@ -390,6 +390,8 @@ pub struct Session {
     pub draft: Option<DraftView>,
     /// The question the card's character stopped on, when it asked one.
     pub asked: Option<String>,
+    /// Whether the card waits for a reply from outside.
+    pub waiting: bool,
 }
 
 /// The doer events: what the doer did, or what happened to the doer.
@@ -589,6 +591,7 @@ pub fn card(board: &Board, number: u64, session: Session) -> Result<CardView, Fa
         attention: AttentionView::default(),
         parts,
         asked: session.asked,
+        waiting: session.waiting,
         number,
         what: task.what().as_str().to_owned(),
         state: state_name(state),

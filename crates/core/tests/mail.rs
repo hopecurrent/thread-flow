@@ -5,17 +5,23 @@
 
 mod common;
 
-use common::{kit_with, settings};
+use common::{kit_with, kit_with_doers, settings};
 use std::time::SystemTime;
 use thread_flow::resource::Kind;
 use thread_flow::store::{MemoryStore, Store};
 use thread_flow_core::core::Settings;
-use thread_flow_core::host::ToHost;
-use thread_flow_core::mail::{Mail, MailAccount, MailKind, Message, Thread};
+use thread_flow_core::fakes::FakeDoers;
+use thread_flow_core::host::{Ending, FromHost, HostError, Outcome, Question, ToHost, Tool};
+use thread_flow_core::mail::{Draft, Mail, MailAccount, MailKind, Message, Thread};
+use thread_flow_core::permissions::Permissions;
+use thread_flow_core::ports::{DoerId, DoerInfo};
 use thread_flow_core::protocol::{
-    ErrorKind, Intent, MailboxInput, MailboxKind, SettingsOp, StateName, View, ViewRef,
+    ActionKind, Decision, DoerChoice, ErrorKind, Intent, MailboxInput, MailboxKind, Permission,
+    SettingsOp, StateName, View, ViewRef,
 };
 use thread_flow_core::resources::Registry;
+use thread_flow_core::runs;
+use thread_flow_core::runs::run_id;
 
 fn mailbox(id: &str, label: &str, enabled: bool) -> MailAccount {
     MailAccount {
@@ -58,6 +64,7 @@ fn message(id: &str, at: &str, body: &str) -> Message {
         at: at.to_owned(),
         body: body.to_owned(),
         attachments: vec![String::from("plan.pdf")],
+        references: Vec::new(),
     }
 }
 
@@ -71,6 +78,17 @@ fn thread(id: &str, messages: Vec<Message>) -> Thread {
         ],
         messages,
     }
+}
+
+/// Adds the "bridge" thread, one message long, to a kit's "work" mailbox.
+fn add_the_bridge(kit: &mut common::Kit) {
+    kit.mail.add(
+        "work",
+        thread(
+            "bridge",
+            vec![message("one", "2026-11-01T10:00:00Z", "the question")],
+        ),
+    );
 }
 
 #[test]
@@ -204,13 +222,7 @@ fn adding_a_mailbox_in_settings_makes_it_the_inboxs() {
     };
     assert_eq!(view.mailboxes[0].id, "work");
 
-    kit.mail.add(
-        "work",
-        thread(
-            "bridge",
-            vec![message("one", "2026-11-01T10:00:00Z", "the question")],
-        ),
-    );
+    add_the_bridge(&mut kit);
     let views = kit.show(ViewRef::Inbox);
     let Some(View::Inbox(view)) = views.first() else {
         panic!("the Inbox answers with its view, not {views:?}");
@@ -287,7 +299,7 @@ fn the_fake_mail_answers_a_test_and_keeps_the_account_it_tested() {
 
 #[test]
 fn a_fake_thread_is_found_by_its_account_and_id() {
-    let kit = kit_with(with_mailboxes(&[mailbox("work", "Work", true)]));
+    let mut kit = kit_with(with_mailboxes(&[mailbox("work", "Work", true)]));
     kit.mail.add(
         "other",
         Thread {
@@ -299,13 +311,7 @@ fn a_fake_thread_is_found_by_its_account_and_id() {
             )
         },
     );
-    kit.mail.add(
-        "work",
-        thread(
-            "bridge",
-            vec![message("one", "2026-11-01T10:00:00Z", "the question")],
-        ),
-    );
+    add_the_bridge(&mut kit);
     let opened = kit
         .mail
         .thread(&mailbox("work", "Work", true), "bridge")
@@ -457,13 +463,7 @@ fn a_thread_becomes_a_draft_card_the_person_edits_and_adds() {
 #[test]
 fn a_thread_asked_for_twice_makes_one_card() {
     let mut kit = kit_with(with_mailboxes(&[mailbox("work", "Work", true)]));
-    kit.mail.add(
-        "work",
-        thread(
-            "bridge",
-            vec![message("one", "2026-11-01T10:00:00Z", "the question")],
-        ),
-    );
+    add_the_bridge(&mut kit);
     let ask = |kit: &mut common::Kit| {
         kit.intent(Intent::FromThread {
             account: String::from("work"),
@@ -490,4 +490,250 @@ fn a_thread_that_is_not_there_makes_no_card() {
     };
     assert_eq!(failed.error, ErrorKind::MailFailed);
     assert!(kit.list().cards.is_empty());
+}
+
+// ------------------------------------------------------------- write path
+
+fn email_args(to: &[&str], subject: &str, body: &str) -> serde_json::Value {
+    serde_json::json!({ "to": to, "subject": subject, "body": body })
+}
+
+fn a_draft(to: &[&str], subject: &str, body: &str) -> Draft {
+    Draft {
+        to: to.iter().map(|one| (*one).to_owned()).collect(),
+        subject: subject.to_owned(),
+        body: body.to_owned(),
+        message_id: String::from("<1.0@thread-flow.invalid>"),
+        in_reply_to: None,
+        references: Vec::new(),
+    }
+}
+
+/// A doer source with one character free now, so a thread's card goes to it.
+fn a_character() -> Vec<Box<dyn thread_flow_core::ports::DoerSource + Send>> {
+    vec![Box::new(FakeDoers::new(vec![DoerInfo {
+        who: DoerId::Character {
+            name: String::from(common::CHARACTER),
+            model: String::from("test-model"),
+        },
+        capabilities: Vec::new(),
+        meets_every_need: true,
+        free_now: true,
+        cost: 1.0,
+    }]))]
+}
+
+/// A kit with the bridge thread and one character free, and the card the
+/// person made from it, whose run has started.
+fn a_character_at_work() -> (common::Kit, u64) {
+    let mut kit = kit_with_doers(
+        with_mailboxes(&[mailbox("work", "Work", true)]),
+        a_character(),
+    );
+    add_the_bridge(&mut kit);
+    kit.ready();
+    let card = a_card_from_a_thread(&mut kit, "work", "bridge");
+    (kit, card)
+}
+
+/// The reply the character writes: the permit's arguments and the call.
+fn the_reply() -> (serde_json::Value, Question) {
+    (
+        email_args(&["ada@example.invalid"], "Re: The bridge", "On it."),
+        Question::Email {
+            to: vec![String::from("ada@example.invalid")],
+            subject: String::from("Re: The bridge"),
+            body: String::from("On it."),
+        },
+    )
+}
+
+/// A card the person made from a thread, with the card maker stopped so the
+/// character's run can start.
+fn a_card_from_a_thread(kit: &mut common::Kit, account: &str, id: &str) -> u64 {
+    let views = kit.intent(Intent::FromThread {
+        account: account.to_owned(),
+        id: id.to_owned(),
+        request: String::from("key"),
+    });
+    let Some(View::Go {
+        view: ViewRef::Card { number },
+    }) = views.first()
+    else {
+        panic!("a thread makes a card, and goes to it: {views:?}");
+    };
+    let card = *number;
+    kit.host_says(FromHost::Settled {
+        run: runs::draft_id(card),
+        ending: Ending::Stopped,
+        spent_ms: 0,
+    });
+    kit.intent(Intent::AddDraft { card });
+    card
+}
+
+#[test]
+fn a_draft_names_its_recipients_and_its_subject() {
+    assert!(
+        a_draft(&["ada@example.invalid"], "Re: The bridge", "On it.")
+            .check()
+            .is_ok()
+    );
+    assert!(
+        a_draft(&[], "Re: The bridge", "On it.").check().is_err(),
+        "a draft with no recipient"
+    );
+    assert!(
+        a_draft(&["   "], "Re: The bridge", "On it.")
+            .check()
+            .is_err(),
+        "a recipient of spaces"
+    );
+    assert!(
+        a_draft(&["ada@example.invalid"], "Re: The bridge", "On it.\n")
+            .check()
+            .is_ok(),
+        "a body may hold a newline"
+    );
+    let long = "a".repeat(thread_flow_core::mail::ADDRESS_BYTES + 1);
+    assert!(
+        a_draft(&[&long], "Re: The bridge", "On it.")
+            .check()
+            .is_err(),
+        "a recipient past the bound"
+    );
+    let control = "ada@example.invalid\u{7}";
+    assert!(
+        a_draft(&[control], "Re: The bridge", "On it.")
+            .check()
+            .is_err(),
+        "a recipient with a control character"
+    );
+}
+
+#[test]
+fn a_card_from_a_thread_sends_a_reply_and_waits_for_its_answer() {
+    let (mut kit, card) = a_character_at_work();
+    assert_eq!(
+        kit.started()
+            .iter()
+            .filter(|run| *run == &run_id(card))
+            .count(),
+        1,
+        "the character starts on the added card"
+    );
+
+    let (args, call) = the_reply();
+    let (ask, _) = kit.propose(card, "email", args);
+    kit.decide(card, ask, Decision::Allow);
+    assert_eq!(kit.ask(card, call), Outcome::Done);
+
+    let sent = kit.mail.sent();
+    assert_eq!(sent.len(), 1, "one send");
+    assert_eq!(sent[0].0, "work");
+    assert_eq!(sent[0].1.to, vec![String::from("ada@example.invalid")]);
+    assert_eq!(sent[0].1.subject, "Re: The bridge");
+    assert_eq!(sent[0].1.in_reply_to, Some(String::from("one")));
+    assert_eq!(sent[0].1.references, vec![String::from("one")]);
+
+    // The card keeps the send, and waits on the reply it has not had.
+    let view = kit.card(card);
+    assert!(view.waiting, "the card waits on external");
+    let stood = view.state;
+
+    // The run's end does not report the card done while it waits.
+    kit.settle_done(card, "the reply is sent");
+    let view = kit.card(card);
+    assert!(view.waiting, "still waiting");
+    assert_eq!(view.state, stood, "the card stays as it stood");
+}
+
+#[test]
+fn a_card_that_did_not_come_from_a_thread_refuses_to_email() {
+    // The card's run holds the email tool, so the core's own guard refuses
+    // the call rather than the run's grant.
+    let mut settings = settings();
+    settings.tools.push(Tool::Email);
+    settings.permissions = Permissions::none().with(ActionKind::Send, Permission::Alone);
+    let mut kit = kit_with(settings);
+    kit.ready();
+    let card = kit.new_card("do the work", DoerChoice::Character, &[]);
+    let (args, call) = the_reply();
+    assert_eq!(
+        kit.permit(card, "email", args),
+        Outcome::Allowed,
+        "the run holds the email tool, so the call is granted"
+    );
+    let outcome = kit.ask(card, call);
+    match outcome {
+        Outcome::Failed { error, text } => {
+            assert_eq!(error, HostError::Never);
+            assert!(text.contains("did not come from an email thread"), "{text}");
+        }
+        other => panic!("refused, not {other:?}"),
+    }
+    assert!(kit.mail.sent().is_empty(), "nothing is sent");
+}
+
+#[test]
+fn the_person_saying_no_sends_nothing() {
+    let (mut kit, card) = a_character_at_work();
+    let (args, call) = the_reply();
+    let (ask, _) = kit.propose(card, "email", args);
+    kit.decide(card, ask, Decision::Refuse);
+    let outcome = kit.ask(card, call);
+    assert_eq!(
+        outcome,
+        Outcome::Failed {
+            error: HostError::Never,
+            text: String::from("no permission was given for this step"),
+        }
+    );
+    assert!(kit.mail.sent().is_empty(), "nothing is sent");
+}
+
+#[test]
+fn a_reply_answers_the_send_and_starts_the_character_again() {
+    let (mut kit, card) = a_character_at_work();
+    let (args, call) = the_reply();
+    let (ask, _) = kit.propose(card, "email", args);
+    kit.decide(card, ask, Decision::Allow);
+    kit.ask(card, call);
+    kit.settle_done(card, "the reply is sent");
+    let sent = kit.mail.sent()[0].1.message_id.clone();
+    let before = kit
+        .started()
+        .iter()
+        .filter(|run| *run == &run_id(card))
+        .count();
+
+    kit.mail
+        .reply(
+            "work",
+            "bridge",
+            Message {
+                id: String::from("two"),
+                from: String::from("ada@example.invalid"),
+                to: vec![String::from("grace@example.invalid")],
+                subject: String::from("Re: The bridge"),
+                at: String::from("2026-11-02T10:00:00Z"),
+                body: String::from("thanks, that works"),
+                attachments: Vec::new(),
+                references: vec![sent],
+            },
+        )
+        .expect("the reply arrives");
+    kit.show(ViewRef::Inbox);
+
+    let view = kit.card(card);
+    assert!(!view.waiting, "the reply answers the send");
+    let after = kit
+        .started()
+        .iter()
+        .filter(|run| *run == &run_id(card))
+        .count();
+    assert_eq!(after, before + 1, "the character starts again");
+    let prompt = kit.prompt(card);
+    assert!(prompt.contains("A reply arrived in the thread"), "{prompt}");
+    assert!(prompt.contains("thanks, that works"), "{prompt}");
 }

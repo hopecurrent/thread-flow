@@ -43,6 +43,8 @@ pub enum Tool {
     Write,
     /// Send a message to someone, through Banty.
     Tell,
+    /// Send an email reply in the thread a card came from.
+    Email,
     /// List a folder in the working folder.
     Ls,
     /// Find files by a glob pattern.
@@ -71,6 +73,7 @@ impl Tool {
             Tool::Edit => "edit",
             Tool::Write => "write",
             Tool::Tell => "tell",
+            Tool::Email => "email",
             Tool::Ls => "ls",
             Tool::Find => "find",
             Tool::Grep => "grep",
@@ -90,6 +93,7 @@ impl Tool {
             "edit" => Some(Tool::Edit),
             "write" => Some(Tool::Write),
             "tell" => Some(Tool::Tell),
+            "email" => Some(Tool::Email),
             "ls" => Some(Tool::Ls),
             "find" => Some(Tool::Find),
             "grep" => Some(Tool::Grep),
@@ -279,6 +283,15 @@ pub enum Question {
         to: String,
         /// The message.
         text: String,
+    },
+    /// Send an email reply in the thread the card came from.
+    Email {
+        /// Who to, one or more addresses.
+        to: Vec<String>,
+        /// The subject.
+        subject: String,
+        /// The text body.
+        body: String,
     },
     /// The card maker sets what it has of the draft. Each field given
     /// replaces what the draft held.

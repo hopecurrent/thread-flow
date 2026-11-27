@@ -87,6 +87,7 @@ fn card_view() -> CardView {
         attention: AttentionView::default(),
         parts: Vec::new(),
         asked: None,
+        waiting: false,
     }
 }
 

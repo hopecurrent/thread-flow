@@ -145,4 +145,9 @@ parts: Array<CardLink>,
 /**
  * The question its character stopped on, until the person answers it.
  */
-asked?: string, };
+asked?: string, 
+/**
+ * Whether the card waits for a reply from outside, as an email it sent
+ * and no answer has come for.
+ */
+waiting?: boolean, };

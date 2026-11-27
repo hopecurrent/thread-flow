@@ -250,7 +250,8 @@
       "check": "Thread Flow",
       "fault": "Went wrong",
       "explanation": "Explanation"
-    }
+    },
+    "waiting": "Waiting for a reply from outside. The card goes on when one arrives."
   },
   "new": {
     "heading": "New card",

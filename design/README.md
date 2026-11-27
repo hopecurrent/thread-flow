@@ -15,8 +15,9 @@ required behaviour; `specs/` does.
 
 Seed, 2026-11-26. The first refactor is built: the resource registry, provider profiles,
 character templates and clones, the cast and its roles, the Settings screen, the email read path,
-and making a card from a thread. The email write path, the assignment ledger, artifacts, and
-external agents are not built.
+making a card from a thread, and the email write path up to Maildir sending, reply matching, and
+the waiting-on-external state. The assignment ledger, artifacts, SMTP sending, and external
+agents are not built.
 
 ## Rules
 

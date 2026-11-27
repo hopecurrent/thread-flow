@@ -651,6 +651,7 @@ export function card(view: CardView, send: Send, request: string): VNode {
     h("h1", {}, view.what),
     view.owed && h("p", {}, h("strong", { class: "owed" }, S.owed[view.owed])),
     asked(view, send, request),
+    view.waiting && h("p", { class: "quiet" }, S.card.waiting),
     failed(view, send),
     brief(view),
     needs(view),

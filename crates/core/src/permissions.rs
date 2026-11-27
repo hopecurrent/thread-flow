@@ -154,7 +154,7 @@ pub struct Checked {
 pub fn kind_of(tool: &str) -> Option<ActionKind> {
     match tool {
         "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" => Some(ActionKind::ChangeFile),
-        "tell" => Some(ActionKind::Send),
+        "tell" | "email" => Some(ActionKind::Send),
         _ => None,
     }
 }
@@ -210,7 +210,19 @@ pub fn check(
         ("path", None | Some("")) if looks_in_a_folder(tool) => ".",
         (_, found) => found.unwrap_or(""),
     };
+    // An email's recipients are a list, and the person reads them joined.
+    let recipients = || match args.get("to") {
+        Some(Value::Array(list)) => list
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
+        _ => text("to").to_owned(),
+    };
     let summary = match action {
+        ActionKind::Send if tool == "email" => {
+            format!("{tool} {}: {}", recipients(), text("subject"))
+        }
         ActionKind::Send => format!("{tool} {}: {}", text("to"), text("text")),
         _ => format!("{tool} {}", text("path")),
     };
@@ -218,6 +230,9 @@ pub fn check(
     // what the person is shown, with nothing in it that hides or reorders
     // what they read. A call that does not is never proposed.
     let shown = match action {
+        ActionKind::Send if tool == "email" => showable(&recipients(), NAME_BYTES, Lines::One)
+            .and_then(|()| showable(text("subject"), LIMITS.text_bytes, Lines::One))
+            .and_then(|()| showable(text("body"), LIMITS.text_bytes, Lines::Many)),
         ActionKind::Send => showable(text("to"), NAME_BYTES, Lines::One)
             .and_then(|()| showable(text("text"), LIMITS.text_bytes, Lines::Many)),
         _ => showable(text("path"), LIMITS.text_bytes, Lines::One),

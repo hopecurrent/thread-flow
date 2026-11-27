@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Proprietary
 //! The mail channel: Maildir and IMAP read into the core's normalized thread
-//! and message records (`specs/07-channels.md`, ADR 0002). Read only.
+//! and message records, and a Maildir account sends into its sent folder
+//! (`specs/07-channels.md`, ADR 0002).
 
 use imap::types::Flag;
 use mail_parser::MessageParser;
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
-use thread_flow_core::mail::{Mail, MailAccount, MailKind, Message, Thread, ThreadSummary};
+use thread_flow_core::mail::{Draft, Mail, MailAccount, MailKind, Message, Thread, ThreadSummary};
 
 /// The mail port over the accounts the person connected.
 #[derive(Debug, Default)]
@@ -40,6 +41,16 @@ impl Mail for Mailboxes {
             return Err(format!("there is no thread {id}"));
         }
         Ok(thread_of(id, group))
+    }
+
+    fn send(&self, account: &MailAccount, draft: &Draft) -> Result<String, String> {
+        draft.check()?;
+        match account.kind {
+            MailKind::Maildir => send_maildir(account, draft),
+            MailKind::Imap => Err(String::from(
+                "sending over IMAP is not built yet: this mailbox can be read only",
+            )),
+        }
     }
 
     fn test(&self, account: &MailAccount) -> Result<String, String> {
@@ -75,6 +86,52 @@ struct Parsed {
     at: String,
     unread: bool,
     message: Message,
+}
+
+/// Writes one draft into the account's sent folder, a Maildir beside the
+/// mailbox's own, and answers the message id it wrote.
+fn send_maildir(account: &MailAccount, draft: &Draft) -> Result<String, String> {
+    let path = account.path.as_deref().unwrap_or_default();
+    let sent = Path::new(path).join("sent");
+    for folder in ["new", "cur", "tmp"] {
+        let at = sent.join(folder);
+        fs::create_dir_all(&at)
+            .map_err(|err| format!("the sent folder {}: {err}", at.display()))?;
+    }
+    let now = chrono::Utc::now();
+    let stamp = now.timestamp_nanos_opt().unwrap_or_default();
+    let name = format!("{stamp}.{}.thread-flow", std::process::id());
+    let at = sent.join("new").join(&name);
+    let text = message_text(account, draft, &now);
+    fs::write(&at, text).map_err(|err| format!("the sent message {}: {err}", at.display()))?;
+    Ok(draft.message_id.clone())
+}
+
+/// The message as an RFC 5322 text: the headers the draft carries and its
+/// plain text body.
+fn message_text(
+    account: &MailAccount,
+    draft: &Draft,
+    now: &chrono::DateTime<chrono::Utc>,
+) -> String {
+    let mut text = String::new();
+    text.push_str(&format!("From: {}\n", account.address));
+    text.push_str(&format!("To: {}\n", draft.to.join(", ")));
+    text.push_str(&format!("Subject: {}\n", draft.subject));
+    text.push_str(&format!("Date: {}\n", now.to_rfc2822()));
+    text.push_str(&format!("Message-ID: {}\n", draft.message_id));
+    if let Some(parent) = &draft.in_reply_to {
+        text.push_str(&format!("In-Reply-To: {parent}\n"));
+    }
+    if !draft.references.is_empty() {
+        text.push_str(&format!("References: {}\n", draft.references.join(" ")));
+    }
+    text.push_str("MIME-Version: 1.0\n");
+    text.push_str("Content-Type: text/plain; charset=utf-8\n");
+    text.push_str("Content-Transfer-Encoding: 8bit\n");
+    text.push('\n');
+    text.push_str(&draft.body);
+    text
 }
 
 fn maildir(account: &MailAccount) -> Result<Vec<Parsed>, String> {
@@ -215,8 +272,24 @@ fn parse(raw: &[u8], name: &str, unread: bool) -> Option<Parsed> {
             at,
             body,
             attachments,
+            references: references_of(&message),
         },
     })
+}
+
+fn references_of(message: &mail_parser::Message<'_>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for list in [message.references(), message.in_reply_to()]
+        .into_iter()
+        .flatten()
+    {
+        for id in list.iter() {
+            if !out.iter().any(|one| one == id) {
+                out.push(id.to_owned());
+            }
+        }
+    }
+    out
 }
 
 fn addresses(

@@ -26,6 +26,7 @@ import {
   cardExplaining,
   cardLinks,
   cardPerson,
+  cardWaiting,
   cardYesToWork,
 } from "./views.ts";
 
@@ -537,4 +538,18 @@ test("a card maker's tool call and its result stay out of the talk", () => {
   };
   assert.equal(times(plain(made), read.text), 0);
   assert.equal(times(plain(made), result.text), 0);
+});
+
+test("a card that waits on a reply from outside says so", () => {
+  const drawn = plain(cardWaiting);
+  const line = byTag(drawn, "p").find((node) => textOf(node) === S.card.waiting);
+  assert.ok(line, "the waiting line is drawn");
+  assert.equal(line.attrs.class, "quiet");
+  assert.equal(times(drawn, S.card.waiting), 1, "written once");
+});
+
+test("a card that does not wait says nothing about waiting", () => {
+  for (const view of [cardYesToWork, cardPerson, cardCharacterRunning]) {
+    assert.equal(times(plain(view), S.card.waiting), 0);
+  }
 });

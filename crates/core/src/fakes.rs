@@ -733,6 +733,7 @@ impl crate::ports::ProviderProbe for FakeProbe {
 pub struct FakeMail {
     threads: Arc<Mutex<Vec<(String, crate::mail::Thread)>>>,
     tested: Arc<Mutex<Vec<String>>>,
+    sent: Arc<Mutex<Vec<(String, crate::mail::Draft)>>>,
 }
 
 impl FakeMail {
@@ -757,6 +758,38 @@ impl FakeMail {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
+    }
+
+    /// The drafts sent so far, as the account's id and the draft.
+    #[must_use]
+    pub fn sent(&self) -> Vec<(String, crate::mail::Draft)> {
+        self.sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Adds one message to a thread, as a reply that arrived.
+    ///
+    /// # Errors
+    ///
+    /// Words when the account or the thread is not there.
+    pub fn reply(
+        &self,
+        account: &str,
+        id: &str,
+        message: crate::mail::Message,
+    ) -> Result<(), String> {
+        let mut threads = self
+            .threads
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let found = threads
+            .iter_mut()
+            .find(|(account_id, thread)| account_id == account && thread.id == id)
+            .ok_or_else(|| format!("the fake mailbox {account} has no thread {id}"))?;
+        found.1.messages.push(message);
+        Ok(())
     }
 }
 
@@ -807,5 +840,18 @@ impl crate::mail::Mail for FakeMail {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(account.id.clone());
         Ok(String::from("the fake mailbox answered"))
+    }
+
+    fn send(
+        &self,
+        account: &crate::mail::MailAccount,
+        draft: &crate::mail::Draft,
+    ) -> Result<String, String> {
+        draft.check()?;
+        self.sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((account.id.clone(), draft.clone()));
+        Ok(draft.message_id.clone())
     }
 }

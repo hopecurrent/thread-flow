@@ -1173,6 +1173,10 @@ pub struct CardView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub asked: Option<String>,
+    /// Whether the card waits for a reply from outside, as an email it sent
+    /// and no answer has come for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
 }
 
 /// A draft as the card maker and the person are shaping it. The

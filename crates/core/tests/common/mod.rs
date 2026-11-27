@@ -445,7 +445,25 @@ pub fn kit_with_source(settings: Settings, source: Box<dyn Source + Send>) -> Ki
     kit_from(settings, &[], source)
 }
 
+/// A core with these settings and these doer sources, over an empty store.
+pub fn kit_with_doers(
+    settings: Settings,
+    doers: Vec<Box<dyn thread_flow_core::ports::DoerSource + Send>>,
+) -> Kit {
+    let folder = settings.folder.clone();
+    kit_from_doers(settings, &[], Box::new(InPlace::new(folder)), doers)
+}
+
 fn kit_from(settings: Settings, entries: &[Entry], source: Box<dyn Source + Send>) -> Kit {
+    kit_from_doers(settings, entries, source, Vec::new())
+}
+
+fn kit_from_doers(
+    settings: Settings,
+    entries: &[Entry],
+    source: Box<dyn Source + Send>,
+    doers: Vec<Box<dyn thread_flow_core::ports::DoerSource + Send>>,
+) -> Kit {
     let store = SharedStore::holding(entries);
     let clock = Arc::new(FixedClock::at_the_first_build());
     let files = MemoryFiles::new();
@@ -462,7 +480,7 @@ fn kit_from(settings: Settings, entries: &[Entry], source: Box<dyn Source + Send
         host: Box::new(host.clone()),
         source,
         runner: Box::new(runner.clone()),
-        doers: Vec::new(),
+        doers,
         probe: Box::new(FakeProbe::new()),
         mail: Box::new(mail.clone()),
     };

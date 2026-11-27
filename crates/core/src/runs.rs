@@ -111,6 +111,8 @@ pub enum Step {
     Write,
     /// Sending a message through Banty.
     Tell,
+    /// Sending an email reply in the card's thread.
+    Email,
 }
 
 /// How long a grant lasts.
@@ -130,6 +132,7 @@ pub fn steps_of(tool: &str) -> &'static [Step] {
         "read" | "ls" | "find" | "grep" => &[Step::Read],
         "edit" | "write" | "run" => &[Step::Read, Step::Write],
         "tell" => &[Step::Tell],
+        "email" => &[Step::Email],
         _ => &[],
     }
 }

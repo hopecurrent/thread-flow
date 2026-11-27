@@ -7,12 +7,13 @@
 
 use crate::cards::{self, Board, Session};
 use crate::context;
+use crate::drafts::SentRef;
 use crate::drafts::{self, Fields, Notes};
 use crate::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
     Tool,
 };
-use crate::mail::{Mail, MailAccount};
+use crate::mail::{Draft, Mail, MailAccount};
 use crate::permissions::{self, Lines, Permissions};
 use crate::ports::{
     Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, ProviderProbe, Runner, Slots,
@@ -299,6 +300,20 @@ fn device(error: &io::Error) -> Outcome {
 /// length comes first, so no other name and text make the same binding.
 fn told(to: &str, text: &str) -> String {
     format!("{}\n{to}\n{text}", to.len())
+}
+
+/// The message id the core gives a draft it sends: unique enough for one
+/// mailbox, and the card it belongs to.
+fn message_id(now: std::time::SystemTime, card: u64) -> String {
+    let nanos = now
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_nanos())
+        .unwrap_or_default();
+    format!("<{nanos}.{card}@thread-flow.invalid>")
+}
+
+fn emailed(to: &[String], subject: &str, body: &str) -> String {
+    format!("{}\n{}\n{subject}\n{body}", to.join(", "), subject.len())
 }
 
 fn explain_failed(why: &str) -> View {
@@ -1071,7 +1086,7 @@ impl Core {
         // The answer stands recorded, so the ask is over even when the run
         // cannot begin: the card starts when it can, and its first message
         // keeps what was said.
-        self.start_with(&mut board, id, Going::FromAnAnswer)?;
+        self.start_with(&mut board, id, Going::FromAnAnswer, None)?;
         self.remember(request, card);
         self.view(&ViewRef::Card { number: card })
     }
@@ -1159,7 +1174,18 @@ impl Core {
         };
         let number = cards::draft(self.store.as_mut(), now, &title)?;
         // A card the core has just made has no session to read.
-        self.cards.insert(number, CardState::default());
+        let last = thread
+            .messages
+            .last()
+            .map_or_else(String::new, |message| message.id.clone());
+        let mut state = CardState::default();
+        state.notes.thread = Some(crate::drafts::ThreadRef {
+            account: account.to_owned(),
+            id: id.to_owned(),
+            last,
+        });
+        self.cards.insert(number, state);
+        self.write_notes(number);
         // The card stands whether or not the card maker could start: with no
         // model, or a host that is down, the person still edits and adds it.
         drop(self.start_card_maker(number, &crate::mail::prompt_for(&thread)));
@@ -1296,7 +1322,18 @@ impl Core {
             cards::fan_out(self.store.as_mut(), now, id, &parts, &doers)?;
         }
         self.stop_card_maker(card);
-        self.card_mut(card).notes = Notes::default();
+        // The card's thread and sends outlive the draft: the character answers
+        // in the thread the card came from.
+        let thread = self.card(card).and_then(|state| state.notes.thread.clone());
+        let sent = self
+            .card(card)
+            .map(|state| state.notes.sent.clone())
+            .unwrap_or_default();
+        self.card_mut(card).notes = Notes {
+            thread,
+            sent,
+            ..Notes::default()
+        };
         self.write_notes(card);
         Ok(())
     }
@@ -1375,7 +1412,7 @@ impl Core {
             // The help shows no card, so a broken store does not stop it.
             return Ok(self.help());
         }
-        let board = cards::load(self.store.as_ref())?;
+        let mut board = cards::load(self.store.as_ref())?;
         // What each card waits on comes back from its session before any view
         // reads the card's state.
         self.resume_asks(&board);
@@ -1403,6 +1440,7 @@ impl Core {
                     explaining: self
                         .card(*number)
                         .is_some_and(|state| state.explaining.is_some()),
+                    waiting: self.card(*number).is_some_and(|state| state.notes.waits()),
                     draft: board
                         .graph
                         .task(id)
@@ -1431,7 +1469,7 @@ impl Core {
                 View::New(form)
             }
             ViewRef::Settings => View::Settings(self.settings_view(&board)),
-            ViewRef::Inbox => View::Inbox(self.inbox(&board)?),
+            ViewRef::Inbox => View::Inbox(self.inbox(&mut board)?),
             ViewRef::Thread { account, id } => View::Thread(Box::new(self.thread(account, id)?)),
             ViewRef::Status => {
                 let mut status = cards::status(
@@ -1450,7 +1488,7 @@ impl Core {
 
     /// Every enabled mailbox's threads, latest first, with the mailboxes the
     /// Settings view lists.
-    fn inbox(&self, board: &cards::Board) -> Result<InboxView, Failed> {
+    fn inbox(&mut self, board: &mut cards::Board) -> Result<InboxView, Failed> {
         let attention = self.attention(board);
         let registry = self
             .settings
@@ -1458,8 +1496,15 @@ impl Core {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let mailboxes = crate::settings::view(&registry, attention.clone()).mailboxes;
+        let enabled: Vec<MailAccount> = registry
+            .mailboxes()
+            .iter()
+            .filter(|one| one.enabled)
+            .cloned()
+            .collect();
+        drop(registry);
         let mut threads = Vec::new();
-        for account in registry.mailboxes().iter().filter(|one| one.enabled) {
+        for account in &enabled {
             let listed = self.mail.threads(account).map_err(|text| {
                 failed(
                     ErrorKind::MailFailed,
@@ -1479,11 +1524,62 @@ impl Core {
             }
         }
         threads.sort_by(|a, b| b.at.cmp(&a.at));
+        self.match_replies(board)?;
         Ok(InboxView {
             mailboxes,
             threads,
             attention,
         })
+    }
+
+    /// Looks for a reply to each send the cards keep, and starts the character
+    /// again on each card a reply answers (`specs/07-channels.md`, section 2.5).
+    fn match_replies(&mut self, board: &mut cards::Board) -> Result<(), Failed> {
+        for id in board.graph.ids() {
+            let card = id.number();
+            let Some(state) = self.card(card) else {
+                continue;
+            };
+            let Some(thread) = state.notes.thread.clone() else {
+                continue;
+            };
+            let waiting: Vec<SentRef> = state.notes.waiting().cloned().collect();
+            if waiting.is_empty() {
+                continue;
+            }
+            let Ok(mailbox) = self.mailbox_of(&thread.account) else {
+                continue;
+            };
+            let Ok(read) = self.mail.thread(&mailbox, &thread.id) else {
+                continue;
+            };
+            for message in read.messages {
+                let Some(sent) = waiting
+                    .iter()
+                    .find(|sent| message.references.contains(&sent.message_id))
+                else {
+                    continue;
+                };
+                let state = self.card_mut(card);
+                if let Some(send) = state
+                    .notes
+                    .sent
+                    .iter_mut()
+                    .find(|send| send.message_id == sent.message_id)
+                {
+                    send.replied = Some(message.id.clone());
+                }
+                self.write_notes(card);
+                if self.run(card).is_none() {
+                    let said = format!(
+                        "A reply arrived in the thread:\n\nFrom: {}\nSubject: {}\n\n{}",
+                        message.from, message.subject, message.body
+                    );
+                    drop(self.start_with(board, id, Going::On, Some(&said)));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// One of the person's enabled mailboxes, or the failure that says it is
@@ -1661,6 +1757,14 @@ impl Core {
         {
             return false;
         }
+        // A card that sent a message waits on its reply, and the reply starts
+        // the run (`specs/07-channels.md`, `MAIL-wait`).
+        if self
+            .card(id.number())
+            .is_some_and(|state| state.notes.waits())
+        {
+            return false;
+        }
         Self::is_a_characters_card(board, id)
     }
 
@@ -1707,13 +1811,19 @@ impl Core {
     }
 
     fn start(&mut self, board: &mut Board, id: TaskId) -> Result<(), Failed> {
-        self.start_with(board, id, Going::On)
+        self.start_with(board, id, Going::On, None)
     }
 
     /// Starts a character on a card: the first message is the card's context
     /// and what the doer and the person already said to each other, and it says
     /// to go on when the person has just answered a question.
-    fn start_with(&mut self, board: &mut Board, id: TaskId, going: Going) -> Result<(), Failed> {
+    fn start_with(
+        &mut self,
+        board: &mut Board,
+        id: TaskId,
+        going: Going,
+        said: Option<&str>,
+    ) -> Result<(), Failed> {
         let card = id.number();
         let entries =
             sessions::entries(self.files.as_ref(), &self.settings.data, card).map_err(|err| {
@@ -1737,6 +1847,10 @@ impl Core {
         if going == Going::FromAnAnswer {
             prompt.push_str(context::GO_ON);
         }
+        if let Some(said) = said {
+            prompt.push_str("\n\n");
+            prompt.push_str(said);
+        }
         let Doer::Character { model: name } = task.doer().clone() else {
             return Ok(());
         };
@@ -1748,6 +1862,9 @@ impl Core {
             .unwrap_or_else(PoisonError::into_inner)
             .characters()
             .is_empty();
+        let from_a_thread = self
+            .card(id.number())
+            .is_some_and(|state| state.notes.thread.is_some());
         let (model, system, tools, permissions) = match character {
             Some(one) if one.enabled => (
                 Model {
@@ -1759,6 +1876,9 @@ impl Core {
                     let mut tools = one.tools;
                     if !tools.contains(&Tool::Ask) {
                         tools.push(Tool::Ask);
+                    }
+                    if from_a_thread && !tools.contains(&Tool::Email) {
+                        tools.push(Tool::Email);
                     }
                     tools
                 },
@@ -1784,6 +1904,9 @@ impl Core {
                         let mut tools = self.settings.tools.clone();
                         if !tools.contains(&Tool::Ask) {
                             tools.push(Tool::Ask);
+                        }
+                        if from_a_thread && !tools.contains(&Tool::Email) {
+                            tools.push(Tool::Email);
                         }
                         tools
                     },
@@ -2365,6 +2488,14 @@ impl Core {
             // until the person answers.
             return Ok(());
         }
+        if matches!(ending, Ending::Done { .. }) {
+            // A card that sent a message and waits for its answer is not
+            // done: the character finished its turn, and the reply comes
+            // later. The card stays as it stood, and the view says it waits.
+            if self.card(card).is_some_and(|state| state.notes.waits()) {
+                return Ok(());
+            }
+        }
         let change = match ending {
             Ending::Done { text } => {
                 let text = cut(text.trim(), LIMITS.text_bytes);
@@ -2518,6 +2649,60 @@ impl Core {
                     Err(err) => refused(HostError::Device, &err.to_string()),
                 })
             }
+            Question::Email { to, subject, body } => Some(self.email(card, &to, &subject, &body)),
+        }
+    }
+
+    /// The `email` tool: sends a reply in the thread the card came from. The
+    /// person's yes to the proposal is the run's grant, as for `tell`.
+    fn email(&mut self, card: u64, to: &[String], subject: &str, body: &str) -> Outcome {
+        if !self
+            .run_mut(card)
+            .is_some_and(|run| run.take_for(Step::Email, &emailed(to, subject, body)))
+        {
+            return refused(HostError::Never, "no permission was given for this step");
+        }
+        let shown = permissions::showable(&to.join(", "), NAME_BYTES, Lines::One)
+            .and_then(|()| permissions::showable(subject, LIMITS.text_bytes, Lines::One))
+            .and_then(|()| permissions::showable(body, LIMITS.text_bytes, Lines::Many));
+        if let Err(why) = shown {
+            return refused(HostError::TooLarge, &why);
+        }
+        let thread = self.card(card).and_then(|state| state.notes.thread.clone());
+        let Some(thread) = thread else {
+            return refused(
+                HostError::Never,
+                "this card did not come from an email thread",
+            );
+        };
+        let mailbox = match self.mailbox_of(&thread.account) {
+            Ok(mailbox) => mailbox,
+            Err(failed) => return refused(HostError::Never, &failed.text),
+        };
+        let now = self.clock.now();
+        let draft = Draft {
+            to: to.to_vec(),
+            subject: subject.to_owned(),
+            body: body.to_owned(),
+            message_id: message_id(now, card),
+            in_reply_to: Some(thread.last.clone()),
+            references: vec![thread.last.clone()],
+        };
+        match self.mail.send(&mailbox, &draft) {
+            Ok(sent) => {
+                let at = sessions::rfc3339(now);
+                let state = self.card_mut(card);
+                state.notes.sent.push(SentRef {
+                    message_id: sent,
+                    account: thread.account.clone(),
+                    thread: thread.id,
+                    at,
+                    replied: None,
+                });
+                self.write_notes(card);
+                Outcome::Done
+            }
+            Err(err) => refused(HostError::Device, &err),
         }
     }
 
@@ -2741,7 +2926,7 @@ impl Core {
         };
         let place = match step {
             Step::Write => self.source.write_place(card, rel),
-            Step::Read | Step::Tell => self.source.read_place(card, rel),
+            Step::Read | Step::Tell | Step::Email => self.source.read_place(card, rel),
         };
         match place {
             Ok(place) => act(self.files.as_mut(), &place).unwrap_or_else(|err| device(&err)),
@@ -2760,6 +2945,19 @@ impl Core {
         };
         if tool == "tell" {
             return told(text("to"), text("text"));
+        }
+        if tool == "email" {
+            let to: Vec<String> = args
+                .get("to")
+                .and_then(serde_json::Value::as_array)
+                .map(|list| {
+                    list.iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            return emailed(&to, text("subject"), text("body"));
         }
         permissions::inside(self.files.as_ref(), &self.settings.folder, text("path"))
             .map(|real| real.display().to_string())

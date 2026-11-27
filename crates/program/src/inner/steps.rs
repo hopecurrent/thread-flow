@@ -62,6 +62,10 @@ fn purpose(tool: Tool) -> &'static str {
             "Send a message to another person, through Banty. It reaches other people only: it \
              never answers the person, and this is not how to end your turn."
         }
+        Tool::Email => {
+            "Reply in the email thread this card came from. Give the recipients, the subject, and \
+             the body. The person decides whether it is sent."
+        }
         Tool::Ls => "List a folder in the working folder.",
         Tool::Find => "Find files by a glob pattern.",
         Tool::Grep => "Search the files' text for a pattern.",
@@ -103,6 +107,19 @@ fn schema(tool: Tool) -> Value {
         Tool::Run => json!({"type": "object",
             "properties": {"name": {"type": "string", "description": "One of the card's local scripts."}},
             "required": ["name"]}),
+        Tool::Email => json!({
+            "type": "object",
+            "properties": {
+                "to": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "The recipients' email addresses."
+                },
+                "subject": { "type": "string", "description": "The subject line." },
+                "body": { "type": "string", "description": "The body of the reply." }
+            },
+            "required": ["to", "subject", "body"]
+        }),
         Tool::Tell => json!({"type": "object",
             "properties": {"to": {"type": "string",
                                "description": "Another person, never the person you work for."},
@@ -175,6 +192,20 @@ pub async fn call(edges: &dyn Edges, cwd: &Path, name: &str, args: &Value) -> (S
         "tell" => Question::Tell {
             to: text("to"),
             text: text("text"),
+        },
+        "email" => Question::Email {
+            to: args
+                .get("to")
+                .and_then(Value::as_array)
+                .map(|to| {
+                    to.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            subject: text("subject"),
+            body: text("body"),
         },
         "draft" => {
             let needs = match needs(args) {

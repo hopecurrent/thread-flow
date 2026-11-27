@@ -1,0 +1,59 @@
+{
+  "kind": "card",
+  "number": 6,
+  "what": "Reply to the bridge thread",
+  "state": "promised",
+  "doer": {
+    "kind": "character",
+    "name": "Rowan"
+  },
+  "requester": {
+    "kind": "person"
+  },
+  "result": "",
+  "added": "2026-11-20T09:15:00Z",
+  "lineage": [],
+  "waits_on": [],
+  "waited_by": [],
+  "owed": "yes-to-work",
+  "ready": "ready",
+  "actions": [],
+  "reporting": "none",
+  "run": "idle",
+  "proposals": [],
+  "scripts": [],
+  "log": [
+    {
+      "writer": "person",
+      "text": "Check the minutes against the recording."
+    },
+    {
+      "writer": "character",
+      "text": "Done. Two names corrected."
+    }
+  ],
+  "log_more": 0,
+  "explaining": false,
+  "history": [
+    {
+      "at": "2026-11-19T09:00:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "added"
+      },
+      "doer_event": false
+    }
+  ],
+  "history_more": 0,
+  "brief": "",
+  "needs": [],
+  "attention": {
+    "rows": [],
+    "working": 0,
+    "more": 0
+  },
+  "parts": [],
+  "waiting": true
+}

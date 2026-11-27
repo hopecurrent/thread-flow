@@ -103,6 +103,61 @@ pub struct Message {
     pub body: String,
     /// Its attachments, by name.
     pub attachments: Vec<String>,
+    /// The message ids its `References` and `In-Reply-To` headers name, so a
+    /// reply can be matched to the message it answers.
+    #[serde(default)]
+    pub references: Vec<String>,
+}
+
+/// One reply a character wrote, ready to send.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Draft {
+    /// The recipients.
+    pub to: Vec<String>,
+    /// The subject.
+    pub subject: String,
+    /// The text body.
+    pub body: String,
+    /// The message id the core generated for it.
+    pub message_id: String,
+    /// The message id it answers, when it answers one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_reply_to: Option<String>,
+    /// The thread's message ids, oldest first, for the `References` header.
+    #[serde(default)]
+    pub references: Vec<String>,
+}
+
+impl Draft {
+    /// Checks the draft's shape.
+    ///
+    /// # Errors
+    ///
+    /// One sentence for the first part that does not fit.
+    pub fn check(&self) -> Result<(), String> {
+        if self.to.is_empty() {
+            return Err(String::from("a draft needs at least one recipient"));
+        }
+        for to in &self.to {
+            if to.trim().is_empty() || to.len() > ADDRESS_BYTES || to.chars().any(char::is_control)
+            {
+                return Err(String::from(
+                    "a recipient is empty, too long, or holds a control character",
+                ));
+            }
+        }
+        if self.subject.len() > SUBJECT_BYTES || self.subject.chars().any(char::is_control) {
+            return Err(String::from(
+                "a subject is too long or holds a control character",
+            ));
+        }
+        if self.message_id.trim().is_empty() || self.message_id.chars().any(char::is_control) {
+            return Err(String::from(
+                "a message id is empty or holds a control character",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// The mail port: an adapter reads the person's mailbox.
@@ -127,6 +182,13 @@ pub trait Mail: Send + Sync {
     ///
     /// Words for an account that cannot be reached.
     fn test(&self, account: &MailAccount) -> Result<String, String>;
+
+    /// Sends one draft and answers the message id it sent.
+    ///
+    /// # Errors
+    ///
+    /// Words for an account that cannot send, or a draft that does not fit.
+    fn send(&self, account: &MailAccount, draft: &Draft) -> Result<String, String>;
 }
 
 impl MailAccount {

@@ -15,9 +15,11 @@ Email is the first channel. One mailbox account is a resource the person owns, a
 [`specs/06-resources.md`](06-resources.md) defines resources. The mail port reads an account into
 one normalized thread and message shape, so no screen depends on Maildir or IMAP.
 
-The first release reads. It does not draft, send, or watch a mailbox. A person adds a mailbox in
-Settings, opens the Inbox, and reads one thread. From a thread, the person can make a card: the
-card maker reads the thread and drafts the work, and the person edits and adds the card.
+The first release reads, and answers. A person adds a mailbox in Settings, opens the Inbox, and
+reads one thread. From a thread, the person can make a card: the card maker reads the thread and
+drafts the work, and the person edits and adds the card. The character that does the card may
+write a reply. Sending is proposed by default: the person approves it, the adapter sends it, and
+the card waits for an answer. A reply that names the sent message resumes the card.
 
 ## 1. Words
 
@@ -35,6 +37,12 @@ follow.
 | Inbox | the view of every enabled mailbox's threads |
 | unread | a thread whose latest message the mailbox marks unseen |
 | thread to task | the action that makes a draft card from one thread's messages |
+| draft | one reply a character wrote: its recipients, subject, body, and the message it answers |
+| send | the mail port's one write: it hands one draft to the account |
+| sent folder | the Maildir folder a Maildir account's sent messages go to |
+| sent message | one message a send wrote, named by the message id the core generated |
+| waiting on external | a card whose send no reply has answered yet |
+| reply | a message whose references name a sent message |
 
 ## 2. Requirements
 
@@ -119,6 +127,37 @@ longer. The card's session MUST keep that message, so the card records the threa
 second card and MUST answer with the first card's screen. A thread or account that cannot be read
 MUST fail with `ErrorKind::MailFailed` and MUST make no card.
 
+### 2.5 The write path
+
+**`MAIL-draft`.** A draft MUST hold its recipients, its subject, its body, the message id the core
+generated for it, and the message id it answers with the thread's references. A draft MUST name at
+least one recipient. A recipient MUST be an address of at most 320 bytes with no control character.
+
+**`MAIL-send`.** The mail port MUST have a send operation that takes one account and one draft and
+returns the message id it sent. A send MUST NOT change the thread the draft answers. A Maildir
+adapter MUST write the draft as one message in the account's sent folder, creating the folder when
+it is not there. An IMAP adapter MUST send the draft over SMTP when it sends; until it can, it
+MUST answer with words that say so and MUST NOT write anything.
+
+**`MAIL-email`.** A character whose card came from a thread MUST have an `email` tool: one call
+names the recipients, the subject, and the body. The core MUST treat the call as a send action, so
+the person's permission decides. The core MUST send only when the person allows the call. A card
+that did not come from a thread MUST refuse the call and send nothing.
+
+**`MAIL-sent`.** The core MUST keep each send in the card's session: the message id, the account,
+the thread, and the time. A send MUST be kept before the card goes on. The core MUST NOT keep a
+draft or a message body in the send's record.
+
+**`MAIL-wait`.** A card MUST stand as waiting on external while it holds a send no reply answers.
+A card's run that ends after a send MUST NOT report the card done: the card stays as it stood, and
+the view says it waits. A card whose every send is answered MUST NOT stand as waiting.
+
+**`MAIL-match`.** Reading the Inbox MUST look for a reply to each send the cards keep. A reply
+MUST be a message whose `References` or `In-Reply-To` names the sent message id. A reply MUST
+answer its send once. When a reply answers a send, the core MUST keep the reply in the card's
+session and MUST start the character's run on the card again, so the character reads the reply and
+reports the work done.
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.
@@ -145,3 +184,7 @@ first, oldest first, a missing thread, a missing mailbox, and the mail failure s
 **`MAIL-to-task-tests`.** The thread-to-task tests MUST cover the draft card it makes, the work it
 takes from the subject, the prompt that carries the thread, one card under one request key, and a
 thread that cannot be read. They MUST NOT reach the network.
+
+**`MAIL-send-tests`.** The write-path tests MUST cover `MAIL-draft`, `MAIL-send`, `MAIL-email`,
+`MAIL-sent`, `MAIL-wait`, and `MAIL-match` with a Maildir account or a fake. They MUST NOT reach
+the network.

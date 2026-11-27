@@ -486,6 +486,7 @@ fn card_shows_a_new_card_of_the_persons_own() {
             attention: AttentionView::default(),
             parts: Vec::new(),
             asked: None,
+            waiting: false,
         }
     );
 }
@@ -636,6 +637,7 @@ fn card_shows_what_the_session_says_about_the_character() {
         log_more: 9,
         explaining: false,
         draft: None,
+        waiting: false,
     };
     let view = card(&board(&[added("a", character()), promised(0)]), 0, session).expect("card 0");
     assert_eq!(view.run, RunState::Asks);

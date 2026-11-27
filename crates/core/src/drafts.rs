@@ -52,6 +52,50 @@ pub struct Notes {
     pub picked: Option<DoerPick>,
     /// The parts the card maker suggested, as it gave them.
     pub parts: Vec<PartDraft>,
+    /// The email thread the card came from, when it came from one.
+    pub thread: Option<ThreadRef>,
+    /// The messages the card sent, oldest first, and whether a reply
+    /// answered each.
+    pub sent: Vec<SentRef>,
+}
+
+/// The email thread a card came from: its account and its thread id.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadRef {
+    /// The mailbox account's id.
+    pub account: String,
+    /// The thread's external id.
+    pub id: String,
+    /// The message id of the thread's latest message, which a reply answers.
+    pub last: String,
+}
+
+/// One message the card sent, as the card keeps it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SentRef {
+    /// The message id the core generated.
+    pub message_id: String,
+    /// The mailbox account's id.
+    pub account: String,
+    /// The thread's external id, so a reply can be matched.
+    pub thread: String,
+    /// When it was sent, RFC 3339, UTC.
+    pub at: String,
+    /// The message id that answered it, once one has.
+    pub replied: Option<String>,
+}
+
+impl Notes {
+    /// The sends no reply answers yet.
+    pub fn waiting(&self) -> impl Iterator<Item = &SentRef> {
+        self.sent.iter().filter(|one| one.replied.is_none())
+    }
+
+    /// Whether the card waits on an external reply.
+    #[must_use]
+    pub fn waits(&self) -> bool {
+        self.waiting().next().is_some()
+    }
 }
 
 /// The title of a card made from the person's words: the first line that

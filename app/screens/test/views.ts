@@ -471,6 +471,7 @@ const cardView = shape<Kinded<"card", CardView>>({
   attention: attentionView,
   parts: many(link),
   asked: maybe(text),
+  waiting: maybe(bool),
 });
 const newView = shape<Kinded<"new", NewView>>({
   kind: oneOf({ new: true }),
@@ -547,6 +548,7 @@ export const cardExplaining = read("card-explaining", cardView);
 export const cardDraftAsking = read("card-draft-asking", cardView);
 export const cardDraftPlain = read("card-draft-plain", cardView);
 export const cardDraftParts = read("card-draft-parts", cardView);
+export const cardWaiting = read("card-waiting", cardView);
 export const newModel = read("new-model", newView);
 export const newNoModel = read("new-no-model", newView);
 export const helpModel = read("help", helpView);
@@ -573,6 +575,7 @@ export const ALL: Readonly<Record<string, Screen>> = {
   "card-draft-asking": cardDraftAsking,
   "card-draft-plain": cardDraftPlain,
   "card-draft-parts": cardDraftParts,
+  "card-waiting": cardWaiting,
   "new-model": newModel,
   "new-no-model": newNoModel,
   help: helpModel,
