@@ -15,6 +15,7 @@
 //! two more commands, `dumping` and `dump`, into the data folder's `dumps/`,
 //! so a session can read what the window showed.
 
+pub mod local;
 pub mod locate;
 pub mod waiting;
 
@@ -149,6 +150,11 @@ fn options() -> Result<Options, String> {
     match args::read(&words, std::env::consts::OS, &env)? {
         Asked::Run(options) => {
             let mut options = *options;
+            // With no model named, start on a local one: setup should not ask
+            // for a key before the person has seen the app work.
+            if options.model.is_none() {
+                options.model = local::detect();
+            }
             // The core is in this process: no listener, so no token on disk.
             options.token = Some(run::new_token()?);
             Ok(options)
