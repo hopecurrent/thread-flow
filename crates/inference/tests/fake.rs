@@ -5,8 +5,8 @@
 mod common;
 
 use common::{call, contract, turn};
-use inference_providers::{Failed, FakeProviders, Providers, Stop};
 use std::sync::Arc;
+use thread_flow_inference::{Failed, FakeProviders, Providers, Stop};
 
 #[test]
 fn the_fake_keeps_the_contract_every_adapter_keeps() {
@@ -28,8 +28,8 @@ fn a_call_the_fake_cannot_answer_ends_failed_with_words() {
 fn the_fake_logs_every_call_it_gets_in_order() {
     let fake = FakeProviders::answering(vec![turn("one"), turn("two")]);
     let mut second = call();
-    second.messages.push(inference_providers::Message::text(
-        inference_providers::Role::Person,
+    second.messages.push(thread_flow_inference::Message::text(
+        thread_flow_inference::Role::Person,
         "and again",
     ));
     futures::executor::block_on(async {

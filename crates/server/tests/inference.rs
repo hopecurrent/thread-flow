@@ -2,9 +2,9 @@
 //! The transport over the program's client (`src/inference.rs`), and the keys
 //! a profile names.
 
-use inference_providers::profiles::OPENROUTER;
-use inference_providers::{Profile, Reply, Request, Wire};
 use rstest::rstest;
+use thread_flow_inference::profiles::OPENROUTER;
+use thread_flow_inference::{Profile, Reply, Request, Wire};
 use thread_flow_server::inference::{Over, keys};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -103,11 +103,11 @@ fn a_profiles_key_comes_from_the_first_variable_it_names(
     let profile = Profile {
         name: String::from("test"),
         base_url: String::from("http://127.0.0.1:1"),
-        api: inference_providers::Api::ChatCompletions,
+        api: thread_flow_inference::Api::ChatCompletions,
         models: Vec::new(),
         key_env: names.iter().map(|name| (*name).to_owned()).collect(),
         base_env: Vec::new(),
-        quirks: inference_providers::Quirks::default(),
+        quirks: thread_flow_inference::Quirks::default(),
     };
     let got = keys(&[profile], &|name| {
         env.iter()

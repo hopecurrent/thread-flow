@@ -6,7 +6,7 @@
     reason = "a test file uses the fixtures it needs, and not the others"
 )]
 
-use inference_providers::{
+use thread_flow_inference::{
     Call, Ending, Failed, Message, Model, Preferences, Providers, Role, Sampling, Shape, Stop,
     Turn, Usage,
 };

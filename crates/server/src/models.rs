@@ -49,7 +49,7 @@ pub fn offered(
 pub fn load(
     store: &mut dyn Store,
     offered: &[Offered],
-    catalog: Option<&inference_providers::Catalog>,
+    catalog: Option<&thread_flow_inference::Catalog>,
 ) -> Result<ModelTable, String> {
     let table = unpriced(store, offered)?;
     let table = match catalog {
@@ -125,7 +125,7 @@ pub const CATALOG_AGE: u64 = 7 * 24 * 60 * 60;
 /// # Errors
 ///
 /// Words for a store that cannot read it, or text that is not a catalog.
-pub fn kept_catalog(store: &dyn Store) -> Result<Option<inference_providers::Catalog>, String> {
+pub fn kept_catalog(store: &dyn Store) -> Result<Option<thread_flow_inference::Catalog>, String> {
     let Some(body) = store
         .setting(CATALOG)
         .map_err(|err| format!("the price catalog: {err}"))?
@@ -133,7 +133,7 @@ pub fn kept_catalog(store: &dyn Store) -> Result<Option<inference_providers::Cat
         return Ok(None);
     };
     let text = String::from_utf8(body).map_err(|err| format!("the price catalog: {err}"))?;
-    inference_providers::Catalog::from_json(&text).map(Some)
+    thread_flow_inference::Catalog::from_json(&text).map(Some)
 }
 
 /// Keeps `catalog` under [`CATALOG`].
@@ -144,7 +144,7 @@ pub fn kept_catalog(store: &dyn Store) -> Result<Option<inference_providers::Cat
 /// refuses.
 pub fn keep_catalog(
     store: &mut dyn Store,
-    catalog: &inference_providers::Catalog,
+    catalog: &thread_flow_inference::Catalog,
 ) -> Result<(), String> {
     let text = catalog.to_json()?;
     store
@@ -155,7 +155,7 @@ pub fn keep_catalog(
 /// Whether `catalog` is older than [`CATALOG_AGE`], read `now` seconds after
 /// 1970. A catalog with no readable time is stale.
 #[must_use]
-pub fn stale(catalog: &inference_providers::Catalog, now: u64) -> bool {
+pub fn stale(catalog: &thread_flow_inference::Catalog, now: u64) -> bool {
     let Ok(read) = catalog.fetched.parse::<u64>() else {
         return true;
     };
@@ -172,7 +172,7 @@ pub fn stale(catalog: &inference_providers::Catalog, now: u64) -> bool {
 /// change.
 pub fn priced(
     table: &ModelTable,
-    catalog: &inference_providers::Catalog,
+    catalog: &thread_flow_inference::Catalog,
 ) -> Result<ModelTable, String> {
     let mut entries = Vec::with_capacity(table.rows().len());
     for row in table.rows() {
@@ -200,7 +200,7 @@ pub fn read(
     tracer: &crate::trace::Tracer,
     fetched: &str,
     source: &str,
-) -> Option<inference_providers::Catalog> {
+) -> Option<thread_flow_inference::Catalog> {
     let at = std::time::Instant::now();
     let Ok(uri) = source.parse::<reqwest::Url>() else {
         return None;
@@ -227,7 +227,7 @@ pub fn read(
         "",
         &crate::inner::network::sent("GET", &uri, Some(status), None, at),
     );
-    match inference_providers::Catalog::from_openrouter(&body, fetched) {
+    match thread_flow_inference::Catalog::from_openrouter(&body, fetched) {
         Ok(catalog) => Some(catalog),
         Err(why) => {
             crate::run::note(
@@ -246,7 +246,7 @@ pub fn read(
 #[must_use]
 pub fn unready(
     model: &Model,
-    profiles: &[inference_providers::Profile],
+    profiles: &[thread_flow_inference::Profile],
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Option<String> {
     let Some(profile) = profiles.iter().find(|one| one.name == model.provider) else {
@@ -257,7 +257,7 @@ pub fn unready(
             names.join(", ")
         ));
     };
-    let keyed = inference_providers::profiles::keys(std::slice::from_ref(profile), env);
+    let keyed = thread_flow_inference::profiles::keys(std::slice::from_ref(profile), env);
     if profile.key_env.is_empty() || keyed.contains_key(&profile.name) {
         None
     } else {

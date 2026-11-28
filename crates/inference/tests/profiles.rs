@@ -2,9 +2,9 @@
 //! The hosts thread-flow ships (`src/profiles/`): each one is data, and each
 //! one states what it allows.
 
-use inference_providers::profiles::{self, LLAMACPP, OLLAMA, OPENROUTER};
-use inference_providers::{Api, BadProfile, Profile};
 use rstest::rstest;
+use thread_flow_inference::profiles::{self, LLAMACPP, OLLAMA, OPENROUTER};
+use thread_flow_inference::{Api, BadProfile, Profile};
 
 #[test]
 fn every_host_thread_flow_ships_is_a_profile_it_accepts() {
@@ -22,7 +22,7 @@ fn every_host_thread_flow_ships_is_a_profile_it_accepts() {
 #[case(LLAMACPP, "llamacpp", true, false, Api::ChatCompletions)]
 #[case(OLLAMA, "ollama", true, false, Api::ChatCompletions)]
 #[case(
-    inference_providers::profiles::OPENROUTER_DECISIONS,
+    thread_flow_inference::profiles::OPENROUTER_DECISIONS,
     "openrouter-decisions",
     false,
     true,

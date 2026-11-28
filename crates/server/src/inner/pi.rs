@@ -9,7 +9,7 @@
 //! reasoning, an image, and what a provider adds of its own stay out, so a
 //! session started again sends the model only what is kept.
 
-use inference_providers::{Message, Part, Role, ToolCall};
+use thread_flow_inference::{Message, Part, Role, ToolCall};
 
 /// The session format's version, which is pi's, version 3.
 pub const VERSION: u64 = 3;

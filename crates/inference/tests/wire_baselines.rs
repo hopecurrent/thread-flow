@@ -5,19 +5,19 @@
 //! or the reason the host refused the call before sending. A change in what
 //! goes to a model host is a diff a person reviews (`cargo insta review`).
 
-use inference_providers::profiles;
-use inference_providers::{Adapters, Call, Providers, Recorded, Stop};
 use rstest::rstest;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use thread_flow_inference::profiles;
+use thread_flow_inference::{Adapters, Call, Providers, Recorded, Stop};
 
 /// An answer every chat host's adapter reads.
 const ANSWER: &str = include_str!("recordings/openrouter-answer.json");
 
 /// What one host would be sent for `call`, or why it sent nothing.
-fn sent_to(profile: &inference_providers::Profile, call: &Call) -> Value {
+fn sent_to(profile: &thread_flow_inference::Profile, call: &Call) -> Value {
     let wire = Arc::new(Recorded::answering(200, ANSWER));
     let keys = BTreeMap::from([(profile.name.clone(), String::from("sk-baseline"))]);
     let adapters = Adapters::new(wire.clone(), vec![profile.clone()], keys);

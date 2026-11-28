@@ -3,7 +3,7 @@
 # file and one target folder. `cargo xtask build` builds them in order.
 [workspace]
 resolver = "3"
-members = ["crates/domain", "crates/cli", "crates/server", "crates/protocol", "crates/channels", "crates/ports", "crates/persistence", "crates/service", "crates/testkit", "crates/inference-providers", "crates/rubric", "crates/xtask", "app/src-tauri"]
+members = ["crates/domain", "crates/cli", "crates/server", "crates/protocol", "crates/channels", "crates/ports", "crates/persistence", "crates/service", "crates/testkit", "crates/inference", "crates/rubric", "crates/xtask", "app/src-tauri"]
 
 [workspace.package]
 version = "0.0.3"
@@ -25,6 +25,7 @@ let_underscore_must_use = "deny"
 thread-flow-domain = { path = "crates/domain" }
 thread-flow-server = { path = "crates/server" }
 thread-flow-protocol = { path = "crates/protocol" }
+thread-flow-inference = { path = "crates/inference" }
 thread-flow-channels = { path = "crates/channels" }
 thread-flow-ports = { path = "crates/ports" }
 thread-flow-persistence = { path = "crates/persistence" }

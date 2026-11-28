@@ -5,14 +5,14 @@
 mod common;
 
 use common::{PROFILE, call, contract};
-use inference_providers::profiles::{OPENROUTER, OPENROUTER_DECISIONS};
-use inference_providers::{
-    Adapters, Answer, Call, Failed, Model, Preferences, Profile, Providers, Question, QuestionKind,
-    Recorded, Shape, Stop,
-};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use thread_flow_inference::profiles::{OPENROUTER, OPENROUTER_DECISIONS};
+use thread_flow_inference::{
+    Adapters, Answer, Call, Failed, Model, Preferences, Profile, Providers, Question, QuestionKind,
+    Recorded, Shape, Stop,
+};
 
 const ANSWER: &str = include_str!("recordings/openrouter-decisions.json");
 

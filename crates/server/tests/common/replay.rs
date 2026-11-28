@@ -4,9 +4,9 @@
 //! with no key and no cost. One reply is recorded for each scripted step,
 //! as OpenRouter's OpenAI-compatible JSON.
 
-use inference_providers::{Adapters, Profile, Quirks};
 use serde_json::{Value, json};
 use std::sync::Mutex;
+use thread_flow_inference::{Adapters, Profile, Quirks};
 use thread_flow_ports::host::Model;
 use thread_flow_server::inner::fake::Step;
 use thread_flow_server::inner::ours::Ours;
@@ -119,14 +119,14 @@ pub fn text(text: &str) -> Step {
 #[derive(Debug, Default)]
 pub struct Replied {
     bodies: Mutex<Vec<String>>,
-    sent: Mutex<Vec<inference_providers::Request>>,
+    sent: Mutex<Vec<thread_flow_inference::Request>>,
 }
 
-impl inference_providers::Wire for Replied {
+impl thread_flow_inference::Wire for Replied {
     fn post(
         &self,
-        asked: inference_providers::Request,
-    ) -> futures::future::BoxFuture<'_, Result<inference_providers::Reply, String>> {
+        asked: thread_flow_inference::Request,
+    ) -> futures::future::BoxFuture<'_, Result<thread_flow_inference::Reply, String>> {
         self.sent.lock().expect("the lock").push(asked);
         let body = {
             let mut bodies = self.bodies.lock().expect("the lock");
@@ -136,7 +136,7 @@ impl inference_providers::Wire for Replied {
             bodies.remove(0)
         };
         Box::pin(async move {
-            Ok(inference_providers::Reply {
+            Ok(thread_flow_inference::Reply {
                 status: 200,
                 headers: Vec::new(),
                 body,
@@ -156,7 +156,7 @@ pub fn ours_of(steps: &[Step], reply: fn(usize, &Step) -> String) -> Ours {
     let profile = Profile {
         name: String::from("openrouter"),
         base_url: String::from("https://openrouter.ai/api/v1"),
-        api: inference_providers::Api::ChatCompletions,
+        api: thread_flow_inference::Api::ChatCompletions,
         models: Vec::new(),
         key_env: Vec::new(),
         base_env: Vec::new(),

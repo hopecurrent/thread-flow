@@ -3,10 +3,10 @@
 //! templates, the one shared registry, live provider adapters, and the
 //! provider test (`specs/06-resources.md`).
 
-use inference_providers::profile::{Api, Profile, Quirks};
-use inference_providers::{Adapters, Call, Failed, Providers as Inference, Stop, Turn, Wire};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use thread_flow_inference::profile::{Api, Profile, Quirks};
+use thread_flow_inference::{Adapters, Call, Failed, Providers as Inference, Stop, Turn, Wire};
 
 /// Where the program reads a provider's key or address variable.
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -49,7 +49,7 @@ pub fn templates() -> Result<Vec<CharacterTemplate>, String> {
 pub fn builtin_providers() -> Result<Vec<ProviderProfile>, String> {
     let mut all = Vec::new();
     for profile in
-        inference_providers::profiles::all().map_err(|why| format!("a profile: {why:?}"))?
+        thread_flow_inference::profiles::all().map_err(|why| format!("a profile: {why:?}"))?
     {
         if profile.name == "openrouter-decisions" {
             continue;

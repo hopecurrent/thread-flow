@@ -2,7 +2,7 @@
 //! The price catalog (`src/catalog.rs`): what OpenRouter's models answer
 //! states, read once and kept.
 
-use inference_providers::Catalog;
+use thread_flow_inference::Catalog;
 
 const MODELS: &str = include_str!("recordings/openrouter-models.json");
 
@@ -46,7 +46,7 @@ fn a_model_the_catalog_does_not_price_answers_none() {
 #[test]
 fn the_catalog_carries_where_it_came_from_and_when() {
     let catalog = catalog();
-    assert_eq!(catalog.source, inference_providers::catalog::OPENROUTER);
+    assert_eq!(catalog.source, thread_flow_inference::catalog::OPENROUTER);
     assert_eq!(catalog.fetched, "1732500000");
     assert_eq!(catalog.len(), 3, "the price-less model is left out");
 }

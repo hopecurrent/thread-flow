@@ -24,7 +24,7 @@ use tokio::sync::oneshot;
 
 /// What the model host says it runs on, for the log.
 pub const VERSIONS: &str = concat!(
-    "inference-providers ",
+    "thread-flow-inference ",
     env!("CARGO_PKG_VERSION"),
     ", reqwest 0.13.5"
 );

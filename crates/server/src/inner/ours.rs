@@ -6,13 +6,13 @@
 
 use super::{Edges, Loop, LoopRequest, Ran, Stop, pi, steps};
 use futures::future::BoxFuture;
-use inference_providers::{
-    Call, Message, Model, Part, Preferences, Providers, Role, Sampling, Shape, Turn,
-};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced};
+use thread_flow_inference::{
+    Call, Message, Model, Part, Preferences, Providers, Role, Sampling, Shape, Turn,
+};
 use thread_flow_ports::host::{Ending, Tool};
 
 /// The most model requests one run may make, which the core sets too.
@@ -138,7 +138,7 @@ async fn ran(
         };
         let started = Instant::now();
         let answer = tokio::select! {
-            answer = providers.call(call, inference_providers::Stop::new()) => Some(answer),
+            answer = providers.call(call, thread_flow_inference::Stop::new()) => Some(answer),
             () = stop.stopped() => None,
         };
         let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -260,7 +260,7 @@ async fn one_call(
     stop: &Stop,
     cwd: &Path,
     tools: &[Tool],
-    call: &inference_providers::ToolCall,
+    call: &thread_flow_inference::ToolCall,
 ) -> Called {
     let Some(tool) = steps::tool_of(&call.name) else {
         return Called::failed(format!("error: no tool named {}", call.name));
@@ -302,8 +302,8 @@ pub fn card_maker(tool: Tool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::measured;
-    use inference_providers::{Ending, Turn, Usage};
     use thread_flow_domain::usage::MicroUsd;
+    use thread_flow_inference::{Ending, Turn, Usage};
 
     #[test]
     fn one_turn_is_measured_with_its_tokens_cost_and_serving() {

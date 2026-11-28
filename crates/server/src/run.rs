@@ -417,7 +417,7 @@ fn compose(
                 runtime.clone(),
                 &tracer,
                 &now.to_string(),
-                inference_providers::catalog::OPENROUTER,
+                thread_flow_inference::catalog::OPENROUTER,
             );
             match read {
                 Some(catalog) => {
@@ -508,7 +508,7 @@ fn compose(
                 Arc::new(transport),
                 Arc::clone(&env),
             );
-            let providers: Arc<dyn inference_providers::Providers> = Arc::new(adapters);
+            let providers: Arc<dyn thread_flow_inference::Providers> = Arc::new(adapters);
             Ours::new(providers)
         }),
         Arc::new(move |record| {

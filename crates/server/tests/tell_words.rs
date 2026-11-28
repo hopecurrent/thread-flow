@@ -8,7 +8,7 @@ use thread_flow_ports::host::Tool;
 use thread_flow_server::inner::steps;
 use thread_flow_service::context::RULES;
 
-fn tell() -> inference_providers::ToolDef {
+fn tell() -> thread_flow_inference::ToolDef {
     steps::defs(&[Tool::Tell])
         .into_iter()
         .next()

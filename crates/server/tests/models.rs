@@ -152,12 +152,9 @@ fn the_first_fill_holds_no_row_for_a_run() {
 }
 
 /// A catalog of two models, as OpenRouter's own catalog states them.
-fn catalog() -> inference_providers::Catalog {
-    let body = r#"{"data": [
-        {"id": "openai/gpt-4o-mini", "pricing": {"prompt": "0.00000015", "completion": "0.0000006"}},
-        {"id": "anthropic/claude-sonnet-4.6", "pricing": {"prompt": "0.000003", "completion": "0.000015"}}
-    ]}"#;
-    inference_providers::Catalog::from_openrouter(body, "1732500000").expect("a catalog")
+fn catalog() -> thread_flow_inference::Catalog {
+    thread_flow_inference::Catalog::from_openrouter(catalog_body(), "1732500000")
+        .expect("a catalog")
 }
 
 /// A table offering `model`, one row for each call.
@@ -183,7 +180,7 @@ fn a_catalog_prices_the_rows_whose_model_it_states() {
     assert!((row.output - 0.6).abs() < 1e-9, "{row:?}");
     assert_eq!(
         row.price_source.as_deref(),
-        Some(inference_providers::catalog::OPENROUTER)
+        Some(thread_flow_inference::catalog::OPENROUTER)
     );
     assert_eq!(row.price_fetched.as_deref(), Some("1732500000"));
 }
@@ -255,8 +252,8 @@ fn the_unpriced_table_is_the_first_fill_and_keeps_nothing() {
     assert_eq!(store.setting(SETTING).expect("the store reads"), None);
 }
 
-fn shipped() -> Vec<inference_providers::Profile> {
-    inference_providers::profiles::all().expect("the shipped profiles")
+fn shipped() -> Vec<thread_flow_inference::Profile> {
+    thread_flow_inference::profiles::all().expect("the shipped profiles")
 }
 
 fn on(provider: &str) -> Model {
@@ -287,4 +284,71 @@ fn a_provider_with_its_key_can_run() {
 #[test]
 fn a_model_on_the_device_needs_no_key() {
     assert_eq!(unready(&on("ollama"), &shipped(), &env_of(&[])), None);
+}
+
+/// The body OpenRouter's catalog answers with: two models and their prices.
+fn catalog_body() -> &'static str {
+    r#"{"data": [
+        {"id": "openai/gpt-4o-mini", "pricing": {"prompt": "0.00000015", "completion": "0.0000006"}},
+        {"id": "anthropic/claude-sonnet-4.6", "pricing": {"prompt": "0.000003", "completion": "0.000015"}}
+    ]}"#
+}
+
+#[test]
+fn a_catalog_is_read_from_the_address_it_names() {
+    use thread_flow_server::models::read;
+    use thread_flow_server::trace::Tracer;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let listener = runtime.block_on(async {
+        tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a port")
+    });
+    let at = listener.local_addr().expect("an address");
+    let body = catalog_body();
+    runtime.spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("a request");
+        let mut buffer = vec![0_u8; 8192];
+        drop(stream.read(&mut buffer).await);
+        let answer = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        stream
+            .write_all(answer.as_bytes())
+            .await
+            .expect("an answer");
+    });
+    let client = reqwest::Client::builder().build().expect("a client");
+    let read = read(
+        &client,
+        runtime.handle().clone(),
+        &Tracer::new(),
+        "1732500000",
+        &format!("http://{at}/catalog"),
+    )
+    .expect("the catalog reads");
+    assert_eq!(read.len(), 2);
+    assert!(read.price("openai/gpt-4o-mini").is_some());
+}
+
+#[test]
+fn a_catalog_whose_address_is_not_a_url_is_none() {
+    use thread_flow_server::models::read;
+    use thread_flow_server::trace::Tracer;
+
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let client = reqwest::Client::builder().build().expect("a client");
+    assert!(
+        read(
+            &client,
+            runtime.handle().clone(),
+            &Tracer::new(),
+            "1732500000",
+            "not a url",
+        )
+        .is_none()
+    );
 }

@@ -6,8 +6,8 @@
 
 mod common;
 
-use inference_providers::{Request, Wire};
 use std::sync::{Arc, Mutex};
+use thread_flow_inference::{Request, Wire};
 use thread_flow_server::inference::Over;
 use thread_flow_server::inner::network::Sent;
 

@@ -5,10 +5,10 @@
 //! once.
 
 use crate::inner::network::Sent;
-use inference_providers::{Adapters, Profile, Reply, Request as Asked, Wire};
 use reqwest::Client;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use thread_flow_inference::{Adapters, Profile, Reply, Request as Asked, Wire};
 
 /// Hears each request as it ends, with the run it served.
 pub type Hear = Arc<dyn Fn(&str, Sent) + Send + Sync>;
@@ -150,10 +150,10 @@ pub fn adapters(client: Client) -> Result<Adapters, String> {
 ///
 /// Words for a shipped profile that does not read, which a test catches.
 pub fn build(transport: Arc<dyn Wire>) -> Result<Adapters, String> {
-    let profiles = inference_providers::profiles::resolved(
-        inference_providers::profiles::all().map_err(|why| format!("a profile: {why:?}"))?,
+    let profiles = thread_flow_inference::profiles::resolved(
+        thread_flow_inference::profiles::all().map_err(|why| format!("a profile: {why:?}"))?,
         &|name| std::env::var(name).ok(),
     );
-    let keys = inference_providers::profiles::keys(&profiles, &|name| std::env::var(name).ok());
+    let keys = thread_flow_inference::profiles::keys(&profiles, &|name| std::env::var(name).ok());
     Ok(Adapters::new(transport, profiles, keys))
 }

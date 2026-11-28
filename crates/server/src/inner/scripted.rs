@@ -4,9 +4,9 @@
 
 use super::fake::Step;
 use futures::future::BoxFuture;
-use inference_providers::{Call, Ending, Failed, Providers, Role, Stop, ToolCall, Turn, Usage};
 use serde_json::Value;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use thread_flow_inference::{Call, Ending, Failed, Providers, Role, Stop, ToolCall, Turn, Usage};
 
 /// A host that plays `steps`, one turn for each request, and logs the calls
 /// it got.

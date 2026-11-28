@@ -6,14 +6,14 @@
 mod common;
 
 use common::{PROFILE, call, contract};
-use inference_providers::{
-    Adapters, Api, Ending, Failed, Message, Model, Part, Preferences, Profile, Providers, Quirks,
-    Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Wire,
-};
 use rstest::rstest;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use thread_flow_inference::{
+    Adapters, Api, Ending, Failed, Message, Model, Part, Preferences, Profile, Providers, Quirks,
+    Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Wire,
+};
 
 const ANSWER: &str = include_str!("recordings/openrouter-answer.json");
 
