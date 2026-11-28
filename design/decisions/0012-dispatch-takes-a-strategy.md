@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-27
 - Affects: domain (the dispatcher), service, protocol (the roster view), screens
-- Specs: `specs/01-tasks.md`, `specs/03-the-core.md`, `specs/06-resources.md`
+- Specs: `specs/01-domain.md`, `specs/03-service.md`, `specs/06-resources.md`
 
 ## Context
 

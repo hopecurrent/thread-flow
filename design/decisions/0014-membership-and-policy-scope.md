@@ -4,7 +4,7 @@
 - Date: 2026-11-27
 - Supersedes: 0008 in part (membership, ownership, and policy order)
 - Affects: domain, persistence, service
-- Specs: `specs/01-tasks.md`, `specs/03-the-core.md`, `specs/06-resources.md`
+- Specs: `specs/01-domain.md`, `specs/03-service.md`, `specs/06-resources.md`
 
 ## Context
 

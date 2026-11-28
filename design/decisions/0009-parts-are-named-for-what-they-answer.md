@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-27
 - Affects: domain, persistence, ports, service, channels, inference, protocol, server, cli, testkit, screens, shell
-- Specs: `specs/01-tasks.md`, `specs/02-command-line-program.md`, `specs/03-the-core.md`, `specs/04-the-program.md`, `specs/05-inference-providers.md`, `specs/06-resources.md`, `specs/07-channels.md`
+- Specs: `specs/01-domain.md`, `specs/02-cli.md`, `specs/03-service.md`, `specs/04-server.md`, `specs/05-inference.md`, `specs/06-resources.md`, `specs/07-channels.md`
 
 ## Context
 

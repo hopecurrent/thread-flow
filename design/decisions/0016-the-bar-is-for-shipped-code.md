@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-27
 - Affects: the workspace lint table, every test crate under `tests/`
-- Specs: `specs/02-command-line-program.md`, `specs/03-the-core.md`, `specs/04-the-program.md`
+- Specs: `specs/02-cli.md`, `specs/03-service.md`, `specs/04-server.md`
 
 ## Context
 
