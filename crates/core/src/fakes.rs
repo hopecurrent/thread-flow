@@ -5,7 +5,6 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::host::ToHost;
 use crate::ports::{
     Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
 };
@@ -13,6 +12,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
+use thread_flow_ports::host::ToHost;
 
 /// A clock that stands still until it is moved.
 #[derive(Debug)]
@@ -711,7 +711,7 @@ impl FakeProbe {
     }
 }
 
-impl crate::ports::ProviderProbe for FakeProbe {
+impl crate::probe::ProviderProbe for FakeProbe {
     fn test(
         &self,
         profile: &crate::resources::ProviderProfile,

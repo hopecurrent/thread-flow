@@ -4,7 +4,7 @@
 //! card.
 
 use thread_flow_core::core::Event;
-use thread_flow_core::host::{Ending, FromHost};
+use thread_flow_ports::host::{Ending, FromHost};
 use thread_flow_protocol::{Action, Intent, ViewRef};
 
 #[test]

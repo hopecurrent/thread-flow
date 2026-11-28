@@ -39,7 +39,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use thread_flow::usage::ModelUse;
-use thread_flow_core::host::{Ending, Model, Outcome, Question, Tool};
+use thread_flow_ports::host::{Ending, Model, Outcome, Question, Tool};
 use tokio::sync::Notify;
 
 /// What one run of the loop is given.

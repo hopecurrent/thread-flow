@@ -4,9 +4,9 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow::store::{MemoryStore, Store};
-use thread_flow_core::host::Model;
 use thread_flow_core::resources::{BOOTSTRAP, Registry};
 use thread_flow_core::roles::Role;
+use thread_flow_ports::host::Model;
 use thread_flow_program::registry::{builtin_providers, id_for, seed, templates};
 
 fn at(secs: u64) -> SystemTime {

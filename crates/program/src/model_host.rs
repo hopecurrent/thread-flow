@@ -18,8 +18,8 @@ use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use thread_flow::usage::ModelUse;
-use thread_flow_core::host::{FromHost, Outcome, Question, ToHost};
 use thread_flow_core::ports::ModelHost;
+use thread_flow_ports::host::{FromHost, Outcome, Question, ToHost};
 use tokio::sync::oneshot;
 
 /// What the model host says it runs on, for the log.

@@ -11,9 +11,9 @@ use common::{
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use thread_flow_core::fakes::FakeSource;
-use thread_flow_core::host::{Ending, FromHost};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::runs::run_id;
+use thread_flow_ports::host::{Ending, FromHost};
 use thread_flow_protocol::{
     Action, ActionKind, DoerChoice, ErrorKind, Fault, Intent, LIMITS, LineWriter, LogLine, Part,
     Permission, RunState, StateName, Status, View, ViewRef,

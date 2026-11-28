@@ -14,8 +14,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-use thread_flow_core::host::Outcome;
 use thread_flow_core::ports::Runner;
+use thread_flow_ports::host::Outcome;
 
 /// The folder under the data folder that holds each script's sandbox
 /// settings.

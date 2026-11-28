@@ -9,8 +9,8 @@ mod common;
 use common::{Kit, kit_up};
 use std::time::Duration;
 use thread_flow_core::core::{Alarm, Event};
-use thread_flow_core::host::{Ending, FromHost, ToHost};
 use thread_flow_core::runs::{RUN_TIME_MOST, run_id};
+use thread_flow_ports::host::{Ending, FromHost, ToHost};
 use thread_flow_protocol::{Action, DoerChoice, Intent, Part, StateName, View};
 
 const LASTED: &str = "the run lasted longer than a run may and was stopped";

@@ -27,11 +27,11 @@ use thread_flow_core::fakes::{
     FakeBanty, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
 };
 use thread_flow_core::fakes::{FakeMail, FakeProbe};
-use thread_flow_core::host::{Ending, FromHost, Model, Outcome, Question, ToHost, Tool};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::ports::{Clock, Files, Source};
 use thread_flow_core::resources::{ProviderProfile, Registry};
 use thread_flow_core::runs::run_id;
+use thread_flow_ports::host::{Ending, FromHost, Model, Outcome, Question, ToHost, Tool};
 use thread_flow_protocol::{
     CardView, Decision, DoerChoice, Failed, Fault, Intent, ListView, Part, View, ViewRef,
 };

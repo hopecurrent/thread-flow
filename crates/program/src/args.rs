@@ -4,7 +4,7 @@
 
 use crate::log::Level;
 use std::path::PathBuf;
-use thread_flow_core::host::Model;
+use thread_flow_ports::host::Model;
 
 /// The port the protocol listens on unless told otherwise.
 pub const DEFAULT_PORT: u16 = 1421;

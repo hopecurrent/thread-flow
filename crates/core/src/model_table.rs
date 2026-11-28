@@ -10,8 +10,8 @@
 //! thumb never chooses a run's model: a run is the person's choice, and the
 //! character carries the capabilities and the approval that go with it.
 use crate::calls::Call;
-use crate::host::Model;
 use serde::{Deserialize, Serialize};
+use thread_flow_ports::host::Model;
 
 /// The most fallbacks one job may hold.
 pub const FALLBACKS: usize = 8;

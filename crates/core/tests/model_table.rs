@@ -6,8 +6,8 @@ use proptest::prelude::*;
 use rstest::rstest;
 use std::collections::HashSet;
 use thread_flow_core::calls::{ALL, Call};
-use thread_flow_core::host::Model;
 use thread_flow_core::model_table::{BadTable, FALLBACKS, ModelTable, Offered};
+use thread_flow_ports::host::Model;
 
 fn model(provider: &str, id: &str) -> Model {
     Model {

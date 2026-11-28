@@ -4,7 +4,7 @@
 
 use rstest::rstest;
 use std::path::PathBuf;
-use thread_flow_core::host::Model;
+use thread_flow_ports::host::Model;
 use thread_flow_program::args::{
     Asked, DEFAULT_CHARACTER, DEFAULT_PORT, HELP, Options, VERSION, default_data, model, read,
 };

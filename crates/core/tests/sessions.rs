@@ -18,11 +18,11 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use thread_flow_core::fakes::{FileRequest, MemoryFiles};
-use thread_flow_core::host::LINE_BYTES;
 use thread_flow_core::sessions::{
     AUDIT, Audit, Decided, FAULT_TYPE, FOLDER, NO_REASON, answer_entry, append, audit, entries,
     exchanges, fault_entry, file, last_failure, log, open_question, question_entry, rfc3339,
 };
+use thread_flow_ports::host::LINE_BYTES;
 use thread_flow_protocol::{ActionKind, Fault, LIMITS, LineWriter, LogLine, Part, Permission};
 
 const CARD_3: &str = "/data/sessions/card-3.jsonl";

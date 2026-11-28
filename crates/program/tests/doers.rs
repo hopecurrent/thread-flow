@@ -2,9 +2,9 @@
 //! The doer sources the program composes.
 
 use thread_flow_core::calls::Call;
-use thread_flow_core::host::Model;
 use thread_flow_core::model_table::{Entry, Offered, Preferences};
 use thread_flow_core::ports::{DoerId, Slots};
+use thread_flow_ports::host::Model;
 use thread_flow_program::doers::{model_name, sources};
 
 const ROOM: Slots = Slots {

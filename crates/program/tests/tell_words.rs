@@ -5,7 +5,7 @@
 //! the rules every run starts with say the same, so a model reads both.
 
 use thread_flow_core::context::RULES;
-use thread_flow_core::host::Tool;
+use thread_flow_ports::host::Tool;
 use thread_flow_program::inner::steps;
 
 fn tell() -> inference_providers::ToolDef {

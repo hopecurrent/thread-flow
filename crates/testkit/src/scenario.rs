@@ -12,10 +12,10 @@ use thread_flow_core::core::{Event, Ports, Settings};
 use thread_flow_core::fakes::{
     FakeBanty, FakeMail, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
 };
-use thread_flow_core::host::{Model, Tool};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::ports::Files;
 use thread_flow_core::resources::Registry;
+use thread_flow_ports::host::{Model, Tool};
 
 /// One scenario: what it shows, whether the core has a model, the files the
 /// device holds first, and the events, in order.

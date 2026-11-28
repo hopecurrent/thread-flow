@@ -9,15 +9,11 @@ use crate::cards::{self, Board, Session};
 use crate::context;
 use crate::drafts::SentRef;
 use crate::drafts::{self, Fields, Notes};
-use crate::host::{
-    CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
-    Tool,
-};
 use crate::permissions::{self, Lines, Permissions};
 use crate::ports::{
-    Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, ProviderProbe, Runner, Slots,
-    Source,
+    Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
 };
+use crate::probe::ProviderProbe;
 use crate::resources::{CharacterSpec, Registry};
 use crate::roles::Role;
 use crate::runs::{self, CHARACTERS_MOST, HostState, Lasting, PROPOSALS_MOST, Pending, Run, Step};
@@ -38,6 +34,10 @@ use thread_flow::store::Store;
 use thread_flow::task::Doer;
 use thread_flow::usage::ModelUse;
 use thread_flow_channels::{Draft, Mail, MailAccount};
+use thread_flow_ports::host::{
+    CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
+    Tool,
+};
 use thread_flow_protocol::{
     Action, ActionKind, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault, HelpView,
     InboxRow, InboxView, Intent, LIMITS, Part, PartDraft, Permission, RunState, SettingsOp,

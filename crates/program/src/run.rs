@@ -26,10 +26,10 @@ use std::thread;
 use std::time::SystemTime;
 use thread_flow::store::sqlite::SqliteStore;
 use thread_flow_core::core::{Core, Event, Ports, Settings};
-use thread_flow_core::host::Tool;
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::ports::{Clock, Files, Runner, Source};
 use thread_flow_core::tape::{Start, TapeDeck, TapedSettings};
+use thread_flow_ports::host::Tool;
 use thread_flow_protocol::{Fault, Intent, View};
 use tokio::sync::broadcast;
 use tracing::Subscriber;
@@ -144,7 +144,7 @@ pub struct Plan {
     /// How a card's local scripts run.
     pub scripts: Scripts,
     /// The model characters use: none when none is set, and then no character runs.
-    pub model: Option<thread_flow_core::host::Model>,
+    pub model: Option<thread_flow_ports::host::Model>,
     /// How much the log says.
     pub log: Level,
     /// Whether the log holds network accesses.
@@ -437,7 +437,7 @@ fn compose(
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .default_character()
-            .map(|one| thread_flow_core::host::Model {
+            .map(|one| thread_flow_ports::host::Model {
                 provider: one.provider.clone(),
                 model: one.model.clone(),
             })

@@ -20,7 +20,7 @@ mod common;
 use common::Kept;
 use serde_json::Value;
 use thread_flow_core::core::Event;
-use thread_flow_core::host::{FromHost, Question};
+use thread_flow_ports::host::{FromHost, Question};
 use thread_flow_program::args::{Asked, Options, read};
 use thread_flow_program::inner::network::Sent;
 use thread_flow_program::log::FileSlot;

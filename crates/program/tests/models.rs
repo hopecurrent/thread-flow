@@ -5,8 +5,8 @@
 
 use thread_flow::store::{MemoryStore, Request, Store};
 use thread_flow_core::calls::Call;
-use thread_flow_core::host::Model;
 use thread_flow_core::model_table::{ModelTable, Offered};
+use thread_flow_ports::host::Model;
 use thread_flow_program::doers::{CODE, PRICE};
 use thread_flow_program::models::{
     CATALOG, SETTING, keep_catalog, kept_catalog, load, needs_catalog, offered, priced, stale,

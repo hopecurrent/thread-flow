@@ -3,16 +3,16 @@
 //! 2.5). The core calls this module; the registry and the store own the
 //! records.
 
-use crate::host::Tool;
 use crate::model_table::Preferences;
 use crate::permissions::Permissions;
-use crate::ports::ProviderProbe;
+use crate::probe::ProviderProbe;
 use crate::resources::{CharacterSpec, ProviderProfile, ProviderQuirks, Registry};
 use crate::roles::Role;
 use std::time::SystemTime;
 use thread_flow::resource::Source;
 use thread_flow::store::Store;
 use thread_flow_channels::{Mail, MailAccount, MailKind};
+use thread_flow_ports::host::Tool;
 use thread_flow_protocol::{
     AttentionView, CharacterInput, CharacterRow, MailboxInput, MailboxKind, MailboxRow,
     ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp, SettingsView,

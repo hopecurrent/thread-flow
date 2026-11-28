@@ -23,9 +23,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 use thread_flow_core::core::Event;
-use thread_flow_core::host::{FromHost, Model, Outcome, ToHost};
 use thread_flow_core::ports::{Landed, ModelHost, Runner, Source};
 use thread_flow_core::runs::{card_of, run_id};
+use thread_flow_ports::host::{FromHost, Model, Outcome, ToHost};
 use thread_flow_protocol::{Fault, Intent};
 use tracing::{Span, info_span};
 

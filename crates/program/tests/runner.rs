@@ -15,8 +15,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
-use thread_flow_core::host::Outcome;
 use thread_flow_core::ports::Runner;
+use thread_flow_ports::host::Outcome;
 use thread_flow_program::runner::{self, KEPT, NoRunner, OUTPUT_BYTES, ScriptRunner, tail};
 
 /// The sandbox runtime `cargo xtask build packages` installs.

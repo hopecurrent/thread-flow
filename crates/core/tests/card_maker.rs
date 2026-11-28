@@ -19,11 +19,11 @@ use thread_flow_core::drafts::{self, Fields};
 use thread_flow_core::fakes::{
     FakeBanty, FakeDoers, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
 };
-use thread_flow_core::host::{Ending, FromHost, HostError, Outcome, Question, ToHost, Tool};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::ports::{DoerId, DoerInfo, Files};
 use thread_flow_core::runs::{RunName, card_of, draft_id, draft_of, explain_of, parse_run, run_id};
 use thread_flow_core::sessions;
+use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost, Tool};
 use thread_flow_protocol::{
     ActionKind, CardView, DoerPick, ErrorKind, Intent, LineWriter, Permission, StateName, View,
     ViewRef, Who, parse_intent,

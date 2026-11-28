@@ -8,7 +8,7 @@ use super::{Edges, refusal};
 use inference_providers::ToolDef;
 use serde_json::{Value, json};
 use std::path::{Component, Path, PathBuf};
-use thread_flow_core::host::{Outcome, Question, Tool};
+use thread_flow_ports::host::{Outcome, Question, Tool};
 
 /// The name the model and the core's check know a tool by.
 #[must_use]

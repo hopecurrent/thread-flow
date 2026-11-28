@@ -17,6 +17,8 @@ $ cargo xtask build --plan
    cargo build -p thread-flow-protocol
 == build channels
    cargo build -p thread-flow-channels
+== build ports
+   cargo build -p thread-flow-ports
 == build core
    cargo build -p thread-flow-core
 == build testkit
@@ -51,6 +53,8 @@ $ cargo xtask test --plan
    cargo test -p thread-flow-protocol --all-targets
 == test channels
    cargo test -p thread-flow-channels --all-targets
+== test ports
+   cargo test -p thread-flow-ports --all-targets
 == test core
    cargo test -p thread-flow-core --all-targets
 == test testkit

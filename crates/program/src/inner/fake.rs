@@ -7,7 +7,7 @@ use super::{Edges, Loop, LoopRequest, Ran, Stop};
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use thread_flow_core::host::{Ending, Outcome, Question, Tool};
+use thread_flow_ports::host::{Ending, Outcome, Question, Tool};
 
 /// One turn of a script: what a model does between the core's questions.
 #[derive(Clone, Debug, PartialEq)]

@@ -239,11 +239,11 @@ fn a_character_that_asks_stops_and_the_rail_shows_the_question() {
     assert_eq!(
         kit.ask(
             card,
-            thread_flow_core::host::Question::AskPerson {
+            thread_flow_ports::host::Question::AskPerson {
                 question: String::from("which day?"),
             },
         ),
-        thread_flow_core::host::Outcome::Done
+        thread_flow_ports::host::Outcome::Done
     );
     kit.settle_done(card, "done");
     let attention = kit.list().attention;
@@ -263,7 +263,7 @@ fn a_run_that_asked_writes_no_result_when_it_settles() {
     let card = kit.new_card("book the room", DoerChoice::Character, &[]);
     kit.ask(
         card,
-        thread_flow_core::host::Question::AskPerson {
+        thread_flow_ports::host::Question::AskPerson {
             question: String::from("which day?"),
         },
     );
@@ -279,7 +279,7 @@ fn answering_starts_the_character_again_with_the_question_and_the_answer() {
     let card = kit.new_card("book the room", DoerChoice::Character, &[]);
     kit.ask(
         card,
-        thread_flow_core::host::Question::AskPerson {
+        thread_flow_ports::host::Question::AskPerson {
             question: String::from("which day?"),
         },
     );
@@ -294,7 +294,7 @@ fn answering_starts_the_character_again_with_the_question_and_the_answer() {
         .records()
         .into_iter()
         .filter_map(|record| match record {
-            thread_flow_core::host::ToHost::Run { prompt, .. } => Some(prompt),
+            thread_flow_ports::host::ToHost::Run { prompt, .. } => Some(prompt),
             _ => None,
         })
         .next_back()
@@ -314,7 +314,7 @@ fn asking() -> (Kit, u64) {
     let card = kit.new_card("book the room", DoerChoice::Character, &[]);
     kit.ask(
         card,
-        thread_flow_core::host::Question::AskPerson {
+        thread_flow_ports::host::Question::AskPerson {
             question: String::from("which day?"),
         },
     );
@@ -412,7 +412,7 @@ fn a_later_run_has_the_earlier_question_and_answer() {
     for (question, answer) in [("which day?", "friday"), ("which time?", "noon")] {
         kit.ask(
             card,
-            thread_flow_core::host::Question::AskPerson {
+            thread_flow_ports::host::Question::AskPerson {
                 question: String::from(question),
             },
         );

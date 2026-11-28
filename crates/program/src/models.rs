@@ -3,8 +3,8 @@
 //! of thumb fills it the first time. The environment offers the one model the
 //! settings name, and the table answers each job with its model.
 use thread_flow::store::Store;
-use thread_flow_core::host::Model;
 use thread_flow_core::model_table::{ModelTable, Offered};
+use thread_flow_ports::host::Model;
 
 use crate::doers::{CODE, PRICE};
 

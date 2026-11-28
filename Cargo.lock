@@ -4372,8 +4372,19 @@ dependencies = [
  "serde_json",
  "thread-flow",
  "thread-flow-channels",
+ "thread-flow-ports",
  "thread-flow-protocol",
  "thread-flow-testkit",
+]
+
+[[package]]
+name = "thread-flow-ports"
+version = "0.0.3"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thread-flow",
+ "thread-flow-protocol",
 ]
 
 [[package]]
@@ -4399,6 +4410,7 @@ dependencies = [
  "thread-flow",
  "thread-flow-channels",
  "thread-flow-core",
+ "thread-flow-ports",
  "thread-flow-protocol",
  "thread-flow-testkit",
  "tokio",
@@ -4452,6 +4464,7 @@ dependencies = [
  "tauri-build",
  "thread-flow",
  "thread-flow-core",
+ "thread-flow-ports",
  "thread-flow-program",
  "thread-flow-protocol",
  "thread-flow-server",
@@ -4468,6 +4481,7 @@ dependencies = [
  "serde_json",
  "thread-flow",
  "thread-flow-core",
+ "thread-flow-ports",
 ]
 
 [[package]]

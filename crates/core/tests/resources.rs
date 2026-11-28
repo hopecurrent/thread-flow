@@ -7,13 +7,13 @@ mod common;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow::resource::{Kind, Resource, Source};
 use thread_flow::store::{MemoryStore, Store};
-use thread_flow_core::host::Tool;
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::ports::Slots;
 use thread_flow_core::resources::{
     CharacterSpec, CharacterTemplate, ProviderProfile, Registry, RoleAssignments,
 };
 use thread_flow_core::roles::Role;
+use thread_flow_ports::host::Tool;
 
 fn at(secs: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(secs)

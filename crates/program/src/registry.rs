@@ -13,11 +13,11 @@ pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 use std::time::{Duration, SystemTime};
 use thread_flow::resource::Source;
 use thread_flow::store::Store;
-use thread_flow_core::host::Model;
 use thread_flow_core::resources::{
     BOOTSTRAP, CharacterTemplate, ProviderProfile, ProviderTest, Registry,
 };
 use thread_flow_core::roles::Role;
+use thread_flow_ports::host::Model;
 
 /// The templates that ship with the program.
 const ASSISTANT: &str = include_str!("../../../templates/characters/assistant.toml");
@@ -317,7 +317,7 @@ impl Probe {
     }
 }
 
-impl thread_flow_core::ports::ProviderProbe for Probe {
+impl thread_flow_core::probe::ProviderProbe for Probe {
     fn test(&self, profile: &ProviderProfile) -> Result<ProviderTest, String> {
         test(profile, &self.client, &self.runtime, self.env.as_ref())
     }

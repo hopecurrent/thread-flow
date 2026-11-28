@@ -6,7 +6,7 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
-use thread_flow_core::host::Model;
+use thread_flow_ports::host::Model;
 
 /// The port Ollama listens on.
 const OLLAMA_PORT: u16 = 11434;

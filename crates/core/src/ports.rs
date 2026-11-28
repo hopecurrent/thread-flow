@@ -4,8 +4,6 @@
 //! has a fake in [`crate::fakes`]. The store's port is
 //! `thread_flow::store::Store`.
 
-use crate::host::ToHost;
-use crate::resources::{ProviderProfile, ProviderTest};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -187,7 +185,7 @@ pub trait ModelHost {
     /// # Errors
     ///
     /// When the host is not up, or the record does not fit a line.
-    fn send(&mut self, message: &ToHost) -> io::Result<()>;
+    fn send(&mut self, message: &thread_flow_ports::host::ToHost) -> io::Result<()>;
 }
 
 /// Who a doer is.
@@ -245,16 +243,6 @@ pub struct DoerInfo {
     /// What it costs, a relative number: 0 for the person, and the cheapest
     /// that can comes first.
     pub cost: f64,
-}
-
-/// Tests one provider profile against its host.
-pub trait ProviderProbe: Send + Sync {
-    /// Asks the host for its model list, with no completion.
-    ///
-    /// # Errors
-    ///
-    /// Words for a request that could not be made.
-    fn test(&self, profile: &ProviderProfile) -> Result<ProviderTest, String>;
 }
 
 /// How many characters are at work, for a source that is free when a slot is.

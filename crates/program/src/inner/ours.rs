@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 use thread_flow::usage::{MicroUsd, ModelUse, Priced};
-use thread_flow_core::host::{Ending, Tool};
+use thread_flow_ports::host::{Ending, Tool};
 
 /// The most model requests one run may make, which the core sets too.
 pub const TURNS_MOST: usize = 1_000;

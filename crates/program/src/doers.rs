@@ -22,7 +22,7 @@ pub const CODE: &str = "THREAD_FLOW_CODE_MODEL";
 
 /// The model's name as the settings give it.
 #[must_use]
-pub fn model_name(model: &thread_flow_core::host::Model) -> String {
+pub fn model_name(model: &thread_flow_ports::host::Model) -> String {
     format!("{}/{}", model.provider, model.model)
 }
 

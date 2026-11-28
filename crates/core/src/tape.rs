@@ -13,7 +13,6 @@
 //! started from, so only its writes are on the tape, as readable text.
 
 use crate::core::{Alarm, Core, Event, Ports, Settings};
-use crate::host::{Model, ToHost, Tool};
 use crate::permissions::Permissions;
 use crate::ports::{
     Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
@@ -29,6 +28,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 use thread_flow::entry::Entry;
 use thread_flow::store::Store;
+use thread_flow_ports::host::{Model, ToHost, Tool};
 use thread_flow_protocol::{Fault, PermissionRow, View};
 
 /// The calls that change something outside the core. A replay checks these,

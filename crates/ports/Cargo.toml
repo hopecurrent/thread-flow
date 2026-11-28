@@ -1,0 +1,24 @@
+# thread-flow-ports: what the inside needs from the outside, and nothing
+# more. One trait per outside thing, with the messages that cross it, and no
+# implementations.
+# `design/decisions/0009-parts-are-named-for-what-they-answer.md`.
+[package]
+name = "thread-flow-ports"
+description = "thread-flow's ports: one trait per outside thing, and the messages over them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "thread_flow_ports"
+
+[lints]
+workspace = true
+
+[dependencies]
+thread-flow.workspace = true
+thread-flow-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true

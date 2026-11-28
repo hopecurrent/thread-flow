@@ -21,8 +21,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, SystemTime};
 use thread_flow_core::fakes::RecordingHost;
-use thread_flow_core::host::{Model, ToHost, Tool};
 use thread_flow_core::ports::ModelHost;
+use thread_flow_ports::host::{Model, ToHost, Tool};
 use thread_flow_program::log::{Level, Trace};
 use thread_flow_program::trace::{TracedHost, Tracer};
 

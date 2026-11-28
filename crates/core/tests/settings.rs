@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex};
 use thread_flow::resource::Kind;
 use thread_flow::store::Store;
 use thread_flow_core::core::{Event, Settings};
-use thread_flow_core::host::{ToHost, Tool};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::resources::{CharacterTemplate, Registry};
+use thread_flow_ports::host::{ToHost, Tool};
 use thread_flow_protocol::{
     CharacterInput, DoerChoice, Intent, PermissionRow, ProviderInput, RoleName, SettingsOp,
     SettingsView, View, ViewRef,

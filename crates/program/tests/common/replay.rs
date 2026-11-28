@@ -7,7 +7,7 @@
 use inference_providers::{Adapters, Profile, Quirks};
 use serde_json::{Value, json};
 use std::sync::Mutex;
-use thread_flow_core::host::Model;
+use thread_flow_ports::host::Model;
 use thread_flow_program::inner::fake::Step;
 use thread_flow_program::inner::ours::Ours;
 

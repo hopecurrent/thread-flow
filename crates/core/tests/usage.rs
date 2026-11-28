@@ -15,8 +15,8 @@ use thread_flow::graph::TaskId;
 use thread_flow::task::Doer;
 use thread_flow::usage::{MicroUsd, ModelUse, Priced, Usage};
 use thread_flow_core::cards::spend;
-use thread_flow_core::host::FromHost;
 use thread_flow_core::runs::{draft_id, explain_id, run_id};
+use thread_flow_ports::host::FromHost;
 use thread_flow_protocol::{
     CharacterSpend, CostView, DoerChoice, Intent, KeySpend, Part, SpendView, View, ViewRef,
 };

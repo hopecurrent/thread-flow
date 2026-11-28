@@ -16,9 +16,9 @@ use std::time::{Duration, SystemTime};
 use thread_flow_core::fakes::{
     FakeBanty, FileRequest, FixedClock, MemoryFiles, RecordingHost, normalize,
 };
-use thread_flow_core::host::ToHost;
 use thread_flow_core::ports::{Banty, Clock, Files, ModelHost};
 use thread_flow_core::sessions::rfc3339;
+use thread_flow_ports::host::ToHost;
 
 fn stop(run: &str) -> ToHost {
     ToHost::Stop {
