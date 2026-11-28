@@ -19,6 +19,8 @@ missing_docs = "deny"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
 let_underscore_must_use = "deny"
 
 [workspace.dependencies]
