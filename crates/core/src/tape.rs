@@ -18,7 +18,6 @@ use crate::permissions::Permissions;
 use crate::ports::{
     Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
 };
-use crate::protocol::{Fault, PermissionRow, View};
 use base64::Engine as _;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -30,6 +29,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 use thread_flow::entry::Entry;
 use thread_flow::store::Store;
+use thread_flow_protocol::{Fault, PermissionRow, View};
 
 /// The calls that change something outside the core. A replay checks these,
 /// in order; every other call only answers a question, and a replay takes

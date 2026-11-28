@@ -17,7 +17,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use thread_flow_core::protocol::{Fault, Part};
 use thread_flow_program::args::{HELP, Options, VERSION};
 use thread_flow_program::http::{Seen, TOKEN_BYTES_LEAST};
 use thread_flow_program::log::{FileSlot, LOG_FOLDER, Level, Trace};
@@ -25,6 +24,7 @@ use thread_flow_program::run::{
     BAD_COMMAND_LINE, CANNOT_START, STORE, TOKEN_FILE, keep_token, log_fault, log_seen, main,
     new_token, start,
 };
+use thread_flow_protocol::{Fault, Part};
 
 /// A port for options that must never get as far as listening.
 const NEVER_BOUND: u16 = 47_321;

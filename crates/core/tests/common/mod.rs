@@ -30,11 +30,11 @@ use thread_flow_core::fakes::{FakeMail, FakeProbe};
 use thread_flow_core::host::{Ending, FromHost, Model, Outcome, Question, ToHost, Tool};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::ports::{Clock, Files, Source};
-use thread_flow_core::protocol::{
-    CardView, Decision, DoerChoice, Failed, Fault, Intent, ListView, Part, View, ViewRef,
-};
 use thread_flow_core::resources::{ProviderProfile, Registry};
 use thread_flow_core::runs::run_id;
+use thread_flow_protocol::{
+    CardView, Decision, DoerChoice, Failed, Fault, Intent, ListView, Part, View, ViewRef,
+};
 
 /// The working folder of every test.
 pub const FOLDER: &str = "/work";

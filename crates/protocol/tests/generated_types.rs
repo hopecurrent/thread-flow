@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use thread_flow_core::protocol::{Intent, View};
+use thread_flow_protocol::{Intent, View};
 use ts_rs::TS;
 
 const HEADER: &str = "// SPDX-License-Identifier: LicenseRef-Proprietary\n";

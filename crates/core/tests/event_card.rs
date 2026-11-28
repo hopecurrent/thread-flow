@@ -5,7 +5,7 @@
 
 use thread_flow_core::core::Event;
 use thread_flow_core::host::{Ending, FromHost};
-use thread_flow_core::protocol::{Action, Intent, ViewRef};
+use thread_flow_protocol::{Action, Intent, ViewRef};
 
 #[test]
 fn a_card_event_names_its_card() {

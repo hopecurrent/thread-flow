@@ -16,10 +16,10 @@ use thread_flow::task::Doer;
 use thread_flow::usage::{MicroUsd, ModelUse, Priced, Usage};
 use thread_flow_core::cards::spend;
 use thread_flow_core::host::FromHost;
-use thread_flow_core::protocol::{
+use thread_flow_core::runs::{draft_id, explain_id, run_id};
+use thread_flow_protocol::{
     CharacterSpend, CostView, DoerChoice, Intent, KeySpend, Part, SpendView, View, ViewRef,
 };
-use thread_flow_core::runs::{draft_id, explain_id, run_id};
 
 const DAY: u64 = 86_400;
 
@@ -215,7 +215,7 @@ fn a_request_the_store_cannot_keep_is_a_fault_and_the_run_goes_on() {
             .iter()
             .any(|(part, at, _)| *part == Part::Store && *at == Some(card))
     );
-    assert!(kit.card(card).run != thread_flow_core::protocol::RunState::Idle);
+    assert!(kit.card(card).run != thread_flow_protocol::RunState::Idle);
 }
 
 // The card's cost.

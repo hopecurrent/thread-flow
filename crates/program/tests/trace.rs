@@ -12,12 +12,12 @@ use thread_flow_core::core::Event;
 use thread_flow_core::fakes::{FakeRunner, FakeSource, RecordingHost};
 use thread_flow_core::host::{Ending, FromHost, HostError, Outcome, Question, ToHost};
 use thread_flow_core::ports::{ModelHost, Runner, Source};
-use thread_flow_core::protocol::{Action, Decision, DoerChoice, Fault, Intent, Part, ViewRef};
 use thread_flow_program::inner::network::Sent;
 use thread_flow_program::log::{Level, Trace};
 use thread_flow_program::trace::{
     NAME_BYTES, TIMED_MOST, TracedHost, TracedRunner, TracedSource, Tracer,
 };
+use thread_flow_protocol::{Action, Decision, DoerChoice, Fault, Intent, Part, ViewRef};
 
 /// Every line the log wrote.
 fn read(kept: &Captured) -> Vec<Value> {

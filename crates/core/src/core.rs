@@ -19,11 +19,6 @@ use crate::ports::{
     Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, ProviderProbe, Runner, Slots,
     Source,
 };
-use crate::protocol::{
-    Action, ActionKind, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault, HelpView,
-    InboxRow, InboxView, Intent, LIMITS, Part, PartDraft, Permission, RunState, SettingsOp,
-    SettingsView, ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
-};
 use crate::resources::{CharacterSpec, Registry};
 use crate::roles::Role;
 use crate::runs::{self, CHARACTERS_MOST, HostState, Lasting, PROPOSALS_MOST, Pending, Run, Step};
@@ -43,6 +38,11 @@ use thread_flow::scripts::Script;
 use thread_flow::store::Store;
 use thread_flow::task::Doer;
 use thread_flow::usage::ModelUse;
+use thread_flow_protocol::{
+    Action, ActionKind, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault, HelpView,
+    InboxRow, InboxView, Intent, LIMITS, Part, PartDraft, Permission, RunState, SettingsOp,
+    SettingsView, ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
+};
 
 /// The largest file a run reads or writes in one step, in bytes: what fits a
 /// record once it is base64.

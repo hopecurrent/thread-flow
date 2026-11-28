@@ -12,10 +12,10 @@ use common::{
 use serde_json::{Value, json};
 use thread_flow::commitment::{Move, Party};
 use thread_flow::task::Doer;
-use thread_flow_core::protocol::{
+use thread_flow_core::runs::run_id;
+use thread_flow_protocol::{
     AttentionKind, AttentionRow, Decision, DoerChoice, Intent, RunState, StateName, View, ViewRef,
 };
-use thread_flow_core::runs::run_id;
 
 /// What the list shows as wanting the person.
 fn rows(entries: &[thread_flow::entry::Entry]) -> Vec<AttentionRow> {

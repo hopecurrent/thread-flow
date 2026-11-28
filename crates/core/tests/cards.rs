@@ -23,7 +23,7 @@ use thread_flow::task::{Doer, DoneWhen};
 use thread_flow_core::cards::{
     Board, Session, act, actions, add, card, list, load, new_view, report, state_name, write,
 };
-use thread_flow_core::protocol::{
+use thread_flow_protocol::{
     Action, ActionKind, AttentionView, CardLink, CardView, DoerChoice, ErrorKind, HistoryKind,
     HistoryLine, LIMITS, LineWriter, ListView, LogLine, Owed, Proposal, Readiness, Reporting,
     RunState, StateName, Who,

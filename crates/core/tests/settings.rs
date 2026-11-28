@@ -10,11 +10,11 @@ use thread_flow::store::Store;
 use thread_flow_core::core::{Event, Settings};
 use thread_flow_core::host::{ToHost, Tool};
 use thread_flow_core::permissions::Permissions;
-use thread_flow_core::protocol::{
+use thread_flow_core::resources::{CharacterTemplate, Registry};
+use thread_flow_protocol::{
     CharacterInput, DoerChoice, Intent, PermissionRow, ProviderInput, RoleName, SettingsOp,
     SettingsView, View, ViewRef,
 };
-use thread_flow_core::resources::{CharacterTemplate, Registry};
 
 fn template() -> CharacterTemplate {
     CharacterTemplate {
@@ -91,7 +91,7 @@ fn the_settings_view_lists_builtin_providers_and_templates() {
     assert_eq!(view.providers[0].id, "local");
     assert_eq!(
         view.providers[0].source,
-        thread_flow_core::protocol::SourceName::Builtin
+        thread_flow_protocol::SourceName::Builtin
     );
     assert_eq!(view.templates.len(), 1);
     assert_eq!(view.templates[0].id, "assistant");
@@ -190,8 +190,8 @@ fn update_character_replaces_the_resource() {
                 capabilities: vec![String::from("write text")],
                 tools: vec![String::from("read")],
                 permissions: vec![PermissionRow {
-                    action: thread_flow_core::protocol::ActionKind::CallAi,
-                    permission: thread_flow_core::protocol::Permission::Alone,
+                    action: thread_flow_protocol::ActionKind::CallAi,
+                    permission: thread_flow_protocol::Permission::Alone,
                 }],
                 enabled: true,
             },

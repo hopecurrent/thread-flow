@@ -11,11 +11,11 @@ use std::path::PathBuf;
 use thread_flow_core::fakes::FakeSource;
 use thread_flow_core::host::{HostError, Outcome, Question};
 use thread_flow_core::permissions::Permissions;
-use thread_flow_core::protocol::{
-    Action, ActionKind, DoerChoice, ErrorKind, Intent, Permission, StateName, View,
-};
 use thread_flow_core::runs::run_id;
 use thread_flow_core::search::LINES_MOST;
+use thread_flow_protocol::{
+    Action, ActionKind, DoerChoice, ErrorKind, Intent, Permission, StateName, View,
+};
 
 /// A core whose cards work in the fake source's scratch areas, with the
 /// host up, every file step alone, and one character card at work.

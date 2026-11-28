@@ -9,7 +9,7 @@ use thread_flow::commitment::{Move, Party};
 use thread_flow::entry::Change;
 use thread_flow::graph::TaskId;
 use thread_flow::task::Doer;
-use thread_flow_core::protocol::{Status, View, ViewRef};
+use thread_flow_protocol::{Status, View, ViewRef};
 
 fn statuses(entries: &[thread_flow::entry::Entry]) -> Vec<(u64, Status)> {
     let mut kit = kit_over(settings(), entries);
@@ -68,12 +68,9 @@ fn a_card_after_a_draft_keeps_its_own_requester() {
     let card = kit.card(1);
     assert_eq!(
         card.requester,
-        thread_flow_core::protocol::Who::Character {
+        thread_flow_protocol::Who::Character {
             name: String::from(common::CHARACTER)
         }
     );
-    assert_eq!(
-        kit.card(0).requester,
-        thread_flow_core::protocol::Who::Person
-    );
+    assert_eq!(kit.card(0).requester, thread_flow_protocol::Who::Person);
 }

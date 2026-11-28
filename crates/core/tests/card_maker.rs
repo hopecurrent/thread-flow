@@ -22,12 +22,12 @@ use thread_flow_core::fakes::{
 use thread_flow_core::host::{Ending, FromHost, HostError, Outcome, Question, ToHost, Tool};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::ports::{DoerId, DoerInfo, Files};
-use thread_flow_core::protocol::{
+use thread_flow_core::runs::{RunName, card_of, draft_id, draft_of, explain_of, parse_run, run_id};
+use thread_flow_core::sessions;
+use thread_flow_protocol::{
     ActionKind, CardView, DoerPick, ErrorKind, Intent, LineWriter, Permission, StateName, View,
     ViewRef, Who, parse_intent,
 };
-use thread_flow_core::runs::{RunName, card_of, draft_id, draft_of, explain_of, parse_run, run_id};
-use thread_flow_core::sessions;
 
 fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(|w| (*w).to_owned()).collect()
@@ -884,7 +884,7 @@ fn starting_over_withdraws_the_draft_and_stops_the_card_maker() {
     let card = m.begin("x");
     let views = m.intent(Intent::Move {
         card,
-        action: thread_flow_core::protocol::Action::Withdraw,
+        action: thread_flow_protocol::Action::Withdraw,
     });
     assert!(matches!(views.first(), Some(View::Card(_))));
     assert_eq!(m.card(card).state, StateName::Withdrawn);
@@ -1918,8 +1918,8 @@ fn permissions_that_never_let_it_change_a_file_refuse_a_look() {
 // ----------------------------------------------------------------- parts
 
 /// One part as the card maker gives it.
-fn part(what: &str, claims: &[&str], waits_on: &[u64]) -> thread_flow_core::protocol::PartDraft {
-    thread_flow_core::protocol::PartDraft {
+fn part(what: &str, claims: &[&str], waits_on: &[u64]) -> thread_flow_protocol::PartDraft {
+    thread_flow_protocol::PartDraft {
         what: String::from(what),
         brief: String::from("what done looks like"),
         needs: vec![String::from("writes text")],
@@ -1930,7 +1930,7 @@ fn part(what: &str, claims: &[&str], waits_on: &[u64]) -> thread_flow_core::prot
     }
 }
 
-fn parts_of(card: &CardView) -> Vec<thread_flow_core::protocol::PartDraft> {
+fn parts_of(card: &CardView) -> Vec<thread_flow_protocol::PartDraft> {
     card.draft
         .as_ref()
         .map(|draft| draft.parts.clone())
@@ -2140,7 +2140,7 @@ fn a_part_naming_no_known_doer_waits_without_one() {
     m.tool(
         card,
         Question::Parts {
-            parts: vec![thread_flow_core::protocol::PartDraft {
+            parts: vec![thread_flow_protocol::PartDraft {
                 what: String::from("write the tests"),
                 brief: String::new(),
                 needs: Vec::new(),

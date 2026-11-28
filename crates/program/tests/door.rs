@@ -9,11 +9,11 @@ mod common;
 use common::Scratch;
 use serde_json::Value;
 use std::time::Duration;
-use thread_flow_core::protocol::{DoerChoice, Intent, ViewRef};
 use thread_flow_program::args::Options;
 use thread_flow_program::http::Sent;
 use thread_flow_program::log::FileSlot;
 use thread_flow_program::run::{self, Door};
+use thread_flow_protocol::{DoerChoice, Intent, ViewRef};
 use tokio::sync::broadcast::Receiver;
 
 /// The core opened in a fresh data folder, with no model and no listener.

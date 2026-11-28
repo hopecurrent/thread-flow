@@ -50,6 +50,9 @@ pub const LIMITS: Limits = Limits {
     request_bytes: 64,
 };
 
+/// The longest name an intent carries, in bytes.
+pub const NAME_BYTES: usize = 200;
+
 /// A screen, named by what it shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -1582,7 +1585,7 @@ pub fn parse_intent(bytes: &[u8]) -> Result<Intent, Failed> {
             doer: DoerPick::Character { name },
             ..
         } => {
-            if name.is_empty() || name.len() > crate::permissions::NAME_BYTES {
+            if name.is_empty() || name.len() > NAME_BYTES {
                 return Err(failed(ErrorKind::BadIntent, "the character's name"));
             }
         }

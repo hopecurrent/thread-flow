@@ -15,13 +15,13 @@ use thread_flow_core::host::{Ending, FromHost, HostError, Outcome, Question, ToH
 use thread_flow_core::mail::{Draft, Mail, MailAccount, MailKind, Message, Thread};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::ports::{DoerId, DoerInfo};
-use thread_flow_core::protocol::{
-    ActionKind, Decision, DoerChoice, ErrorKind, Intent, MailboxInput, MailboxKind, Permission,
-    SettingsOp, StateName, View, ViewRef,
-};
 use thread_flow_core::resources::Registry;
 use thread_flow_core::runs;
 use thread_flow_core::runs::run_id;
+use thread_flow_protocol::{
+    ActionKind, Decision, DoerChoice, ErrorKind, Intent, MailboxInput, MailboxKind, Permission,
+    SettingsOp, StateName, View, ViewRef,
+};
 
 fn mailbox(id: &str, label: &str, enabled: bool) -> MailAccount {
     MailAccount {

@@ -8,16 +8,16 @@ use crate::mail::{Mail, MailAccount, MailKind};
 use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::ports::ProviderProbe;
-use crate::protocol::{
-    AttentionView, CharacterInput, CharacterRow, MailboxInput, MailboxKind, MailboxRow,
-    ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp, SettingsView,
-    SourceName, TemplateRow,
-};
 use crate::resources::{CharacterSpec, ProviderProfile, ProviderQuirks, Registry};
 use crate::roles::Role;
 use std::time::SystemTime;
 use thread_flow::resource::Source;
 use thread_flow::store::Store;
+use thread_flow_protocol::{
+    AttentionView, CharacterInput, CharacterRow, MailboxInput, MailboxKind, MailboxRow,
+    ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp, SettingsView,
+    SourceName, TemplateRow,
+};
 
 /// Every provider, template, character, and role as one screen's snapshot.
 #[must_use]

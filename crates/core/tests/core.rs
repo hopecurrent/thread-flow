@@ -30,11 +30,11 @@ use thread_flow_core::host::{
     Tool,
 };
 use thread_flow_core::permissions::Permissions;
-use thread_flow_core::protocol::{
+use thread_flow_core::runs::{CHARACTERS_MOST, PROPOSALS_MOST, run_id};
+use thread_flow_protocol::{
     Action, ActionKind, CardRow, Decision, DoerChoice, ErrorKind, Intent, LIMITS, LineWriter, Owed,
     Part, Permission, Proposal, Readiness, Reporting, RunState, StateName, View, ViewRef, Who,
 };
-use thread_flow_core::runs::{CHARACTERS_MOST, PROPOSALS_MOST, run_id};
 
 const NO_GRANT: &str = "no permission was given for this step";
 

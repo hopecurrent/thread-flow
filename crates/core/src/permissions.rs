@@ -5,11 +5,11 @@
 //! arguments, and the working folder.
 
 use crate::ports::Files;
-use crate::protocol::{ActionKind, LIMITS, Permission, PermissionRow, cut};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use thread_flow_protocol::{ActionKind, LIMITS, Permission, PermissionRow, cut};
 
 /// What the permissions say for each kind of action. A kind with no
 /// row is *never*.
@@ -70,8 +70,9 @@ impl Permissions {
     }
 }
 
-/// The longest name a message through Banty may be sent to, in bytes.
-pub const NAME_BYTES: usize = 200;
+/// The longest name a message through Banty may be sent to, in bytes. The
+/// protocol carries the same limit; it is one number.
+pub use thread_flow_protocol::NAME_BYTES;
 
 /// The longest summary of a tool call: a name of [`NAME_BYTES`], a text of
 /// 1,000 bytes, and 16 bytes for the words between, so a summary of a call

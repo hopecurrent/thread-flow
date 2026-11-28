@@ -17,9 +17,9 @@ use thread_flow_core::context::{explain_prompt, explain_system};
 use thread_flow_core::core::{EXPLAIN_REQUESTS_MOST, EXPLAINS_MOST};
 use thread_flow_core::host::{Ending, FromHost, HostError, Outcome, Question, ToHost};
 use thread_flow_core::ports::Clock;
-use thread_flow_core::protocol::{DoerChoice, ErrorKind, Intent, LIMITS, LineWriter, View};
 use thread_flow_core::runs::{RunName, card_of, explain_id, explain_of, parse_run, run_id};
 use thread_flow_core::sessions::{self, EXPLANATION};
+use thread_flow_protocol::{DoerChoice, ErrorKind, Intent, LIMITS, LineWriter, View};
 
 fn explain(kit: &mut Kit, card: u64) -> Vec<View> {
     kit.intent(Intent::Explain { card })
@@ -188,15 +188,9 @@ fn an_explanation_runs_beside_the_character_on_the_same_card() {
     assert!(session(&kit, card).is_empty());
     // The explanation settling leaves the character's run alone.
     settle_explain(&mut kit, card, said("It writes it."));
-    assert_eq!(
-        kit.card(card).run,
-        thread_flow_core::protocol::RunState::Working
-    );
+    assert_eq!(kit.card(card).run, thread_flow_protocol::RunState::Working);
     kit.settle_done(card, "done");
-    assert_eq!(
-        kit.card(card).run,
-        thread_flow_core::protocol::RunState::Idle
-    );
+    assert_eq!(kit.card(card).run, thread_flow_protocol::RunState::Idle);
 }
 
 #[test]

@@ -10,12 +10,12 @@
 
 use crate::host::LINE_BYTES;
 use crate::ports::Files;
-use crate::protocol::{ActionKind, Fault, LIMITS, LineWriter, LogLine, Permission, cut};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use thread_flow_protocol::{ActionKind, Fault, LIMITS, LineWriter, LogLine, Permission, cut};
 
 /// The folder under the data folder that holds the sessions.
 pub const FOLDER: &str = "sessions";

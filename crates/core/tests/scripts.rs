@@ -13,7 +13,7 @@ use thread_flow_core::fakes::{FakeSource, InPlace, Started};
 use thread_flow_core::host::{HostError, Outcome, Question};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::ports::Source;
-use thread_flow_core::protocol::{
+use thread_flow_protocol::{
     ActionKind, DoerChoice, ErrorKind, Intent, Permission, ScriptKindName, ScriptView, View,
 };
 

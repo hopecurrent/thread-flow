@@ -12,11 +12,11 @@ mod common;
 use common::Seeded;
 use proptest::prelude::*;
 use rstest::rstest;
-use thread_flow_core::protocol::{ActionKind, Proposal, RunState};
 use thread_flow_core::runs::{
     CHARACTERS_MOST, HostState, Lasting, PROPOSALS_MOST, Pending, Run, Runs, Step, card_of, run_id,
     steps_of,
 };
+use thread_flow_protocol::{ActionKind, Proposal, RunState};
 
 const STEPS: [Step; 3] = [Step::Read, Step::Write, Step::Tell];
 

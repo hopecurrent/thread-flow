@@ -22,7 +22,7 @@ use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use thread_flow_core::protocol::{Intent, LIMITS, View, parse_intent};
+use thread_flow_protocol::{Intent, LIMITS, View, parse_intent};
 use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};

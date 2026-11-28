@@ -16,7 +16,7 @@ use thread_flow::graph::TaskId;
 use thread_flow::scripts::Scripts;
 use thread_flow::task::{Doer, Needs, Sort};
 use thread_flow_core::cards::{Session, card, history, load};
-use thread_flow_core::protocol::{HistoryKind, HistoryLine, LIMITS, Who};
+use thread_flow_protocol::{HistoryKind, HistoryLine, LIMITS, Who};
 
 fn id(n: u64) -> TaskId {
     TaskId::numbered(n)

@@ -5,13 +5,6 @@
 //! entry is added (`TASK-refused`).
 
 use crate::ports::{DoerId, DoerInfo};
-use crate::protocol::{
-    Action, AttentionKind, AttentionRow, AttentionView, CardLink, CardRow, CardView,
-    CharacterSpend, CostView, DoerChoice, DraftView, ErrorKind, Failed, Fault, HistoryKind,
-    HistoryLine, KeySpend, LIMITS, ListView, LogLine, NewView, Owed, PartDraft, Proposal,
-    Readiness, Reporting, RunState, ScriptKindName, ScriptView, SpendView, StateName, Status,
-    StatusRow, StatusView, Who, failed,
-};
 use crate::sessions::rfc3339;
 use std::time::SystemTime;
 use thread_flow::commitment::{Move, Party, State, Terms, What};
@@ -23,6 +16,13 @@ use thread_flow::scripts::{BadScript, Script, ScriptKind, Scripts};
 use thread_flow::store::Store;
 use thread_flow::task::{Doer, DoneWhen, Needs};
 use thread_flow::usage::Usage;
+use thread_flow_protocol::{
+    Action, AttentionKind, AttentionRow, AttentionView, CardLink, CardRow, CardView,
+    CharacterSpend, CostView, DoerChoice, DraftView, ErrorKind, Failed, Fault, HistoryKind,
+    HistoryLine, KeySpend, LIMITS, ListView, LogLine, NewView, Owed, PartDraft, Proposal,
+    Readiness, Reporting, RunState, ScriptKindName, ScriptView, SpendView, StateName, Status,
+    StatusRow, StatusView, Who, failed,
+};
 
 /// The tasks as they stand, built from every entry the store holds now.
 #[derive(Debug)]
@@ -639,7 +639,7 @@ pub fn card(board: &Board, number: u64, session: Session) -> Result<CardView, Fa
 }
 
 /// The new-card form: every card that has not ended may be waited on, the
-/// first [`crate::protocol::Limits::rows`] of them.
+/// first [`thread_flow_protocol::Limits::rows`] of them.
 #[must_use]
 pub fn new_view(board: &Board, character: RunState) -> NewView {
     let graph = &board.graph;

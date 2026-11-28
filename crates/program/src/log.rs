@@ -5,7 +5,7 @@
 //! in the data folder (`tracing-appender`). The log is for whoever finds a
 //! fault afterwards, from the lines alone: a person, a session, or one of
 //! thread-flow's characters. What goes wrong also reaches the screens, as a
-//! fault (`thread_flow_core::protocol::Fault`), and the log repeats it.
+//! fault (`thread_flow_protocol::Fault`), and the log repeats it.
 //!
 //! Every event has a field `event`, a fixed name that never holds data, and
 //! a target naming the part it came from ([`PROGRAM`] and the rest). Its

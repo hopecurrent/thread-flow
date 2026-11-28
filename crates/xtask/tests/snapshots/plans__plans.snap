@@ -13,6 +13,8 @@ $ cargo xtask build --plan
    cargo build -p thread-flow-server
 == build rubric
    cargo build -p thread-flow-rubric
+== build protocol
+   cargo build -p thread-flow-protocol
 == build core
    cargo build -p thread-flow-core
 == build testkit
@@ -43,6 +45,8 @@ $ cargo xtask test --plan
    cargo test -p thread-flow-server --all-targets
 == test rubric
    cargo test -p thread-flow-rubric --all-targets
+== test protocol
+   cargo test -p thread-flow-protocol --all-targets
 == test core
    cargo test -p thread-flow-core --all-targets
 == test testkit

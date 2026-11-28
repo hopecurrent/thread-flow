@@ -20,7 +20,6 @@ pub mod mail;
 pub mod model_table;
 pub mod permissions;
 pub mod ports;
-pub mod protocol;
 pub mod resources;
 pub mod roles;
 pub mod runs;

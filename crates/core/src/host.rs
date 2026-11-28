@@ -319,7 +319,7 @@ pub enum Question {
     /// The card maker suggests the parts the card breaks into.
     Parts {
         /// The parts, in the order to start them.
-        parts: Vec<crate::protocol::PartDraft>,
+        parts: Vec<thread_flow_protocol::PartDraft>,
     },
 }
 

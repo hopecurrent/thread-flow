@@ -5,8 +5,8 @@
 //! gave this run, so a host that skips the question gets nothing.
 
 use crate::permissions::Permissions;
-use crate::protocol::{ActionKind, Proposal, RunState};
 use std::time::{Duration, SystemTime};
+use thread_flow_protocol::{ActionKind, Proposal, RunState};
 
 /// The most characters at work at once (the spec's `runtime-bounded-resources`).
 pub const CHARACTERS_MOST: usize = 8;

@@ -34,6 +34,7 @@ serde_json.workspace = true
 thread-flow.workspace = true
 thread-flow-server.workspace = true
 thread-flow-core.workspace = true
+thread-flow-protocol.workspace = true
 thread-flow-program.workspace = true
 tokio.workspace = true
 tracing.workspace = true

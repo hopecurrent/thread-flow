@@ -255,7 +255,7 @@ pub async fn call(edges: &dyn Edges, cwd: &Path, name: &str, args: &Value) -> (S
                         })
                         .unwrap_or_default()
                 };
-                parts.push(thread_flow_core::protocol::PartDraft {
+                parts.push(thread_flow_protocol::PartDraft {
                     what: what.to_owned(),
                     brief: one
                         .get("brief")

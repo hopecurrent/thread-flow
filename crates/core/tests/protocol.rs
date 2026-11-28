@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::fmt::Debug;
 use thread_flow_core::permissions::NAME_BYTES;
-use thread_flow_core::protocol::{
+use thread_flow_protocol::{
     Action, ActionKind, AttentionView, CardLink, CardRow, CardView, Decision, DoerChoice,
     ErrorKind, Failed, HelpView, HistoryKind, HistoryLine, Intent, LIMITS, LineWriter, ListView,
     LogLine, NewView, Owed, Permission, PermissionRow, Proposal, Readiness, Reporting, RunState,

@@ -6,12 +6,12 @@
 
 use crate::cards;
 use crate::ports::{DoerId, DoerInfo};
-use crate::protocol::{LIMITS, LineWriter, LogLine};
 use serde_json::{Value, json};
 use thread_flow::commitment::State;
 use thread_flow::derived::level;
 use thread_flow::graph::{Graph, TaskId};
 use thread_flow::task::{Doer, Task};
+use thread_flow_protocol::{LIMITS, LineWriter, LogLine};
 
 /// The most bytes of context a request carries before old tool results are
 /// left out.

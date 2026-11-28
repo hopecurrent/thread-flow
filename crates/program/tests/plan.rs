@@ -21,12 +21,12 @@ use common::Kept;
 use serde_json::Value;
 use thread_flow_core::core::Event;
 use thread_flow_core::host::{FromHost, Question};
-use thread_flow_core::protocol::{Fault, Part};
 use thread_flow_program::args::{Asked, Options, read};
 use thread_flow_program::inner::network::Sent;
 use thread_flow_program::log::FileSlot;
 use thread_flow_program::run::{plan, subscriber_of};
 use thread_flow_program::trace::{Tracer, model_name};
+use thread_flow_protocol::{Fault, Part};
 
 const PLANS: &str = include_str!("plan.csv");
 const LEVELS: &str = include_str!("levels.csv");

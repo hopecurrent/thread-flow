@@ -25,8 +25,8 @@ use std::time::Instant;
 use thread_flow_core::core::Event;
 use thread_flow_core::host::{FromHost, Model, Outcome, ToHost};
 use thread_flow_core::ports::{Landed, ModelHost, Runner, Source};
-use thread_flow_core::protocol::{Fault, Intent};
 use thread_flow_core::runs::{card_of, run_id};
+use thread_flow_protocol::{Fault, Intent};
 use tracing::{Span, info_span};
 
 /// Writes one trace line: the level, target, event, and fields it is

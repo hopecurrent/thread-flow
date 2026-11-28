@@ -17,7 +17,7 @@ use thread_flow_core::fakes::{FileRequest, MemoryFiles};
 use thread_flow_core::permissions::{
     Checked, Lines, NAME_BYTES, Permissions, SUMMARY_BYTES, check, inside, kind_of, showable,
 };
-use thread_flow_core::protocol::{ActionKind, LIMITS, Permission, PermissionRow};
+use thread_flow_protocol::{ActionKind, LIMITS, Permission, PermissionRow};
 
 const KINDS: [ActionKind; 9] = [
     ActionKind::CallAi,

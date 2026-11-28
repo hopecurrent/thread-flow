@@ -25,12 +25,10 @@ use thread_flow_core::doer_sources::PersonDoers;
 use thread_flow_core::fakes::MemoryFiles;
 use thread_flow_core::host::FromHost;
 use thread_flow_core::ports::Files;
-use thread_flow_core::protocol::{
-    CardView, DoerPick, Intent, LineWriter, StateName, View, ViewRef, Who,
-};
 use thread_flow_core::sessions;
 use thread_flow_program::inner::fake::Step;
 use thread_flow_program::model_host::InProcessHost;
+use thread_flow_protocol::{CardView, DoerPick, Intent, LineWriter, StateName, View, ViewRef, Who};
 
 const WAIT: Duration = Duration::from_secs(30);
 

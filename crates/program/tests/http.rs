@@ -15,12 +15,12 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use thread_flow_core::protocol::{Intent, LIMITS, View, ViewRef};
 use thread_flow_program::http::{
     CONTENT_SECURITY_POLICY, INTENT_PATH, Protocol, SCREEN_HEADER, SCREEN_NAME_BYTES,
     SCREEN_ORIGINS, SESSION_COOKIE, SESSION_PATH, STREAMS_MOST, Seen as Told, Sent,
     TOKEN_BYTES_LEAST, TOKEN_HEADER, VIEWS_KEPT, VIEWS_PATH, as_json, router,
 };
+use thread_flow_protocol::{Intent, LIMITS, View, ViewRef};
 use tokio::sync::broadcast;
 use tokio_stream::StreamExt;
 use tower::ServiceExt;
