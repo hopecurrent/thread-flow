@@ -141,7 +141,8 @@ forget that a reply is outstanding.
 - The whole email path is testable with maildir and recorded model replies.
 - The dispatcher can explain every assignment in one line.
 - The system works with no network except the mail and model endpoints the person configured.
-- The first release remains usable with no model, though no character runs then.
+- The first release requires a model. A workspace without one is in setup, and no character runs
+  until a model answers (ADR 0017).
 
 ## 7. Risks and technical debt
 
