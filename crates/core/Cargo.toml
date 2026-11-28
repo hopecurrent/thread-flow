@@ -26,3 +26,4 @@ regex.workspace = true
 insta.workspace = true
 proptest.workspace = true
 rstest.workspace = true
+thread-flow-testkit.workspace = true

@@ -4,18 +4,18 @@
 //! scenario's tape, and the program's keep each one's trace, so both read
 //! the same files (`crates/core/tests/scenarios/`).
 
-use crate::core::{Event, Ports, Settings};
-use crate::fakes::{
-    FakeBanty, FakeMail, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
-};
-use crate::host::{Model, Tool};
-use crate::permissions::Permissions;
-use crate::ports::Files;
-use crate::resources::Registry;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use thread_flow::store::MemoryStore;
+use thread_flow_core::core::{Event, Ports, Settings};
+use thread_flow_core::fakes::{
+    FakeBanty, FakeMail, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
+};
+use thread_flow_core::host::{Model, Tool};
+use thread_flow_core::permissions::Permissions;
+use thread_flow_core::ports::Files;
+use thread_flow_core::resources::Registry;
 
 /// One scenario: what it shows, whether the core has a model, the files the
 /// device holds first, and the events, in order.

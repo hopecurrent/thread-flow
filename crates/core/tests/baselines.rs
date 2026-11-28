@@ -9,8 +9,8 @@ use rstest::rstest;
 use std::path::{Path, PathBuf};
 use thread_flow::store::MemoryStore;
 use thread_flow_core::core::Core;
-use thread_flow_core::scenario::Scenario;
 use thread_flow_core::tape::{Start, Tape, TapeDeck, TapedSettings, Turn};
+use thread_flow_testkit::scenario::Scenario;
 
 /// The scenario played into a core over the fakes, a turn for each event,
 /// with what the core started with.

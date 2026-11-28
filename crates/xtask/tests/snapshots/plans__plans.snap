@@ -15,6 +15,8 @@ $ cargo xtask build --plan
    cargo build -p thread-flow-rubric
 == build core
    cargo build -p thread-flow-core
+== build testkit
+   cargo build -p thread-flow-testkit
 == build program
    cargo build -p thread-flow-program
 == build screens
@@ -43,6 +45,8 @@ $ cargo xtask test --plan
    cargo test -p thread-flow-rubric --all-targets
 == test core
    cargo test -p thread-flow-core --all-targets
+== test testkit
+   cargo test -p thread-flow-testkit --all-targets
 == test program
    cargo test -p thread-flow-program --all-targets
 == test screens

@@ -15,9 +15,9 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use thread_flow_core::core::{Core, Ports};
-use thread_flow_core::scenario::Scenario;
 use thread_flow_program::log::{Level, Trace};
 use thread_flow_program::trace::{TracedHost, TracedRunner, TracedSource, Tracer};
+use thread_flow_testkit::scenario::Scenario;
 
 /// The fields that change from run to run, left out.
 const VARYING: [&str; 4] = ["timestamp", "file", "line", "ms"];

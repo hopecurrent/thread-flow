@@ -4362,6 +4362,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thread-flow",
+ "thread-flow-testkit",
  "ts-rs",
 ]
 
@@ -4387,6 +4388,7 @@ dependencies = [
  "serde_json",
  "thread-flow",
  "thread-flow-core",
+ "thread-flow-testkit",
  "tokio",
  "tokio-stream",
  "toml 1.2.3+spec-1.1.0",
@@ -4434,6 +4436,16 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "thread-flow-testkit"
+version = "0.0.3"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thread-flow",
+ "thread-flow-core",
 ]
 
 [[package]]

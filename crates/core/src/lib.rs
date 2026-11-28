@@ -24,7 +24,6 @@ pub mod protocol;
 pub mod resources;
 pub mod roles;
 pub mod runs;
-pub mod scenario;
 pub mod search;
 pub mod sessions;
 pub mod settings;

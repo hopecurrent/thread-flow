@@ -46,3 +46,4 @@ tower.workspace = true
 proptest.workspace = true
 rstest.workspace = true
 insta.workspace = true
+thread-flow-testkit.workspace = true
