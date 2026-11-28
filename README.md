@@ -21,7 +21,8 @@ cargo xtask app --model openrouter/MODEL
 ```
 
 A provider's model needs that provider's key in the environment, such as `OPENROUTER_API_KEY`.
-With no model, the app opens and no character runs.
+The first start asks for a model: connect a provider or pass `--model`. Until a model is set, the
+app stays in setup and no character runs.
 
 `cargo xtask app --name N` keeps a separate data folder, so runs do not collide.
 

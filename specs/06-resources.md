@@ -182,8 +182,9 @@ MUST come from `--model`.
 **`BOOT-once`.** The seed MUST run once. A store that recorded the seed MUST NOT seed again, even
 when the person later removes every character.
 
-**`BOOT-none`.** When no model is named, the first start MUST seed no character. The Settings
-screen MUST remain the way to add a provider and clone a character.
+**`BOOT-none`.** When no model is named, the first start MUST seed no character, and a workspace
+without a model MUST be a setup state the person leaves, not a supported mode. The Settings screen
+MUST remain the way to add a provider and clone a character.
 
 ### 2.7 The model table
 
