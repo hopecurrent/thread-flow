@@ -335,7 +335,7 @@ writer goes through `TASK-refused`. They do not protect these.
 
 **`TASK-tests-cover`.** thread-flow's tests MUST cover every id of section 2, each cell of the
 table in `TASK-moves`, each reason of `TASK-links-refused`, and each kind of change in
-`TASK-entry`. Each test's name MUST hold the id it covers.
+`TASK-entry`. Each test's name or its doc comment MUST hold the id it covers.
 
 **`TASK-tests-every-store`.** One set of tests for `TASK-store` MUST run against every store:
 the one in memory, and the one in a file.

@@ -348,8 +348,8 @@ store is the person's own.
 ## 4. Tests
 
 **`PROG-tests-cover`.** The core program's tests MUST cover every id of section 2 but
-`PROG-help`'s text, `PROG-contract`, and `LOG-contract`. Each test's name MUST say what it
-checks.
+`PROG-help`'s text, `PROG-contract`, and `LOG-contract`. Each test's name or its doc comment MUST
+hold the id it covers, and its name MUST say what it checks.
 
 **`PROG-tests-help`.** A test MUST hold the help text to `PROG-help`.
 

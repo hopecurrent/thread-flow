@@ -476,8 +476,8 @@ rules refuse, and under `CLI-who` cannot make a doer's move on another doer's ta
 
 **`CLI-tests-cover`.** The program's tests MUST cover every id of section 2 but
 `CLI-contract`, which binds whoever changes the program and has no test. They MUST cover each row of the
-table in `CLI-entry`, and each row of the table in `CLI-error-wording`. Each test's name MUST
-hold the id it covers.
+table in `CLI-entry`, and each row of the table in `CLI-error-wording`. Each test's name or its
+doc comment MUST hold the id it covers.
 
 **`CLI-tests-run-the-program`.** Each id of sections 2.2 to 2.5 MUST have a test that runs
 the built program as a session runs it. Each test that runs the program MUST compare three

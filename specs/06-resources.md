@@ -207,6 +207,8 @@ This spec makes no security claim, so it names no attacker.
 
 ## 4. Tests
 
+Each test's name or its doc comment holds the id it covers.
+
 **`RES-tests`.** The resource registry's tests MUST cover every id of section 2.1, and the one
 store contract MUST run against the memory store and the SQLite store.
 

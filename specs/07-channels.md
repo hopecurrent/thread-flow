@@ -174,6 +174,8 @@ This spec makes no security claim, so it names no attacker.
 
 ## 4. Tests
 
+Each test's name or its doc comment holds the id it covers.
+
 **`MAIL-tests`.** The mail tests MUST cover `MAIL-account`, `MAIL-validate`, `MAIL-key`,
 `MAIL-resource`, `MAIL-port`, `MAIL-thread`, `MAIL-message`, `MAIL-group`, `MAIL-maildir`,
 `MAIL-imap`, and `MAIL-test` with a Maildir folder or a fake, and never the network.

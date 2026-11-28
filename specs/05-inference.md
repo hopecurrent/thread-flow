@@ -59,6 +59,8 @@ for code MUST arrive as fields of the call.
 
 ## The tests
 
+Each test's name or its doc comment holds the id it covers.
+
 `INF-call`, `INF-typed`, `INF-reason`, `INF-stop`, `INF-usage`, and `INF-contract` have a test in
 `crates/inference-providers/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
 crate's dependencies and its imports, and `INF-nosocket` and `INF-nowire` against the tests, which

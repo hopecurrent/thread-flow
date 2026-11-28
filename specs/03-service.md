@@ -169,7 +169,8 @@ store.
 ## 4. Tests
 
 **`CORE-tests-cover`.** The core's tests MUST cover every id of section 2 but `CORE-contract`.
-Each test's name MUST say what it checks.
+Each test's name or its doc comment MUST hold the id it covers, and its name MUST say what it
+checks.
 
 **`CORE-tests-fakes`.** The core's tests MUST run against the fakes in the crate, with no real
 store, clock, network, or model.
