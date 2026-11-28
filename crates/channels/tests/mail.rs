@@ -1,13 +1,46 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The mail adapter over a Maildir folder: every message is parsed into the
-//! core's normalized thread and message records, with its subject, body,
+//! normalized thread and message records, with its subject, body,
 //! attachments, and unread state (`specs/07-channels.md`, ADR 0002).
 
-mod common;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use thread_flow_channels::Mailboxes;
+use thread_flow_ports::{Draft, Mail, MailAccount, MailKind};
 
-use common::{Scratch, put};
-use thread_flow_channels::{Draft, Mail, MailAccount, MailKind};
-use thread_flow_server::mail::Mailboxes;
+static NEXT: AtomicU64 = AtomicU64::new(0);
+
+/// A folder for one mailbox test, removed when the value is dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(test: &str) -> Scratch {
+        let root = std::env::temp_dir().join(format!(
+            "thread-flow-mail-{test}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        fs::create_dir_all(&root).expect("the mailbox folder can be made");
+        Scratch(fs::canonicalize(&root).expect("the folder has a real place"))
+    }
+
+    fn join(&self, rest: &str) -> PathBuf {
+        self.0.join(rest)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.0));
+    }
+}
+
+/// Writes `text` at `path`, making its folders.
+fn put(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
+    fs::write(path, text).expect("the file");
+}
 
 fn account(path: &std::path::Path) -> MailAccount {
     MailAccount {
@@ -136,6 +169,45 @@ fn a_maildir_folder_that_is_not_there_says_so() {
 }
 
 #[test]
+fn a_maildir_folder_that_is_not_there_reads_as_no_threads() {
+    let scratch = Scratch::new("maildir-no-folder");
+    let threads = Mailboxes::new()
+        .threads(&account(&scratch.join("nowhere")))
+        .expect("a missing Maildir is empty, not broken");
+    assert!(threads.is_empty());
+}
+
+#[test]
+fn a_maildir_path_that_is_a_file_says_so() {
+    let scratch = Scratch::new("maildir-file");
+    let maildir = scratch.join("mail");
+    put(&maildir, "not a folder");
+    let err = Mailboxes::new()
+        .threads(&account(&maildir))
+        .expect_err("a file is not a Maildir");
+    assert!(err.contains("the Maildir folder"), "{err}");
+}
+
+fn unread(folder: &str, file: &str, test: &str) -> bool {
+    let scratch = Scratch::new(test);
+    let maildir = scratch.join("mail");
+    put(&maildir.join(format!("{folder}/{file}")), &first());
+    let threads = Mailboxes::new()
+        .threads(&account(&maildir))
+        .expect("the maildir reads");
+    assert_eq!(threads.len(), 1);
+    threads[0].unread
+}
+
+#[test]
+fn a_maildir_reads_unread_from_the_folder_and_the_file_name() {
+    assert!(unread("new", "one:2,S", "new-with-read-flag"));
+    assert!(!unread("cur", "one:2,S", "cur-with-read-flag"));
+    assert!(unread("cur", "one", "cur-without-flags"));
+    assert!(unread("cur", "one:2,", "cur-without-the-s-flag"));
+}
+
+#[test]
 fn a_thread_that_is_not_in_the_maildir_says_so() {
     let scratch = Scratch::new("maildir-no-thread");
     let maildir = scratch.join("mail");
@@ -151,6 +223,51 @@ fn an_imap_account_with_no_key_in_the_environment_says_so_before_connecting() {
     let imap = imap_account("THREAD_FLOW_TEST_MISSING_MAIL_KEY");
     let err = Mailboxes::new().test(&imap).expect_err("there is no key");
     assert!(err.contains("no password"), "{err}");
+}
+
+#[test]
+fn an_imap_account_with_no_key_cannot_list_threads() {
+    let imap = imap_account("THREAD_FLOW_TEST_MISSING_MAIL_KEY");
+    let err = Mailboxes::new()
+        .threads(&imap)
+        .expect_err("there is no key");
+    assert!(err.contains("no password"), "{err}");
+}
+
+#[test]
+fn a_message_keeps_its_references_and_each_recipient_once() {
+    let scratch = Scratch::new("maildir-headers");
+    let maildir = scratch.join("mail");
+    let text = "From: Ada <ada@example.invalid>\n\
+                To: Grace <grace@example.invalid>, Ada <ada@example.invalid>\n\
+                Cc: Grace <grace@example.invalid>\n\
+                Subject: Re: The bridge\n\
+                Date: Mon, 02 Nov 2026 12:00:00 +0000\n\
+                Message-ID: <three@example.invalid>\n\
+                References: <one@example.invalid> <two@example.invalid>\n\
+                In-Reply-To: <two@example.invalid>\n\
+                MIME-Version: 1.0\n\
+                Content-Type: text/plain\n\
+                \n\
+                the second answer\n";
+    put(&maildir.join("cur/three:2,S"), text);
+    let account = account(&maildir);
+    let threads = Mailboxes::new()
+        .threads(&account)
+        .expect("the maildir reads");
+    assert_eq!(threads.len(), 1);
+    assert_eq!(threads[0].id, "one@example.invalid");
+    let thread = Mailboxes::new()
+        .thread(&account, &threads[0].id)
+        .expect("the thread reads");
+    assert_eq!(
+        thread.messages[0].references,
+        ["one@example.invalid", "two@example.invalid"]
+    );
+    assert_eq!(
+        thread.messages[0].to,
+        ["grace@example.invalid", "ada@example.invalid"]
+    );
 }
 
 // ------------------------------------------------------------- write path

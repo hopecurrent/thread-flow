@@ -15,13 +15,13 @@ use thread_flow_domain::scripts::{BadScript, Script, ScriptKind, Scripts};
 use thread_flow_domain::task::{Doer, DoneWhen, Needs};
 use thread_flow_domain::usage::Usage;
 use thread_flow_ports::Store;
-use thread_flow_ports::{DoerId, DoerInfo};
+use thread_flow_ports::{DoerId, DoerInfo, PartDraft};
 use thread_flow_protocol::{
     Action, AttentionKind, AttentionRow, AttentionView, CardLink, CardRow, CardView,
     CharacterSpend, CostView, DoerChoice, DraftView, ErrorKind, Failed, Fault, HistoryKind,
-    HistoryLine, KeySpend, LIMITS, ListView, LogLine, NewView, Owed, PartDraft, Proposal,
-    Readiness, Reporting, RunState, ScriptKindName, ScriptView, SpendView, StateName, Status,
-    StatusRow, StatusView, Who, failed,
+    HistoryLine, KeySpend, LIMITS, ListView, LogLine, NewView, Owed, Proposal, Readiness,
+    Reporting, RunState, ScriptKindName, ScriptView, SpendView, StateName, Status, StatusRow,
+    StatusView, Who, failed,
 };
 
 /// The tasks as they stand, built from every entry the store holds now.

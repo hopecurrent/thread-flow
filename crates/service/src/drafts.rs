@@ -10,10 +10,8 @@ use thread_flow_domain::commitment::What;
 use thread_flow_domain::entry::{Change, apply};
 use thread_flow_domain::graph::{Edge, Graph, TaskId};
 use thread_flow_domain::task::{Doer, Needs};
-use thread_flow_ports::{DoerId, DoerInfo};
-use thread_flow_protocol::{
-    DoerPick, DoerSuggestion, DraftView, FilteredDoer, LIMITS, PartDraft, Who, cut,
-};
+use thread_flow_ports::{DoerId, DoerInfo, PartDraft};
+use thread_flow_protocol::{DoerPick, DoerSuggestion, DraftView, FilteredDoer, LIMITS, Who, cut};
 
 /// The longest brief the `draft` tool sets, in bytes. The task model bounds
 /// none for now; this keeps one tool call within what

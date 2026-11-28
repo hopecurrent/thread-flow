@@ -4318,9 +4318,12 @@ dependencies = [
 name = "thread-flow-channels"
 version = "0.0.3"
 dependencies = [
- "serde",
- "serde_json",
- "thread-flow-domain",
+ "chrono",
+ "humantime",
+ "imap",
+ "mail-parser",
+ "native-tls",
+ "thread-flow-ports",
 ]
 
 [[package]]
@@ -4378,7 +4381,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thread-flow-domain",
- "thread-flow-protocol",
+ "ts-rs",
 ]
 
 [[package]]
@@ -4387,6 +4390,7 @@ version = "0.0.3"
 dependencies = [
  "serde",
  "serde_json",
+ "thread-flow-ports",
  "ts-rs",
 ]
 
@@ -4412,14 +4416,10 @@ version = "0.0.3"
 dependencies = [
  "axum",
  "base64 0.23.1",
- "chrono",
  "futures",
  "getrandom 0.4.3",
  "humantime",
- "imap",
  "insta",
- "mail-parser",
- "native-tls",
  "proptest",
  "reqwest",
  "rstest",
@@ -4456,7 +4456,6 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "thread-flow-channels",
  "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",

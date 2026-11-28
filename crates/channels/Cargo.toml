@@ -1,10 +1,10 @@
 # thread-flow-channels: email as a channel (`specs/07-channels.md`, ADR 0002).
-# One mailbox account, its normalized threads and messages, and the port an
-# adapter fills. The IMAP and Maildir adapter stays in the program for now.
+# The Maildir and IMAP adapter fills the mail port with normalized threads and
+# messages.
 # `design/decisions/0009-parts-are-named-for-what-they-answer.md`.
 [package]
 name = "thread-flow-channels"
-description = "thread-flow's email channel: accounts, threads, messages, and the mail port"
+description = "thread-flow's email channel: the Maildir and IMAP adapter over the mail port"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,6 +18,9 @@ name = "thread_flow_channels"
 workspace = true
 
 [dependencies]
-thread-flow-domain.workspace = true
-serde.workspace = true
-serde_json.workspace = true
+thread-flow-ports.workspace = true
+humantime.workspace = true
+imap = "2.4.1"
+mail-parser = "1.0.2"
+native-tls = "0.2"
+chrono = "0.4"
