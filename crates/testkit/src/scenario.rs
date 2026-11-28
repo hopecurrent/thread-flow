@@ -7,14 +7,14 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use thread_flow::store::MemoryStore;
 use thread_flow_core::core::{Event, Ports, Settings};
 use thread_flow_core::fakes::{
     FakeBanty, FakeMail, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
 };
 use thread_flow_core::permissions::Permissions;
-use thread_flow_core::ports::Files;
 use thread_flow_core::resources::Registry;
+use thread_flow_persistence::MemoryStore;
+use thread_flow_ports::Files;
 use thread_flow_ports::host::{Model, Tool};
 
 /// One scenario: what it shows, whether the core has a model, the files the

@@ -10,7 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use thread_flow_core::ports::Source;
+use thread_flow_ports::Source;
 
 /// The folders a walk never enters, as pi's own `find` leaves them out.
 pub const NEVER_WALKED: [&str; 2] = [".git", "node_modules"];

@@ -6,9 +6,9 @@ use std::time::{Duration, UNIX_EPOCH};
 use thread_flow::commitment::{Move, Party, State, Terms, What};
 use thread_flow::entry::{Change, Entry, Writer, apply, replay};
 use thread_flow::graph::{Graph, TaskId};
-use thread_flow::store::Store;
-use thread_flow::store::sqlite::SqliteStore;
 use thread_flow::task::{BadNeed, Doer, DoneWhen, NEED_BYTES, Needs, Task};
+use thread_flow_persistence::sqlite::SqliteStore;
+use thread_flow_ports::Store;
 
 fn terms(text: &str) -> Terms {
     Terms {

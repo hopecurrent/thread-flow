@@ -87,9 +87,9 @@ use thread_flow::commitment::{Move, NotAllowed, Party, State};
 use thread_flow::derived;
 use thread_flow::entry::{Change, Entry, Refused, Writer, apply};
 use thread_flow::graph::{BadEdge, Edge, Graph, TaskId};
-use thread_flow::store::Store;
 use thread_flow::task::{Doer, DoneWhen, NotFree};
 use thread_flow::usage::Usage;
+use thread_flow_ports::Store;
 
 /// What a run that worked prints.
 #[derive(Clone, Debug, PartialEq, Eq)]

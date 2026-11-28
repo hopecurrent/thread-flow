@@ -2,7 +2,7 @@
 //! The two doer sources there are now: the person, and
 //! the person's characters, one for each model the person allows.
 
-use crate::ports::{DoerId, DoerInfo, DoerSource, Slots};
+use thread_flow_ports::{DoerId, DoerInfo, DoerSource, Slots};
 
 /// What every character can do, whatever its model.
 pub const CHARACTER_CAPABILITIES: [&str; 3] =

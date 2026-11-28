@@ -10,7 +10,7 @@ use common::Scratch;
 use std::io::ErrorKind;
 use std::path::Path;
 use thread_flow_core::fakes::MemoryFiles;
-use thread_flow_core::ports::Files;
+use thread_flow_ports::Files;
 use thread_flow_program::disk::DiskFiles;
 
 /// One behaviour of the port: `files` is an empty device, and `root` is a

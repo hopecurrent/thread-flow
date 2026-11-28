@@ -17,7 +17,6 @@ pub mod drafts;
 pub mod fakes;
 pub mod model_table;
 pub mod permissions;
-pub mod ports;
 pub mod probe;
 pub mod resources;
 pub mod roles;

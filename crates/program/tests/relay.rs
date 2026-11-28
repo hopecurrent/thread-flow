@@ -8,7 +8,7 @@ use common::Scratch;
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
-use thread_flow_core::ports::Banty;
+use thread_flow_ports::Banty;
 use thread_flow_program::relay::{OUTBOX, OutboxRelay};
 
 fn lines(file: &Path) -> Vec<Value> {

@@ -24,12 +24,12 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::SystemTime;
-use thread_flow::store::sqlite::SqliteStore;
 use thread_flow_core::core::{Core, Event, Ports, Settings};
 use thread_flow_core::permissions::Permissions;
-use thread_flow_core::ports::{Clock, Files, Runner, Source};
 use thread_flow_core::tape::{Start, TapeDeck, TapedSettings};
+use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::host::Tool;
+use thread_flow_ports::{Clock, Files, Runner, Source};
 use thread_flow_protocol::{Fault, Intent, View};
 use tokio::sync::broadcast;
 use tracing::Subscriber;
@@ -805,7 +805,7 @@ pub fn start(options: &Options, file: &FileSlot) -> Result<(), String> {
 /// Writes `store.migrated` for a store that came forward, and gives the
 /// copy's file name: the name alone, since the data folder's path names the
 /// person.
-fn told_migrated(migrated: &thread_flow::store::sqlite::Migrated) -> String {
+fn told_migrated(migrated: &thread_flow_persistence::sqlite::Migrated) -> String {
     let backup = migrated
         .backup
         .file_name()
@@ -841,7 +841,7 @@ pub fn migrate(data: &std::path::Path) -> Result<String, String> {
         return Ok(format!(
             "the store in {} holds shape {}, the newest",
             data.display(),
-            thread_flow::store::sqlite::SHAPE
+            thread_flow_persistence::sqlite::SHAPE
         ));
     };
     let backup = told_migrated(&migrated);

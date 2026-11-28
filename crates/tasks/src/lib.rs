@@ -12,6 +12,5 @@ pub mod needs;
 pub mod resource;
 pub mod scripts;
 pub mod spend;
-pub mod store;
 pub mod task;
 pub mod usage;

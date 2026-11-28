@@ -24,6 +24,8 @@ workspace = true
 
 [dependencies]
 thread-flow.workspace = true
+thread-flow-ports.workspace = true
+thread-flow-persistence.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

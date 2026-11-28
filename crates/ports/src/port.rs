@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The core's ports: what it needs from outside itself and nothing more.
-//! Every port is a trait object, picked once by the composition root, and each
-//! has a fake in [`crate::fakes`]. The store's port is
-//! `thread_flow::store::Store`.
+//! Every other port: what the inside needs from outside itself and nothing
+//! more. Each is a trait object, picked once by the composition root, and
+//! each has a fake in the tests. The store's port is [`crate::store::Store`].
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -185,7 +184,7 @@ pub trait ModelHost {
     /// # Errors
     ///
     /// When the host is not up, or the record does not fit a line.
-    fn send(&mut self, message: &thread_flow_ports::host::ToHost) -> io::Result<()>;
+    fn send(&mut self, message: &crate::host::ToHost) -> io::Result<()>;
 }
 
 /// Who a doer is.

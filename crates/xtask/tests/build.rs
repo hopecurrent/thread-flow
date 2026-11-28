@@ -31,8 +31,20 @@ fn the_plan_names_every_part_in_order() {
     assert_eq!(
         order(&text),
         [
-            "packages", "tasks", "cli", "server", "rubric", "protocol", "channels", "ports",
-            "core", "testkit", "program", "screens", "shell",
+            "packages",
+            "tasks",
+            "cli",
+            "server",
+            "rubric",
+            "protocol",
+            "channels",
+            "ports",
+            "persistence",
+            "core",
+            "testkit",
+            "program",
+            "screens",
+            "shell",
         ]
     );
 }

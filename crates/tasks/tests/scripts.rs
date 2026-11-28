@@ -14,9 +14,9 @@ use thread_flow::graph::{Graph, TaskId};
 use thread_flow::scripts::{
     BadScript, NAME_BYTES, SCRIPTS_MOST, Script, ScriptKind, Scripts, WORD_BYTES, WORDS_MOST,
 };
-use thread_flow::store::Store;
-use thread_flow::store::sqlite::SqliteStore;
 use thread_flow::task::{Doer, DoneWhen, Task};
+use thread_flow_persistence::sqlite::SqliteStore;
+use thread_flow_ports::Store;
 
 fn words(line: &str) -> Vec<String> {
     line.split(' ').map(str::to_owned).collect()

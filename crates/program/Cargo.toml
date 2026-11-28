@@ -23,6 +23,7 @@ thread-flow-core.workspace = true
 thread-flow-protocol.workspace = true
 thread-flow-channels.workspace = true
 thread-flow-ports.workspace = true
+thread-flow-persistence.workspace = true
 inference-providers = { path = "../inference-providers" }
 serde.workspace = true
 serde_json.workspace = true

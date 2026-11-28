@@ -4,11 +4,11 @@
 //! model's words never reach this decision: it reads the tool's name, its
 //! arguments, and the working folder.
 
-use crate::ports::Files;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use thread_flow_ports::Files;
 use thread_flow_protocol::{ActionKind, LIMITS, Permission, PermissionRow, cut};
 
 /// What the permissions say for each kind of action. A kind with no

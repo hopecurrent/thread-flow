@@ -6,7 +6,7 @@ use serde_json::json;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::PathBuf;
-use thread_flow_core::ports::Banty;
+use thread_flow_ports::Banty;
 
 /// The file's name, in the data folder.
 pub const OUTBOX: &str = "banty-outbox.jsonl";

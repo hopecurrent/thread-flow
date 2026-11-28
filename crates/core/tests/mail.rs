@@ -8,16 +8,17 @@ mod common;
 use common::{kit_with, kit_with_doers, settings};
 use std::time::SystemTime;
 use thread_flow::resource::Kind;
-use thread_flow::store::{MemoryStore, Store};
 use thread_flow_channels::{Draft, Mail, MailAccount, MailKind, Message, Thread};
 use thread_flow_core::core::Settings;
 use thread_flow_core::fakes::FakeDoers;
 use thread_flow_core::permissions::Permissions;
-use thread_flow_core::ports::{DoerId, DoerInfo};
 use thread_flow_core::resources::Registry;
 use thread_flow_core::runs;
 use thread_flow_core::runs::run_id;
+use thread_flow_persistence::MemoryStore;
+use thread_flow_ports::Store;
 use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost, Tool};
+use thread_flow_ports::{DoerId, DoerInfo};
 use thread_flow_protocol::{
     ActionKind, Decision, DoerChoice, ErrorKind, Intent, MailboxInput, MailboxKind, Permission,
     SettingsOp, StateName, View, ViewRef,
@@ -510,7 +511,7 @@ fn a_draft(to: &[&str], subject: &str, body: &str) -> Draft {
 }
 
 /// A doer source with one character free now, so a thread's card goes to it.
-fn a_character() -> Vec<Box<dyn thread_flow_core::ports::DoerSource + Send>> {
+fn a_character() -> Vec<Box<dyn thread_flow_ports::DoerSource + Send>> {
     vec![Box::new(FakeDoers::new(vec![DoerInfo {
         who: DoerId::Character {
             name: String::from(common::CHARACTER),

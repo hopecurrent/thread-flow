@@ -3,9 +3,10 @@
 //! table the store holds, section
 //! 12).
 
-use thread_flow::store::{MemoryStore, Request, Store};
 use thread_flow_core::calls::Call;
 use thread_flow_core::model_table::{ModelTable, Offered};
+use thread_flow_persistence::{MemoryStore, Request};
+use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
 use thread_flow_program::doers::{CODE, PRICE};
 use thread_flow_program::models::{

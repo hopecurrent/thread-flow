@@ -21,10 +21,11 @@ use thread_flow::{
     commitment::{Move, Party, Terms, What},
     entry::{Change, Entry, Writer},
     graph::{Edge, TaskId},
-    store::{Store, sqlite::SqliteStore},
     task::{Doer, DoneWhen},
     usage::{MicroUsd, ModelUse, Priced, Usage},
 };
+use thread_flow_persistence::sqlite::SqliteStore;
+use thread_flow_ports::Store;
 
 /// The help of `CLI-help`: the fenced block that follows the requirement in
 /// the spec itself, taken at compile time.

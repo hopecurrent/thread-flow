@@ -11,9 +11,9 @@ use thread_flow::commitment::{Move, Party, Terms, What};
 use thread_flow::entry::{Change, Entry, Writer};
 use thread_flow::graph::{Edge, TaskId};
 use thread_flow::resource::{BODY_BYTES, Kind, Resource, Source};
-use thread_flow::store::Store;
 use thread_flow::task::{Doer, DoneWhen, Sort};
 use thread_flow::usage::{MicroUsd, ModelUse, Priced, Usage};
+use thread_flow_ports::Store;
 
 fn what(text: &str) -> What {
     What::new(text).expect("a short what")

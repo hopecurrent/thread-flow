@@ -20,7 +20,6 @@ use thread_flow::commitment::{Move, Party, Terms, What};
 use thread_flow::entry::{Change, Entry, Writer};
 use thread_flow::graph::{Edge, TaskId};
 use thread_flow::resource::{Kind, Resource};
-use thread_flow::store::{MemoryStore, Request, Store};
 use thread_flow::task::{Doer, DoneWhen};
 use thread_flow_core::core::{Core, Event, Ports, Settings};
 use thread_flow_core::fakes::{
@@ -28,10 +27,12 @@ use thread_flow_core::fakes::{
 };
 use thread_flow_core::fakes::{FakeMail, FakeProbe};
 use thread_flow_core::permissions::Permissions;
-use thread_flow_core::ports::{Clock, Files, Source};
 use thread_flow_core::resources::{ProviderProfile, Registry};
 use thread_flow_core::runs::run_id;
+use thread_flow_persistence::{MemoryStore, Request};
+use thread_flow_ports::Store;
 use thread_flow_ports::host::{Ending, FromHost, Model, Outcome, Question, ToHost, Tool};
+use thread_flow_ports::{Clock, Files, Source};
 use thread_flow_protocol::{
     CardView, Decision, DoerChoice, Failed, Fault, Intent, ListView, Part, View, ViewRef,
 };
@@ -448,7 +449,7 @@ pub fn kit_with_source(settings: Settings, source: Box<dyn Source + Send>) -> Ki
 /// A core with these settings and these doer sources, over an empty store.
 pub fn kit_with_doers(
     settings: Settings,
-    doers: Vec<Box<dyn thread_flow_core::ports::DoerSource + Send>>,
+    doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>,
 ) -> Kit {
     let folder = settings.folder.clone();
     kit_from_doers(settings, &[], Box::new(InPlace::new(folder)), doers)
@@ -462,7 +463,7 @@ fn kit_from_doers(
     settings: Settings,
     entries: &[Entry],
     source: Box<dyn Source + Send>,
-    doers: Vec<Box<dyn thread_flow_core::ports::DoerSource + Send>>,
+    doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>,
 ) -> Kit {
     let store = SharedStore::holding(entries);
     let clock = Arc::new(FixedClock::at_the_first_build());
@@ -1016,9 +1017,9 @@ pub fn round_trip<T: Serialize + DeserializeOwned + PartialEq + Debug>(value: &T
 }
 
 /// Ports over fresh fakes, with these doer sources.
-pub fn plain_ports(doers: Vec<Box<dyn thread_flow_core::ports::DoerSource + Send>>) -> Ports {
+pub fn plain_ports(doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>) -> Ports {
     Ports {
-        store: Box::new(thread_flow::store::MemoryStore::new()),
+        store: Box::new(thread_flow_persistence::MemoryStore::new()),
         clock: Box::new(FixedClock::at_the_first_build()),
         files: Box::new(MemoryFiles::new()),
         banty: Box::new(FakeBanty::new()),

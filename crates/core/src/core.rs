@@ -10,9 +10,6 @@ use crate::context;
 use crate::drafts::SentRef;
 use crate::drafts::{self, Fields, Notes};
 use crate::permissions::{self, Lines, Permissions};
-use crate::ports::{
-    Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
-};
 use crate::probe::ProviderProbe;
 use crate::resources::{CharacterSpec, Registry};
 use crate::roles::Role;
@@ -30,13 +27,16 @@ use thread_flow::derived::{by_priority, ready};
 use thread_flow::entry::{Change, Writer};
 use thread_flow::graph::TaskId;
 use thread_flow::scripts::Script;
-use thread_flow::store::Store;
 use thread_flow::task::Doer;
 use thread_flow::usage::ModelUse;
 use thread_flow_channels::{Draft, Mail, MailAccount};
+use thread_flow_ports::Store;
 use thread_flow_ports::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
     Tool,
+};
+use thread_flow_ports::{
+    Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
 };
 use thread_flow_protocol::{
     Action, ActionKind, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault, HelpView,

@@ -12,9 +12,9 @@ use thread_flow_core::characters::{
 };
 use thread_flow_core::doers::{Record, Strategy, Suggestion};
 use thread_flow_core::permissions::Permissions;
-use thread_flow_core::ports::DoerId;
 use thread_flow_core::roles::Role;
 use thread_flow_core::sessions;
+use thread_flow_ports::DoerId;
 use thread_flow_protocol::{ActionKind, Permission};
 
 fn words(list: &[&str]) -> Vec<String> {

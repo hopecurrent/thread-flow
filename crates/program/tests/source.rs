@@ -8,7 +8,7 @@ mod common;
 use common::{Scratch, git, put, repo_with};
 use std::fs;
 use std::path::{Path, PathBuf};
-use thread_flow_core::ports::{Landed, Source};
+use thread_flow_ports::{Landed, Source};
 use thread_flow_program::source::FolderSource;
 
 fn text(path: &Path) -> String {

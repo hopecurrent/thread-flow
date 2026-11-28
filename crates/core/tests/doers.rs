@@ -7,7 +7,7 @@ use thread_flow::entry::{Change, Entry, Writer, replay};
 use thread_flow::graph::TaskId;
 use thread_flow::task::{Doer, DoneWhen};
 use thread_flow_core::doers::{Record, Strategy, choose};
-use thread_flow_core::ports::{DoerId, DoerInfo};
+use thread_flow_ports::{DoerId, DoerInfo};
 
 fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(|w| (*w).to_owned()).collect()

@@ -2,10 +2,10 @@
 //! Choosing a doer for a card: filter by the needs, score the rest, bind
 //! with a reason.
 
-use crate::ports::{DoerId, DoerInfo};
 use std::cmp::Ordering;
 use thread_flow::graph::Graph;
 use thread_flow::task::Doer;
+use thread_flow_ports::{DoerId, DoerInfo};
 
 /// How the one is bound from those who passed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

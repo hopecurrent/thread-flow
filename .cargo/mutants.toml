@@ -1,0 +1,8 @@
+# What cargo-mutants may leave alone, and why. Every other survivor is work.
+
+# `Store::resources`'s default is an empty list. cargo-mutants' replacement
+# for a function returning `io::Result<Vec<Resource>>` is `Ok(vec![])`, which
+# is the same program as `Ok(Vec::new())`: no test can tell them apart.
+exclude_re = [
+    'Store::resources -> io::Result<Vec<Resource>> with Ok\(vec!\[\]\)',
+]

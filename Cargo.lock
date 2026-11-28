@@ -4335,6 +4335,8 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "thread-flow-persistence",
+ "thread-flow-ports",
 ]
 
 [[package]]
@@ -4355,6 +4357,8 @@ dependencies = [
  "serde",
  "serde_json",
  "thread-flow",
+ "thread-flow-persistence",
+ "thread-flow-ports",
 ]
 
 [[package]]
@@ -4372,9 +4376,19 @@ dependencies = [
  "serde_json",
  "thread-flow",
  "thread-flow-channels",
+ "thread-flow-persistence",
  "thread-flow-ports",
  "thread-flow-protocol",
  "thread-flow-testkit",
+]
+
+[[package]]
+name = "thread-flow-persistence"
+version = "0.0.3"
+dependencies = [
+ "rusqlite",
+ "thread-flow",
+ "thread-flow-ports",
 ]
 
 [[package]]
@@ -4410,6 +4424,7 @@ dependencies = [
  "thread-flow",
  "thread-flow-channels",
  "thread-flow-core",
+ "thread-flow-persistence",
  "thread-flow-ports",
  "thread-flow-protocol",
  "thread-flow-testkit",
@@ -4442,6 +4457,8 @@ dependencies = [
  "serde",
  "serde_json",
  "thread-flow",
+ "thread-flow-persistence",
+ "thread-flow-ports",
  "toml 1.2.3+spec-1.1.0",
  "ts-rs",
 ]
@@ -4451,6 +4468,8 @@ name = "thread-flow-server"
 version = "0.0.3"
 dependencies = [
  "thread-flow",
+ "thread-flow-persistence",
+ "thread-flow-ports",
 ]
 
 [[package]]
@@ -4481,6 +4500,7 @@ dependencies = [
  "serde_json",
  "thread-flow",
  "thread-flow-core",
+ "thread-flow-persistence",
  "thread-flow-ports",
 ]
 

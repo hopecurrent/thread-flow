@@ -15,9 +15,9 @@ use thread_flow::graph::TaskId;
 use thread_flow::task::Needs;
 use thread_flow_core::context::{explain_prompt, explain_system};
 use thread_flow_core::core::{EXPLAIN_REQUESTS_MOST, EXPLAINS_MOST};
-use thread_flow_core::ports::Clock;
 use thread_flow_core::runs::{RunName, card_of, explain_id, explain_of, parse_run, run_id};
 use thread_flow_core::sessions::{self, EXPLANATION};
+use thread_flow_ports::Clock;
 use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost};
 use thread_flow_protocol::{DoerChoice, ErrorKind, Intent, LIMITS, LineWriter, View};
 

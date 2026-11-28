@@ -10,7 +10,7 @@ use super::{FOLDER, SharedStore};
 use std::path::PathBuf;
 use thread_flow_core::core::{Core, Event, Ports};
 use thread_flow_core::fakes::{FakeBanty, FakeRunner, FixedClock, InPlace, MemoryFiles};
-use thread_flow_core::ports::{DoerSource, ModelHost};
+use thread_flow_ports::{DoerSource, ModelHost};
 use thread_flow_protocol::{CardView, Intent, View, ViewRef};
 
 /// Ports over the fakes, with this store, device, host and doer sources.

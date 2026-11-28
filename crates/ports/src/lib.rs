@@ -5,3 +5,10 @@
 //! (`design/decisions/0009-parts-are-named-for-what-they-answer.md`).
 
 pub mod host;
+pub mod port;
+pub mod store;
+
+pub use port::{
+    Banty, Clock, DoerId, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
+};
+pub use store::Store;

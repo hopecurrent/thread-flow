@@ -10,8 +10,8 @@ use thread_flow::commitment::{BadWhat, Move, Party, State, Terms, What};
 use thread_flow::entry::{Change, Entry, Writer, apply, replay};
 use thread_flow::graph::{Edge, Graph, TaskId};
 use thread_flow::needs::asked;
-use thread_flow::store::Store;
 use thread_flow::task::{Doer, DoneWhen};
+use thread_flow_ports::Store;
 
 const CANNOT_READ: &str = "The store cannot be read.";
 const CANNOT_WRITE: &str = "The store cannot be written.";

@@ -11,8 +11,8 @@ use common::Scratch;
 use common::tape::{read, write};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
-use thread_flow::store::sqlite::SqliteStore;
 use thread_flow_core::tape::{Tape, TapeDeck};
+use thread_flow_persistence::sqlite::SqliteStore;
 
 #[rstest]
 fn each_kept_tape_replays_to_the_same_outcome(#[files("tests/tapes/*/tape.jsonl")] file: PathBuf) {

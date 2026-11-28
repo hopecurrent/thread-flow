@@ -9,7 +9,7 @@ use common::{started, tracer};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use thread_flow_core::core::Event;
-use thread_flow_core::ports::ModelHost;
+use thread_flow_ports::ModelHost;
 use thread_flow_ports::host::{Ending, FromHost, Outcome, Question, ToHost};
 use thread_flow_program::log::Level;
 

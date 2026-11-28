@@ -10,7 +10,7 @@
 
 use thread_flow_core::doer_sources::{CharacterDoers, CharacterModel, PersonDoers};
 use thread_flow_core::model_table::{Entry, Offered};
-use thread_flow_core::ports::{DoerSource, Slots};
+use thread_flow_ports::{DoerSource, Slots};
 
 /// The environment variable that holds the model's price, read by
 /// [`crate::models::offered`].
@@ -85,7 +85,7 @@ impl RegistryDoers {
 }
 
 impl DoerSource for RegistryDoers {
-    fn doers(&self, slots: &Slots) -> Vec<thread_flow_core::ports::DoerInfo> {
+    fn doers(&self, slots: &Slots) -> Vec<thread_flow_ports::DoerInfo> {
         self.registry
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

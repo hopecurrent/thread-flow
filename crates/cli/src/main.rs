@@ -20,7 +20,7 @@
 //!    [`thread_flow_cli::command::Asked::Version`] it prints
 //!    [`thread_flow_cli::command::VERSION`] the same way. Neither opens a store.
 //! 4. For [`thread_flow_cli::command::Asked::Run`] it opens the SQLite store at
-//!    the path ([`thread_flow::store::sqlite::SqliteStore::open`]), which
+//!    the path ([`thread_flow_persistence::sqlite::SqliteStore::open`]), which
 //!    makes the file when the path names none. SQLite reads `:memory:` as
 //!    a store kept in memory and a path that starts with `file:` as a URI,
 //!    and the program takes a path as a file's name and nothing else. So a
@@ -51,9 +51,9 @@ use std::process::ExitCode;
 use std::time::SystemTime;
 
 use thread_flow::entry::Writer;
-use thread_flow::store::sqlite::SqliteStore;
 use thread_flow_cli::command::{Asked, Command, HELP, VERSION, read};
 use thread_flow_cli::run::{Failed, did_not_open, run};
+use thread_flow_persistence::sqlite::SqliteStore;
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();

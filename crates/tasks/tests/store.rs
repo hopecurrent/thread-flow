@@ -15,7 +15,8 @@ use std::io;
 use thread_flow::entry::{Change, Entry, Writer};
 use thread_flow::graph::TaskId;
 
-use thread_flow::store::{MemoryStore, Request, Store};
+use thread_flow_persistence::{MemoryStore, Request};
+use thread_flow_ports::Store;
 
 fn lapse(n: u64) -> Entry {
     Entry {

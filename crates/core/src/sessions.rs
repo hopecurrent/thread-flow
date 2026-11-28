@@ -8,12 +8,12 @@
 //! session format, version 3. Shape of the audit file: one [`Audit`] on each
 //! line.
 
-use crate::ports::Files;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use thread_flow_ports::Files;
 use thread_flow_ports::host::LINE_BYTES;
 use thread_flow_protocol::{ActionKind, Fault, LIMITS, LineWriter, LogLine, Permission, cut};
 

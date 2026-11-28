@@ -11,9 +11,9 @@ use serde::Deserialize;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
-use thread_flow::store::MemoryStore;
 use thread_flow_cli::command::{Asked, HELP, VERSION, read};
 use thread_flow_cli::run::run;
+use thread_flow_persistence::MemoryStore;
 
 /// One session: what it shows, and its command lines, each with the
 /// caller's variable when it sets one.

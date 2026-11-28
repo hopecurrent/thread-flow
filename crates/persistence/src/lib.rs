@@ -1,67 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The local store: the port through which the core keeps a person's entries.
-//! The port is a trait object, as every port is. The fake, [`MemoryStore`],
-//! sits beside it and logs every request it gets (the spec's `D-fake-per-port`).
-//! The adapter for SQLite is [`sqlite`]. The fake and the adapter pass one
-//! contract test.
+//! How records are kept: the store port's two implementations, the fake
+//! [`MemoryStore`] and the SQLite adapter in [`sqlite`], with the schema and
+//! its migrations. The port itself is `thread_flow_ports::Store`. The fake and
+//! the adapter pass one contract test (`specs/01-tasks.md`, ADR 0009).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;
 
-use crate::entry::Entry;
-use crate::resource::{Kind, Resource};
+use thread_flow::entry::Entry;
+use thread_flow::resource::{Kind, Resource};
 
 pub mod sqlite;
-
-/// Where entries are kept. A store only ever adds; it checks nothing about
-/// what an entry changes.
-pub trait Store {
-    /// Keeps `entry` after every entry already kept. When the store cannot
-    /// keep it, the store stays as it was.
-    fn append(&mut self, entry: &Entry) -> io::Result<()>;
-
-    /// Every entry kept, in the order appended, each equal to the entry that
-    /// was appended.
-    fn entries(&self) -> io::Result<Vec<Entry>>;
-
-    /// Keeps `setting` under `name`, in place of whatever `name` held. A name
-    /// the store never held gains the setting. A setting is the person's, not
-    /// an entry: it holds now, and nothing reads it back as history. A store
-    /// that keeps no setting keeps this default, and the contract test holds
-    /// it to keeping none.
-    fn keep_setting(&mut self, _name: &str, _setting: &[u8]) -> io::Result<()> {
-        Ok(())
-    }
-
-    /// What `name` holds, when the store keeps it. A store that keeps no
-    /// setting answers none.
-    fn setting(&self, _name: &str) -> io::Result<Option<Vec<u8>>> {
-        Ok(None)
-    }
-
-    /// Keeps `resource`, replacing the resource of the same kind and id. A
-    /// store that keeps no resource keeps this default.
-    fn keep_resource(&mut self, _resource: &Resource) -> io::Result<()> {
-        Ok(())
-    }
-
-    /// The resource of one kind and id, when the store keeps it.
-    fn resource(&self, _kind: Kind, _id: &str) -> io::Result<Option<Resource>> {
-        Ok(None)
-    }
-
-    /// Every resource of one kind, in the order of its name.
-    fn resources(&self, _kind: Kind) -> io::Result<Vec<Resource>> {
-        Ok(Vec::new())
-    }
-
-    /// Removes one resource by kind and id. A store that keeps no resource
-    /// keeps this default.
-    fn remove_resource(&mut self, _kind: Kind, _id: &str) -> io::Result<()> {
-        Ok(())
-    }
-}
 
 /// One request a [`MemoryStore`] got.
 // A store takes one request at a time, and the entry's size costs nothing
@@ -114,7 +64,7 @@ impl MemoryStore {
     }
 }
 
-impl Store for MemoryStore {
+impl thread_flow_ports::Store for MemoryStore {
     fn append(&mut self, entry: &Entry) -> io::Result<()> {
         self.log.get_mut().push(Request::Append(entry.clone()));
         self.kept.push(entry.clone());

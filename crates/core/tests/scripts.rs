@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use thread_flow_core::core::Event;
 use thread_flow_core::fakes::{FakeSource, InPlace, Started};
 use thread_flow_core::permissions::Permissions;
-use thread_flow_core::ports::Source;
+use thread_flow_ports::Source;
 use thread_flow_ports::host::{HostError, Outcome, Question};
 use thread_flow_protocol::{
     ActionKind, DoerChoice, ErrorKind, Intent, Permission, ScriptKindName, ScriptView, View,

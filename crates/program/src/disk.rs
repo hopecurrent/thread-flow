@@ -6,7 +6,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
-use thread_flow_core::ports::Files;
+use thread_flow_ports::Files;
 
 /// The real disk.
 #[derive(Clone, Copy, Debug, Default)]

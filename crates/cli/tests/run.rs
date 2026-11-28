@@ -12,10 +12,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow::commitment::{Move, Party, State, Terms, What};
 use thread_flow::entry::{Change, Entry, Writer};
 use thread_flow::graph::{Edge, TaskId};
-use thread_flow::store::{MemoryStore, Request, Store};
 use thread_flow::task::{Doer, DoneWhen};
 use thread_flow_cli::command::Command;
 use thread_flow_cli::run::{Failed, Printed, did_not_open, run};
+use thread_flow_persistence::{MemoryStore, Request};
+use thread_flow_ports::Store;
 
 // Builders.
 

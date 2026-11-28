@@ -26,6 +26,7 @@ regex.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
+thread-flow-persistence.workspace = true
 proptest.workspace = true
 rstest.workspace = true
 thread-flow-testkit.workspace = true

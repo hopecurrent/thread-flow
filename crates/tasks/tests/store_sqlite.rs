@@ -17,11 +17,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow::commitment::{Move, Party, Terms, What};
 use thread_flow::entry::{Change, Entry, Writer};
 use thread_flow::graph::{Edge, TaskId};
-use thread_flow::store::Store;
-use thread_flow::store::sqlite::{
+use thread_flow::task::{Doer, DoneWhen};
+use thread_flow_persistence::sqlite::{
     COPIES_MOST, MIGRATIONS, Migrated, SHAPE, SqliteStore, backup_of,
 };
-use thread_flow::task::{Doer, DoneWhen};
+use thread_flow_ports::Store;
 
 /// A file no other test uses; the file is removed when this drops.
 struct TempFile(PathBuf);

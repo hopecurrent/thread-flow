@@ -11,7 +11,8 @@ use std::io;
 
 use rubric::{Catalog, Pillar, Refused, Template, WEIGHT_MOST, load};
 use thread_flow::entry::Entry;
-use thread_flow::store::{MemoryStore, Request, Store};
+use thread_flow_persistence::{MemoryStore, Request};
+use thread_flow_ports::Store;
 
 /// A store that refuses every request, so the row's failures have a cause.
 struct Broken;
@@ -450,10 +451,10 @@ fn a_sqlite_store_keeps_and_reads_the_template_id_across_an_open() {
     let path = std::env::temp_dir().join(format!("gt_rubric_{}.db", std::process::id()));
     let _ = std::fs::remove_file(&path);
     {
-        let mut store = thread_flow::store::sqlite::SqliteStore::open(&path).expect("open");
+        let mut store = thread_flow_persistence::sqlite::SqliteStore::open(&path).expect("open");
         rubric::keep(&mut store, "iso-25010").expect("keep the template");
     }
-    let store = thread_flow::store::sqlite::SqliteStore::open(&path).expect("open again");
+    let store = thread_flow_persistence::sqlite::SqliteStore::open(&path).expect("open again");
     let id = rubric::kept(&store).expect("the store answers");
     let _ = std::fs::remove_file(&path);
     assert_eq!(id.as_deref(), Some("iso-25010"));

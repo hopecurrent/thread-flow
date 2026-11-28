@@ -9,10 +9,10 @@
 
 use crate::doers::{self, Record, Strategy, Suggestion};
 use crate::permissions::Permissions;
-use crate::ports::{DoerId, DoerInfo};
 use crate::roles::Role;
 use crate::sessions;
 use std::path::{Path, PathBuf};
+use thread_flow_ports::{DoerId, DoerInfo};
 
 /// The most bytes in one capability.
 pub const CAPABILITY_BYTES: usize = 200;

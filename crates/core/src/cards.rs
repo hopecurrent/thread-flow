@@ -4,7 +4,6 @@
 //! (`TASK-when`), and every write is checked against the graph before its
 //! entry is added (`TASK-refused`).
 
-use crate::ports::{DoerId, DoerInfo};
 use crate::sessions::rfc3339;
 use std::time::SystemTime;
 use thread_flow::commitment::{Move, Party, State, Terms, What};
@@ -13,9 +12,10 @@ use thread_flow::entry::{Change, Entry, Writer, apply, replay};
 use thread_flow::graph::{Edge, Graph, TaskId};
 use thread_flow::needs::{Need, asked, need, needs};
 use thread_flow::scripts::{BadScript, Script, ScriptKind, Scripts};
-use thread_flow::store::Store;
 use thread_flow::task::{Doer, DoneWhen, Needs};
 use thread_flow::usage::Usage;
+use thread_flow_ports::Store;
+use thread_flow_ports::{DoerId, DoerInfo};
 use thread_flow_protocol::{
     Action, AttentionKind, AttentionRow, AttentionView, CardLink, CardRow, CardView,
     CharacterSpend, CostView, DoerChoice, DraftView, ErrorKind, Failed, Fault, HistoryKind,

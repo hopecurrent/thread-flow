@@ -10,8 +10,8 @@ use thread_flow_core::doer_sources::{
     BadModel, CHARACTER_CAPABILITIES, CODE_CAPABILITY, CharacterDoers, CharacterModel, PersonDoers,
 };
 use thread_flow_core::fakes::FakeDoers;
-use thread_flow_core::ports::{DoerId, DoerInfo, DoerSource, Slots};
 use thread_flow_core::runs::CHARACTERS_MOST;
+use thread_flow_ports::{DoerId, DoerInfo, DoerSource, Slots};
 
 const ROOM: Slots = Slots {
     at_work: 0,
