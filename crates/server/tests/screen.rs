@@ -5,11 +5,11 @@ use thread_flow::commitment::{Move as Cm, Party, State, Terms, What};
 use thread_flow::entry::Writer;
 use thread_flow::graph::{Edge, Graph, TaskId};
 use thread_flow::needs::Need;
-use thread_flow::screen::{
+use thread_flow::task::{Doer, DoneWhen, Task};
+use thread_flow_server::screen::{
     At, Card, Decision, Line, Main, Move, Moves, Note, Screen, Step, THEN_MOST, Tile, WORKING_MOST,
     screen,
 };
-use thread_flow::task::{Doer, DoneWhen, Task};
 
 const PROMISE: (Party, Cm) = (Party::Performer, Cm::Promise);
 const ACCEPT: (Party, Cm) = (Party::Requester, Cm::Accept);

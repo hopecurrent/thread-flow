@@ -1,0 +1,21 @@
+# thread-flow-server: the read side of the server, apart from the task model:
+# the screen a view shows, the page that draws it, and HTTP that answers with
+# either. The process host joins this crate in the rename of the rest
+# (`design/decisions/0009-parts-are-named-for-what-they-answer.md`).
+[package]
+name = "thread-flow-server"
+description = "thread-flow's served views: the screen, the page, and HTTP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "thread_flow_server"
+
+[lints]
+workspace = true
+
+[dependencies]
+thread-flow.workspace = true

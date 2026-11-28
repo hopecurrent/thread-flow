@@ -3,10 +3,10 @@
 //! address of each place. The page only
 //! draws; `src/screen.rs` decides what is on it.
 
-use crate::commitment::State;
-use crate::graph::TaskId;
-use crate::needs::Need;
 use crate::screen::{At, Card, Decision, Line, Main, Move, Moves, Note, Screen, Step, Tile};
+use thread_flow::commitment::State;
+use thread_flow::graph::TaskId;
+use thread_flow::needs::Need;
 
 /// The page's style sheet, served beside the page.
 pub const STYLE: &str = include_str!("page/page.css");
@@ -216,7 +216,7 @@ pub fn escape(text: &str) -> String {
 /// - `list` has one `li` for each tile of the list, and `parts` one for
 ///   each of the parts. With no parts there is no `<ol class="parts">`.
 /// - A tile's class is `tile`, then ` ended` when its state has ended
-///   ([`crate::commitment::State::is_ended`]), then ` needs` when the tile
+///   ([`thread_flow::commitment::State::is_ended`]), then ` needs` when the tile
 ///   has a need: `tile`, `tile ended`, `tile needs`, or `tile ended needs`.
 /// - A tile's link goes to the levels on its task. The link of the tile
 ///   the person is on, in `list`, carries `aria-current="true"` after the

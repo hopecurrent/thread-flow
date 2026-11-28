@@ -4,14 +4,14 @@
 
 use std::time::SystemTime;
 
-use crate::commitment::{BadWhat, Move, Party, State, Terms, What};
-use crate::entry::{Change, Entry, Writer, apply, replay};
-use crate::graph::{Edge, Graph, TaskId};
-use crate::needs::asked;
 use crate::page::{self, SCRIPT, STYLE};
 use crate::screen::{At, Decision, screen};
-use crate::store::Store;
-use crate::task::{Doer, DoneWhen};
+use thread_flow::commitment::{BadWhat, Move, Party, State, Terms, What};
+use thread_flow::entry::{Change, Entry, Writer, apply, replay};
+use thread_flow::graph::{Edge, Graph, TaskId};
+use thread_flow::needs::asked;
+use thread_flow::store::Store;
+use thread_flow::task::{Doer, DoneWhen};
 
 const CANNOT_READ: &str = "The store cannot be read.";
 const CANNOT_WRITE: &str = "The store cannot be written.";
@@ -73,7 +73,7 @@ pub struct Reply {
 ///    - `/page.js` gives 200, [`JS`], [`crate::page::SCRIPT`].
 ///    - A path that [`crate::page::at`] reads as a place gives the page for
 ///      it: the store's entries, the graph they build
-///      ([`crate::entry::replay`]), who asked ([`crate::needs::asked`]),
+///      ([`thread_flow::entry::replay`]), who asked ([`thread_flow::needs::asked`]),
 ///      the screen ([`crate::screen::screen`]), and 200, [`HTML`],
 ///      [`crate::page::page`]. The query is not looked at.
 ///    - When the store fails: 500, [`HTML`], [`crate::page::notice`] of
@@ -101,34 +101,34 @@ pub struct Reply {
 ///      two ends taken off ([`str::trim`]). They count for `No` and for
 ///      `Answer`; for `Yes` the body is not looked at. For `No` and for
 ///      `Answer`, words of more than
-///      [`crate::commitment::WHAT_MAX_BYTES`] bytes give 400, [`HTML`], the
+///      [`thread_flow::commitment::WHAT_MAX_BYTES`] bytes give 400, [`HTML`], the
 ///      notice `Not written: the words are over 1000 bytes.`, and nothing
 ///      is appended. For `Answer`, words that are empty give 400,
 ///      [`HTML`], the notice `Not written: the answer has no words.`, and
 ///      nothing is appended.
 ///    - For `Answer` the changes are these, in this order. When the task's
-///      commitment stands at [`crate::commitment::State::Requested`], a
-///      [`crate::entry::Change::Make`] on the task by
-///      [`crate::commitment::Party::Performer`] with
-///      [`crate::commitment::Move::Promise`]. Then a
-///      [`crate::entry::Change::ReportDone`] on the task, with the words
+///      commitment stands at [`thread_flow::commitment::State::Requested`], a
+///      [`thread_flow::entry::Change::Make`] on the task by
+///      [`thread_flow::commitment::Party::Performer`] with
+///      [`thread_flow::commitment::Move::Promise`]. Then a
+///      [`thread_flow::entry::Change::ReportDone`] on the task, with the words
 ///      as its result.
 ///    - For `Yes` and for `No`, the first change is
-///      [`crate::entry::Change::Make`] on the task by
-///      [`crate::commitment::Party::Requester`]:
-///      [`crate::commitment::Move::Accept`] for `Yes`, and
-///      [`crate::commitment::Move::Reject`] for `No`.
+///      [`thread_flow::entry::Change::Make`] on the task by
+///      [`thread_flow::commitment::Party::Requester`]:
+///      [`thread_flow::commitment::Move::Accept`] for `Yes`, and
+///      [`thread_flow::commitment::Move::Reject`] for `No`.
 ///    - For `No` with words that are not empty, two more changes follow,
 ///      in this order. They make the words a new part of the task, asked
-///      by the person of the task's doer. A [`crate::entry::Change::Add`]: its terms have the
+///      by the person of the task's doer. A [`thread_flow::entry::Change::Add`]: its terms have the
 ///      words as their what and no time by which, the person's yes checks
-///      it ([`crate::task::DoneWhen::Person`]), and its doer is the doer
-///      of the task refined. Then a [`crate::entry::Change::Link`] from
-///      the new task, as [`crate::graph::Edge::PartOf`], to the task
+///      it ([`thread_flow::task::DoneWhen::Person`]), and its doer is the doer
+///      of the task refined. Then a [`thread_flow::entry::Change::Link`] from
+///      the new task, as [`thread_flow::graph::Edge::PartOf`], to the task
 ///      refined. The new task's name is the one the graph gives it: the
 ///      count of the tasks before it.
 ///    - Each change is applied to the graph first
-///      ([`crate::entry::apply`]) and then appended as one entry: the
+///      ([`thread_flow::entry::apply`]) and then appended as one entry: the
 ///      person as its writer, `now` as its time, and the change. The
 ///      changes go one after the other, in their order. A change the graph
 ///      refuses gives the same 409, and neither it nor a later change is

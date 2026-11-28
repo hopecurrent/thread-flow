@@ -9,6 +9,8 @@ $ cargo xtask build --plan
    cargo build -p thread-flow
 == build cli
    cargo build -p thread-flow-cli
+== build server
+   cargo build -p thread-flow-server
 == build rubric
    cargo build -p thread-flow-rubric
 == build core
@@ -35,6 +37,8 @@ $ cargo xtask test --plan
    cargo test -p thread-flow --all-targets
 == test cli
    cargo test -p thread-flow-cli --all-targets
+== test server
+   cargo test -p thread-flow-server --all-targets
 == test rubric
    cargo test -p thread-flow-rubric --all-targets
 == test core

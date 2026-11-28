@@ -32,6 +32,7 @@ tauri-build.workspace = true
 tauri.workspace = true
 serde_json.workspace = true
 thread-flow.workspace = true
+thread-flow-server.workspace = true
 thread-flow-core.workspace = true
 thread-flow-program.workspace = true
 tokio.workspace = true

@@ -66,7 +66,7 @@ pub fn words() -> Result<Words, String> {
     words_from(CATALOG)
 }
 
-pub use thread_flow::page::escape;
+pub use thread_flow_server::page::escape;
 
 const STYLE: &str = "body{font:1rem/1.5 system-ui,sans-serif;margin:3rem auto;max-width:44rem;\
 padding:0 1.5rem;color:#1c1c1c;background:#fff}h1{font-size:1.5rem}h2{font-size:1rem;\

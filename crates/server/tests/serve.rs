@@ -8,11 +8,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow::commitment::{Move, Party, Terms, What};
 use thread_flow::entry::{Change, Entry, Writer, replay};
 use thread_flow::graph::{Edge, TaskId};
-use thread_flow::page::{SCRIPT, STYLE, notice, page};
-use thread_flow::screen::{At, Decision, screen};
-use thread_flow::serve::{CSS, HTML, JS, Reply, Request, TEXT, answer};
 use thread_flow::store::{MemoryStore, Request as StoreRequest, Store};
 use thread_flow::task::{Doer, DoneWhen};
+use thread_flow_server::page::{SCRIPT, STYLE, notice, page};
+use thread_flow_server::screen::{At, Decision, screen};
+use thread_flow_server::serve::{CSS, HTML, JS, Reply, Request, TEXT, answer};
 
 use thread_flow::needs as work;
 
