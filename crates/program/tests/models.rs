@@ -3,8 +3,6 @@
 //! table the store holds, section
 //! 12).
 
-use thread_flow_core::calls::Call;
-use thread_flow_core::model_table::{ModelTable, Offered};
 use thread_flow_persistence::{MemoryStore, Request};
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
@@ -13,6 +11,8 @@ use thread_flow_program::models::{
     CATALOG, SETTING, keep_catalog, kept_catalog, load, needs_catalog, offered, priced, stale,
     unpriced, unready,
 };
+use thread_flow_service::calls::Call;
+use thread_flow_service::model_table::{ModelTable, Offered};
 
 fn env_of(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
     move |name| {

@@ -8,9 +8,9 @@
 //! The settings mark a model as allowed for code with
 //! `THREAD_FLOW_CODE_MODEL=1`.
 
-use thread_flow_core::doer_sources::{CharacterDoers, CharacterModel, PersonDoers};
-use thread_flow_core::model_table::{Entry, Offered};
 use thread_flow_ports::{DoerSource, Slots};
+use thread_flow_service::doer_sources::{CharacterDoers, CharacterModel, PersonDoers};
+use thread_flow_service::model_table::{Entry, Offered};
 
 /// The environment variable that holds the model's price, read by
 /// [`crate::models::offered`].
@@ -71,14 +71,14 @@ fn approved(offered: &[Offered], row: &Entry) -> bool {
 
 /// The person's cast, read from the shared registry.
 pub struct RegistryDoers {
-    registry: std::sync::Arc<std::sync::Mutex<thread_flow_core::resources::Registry>>,
+    registry: std::sync::Arc<std::sync::Mutex<thread_flow_service::resources::Registry>>,
 }
 
 impl RegistryDoers {
     /// A source over `registry`.
     #[must_use]
     pub fn new(
-        registry: std::sync::Arc<std::sync::Mutex<thread_flow_core::resources::Registry>>,
+        registry: std::sync::Arc<std::sync::Mutex<thread_flow_service::resources::Registry>>,
     ) -> RegistryDoers {
         RegistryDoers { registry }
     }
@@ -96,7 +96,7 @@ impl DoerSource for RegistryDoers {
 /// The sources the running program gives the core: the person and the cast.
 #[must_use]
 pub fn sources_of(
-    registry: std::sync::Arc<std::sync::Mutex<thread_flow_core::resources::Registry>>,
+    registry: std::sync::Arc<std::sync::Mutex<thread_flow_service::resources::Registry>>,
 ) -> Vec<Box<dyn DoerSource + Send>> {
     vec![
         Box::new(PersonDoers::new()),

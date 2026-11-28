@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Baselines of the log: each of the core's scenarios
-//! (`crates/core/tests/scenarios/`) played through the program's traced ports
+//! (`crates/service/tests/scenarios/`) played through the program's traced ports
 //! and its tracer, as the dispatcher plays an event, with the log at its most.
 //! The event stream is kept with what changes from run to run taken out: the
 //! time, the file and line, durations, and trace ids, each of which becomes
@@ -14,9 +14,9 @@ use rstest::rstest;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use thread_flow_core::core::{Core, Ports};
 use thread_flow_program::log::{Level, Trace};
 use thread_flow_program::trace::{TracedHost, TracedRunner, TracedSource, Tracer};
+use thread_flow_service::core::{Core, Ports};
 use thread_flow_testkit::scenario::Scenario;
 
 /// The fields that change from run to run, left out.
@@ -85,7 +85,7 @@ fn logged(scenario: &Scenario) -> String {
 
 #[rstest]
 fn the_log_of_each_scenario_reads_as_kept(
-    #[files("../core/tests/scenarios/*.json")] file: PathBuf,
+    #[files("../service/tests/scenarios/*.json")] file: PathBuf,
 ) {
     let name = file
         .file_stem()

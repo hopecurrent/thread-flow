@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use thread_flow_core::core::{Alarm, Event};
+use thread_flow_service::core::{Alarm, Event};
 use tokio::task::AbortHandle;
 
 /// What reaches the core's dispatcher.

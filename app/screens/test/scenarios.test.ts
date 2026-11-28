@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // The views the core itself gave, drawn: every screen in the core's scenario
-// baselines (crates/core/tests/scenarios/baselines/) and in the program's kept
+// baselines (crates/service/tests/scenarios/baselines/) and in the program's kept
 // tapes (crates/program/tests/tapes/), each checked against the generated
 // types as it loads, then drawn, and kept as one HTML file for each scenario
 // or tape in test/rendered/scenarios/. One baseline then runs from an event
@@ -30,7 +30,7 @@ function tape(text: string): Turn[] {
     .map((line) => JSON.parse(line) as Turn);
 }
 
-const baselines = new URL("crates/core/tests/scenarios/baselines/", ROOT);
+const baselines = new URL("crates/service/tests/scenarios/baselines/", ROOT);
 const tapes = new URL("crates/program/tests/tapes/", ROOT);
 
 const sources: [string, Turn[]][] = [

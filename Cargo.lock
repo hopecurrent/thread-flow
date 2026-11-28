@@ -4348,27 +4348,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "thread-flow-core"
-version = "0.0.3"
-dependencies = [
- "base64 0.23.1",
- "globset",
- "humantime",
- "insta",
- "proptest",
- "regex",
- "rstest",
- "serde",
- "serde_json",
- "thread-flow-channels",
- "thread-flow-domain",
- "thread-flow-persistence",
- "thread-flow-ports",
- "thread-flow-protocol",
- "thread-flow-testkit",
-]
-
-[[package]]
 name = "thread-flow-domain"
 version = "0.0.3"
 dependencies = [
@@ -4423,11 +4402,11 @@ dependencies = [
  "serde",
  "serde_json",
  "thread-flow-channels",
- "thread-flow-core",
  "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
  "thread-flow-protocol",
+ "thread-flow-service",
  "thread-flow-testkit",
  "tokio",
  "tokio-stream",
@@ -4474,6 +4453,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "thread-flow-service"
+version = "0.0.3"
+dependencies = [
+ "base64 0.23.1",
+ "globset",
+ "humantime",
+ "insta",
+ "proptest",
+ "regex",
+ "rstest",
+ "serde",
+ "serde_json",
+ "thread-flow-channels",
+ "thread-flow-domain",
+ "thread-flow-persistence",
+ "thread-flow-ports",
+ "thread-flow-protocol",
+ "thread-flow-testkit",
+]
+
+[[package]]
 name = "thread-flow-shell"
 version = "0.0.3"
 dependencies = [
@@ -4482,12 +4482,12 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
- "thread-flow-core",
  "thread-flow-domain",
  "thread-flow-ports",
  "thread-flow-program",
  "thread-flow-protocol",
  "thread-flow-server",
+ "thread-flow-service",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -4499,10 +4499,10 @@ version = "0.0.3"
 dependencies = [
  "serde",
  "serde_json",
- "thread-flow-core",
  "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
+ "thread-flow-service",
 ]
 
 [[package]]

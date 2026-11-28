@@ -21,8 +21,8 @@ $ cargo xtask build --plan
    cargo build -p thread-flow-ports
 == build persistence
    cargo build -p thread-flow-persistence
-== build core
-   cargo build -p thread-flow-core
+== build service
+   cargo build -p thread-flow-service
 == build testkit
    cargo build -p thread-flow-testkit
 == build program
@@ -59,8 +59,8 @@ $ cargo xtask test --plan
    cargo test -p thread-flow-ports --all-targets
 == test persistence
    cargo test -p thread-flow-persistence --all-targets
-== test core
-   cargo test -p thread-flow-core --all-targets
+== test service
+   cargo test -p thread-flow-service --all-targets
 == test testkit
    cargo test -p thread-flow-testkit --all-targets
 == test program

@@ -24,13 +24,13 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::SystemTime;
-use thread_flow_core::core::{Core, Event, Ports, Settings};
-use thread_flow_core::permissions::Permissions;
-use thread_flow_core::tape::{Start, TapeDeck, TapedSettings};
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::host::Tool;
 use thread_flow_ports::{Clock, Files, Runner, Source};
 use thread_flow_protocol::{Fault, Intent, View};
+use thread_flow_service::core::{Core, Event, Ports, Settings};
+use thread_flow_service::permissions::Permissions;
+use thread_flow_service::tape::{Start, TapeDeck, TapedSettings};
 use tokio::sync::broadcast;
 use tracing::Subscriber;
 use tracing_subscriber::fmt::MakeWriter;
@@ -478,7 +478,7 @@ fn compose(
         }
     }
     files
-        .append(&data.join(thread_flow_core::sessions::AUDIT), b"")
+        .append(&data.join(thread_flow_service::sessions::AUDIT), b"")
         .map_err(|err| made("the audit file", err))?;
 
     let token = match (plan.token, &options.token) {

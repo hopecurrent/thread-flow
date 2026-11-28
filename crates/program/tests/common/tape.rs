@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A tape's file: a start line, then one turn for each event, as JSON. The
-//! tape itself is `thread_flow_core::tape::Tape`; this reads and writes the
+//! tape itself is `thread_flow_service::tape::Tape`; this reads and writes the
 //! file it lives in, and the deck that records or plays it is `TapeDeck`.
 #![allow(dead_code)]
 use std::path::Path;
-use thread_flow_core::tape::Tape;
+use thread_flow_service::tape::Tape;
 
 /// The tape a file keeps.
 #[must_use]

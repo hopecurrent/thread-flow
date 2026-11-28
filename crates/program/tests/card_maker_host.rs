@@ -6,11 +6,11 @@
 //! session) with no model provider. Ported from the test that drove the
 //! Node host, Nov 23, 2026.
 
-#[path = "../../core/tests/common/mod.rs"]
+#[path = "../../service/tests/common/mod.rs"]
 mod common;
 #[path = "common/replay.rs"]
 mod replay;
-#[path = "../../core/tests/common/card_maker_support.rs"]
+#[path = "../../service/tests/common/card_maker_support.rs"]
 mod support;
 
 use common::{DATA, FOLDER, SharedStore};
@@ -19,16 +19,16 @@ use serde_json::json;
 use std::path::Path;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
-use thread_flow_core::core::{Core, Event};
-use thread_flow_core::doer_sources::PersonDoers;
-use thread_flow_core::fakes::MemoryFiles;
-use thread_flow_core::sessions;
 use thread_flow_domain::entry::Change;
 use thread_flow_ports::Files;
 use thread_flow_ports::host::FromHost;
 use thread_flow_program::inner::fake::Step;
 use thread_flow_program::model_host::InProcessHost;
 use thread_flow_protocol::{CardView, DoerPick, Intent, LineWriter, StateName, View, ViewRef, Who};
+use thread_flow_service::core::{Core, Event};
+use thread_flow_service::doer_sources::PersonDoers;
+use thread_flow_service::fakes::MemoryFiles;
+use thread_flow_service::sessions;
 
 const WAIT: Duration = Duration::from_secs(30);
 

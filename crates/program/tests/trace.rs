@@ -8,8 +8,6 @@ mod common;
 use common::{Captured, capture, run_record, started, tracer};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use thread_flow_core::core::Event;
-use thread_flow_core::fakes::{FakeRunner, FakeSource, RecordingHost};
 use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost};
 use thread_flow_ports::{ModelHost, Runner, Source};
 use thread_flow_program::inner::network::Sent;
@@ -18,6 +16,8 @@ use thread_flow_program::trace::{
     NAME_BYTES, TIMED_MOST, TracedHost, TracedRunner, TracedSource, Tracer,
 };
 use thread_flow_protocol::{Action, Decision, DoerChoice, Fault, Intent, Part, ViewRef};
+use thread_flow_service::core::Event;
+use thread_flow_service::fakes::{FakeRunner, FakeSource, RecordingHost};
 
 /// Every line the log wrote.
 fn read(kept: &Captured) -> Vec<Value> {

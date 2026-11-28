@@ -4,7 +4,7 @@
 //! tapes already there. It holds the store as it stood when the core
 //! started, `start.sqlite`, and `tape.jsonl`: a first line with what the core
 //! started with, then one line for each event the core took
-//! (`thread_flow_core::tape`). A test replays a tape kept from it
+//! (`thread_flow_service::tape`). A test replays a tape kept from it
 //! (`cargo xtask keep-tape`). A tape holds what the person and the models
 //! wrote, so its folder opens to the person's account alone.
 
@@ -14,7 +14,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use thread_flow_core::tape::{Start, Turn};
+use thread_flow_service::tape::{Start, Turn};
 
 /// The folder of the tapes, in the data folder.
 pub const TAPE_FOLDER: &str = "tapes";

@@ -7,8 +7,8 @@ use common::WAIT;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
-use thread_flow_core::core::Alarm;
 use thread_flow_program::actor::Timers;
+use thread_flow_service::core::Alarm;
 
 fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread()

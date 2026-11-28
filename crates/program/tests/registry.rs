@@ -3,12 +3,12 @@
 //! the id a character name makes (`specs/06-resources.md`).
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use thread_flow_core::resources::{BOOTSTRAP, Registry};
-use thread_flow_core::roles::Role;
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
 use thread_flow_program::registry::{builtin_providers, id_for, seed, templates};
+use thread_flow_service::resources::{BOOTSTRAP, Registry};
+use thread_flow_service::roles::Role;
 
 fn at(secs: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(secs)

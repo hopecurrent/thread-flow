@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The doer sources the program composes.
 
-use thread_flow_core::calls::Call;
-use thread_flow_core::model_table::{Entry, Offered, Preferences};
 use thread_flow_ports::host::Model;
 use thread_flow_ports::{DoerId, Slots};
 use thread_flow_program::doers::{model_name, sources};
+use thread_flow_service::calls::Call;
+use thread_flow_service::model_table::{Entry, Offered, Preferences};
 
 const ROOM: Slots = Slots {
     at_work: 0,

@@ -40,7 +40,7 @@ fn the_plan_names_every_part_in_order() {
             "channels",
             "ports",
             "persistence",
-            "core",
+            "service",
             "testkit",
             "program",
             "screens",
@@ -51,9 +51,9 @@ fn the_plan_names_every_part_in_order() {
 
 #[test]
 fn the_plan_keeps_the_declared_order_not_the_asked_one() {
-    let (ok, text) = plan(&["--plan", "core", "packages"]);
+    let (ok, text) = plan(&["--plan", "service", "packages"]);
     assert!(ok);
-    assert_eq!(order(&text), ["packages", "core"]);
+    assert_eq!(order(&text), ["packages", "service"]);
 }
 
 #[test]

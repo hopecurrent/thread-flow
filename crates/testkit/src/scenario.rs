@@ -2,20 +2,20 @@
 //! A scenario: a list of events and the device it starts on, read from JSON,
 //! played into a core over the fakes. The core's baselines keep each
 //! scenario's tape, and the program's keep each one's trace, so both read
-//! the same files (`crates/core/tests/scenarios/`).
+//! the same files (`crates/service/tests/scenarios/`).
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use thread_flow_core::core::{Event, Ports, Settings};
-use thread_flow_core::fakes::{
-    FakeBanty, FakeMail, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
-};
-use thread_flow_core::permissions::Permissions;
-use thread_flow_core::resources::Registry;
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Files;
 use thread_flow_ports::host::{Model, Tool};
+use thread_flow_service::core::{Event, Ports, Settings};
+use thread_flow_service::fakes::{
+    FakeBanty, FakeMail, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
+};
+use thread_flow_service::permissions::Permissions;
+use thread_flow_service::resources::Registry;
 
 /// One scenario: what it shows, whether the core has a model, the files the
 /// device holds first, and the events, in order.

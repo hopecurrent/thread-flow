@@ -20,7 +20,7 @@ pub const PARTS: [&str; 14] = [
     "channels",
     "ports",
     "persistence",
-    "core",
+    "service",
     "testkit",
     "program",
     "screens",
@@ -50,7 +50,7 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
         (false, "channels") => Some(vec!["cargo", "build", "-p", "thread-flow-channels"]),
         (false, "ports") => Some(vec!["cargo", "build", "-p", "thread-flow-ports"]),
         (false, "persistence") => Some(vec!["cargo", "build", "-p", "thread-flow-persistence"]),
-        (false, "core") => Some(vec!["cargo", "build", "-p", "thread-flow-core"]),
+        (false, "service") => Some(vec!["cargo", "build", "-p", "thread-flow-service"]),
         (false, "testkit") => Some(vec!["cargo", "build", "-p", "thread-flow-testkit"]),
         (false, "program") => Some(vec!["cargo", "build", "-p", "thread-flow-program"]),
         (false, "screens") => Some(vec![
@@ -124,11 +124,11 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
             "thread-flow-persistence",
             "--all-targets",
         ]),
-        (true, "core") => Some(vec![
+        (true, "service") => Some(vec![
             "cargo",
             "test",
             "-p",
-            "thread-flow-core",
+            "thread-flow-service",
             "--all-targets",
         ]),
         (true, "testkit") => Some(vec![

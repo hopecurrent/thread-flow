@@ -11,13 +11,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// Where the program reads a provider's key or address variable.
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 use std::time::{Duration, SystemTime};
-use thread_flow_core::resources::{
-    BOOTSTRAP, CharacterTemplate, ProviderProfile, ProviderTest, Registry,
-};
-use thread_flow_core::roles::Role;
 use thread_flow_domain::resource::Source;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
+use thread_flow_service::resources::{
+    BOOTSTRAP, CharacterTemplate, ProviderProfile, ProviderTest, Registry,
+};
+use thread_flow_service::roles::Role;
 
 /// The templates that ship with the program.
 const ASSISTANT: &str = include_str!("../../../templates/characters/assistant.toml");
@@ -65,7 +65,7 @@ pub fn builtin_providers() -> Result<Vec<ProviderProfile>, String> {
             hosted,
             enabled: true,
             preferences: Default::default(),
-            quirks: thread_flow_core::resources::ProviderQuirks {
+            quirks: thread_flow_service::resources::ProviderQuirks {
                 streams: profile.quirks.streams,
                 temperature: profile.quirks.temperature,
                 json_schema: profile.quirks.json_schema,
@@ -317,7 +317,7 @@ impl Probe {
     }
 }
 
-impl thread_flow_core::probe::ProviderProbe for Probe {
+impl thread_flow_service::probe::ProviderProbe for Probe {
     fn test(&self, profile: &ProviderProfile) -> Result<ProviderTest, String> {
         test(profile, &self.client, &self.runtime, self.env.as_ref())
     }

@@ -19,7 +19,7 @@ path = "src/main.rs"
 
 [dependencies]
 thread-flow-domain.workspace = true
-thread-flow-core.workspace = true
+thread-flow-service.workspace = true
 thread-flow-protocol.workspace = true
 thread-flow-channels.workspace = true
 thread-flow-ports.workspace = true

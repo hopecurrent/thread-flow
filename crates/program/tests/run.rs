@@ -270,8 +270,12 @@ fn start_fails_when_the_store_cannot_be_opened() {
 #[test]
 fn start_fails_when_the_audit_file_cannot_be_written() {
     let scratch = Scratch::new("run-start-audit");
-    fs::create_dir_all(scratch.join("data").join(thread_flow_core::sessions::AUDIT))
-        .expect("the folder can be made");
+    fs::create_dir_all(
+        scratch
+            .join("data")
+            .join(thread_flow_service::sessions::AUDIT),
+    )
+    .expect("the folder can be made");
     let why = start_fails(options(scratch.join("data")));
     assert!(why.starts_with("the audit file: "), "{why}");
 }
@@ -280,8 +284,12 @@ fn start_fails_when_the_audit_file_cannot_be_written() {
 fn a_start_makes_the_working_folder_inside_the_data_folder_when_none_is_named() {
     let scratch = Scratch::new("run-start-work");
     // The start stops at the audit file, after the folders are made.
-    fs::create_dir_all(scratch.join("data").join(thread_flow_core::sessions::AUDIT))
-        .expect("the folder can be made");
+    fs::create_dir_all(
+        scratch
+            .join("data")
+            .join(thread_flow_service::sessions::AUDIT),
+    )
+    .expect("the folder can be made");
     start_fails(options(scratch.join("data")));
     assert!(scratch.join("data/work").is_dir());
 }
@@ -421,7 +429,7 @@ fn a_start_keeps_its_log_in_the_data_folder_from_its_first_line() {
     let scratch = Scratch::new("run-program-log-file");
     let data = scratch.join("data");
     // The start stops at the audit file, after the log's file is open.
-    fs::create_dir_all(data.join(thread_flow_core::sessions::AUDIT)).expect("made");
+    fs::create_dir_all(data.join(thread_flow_service::sessions::AUDIT)).expect("made");
     let text = data.display().to_string();
     let port = NEVER_BOUND.to_string();
     let ran = run_program(&["--data", &text, "--port", &port, "--log", "info"]);
@@ -453,7 +461,7 @@ fn a_start_keeps_its_log_in_the_data_folder_from_its_first_line() {
 fn a_start_with_no_level_named_keeps_only_its_errors_and_warnings() {
     let scratch = Scratch::new("run-program-log-default");
     let data = scratch.join("data");
-    fs::create_dir_all(data.join(thread_flow_core::sessions::AUDIT)).expect("made");
+    fs::create_dir_all(data.join(thread_flow_service::sessions::AUDIT)).expect("made");
     let text = data.display().to_string();
     run_program(&["--data", &text, "--port", &NEVER_BOUND.to_string()]);
     let kept = kept_lines(&data);
@@ -465,7 +473,7 @@ fn a_start_with_no_level_named_keeps_only_its_errors_and_warnings() {
 fn a_start_adds_to_the_log_file_an_earlier_start_left() {
     let scratch = Scratch::new("run-program-log-again");
     let data = scratch.join("data");
-    fs::create_dir_all(data.join(thread_flow_core::sessions::AUDIT)).expect("made");
+    fs::create_dir_all(data.join(thread_flow_service::sessions::AUDIT)).expect("made");
     let text = data.display().to_string();
     let port = NEVER_BOUND.to_string();
     (0..2).for_each(|_| {

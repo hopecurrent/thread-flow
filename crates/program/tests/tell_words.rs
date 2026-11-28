@@ -4,9 +4,9 @@
 //! person's yes. The tool's definition says it reaches other people only, and
 //! the rules every run starts with say the same, so a model reads both.
 
-use thread_flow_core::context::RULES;
 use thread_flow_ports::host::Tool;
 use thread_flow_program::inner::steps;
+use thread_flow_service::context::RULES;
 
 fn tell() -> inference_providers::ToolDef {
     steps::defs(&[Tool::Tell])
