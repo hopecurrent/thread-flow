@@ -3,7 +3,6 @@
 //! templates, the one shared registry, live provider adapters, and the
 //! provider test (`specs/06-resources.md`).
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use thread_flow_inference::profile::{Api, Profile, Quirks};
 use thread_flow_inference::{Adapters, Call, Failed, Providers as Inference, Stop, Turn, Wire};
@@ -171,17 +170,7 @@ impl Inference for Providers {
             });
         };
         let profile = wire_profile(&profile, self.env.as_ref());
-        let mut keys = BTreeMap::new();
-        if let Some(name) = profile
-            .key_env
-            .iter()
-            .find(|name| (self.env)(name).is_some_and(|key| !key.is_empty()))
-        {
-            keys.insert(
-                profile.name.clone(),
-                (self.env)(name).expect("the key just read"),
-            );
-        }
+        let keys = crate::inference::keys(std::slice::from_ref(&profile), self.env.as_ref());
         let adapters = Adapters::new(self.wire.clone(), vec![profile], keys);
         Box::pin(async move { adapters.call(call, stop).await })
     }

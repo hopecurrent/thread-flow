@@ -219,13 +219,19 @@ pub fn read(
     let Some((status, body)) = answer else {
         tracer.sent(
             "",
-            &crate::inner::network::sent("GET", &uri, None, Some(String::from("no answer")), at),
+            &crate::inner::network::sent(
+                "GET",
+                Some(&uri),
+                None,
+                Some(String::from("no answer")),
+                at,
+            ),
         );
         return None;
     };
     tracer.sent(
         "",
-        &crate::inner::network::sent("GET", &uri, Some(status), None, at),
+        &crate::inner::network::sent("GET", Some(&uri), Some(status), None, at),
     );
     match thread_flow_inference::Catalog::from_openrouter(&body, fetched) {
         Ok(catalog) => Some(catalog),

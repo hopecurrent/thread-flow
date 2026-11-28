@@ -22,6 +22,7 @@ pub mod waiting;
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
+use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use tauri::ipc::Channel;
@@ -165,8 +166,9 @@ fn options() -> Result<Options, String> {
 
 /// Starts the core, opens the window on the screens, and runs until the
 /// window closes; then the core stops. When the core cannot start, the
-/// window shows why.
-pub fn run() {
+/// window shows why. A shell that cannot show either page prints why and
+/// ends with a failure status.
+pub fn run() -> ExitCode {
     let file = FileSlot::default();
     let opened = options().and_then(|options| {
         let lines = run::subscriber_of(&run::plan(&options), std::io::stderr, file.clone());
@@ -182,9 +184,16 @@ pub fn run() {
         Ok((door, dumps))
     });
     let context = tauri::generate_context!();
-    match opened {
+    let shown = match opened {
         Ok((door, dumps)) => show_screens(Arc::new(door), dumps, context),
-        Err(why) => show_why(why, context),
+        Err(why) => show_why(&why, context),
+    };
+    match shown {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("thread-flow: {why}");
+            ExitCode::FAILURE
+        }
     }
 }
 
@@ -206,7 +215,11 @@ pub fn wire<R: tauri::Runtime>(
 }
 
 /// The window on the screens, over the core behind `door`.
-fn show_screens(door: Arc<Door>, dumps: Option<Dumps>, context: tauri::Context) {
+fn show_screens(
+    door: Arc<Door>,
+    dumps: Option<Dumps>,
+    context: tauri::Context,
+) -> Result<(), String> {
     let closing = Arc::clone(&door);
     wire(tauri::Builder::default(), door, dumps)
         .setup(|app| {
@@ -222,26 +235,27 @@ fn show_screens(door: Arc<Door>, dumps: Option<Dumps>, context: tauri::Context) 
             Ok(())
         })
         .build(context)
-        .expect("the shell could not start")
+        .map_err(|err| format!("the shell could not start: {err}"))?
         .run(move |_app, event| {
             if let tauri::RunEvent::Exit = event {
                 closing.close();
             }
         });
+    Ok(())
 }
 
 /// The window on the shell's own page, saying why the core did not start.
-fn show_why(why: String, context: tauri::Context) {
+fn show_why(why: &str, context: tauri::Context) -> Result<(), String> {
     eprintln!("thread-flow: the core could not start: {why}");
-    let words = waiting::words().expect("the catalog the shell was built with reads");
+    let words = waiting::words().map_err(|err| format!("the page's words: {err}"))?;
     // Any free port on this device alone: the page holds no secret.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .expect("the shell can listen on this device for its own page");
+        .map_err(|err| format!("the shell's own page: {err}"))?;
     let port = listener
         .local_addr()
-        .expect("a bound listener has an address")
+        .map_err(|err| format!("the shell's own page's address: {err}"))?
         .port();
-    let shown = waiting::page(&why, &words);
+    let shown = waiting::page(why, &words);
     thread::spawn(move || {
         waiting::serve(&listener, &shown, &|what| tracing::info!("{what}"));
     });
@@ -255,7 +269,7 @@ fn show_why(why: String, context: tauri::Context) {
             Ok(())
         })
         .run(context)
-        .expect("the shell could not start");
+        .map_err(|err| format!("the shell could not start: {err}"))
 }
 
 #[cfg(test)]
