@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The tapes kept from the program's own runs (`cargo xtask keep-tape`), each
 //! played into a fresh core over a copy of the store it started from, with
 //! every other port answered from the tape. The core must make the same

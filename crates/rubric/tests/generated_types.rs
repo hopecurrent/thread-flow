@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! `C-generated-types`, as  and  decided:
 //! the template's TypeScript is generated at build time and kept in
 //! `app/generated/rubric/`, and a test fails a stale copy. It mirrors the core

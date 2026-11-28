@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Running one command against a store (`src/run.rs`): steps 8 and 9 of
 //! `CLI-order`, the entry a write appends, and everything a run prints
 //! about tasks: the one line of a change, `show`, `next`, their notes, and

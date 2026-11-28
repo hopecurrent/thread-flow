@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! One run end to end through the real program: the `thread-flow-hub`
 //! binary, started over a recorded model on the loopback address, takes a
 //! new character card over the protocol, runs its character on rig inside the

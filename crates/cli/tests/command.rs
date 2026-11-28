@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Tests of `thread_flow_cli::command::read`: one command line read by steps 1 to
 //! 7 of `CLI-order` (`specs/02-cli.md`, sections 2.2 and
 //! 2.3): help, version, the options, the subcommand, the subcommand's own

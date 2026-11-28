@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The protocol (`src/protocol.rs`): `parse_intent` and its bounds, the text
 //! check, the one error shape, `cut`, and the JSON every intent and view
 //! takes, tag by tag as `app/generated/*.ts` shows it.

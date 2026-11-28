@@ -3,6 +3,15 @@
 # `Store::resources`'s default is an empty list. cargo-mutants' replacement
 # for a function returning `io::Result<Vec<Resource>>` is `Ok(vec![])`, which
 # is the same program as `Ok(Vec::new())`: no test can tell them apart.
+#
+# The shell's startup opens a native window and runs Tauri's event loop, so no
+# headless test sees which page it showed or with what status it ended. The
+# screens' commands are proven through `wire` on Tauri's mock runtime
+# (`app/src-tauri/tests`); these four are the process edges around it.
 exclude_re = [
     'Store::resources -> io::Result<Vec<Resource>> with Ok\(vec!\[\]\)',
+    'replace run -> ExitCode with Default::default\(\)',
+    'replace show_screens -> Result<\(\), String> with Ok\(\(\)\)',
+    'replace show_why -> Result<\(\), String> with Ok\(\(\)\)',
+    'replace main -> std::process::ExitCode with Default::default\(\)',
 ]

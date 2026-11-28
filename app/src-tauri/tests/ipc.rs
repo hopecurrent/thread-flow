@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The shell's two commands through Tauri's own IPC, on Tauri's mock
 //! runtime, over a real core in this process: what a screen sends by
 //! `intent`, and what its window hears on the channel it opened by `views`.

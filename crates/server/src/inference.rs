@@ -108,10 +108,8 @@ impl Wire for Over {
 /// What the log says of one request to `url` that ended in `status`, `at` its
 /// start.
 fn sent(url: &str, status: Option<u16>, at: std::time::Instant) -> Sent {
-    let uri: reqwest::Url = url
-        .parse()
-        .unwrap_or_else(|_| reqwest::Url::parse("http://nowhere/").expect("a url"));
-    crate::inner::network::sent("POST", &uri, status, None, at)
+    let uri = url.parse::<reqwest::Url>().ok();
+    crate::inner::network::sent("POST", uri.as_ref(), status, None, at)
 }
 
 /// The keys the settings hold for `profiles`: for each profile, the first of

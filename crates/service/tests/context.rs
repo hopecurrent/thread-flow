@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The instruction builder (`src/context.rs`, `C-rules-in-instructions`): the
 //! system prompt, a run's first message cut from the graph, and the context
 //! for one request with old tool results left out.

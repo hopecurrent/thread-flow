@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Baselines of the command-line program's words: each session in
 //! `tests/transcripts/` is a list of command lines, read and run as the
 //! program reads and runs them, in order, over one store, with the clock a

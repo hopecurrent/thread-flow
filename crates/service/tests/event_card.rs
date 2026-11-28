@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The strand each event belongs to (`src/core.rs`, `Event::card`): the card
 //! whose order a strand keeps, or none for an event that belongs to no single
 //! card.

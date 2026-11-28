@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Sessions and the audit file (`src/sessions.rs`): where a card's session
 //! is kept, adding to it and reading it back, the log a person reads, the
 //! time format, and one line of the audit file for each check.

@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! A recorded run replayed in place of the network: a test drives rig's real
 //! provider wire with no key and no cost, over the exchanges `common/replay`
 //! records from a script. One definition of the reply JSON serves every test.

@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The runner of a card's local scripts (`src/runner.rs`), over the real
 //! sandbox runtime: a script runs in its folder and gives back its status
 //! and its output; it writes nowhere else, gets a clean environment, and is

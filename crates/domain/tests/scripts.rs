@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! A card's scripts (`src/scripts.rs`, `TASK-scripts`): what a script may
 //! hold, the list's bounds, its text in the store, and the change that sets
 //! a task's scripts.

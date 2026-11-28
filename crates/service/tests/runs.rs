@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Runs and their grants (`src/runs.rs`): run ids, the steps a tool takes,
 //! what a run may still do on the device, and the set of live runs with its
 //! cap.

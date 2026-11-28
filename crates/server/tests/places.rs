@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The places a card read and wrote (`crates/server/src/places.rs`): the one
 //! rule the record keeps (the owner, Nov 25, "the places a card read and
 //! wrote… let's keep that").

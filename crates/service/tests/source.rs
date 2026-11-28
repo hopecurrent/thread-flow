@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The core over a source with scratch areas: a card's run reads
 //! and writes its own scratch area, its change lands when the person
 //! accepts the card, and withdrawing the card deletes the scratch area.

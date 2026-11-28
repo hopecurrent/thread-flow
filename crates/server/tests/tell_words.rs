@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The words of the `tell` tool: a model called
 //! `tell` with `to: "user"` to answer the person, and the run waited for the
 //! person's yes. The tool's definition says it reaches other people only, and

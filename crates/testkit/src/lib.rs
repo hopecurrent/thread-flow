@@ -6,5 +6,10 @@
 //! This crate is a dev-dependency and never ships. The other test scenery the
 //! decision names — `fakes`, `tape`, and `dump` — still has runtime users, so
 //! it stays in the crates that use it.
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "testkit is test support and a dev-dependency, never in the shipped binary; its fakes fail loudly (ADR 0016)"
+)]
 
 pub mod scenario;

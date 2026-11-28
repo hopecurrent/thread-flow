@@ -3,6 +3,6 @@
 //! targets ask; the library sets up the log the core writes.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-fn main() {
-    thread_flow_shell_lib::run();
+fn main() -> std::process::ExitCode {
+    thread_flow_shell_lib::run()
 }

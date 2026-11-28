@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Conformance: whether a run's events follow the process model, rather than
 //! only whether each event has the fields it should. The model is the same
 //! one a runtime check would use; the check reads the log after the run.

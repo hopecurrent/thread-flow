@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! `C-generated-types`: the TypeScript the screens read is generated from
 //! the core's types, and the copy in the repo is never stale.
 //! To write the files again after a change, run this test with

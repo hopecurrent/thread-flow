@@ -28,20 +28,26 @@ pub struct Sent {
 }
 
 /// What the log says of a request to `uri` by `method` that ended in
-/// `status` or `error`, `at` its start.
+/// `status` or `error`, `at` its start. A request whose address did not parse
+/// is logged as going to `nowhere`.
 #[must_use]
 pub fn sent(
     method: &str,
-    uri: &reqwest::Url,
+    uri: Option<&reqwest::Url>,
     status: Option<u16>,
     error: Option<String>,
     at: Instant,
 ) -> Sent {
     Sent {
         method: method.to_owned(),
-        host: uri.host_str().unwrap_or_default().to_owned(),
-        port: uri.port_or_known_default().unwrap_or(80),
-        path: uri.path().to_owned(),
+        host: uri
+            .and_then(reqwest::Url::host_str)
+            .unwrap_or("nowhere")
+            .to_owned(),
+        port: uri
+            .and_then(reqwest::Url::port_or_known_default)
+            .unwrap_or(80),
+        path: uri.map(reqwest::Url::path).unwrap_or("/").to_owned(),
         status,
         ms: u64::try_from(at.elapsed().as_millis()).unwrap_or(u64::MAX),
         error,

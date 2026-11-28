@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The program (`src/main.rs`, `specs/02-cli.md`, section 4):
 //! each test runs the built program `thread-flow` as a new process, with the
 //! two variables set or cleared by the test itself and standard input given,

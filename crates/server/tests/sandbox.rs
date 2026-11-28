@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Finding Node for the sandbox runtime a card's scripts run in, as a shell
 //! would, and the folder its installation lives in. Nothing here starts a
 //! process or reads the disk.
