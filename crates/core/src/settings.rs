@@ -4,7 +4,6 @@
 //! records.
 
 use crate::host::Tool;
-use crate::mail::{Mail, MailAccount, MailKind};
 use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::ports::ProviderProbe;
@@ -13,6 +12,7 @@ use crate::roles::Role;
 use std::time::SystemTime;
 use thread_flow::resource::Source;
 use thread_flow::store::Store;
+use thread_flow_channels::{Mail, MailAccount, MailKind};
 use thread_flow_protocol::{
     AttentionView, CharacterInput, CharacterRow, MailboxInput, MailboxKind, MailboxRow,
     ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp, SettingsView,

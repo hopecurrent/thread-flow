@@ -10,9 +10,9 @@ use crate::run::{self, Failed};
 const BUNDLE_CONFIG: &str = "src-tauri/tauri.bundle.conf.json";
 
 /// The parts, in the order they build.
-pub const PARTS: [&str; 11] = [
-    "packages", "tasks", "cli", "server", "rubric", "protocol", "core", "testkit", "program",
-    "screens", "shell",
+pub const PARTS: [&str; 12] = [
+    "packages", "tasks", "cli", "server", "rubric", "protocol", "channels", "core", "testkit",
+    "program", "screens", "shell",
 ];
 
 /// Builds the named parts, or every part in order.
@@ -35,6 +35,7 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
         (false, "server") => Some(vec!["cargo", "build", "-p", "thread-flow-server"]),
         (false, "rubric") => Some(vec!["cargo", "build", "-p", "thread-flow-rubric"]),
         (false, "protocol") => Some(vec!["cargo", "build", "-p", "thread-flow-protocol"]),
+        (false, "channels") => Some(vec!["cargo", "build", "-p", "thread-flow-channels"]),
         (false, "core") => Some(vec!["cargo", "build", "-p", "thread-flow-core"]),
         (false, "testkit") => Some(vec!["cargo", "build", "-p", "thread-flow-testkit"]),
         (false, "program") => Some(vec!["cargo", "build", "-p", "thread-flow-program"]),
@@ -80,6 +81,13 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
             "test",
             "-p",
             "thread-flow-protocol",
+            "--all-targets",
+        ]),
+        (true, "channels") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-channels",
             "--all-targets",
         ]),
         (true, "core") => Some(vec![

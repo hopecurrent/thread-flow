@@ -8,7 +8,7 @@ use mail_parser::MessageParser;
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
-use thread_flow_core::mail::{Draft, Mail, MailAccount, MailKind, Message, Thread, ThreadSummary};
+use thread_flow_channels::{Draft, Mail, MailAccount, MailKind, Message, Thread, ThreadSummary};
 
 /// The mail port over the accounts the person connected.
 #[derive(Debug, Default)]

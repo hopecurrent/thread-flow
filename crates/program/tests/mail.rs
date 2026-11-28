@@ -6,7 +6,7 @@
 mod common;
 
 use common::{Scratch, put};
-use thread_flow_core::mail::{Draft, Mail, MailAccount, MailKind};
+use thread_flow_channels::{Draft, Mail, MailAccount, MailKind};
 use thread_flow_program::mail::Mailboxes;
 
 fn account(path: &std::path::Path) -> MailAccount {

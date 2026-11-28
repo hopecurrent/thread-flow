@@ -13,7 +13,6 @@ use crate::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
     Tool,
 };
-use crate::mail::{Draft, Mail, MailAccount};
 use crate::permissions::{self, Lines, Permissions};
 use crate::ports::{
     Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, ProviderProbe, Runner, Slots,
@@ -38,6 +37,7 @@ use thread_flow::scripts::Script;
 use thread_flow::store::Store;
 use thread_flow::task::Doer;
 use thread_flow::usage::ModelUse;
+use thread_flow_channels::{Draft, Mail, MailAccount};
 use thread_flow_protocol::{
     Action, ActionKind, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault, HelpView,
     InboxRow, InboxView, Intent, LIMITS, Part, PartDraft, Permission, RunState, SettingsOp,
@@ -1188,7 +1188,7 @@ impl Core {
         self.write_notes(number);
         // The card stands whether or not the card maker could start: with no
         // model, or a host that is down, the person still edits and adds it.
-        drop(self.start_card_maker(number, &crate::mail::prompt_for(&thread)));
+        drop(self.start_card_maker(number, &thread_flow_channels::prompt_for(&thread)));
         self.remember(request, number);
         Ok(View::Go {
             view: ViewRef::Card { number },
