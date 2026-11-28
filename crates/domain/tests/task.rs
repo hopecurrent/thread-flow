@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! A task and its commitment.
 
 use thread_flow_domain::commitment::{Move, NotAllowed, Party, State, Terms, What};

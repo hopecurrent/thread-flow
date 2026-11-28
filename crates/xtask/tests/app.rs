@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The app command's plan: `cargo xtask app --plan` prints the environment
 //! the shell hands the core it links, and the shell, and runs nothing.
 

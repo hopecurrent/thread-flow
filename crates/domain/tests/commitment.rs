@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! A commitment's states and moves (`src/commitment.rs`), against the table in
 //!
 

@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Baselines of the log: each of the core's scenarios
 //! (`crates/service/tests/scenarios/`) played through the program's traced ports
 //! and its tracer, as the dispatcher plays an event, with the log at its most.

@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The trace (`src/trace.rs`): the lines for what goes into the core and
 //! for what the core does through its ports, the trace id of a run, and
 //! the cause of a line.

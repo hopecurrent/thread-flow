@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Every combination of the options that changes how the program runs,
 //! as tables (Meszaros, *xUnit Test Patterns*, "Data-Driven Test"). Each row
 //! holds a command line and what the program must make of it; the test

@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The mail adapter over a Maildir folder: every message is parsed into the
 //! normalized thread and message records, with its subject, body,
 //! attachments, and unread state (`specs/07-channels.md`, ADR 0002).

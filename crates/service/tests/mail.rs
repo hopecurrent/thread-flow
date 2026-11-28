@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The mail channel as the Inbox and thread screens read it: the mailboxes the
 //! person connected, their threads newest first, and one thread's messages
 //! oldest first (`specs/07-channels.md`, ADR 0002).

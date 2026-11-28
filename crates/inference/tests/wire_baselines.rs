@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Baselines of the wire: each call in `tests/calls/` goes to every host
 //! thread-flow ships, and the request each host would be sent, its address,
 //! its headers with the key left out, and its body, is kept as a snapshot,

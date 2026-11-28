@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The card maker against the real model host: the core over its fakes, and
 //! the program's model host with rig's inner loop, with a practice script
 //! that calls the card maker's tools. It shows the whole path (a say, a run

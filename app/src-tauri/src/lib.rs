@@ -14,6 +14,14 @@
 //! With `THREAD_FLOW_DUMP=1`, the screens dump each page they draw through
 //! two more commands, `dumping` and `dump`, into the data folder's `dumps/`,
 //! so a session can read what the window showed.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "a unit test fails loudly; the deny covers the shipped build and this allow is only in the test build (ADR 0016)"
+    )
+)]
 
 pub mod local;
 pub mod locate;

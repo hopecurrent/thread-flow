@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The rubric's shapes and its rules (`src/lib.rs`): the template ISO/IEC 25010
 //! ships as, the schema `schemars` derives, and what a template is refused for.
 

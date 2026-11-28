@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The core's one entry (`src/core.rs`): `Core::handle` over the fakes. The
 //! person's intents and their failures, the outer loop that starts the
 //! characters' cards, what a settled run writes, and every way the model host is

@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Baselines of what the tooling would run: each command line's `--plan`,
 //! and its usage when it is refused, with the repo's root and the home
 //! folder named by words. A change in what a command runs is a diff a person

@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The composition root, as far as it can be tested without a listener:
 //! the exit status for each command line, and every way the start fails
 //! before anything listens. No test here binds a port or starts a host.

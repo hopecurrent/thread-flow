@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! `protocol-bounded-sizes`: a pick-doer intent's character name is one the
 //! doers list can carry, from one byte to [`NAME_BYTES`] and no more, refused
 //! at the door as [`ErrorKind::BadIntent`].

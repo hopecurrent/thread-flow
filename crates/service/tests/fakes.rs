@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The fakes (`src/fakes.rs`) and the ports they fill (`src/ports.rs`): each
 //! fake does what its port says, logs every request, and refuses when told
 //! to (the spec's `design-fake-and-contract-test-per-port`).

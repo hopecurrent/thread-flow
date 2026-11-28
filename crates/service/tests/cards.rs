@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Cards (`src/cards.rs`): the board replayed from the store, the list, one
 //! card opened, the new-card form, and the person's writes, each checked
 //! against the graph before its entry is added (`specs/01-domain.md`).

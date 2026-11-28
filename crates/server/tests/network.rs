@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The transport a model call sends through tells the program of each request
 //! as it ends: its method, server, path with no query string, status, time,
 //! and kind of error. A server on the loopback address stands in for a

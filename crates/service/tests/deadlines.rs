@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! A run's time bound as an event (`src/core.rs`, `Event::Due`): a run that
 //! starts asks the program for an alarm at its bound, the alarm's firing
 //! comes back as an event like any other, and a run past its bound is

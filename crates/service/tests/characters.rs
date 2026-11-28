@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! Characters and the cast: the role records, the character record,
 //! the cast, assignment, suggestion, and the run's join of the character's
 //! session, the card's log, and the role's instructions.

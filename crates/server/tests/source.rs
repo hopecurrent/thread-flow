@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The source port's adapter over a real folder: a card works in the
 //! working folder in place, thread-flow makes no copy, branch or worktree,
 //! and landing and discarding change nothing.

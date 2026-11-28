@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The chat completions adapter (`src/wire/chat.rs`): the contract every
 //! adapter keeps, the request it builds from a profile, and the turn it reads
 //! from a recorded answer.

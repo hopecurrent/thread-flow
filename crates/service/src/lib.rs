@@ -5,6 +5,14 @@
 //!
 //! The task model is the `thread-flow` package at the repo's root, which this
 //! crate builds on (`specs/01-domain.md`).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "a unit test fails loudly; the deny covers the shipped build and this allow is only in the test build (ADR 0016)"
+    )
+)]
 
 pub mod calls;
 pub mod cards;

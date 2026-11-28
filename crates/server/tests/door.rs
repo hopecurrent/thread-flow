@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The core in this process, behind its door, as the desktop shell holds it:
 //! the composition root opened with no listener, intents handed in, and the
 //! views read back, each to the screen it answers (`CORE-door`,

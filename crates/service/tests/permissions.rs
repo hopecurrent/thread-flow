@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! The permissions check (`src/permissions.rs`, `C-actions-checked`): the
 //! rows, the kind of each tool, whether a path is inside the working folder,
 //! and the check's answer for one tool call.

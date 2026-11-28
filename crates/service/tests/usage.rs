@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
 //! What the models cost: each request a run makes
 //! is one entry on the card the run serves, the card shows its cost with its
 //! parts, and the status screen shows the spend for each key and character.

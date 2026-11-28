@@ -5,6 +5,14 @@
 //! process host: it fills the ports with the device's real things, starts and
 //! supervises the model host, and listens on the protocol
 //! (`design/decisions/0009-parts-are-named-for-what-they-answer.md`).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "a unit test fails loudly; the deny covers the shipped build and this allow is only in the test build (ADR 0016)"
+    )
+)]
 
 pub mod actor;
 pub mod args;
