@@ -13,6 +13,7 @@
         reason = "a unit test fails loudly; the deny covers the shipped build and this allow is only in the test build (ADR 0016)"
     )
 )]
+#![deny(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 pub mod calls;
 pub mod cards;

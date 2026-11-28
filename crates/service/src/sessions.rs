@@ -204,7 +204,8 @@ pub fn marked_as_said(entry: &Value, said: &str) -> Option<Value> {
         return None;
     }
     let mut marked = entry.clone();
-    marked[WRITTEN_BY] = Value::from(THE_PERSON);
+    let object = marked.as_object_mut()?;
+    object.insert(WRITTEN_BY.to_owned(), Value::from(THE_PERSON));
     Some(marked)
 }
 

@@ -466,8 +466,9 @@ impl Registry {
             .iter()
             .enumerate()
             .find(|(at, one)| {
-                providers[..*at]
+                providers
                     .iter()
+                    .take(*at)
                     .any(|before| before.profile.id == one.profile.id)
             })
             .map(|(_, one)| one)
@@ -912,12 +913,16 @@ impl Registry {
         let Some(at) = self.providers.iter().position(|one| one.profile.id == id) else {
             return Err(format!("there is no provider {id}"));
         };
-        let mut profile = self.providers[at].profile.clone();
+        let Some(entry) = self.providers.get_mut(at) else {
+            return Err(format!("there is no provider {id}"));
+        };
+        let mut profile = entry.profile.clone();
         profile.last_test = Some(test);
-        if self.providers[at].source == Source::User {
+        let user = entry.source == Source::User;
+        if user {
             self.update_provider(store, profile, now)?;
         } else {
-            self.providers[at].profile = profile;
+            entry.profile = profile;
         }
         Ok(())
     }

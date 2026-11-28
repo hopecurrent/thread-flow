@@ -40,9 +40,9 @@ pub fn prompt_for(thread: &Thread) -> String {
     if text.len() > PROMPT_BYTES {
         let mut end = PROMPT_BYTES;
         while !text.is_char_boundary(end) {
-            end -= 1;
+            end = end.saturating_sub(1);
         }
-        let left = text.len() - end;
+        let left = text.len().saturating_sub(end);
         text.truncate(end);
         text.push_str(&format!(
             "\n\n({left} more bytes of the thread are not here.)"

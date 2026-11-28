@@ -20,7 +20,7 @@ use thread_flow_protocol::{
 use thread_flow_service::fakes::FakeSource;
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::runs::run_id;
-use thread_flow_service::search::LINES_MOST;
+use thread_flow_service::search::{LINE_SHOWN, LINES_MOST, shown};
 
 /// A core whose cards work in the fake source's scratch areas, with the
 /// host up, every file step alone, and one character card at work.
@@ -340,6 +340,14 @@ fn grep_cuts_its_answer_and_says_more_were_left_out() {
     let (found, more) = lines_of(kit.ask(card, search("hit")));
     assert_eq!(found.len(), LINES_MOST);
     assert!(more);
+}
+
+#[test]
+fn grep_cuts_a_long_line_on_a_character_boundary() {
+    let line = format!("{}\u{00e9}{}", "a".repeat(LINE_SHOWN - 1), "b".repeat(10));
+    let shown = shown(&line);
+    assert_eq!(shown.len(), LINE_SHOWN - 1);
+    assert!(line.starts_with(shown));
 }
 
 #[test]

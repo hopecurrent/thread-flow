@@ -303,7 +303,10 @@ pub fn draft_system(graph: &Graph, id: TaskId, doers: &[DoerInfo]) -> String {
         }
     }
     if open.len() > DRAFT_CARDS_MOST {
-        text.push_str(&format!("\n({} more)", open.len() - DRAFT_CARDS_MOST));
+        text.push_str(&format!(
+            "\n({} more)",
+            open.len().saturating_sub(DRAFT_CARDS_MOST)
+        ));
     }
     text.push_str("\n\nThe doers, and what each says it can do:");
     if doers.is_empty() {
@@ -355,8 +358,16 @@ pub fn before_request(mut messages: Vec<Value>, budget: usize) -> Vec<Value> {
         if size(&messages) <= budget {
             break;
         }
-        if messages[at].get("role").and_then(Value::as_str) == Some("toolResult") {
-            messages[at]["content"] = json!([{ "type": "text", "text": LEFT_OUT }]);
+        let Some(message) = messages.get_mut(at) else {
+            continue;
+        };
+        if message.get("role").and_then(Value::as_str) == Some("toolResult")
+            && let Some(object) = message.as_object_mut()
+        {
+            object.insert(
+                "content".to_owned(),
+                json!([{ "type": "text", "text": LEFT_OUT }]),
+            );
         }
     }
     messages
@@ -382,8 +393,13 @@ fn cap_result(message: &mut Value) {
         if all.len() <= TOOL_RESULT_LINES {
             continue;
         }
-        let left = all.len() - TOOL_RESULT_LINES;
-        let mut capped = all[..TOOL_RESULT_LINES].join("\n");
+        let left = all.len().saturating_sub(TOOL_RESULT_LINES);
+        let mut capped = all
+            .iter()
+            .take(TOOL_RESULT_LINES)
+            .copied()
+            .collect::<Vec<_>>()
+            .join("\n");
         capped.push_str(&format!(
             "\n[left out: {left} more lines; ask read for a range]"
         ));
