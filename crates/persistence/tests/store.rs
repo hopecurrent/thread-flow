@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The fake store (`src/store.rs`): the contract every store keeps, and what
+//! The fake store (`src/lib.rs`): the contract every store keeps, and what
 //! only the fake does.
 #![allow(
     clippy::let_underscore_must_use,

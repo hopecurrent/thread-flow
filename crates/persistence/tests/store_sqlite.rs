@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The store in SQLite (`src/store/sqlite.rs`): the contract every store
+//! The store in SQLite (`src/sqlite.rs`): the contract every store
 //! keeps, and what only a file shows.
 #![allow(
     clippy::let_underscore_must_use,
@@ -18,9 +18,8 @@ use thread_flow::commitment::{Move, Party, Terms, What};
 use thread_flow::entry::{Change, Entry, Writer};
 use thread_flow::graph::{Edge, TaskId};
 use thread_flow::task::{Doer, DoneWhen};
-use thread_flow_persistence::sqlite::{
-    COPIES_MOST, MIGRATIONS, Migrated, SHAPE, SqliteStore, backup_of,
-};
+use thread_flow_persistence::shape::{COPIES_MOST, MIGRATIONS, Migrated, SHAPE, backup_of};
+use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::Store;
 
 /// A file no other test uses; the file is removed when this drops.

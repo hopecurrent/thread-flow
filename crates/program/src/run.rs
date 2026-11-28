@@ -805,7 +805,7 @@ pub fn start(options: &Options, file: &FileSlot) -> Result<(), String> {
 /// Writes `store.migrated` for a store that came forward, and gives the
 /// copy's file name: the name alone, since the data folder's path names the
 /// person.
-fn told_migrated(migrated: &thread_flow_persistence::sqlite::Migrated) -> String {
+fn told_migrated(migrated: &thread_flow_persistence::shape::Migrated) -> String {
     let backup = migrated
         .backup
         .file_name()
@@ -841,7 +841,7 @@ pub fn migrate(data: &std::path::Path) -> Result<String, String> {
         return Ok(format!(
             "the store in {} holds shape {}, the newest",
             data.display(),
-            thread_flow_persistence::sqlite::SHAPE
+            thread_flow_persistence::shape::SHAPE
         ));
     };
     let backup = told_migrated(&migrated);

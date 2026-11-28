@@ -4332,7 +4332,6 @@ dependencies = [
  "insta",
  "proptest",
  "rstest",
- "rusqlite",
  "serde",
  "serde_json",
  "thread-flow-persistence",
@@ -4386,6 +4385,8 @@ dependencies = [
 name = "thread-flow-persistence"
 version = "0.0.3"
 dependencies = [
+ "insta",
+ "rstest",
  "rusqlite",
  "thread-flow",
  "thread-flow-ports",

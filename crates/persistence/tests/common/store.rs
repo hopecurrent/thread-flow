@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The contract every store keeps (`src/store.rs`): the fake and the SQLite
+//! The contract every store keeps (`src/lib.rs`): the fake and the SQLite
 //! adapter both pass it. It starts from an empty store, and holds only what
 //! both stores do.
 

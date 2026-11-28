@@ -11,6 +11,7 @@ use std::io;
 use thread_flow::entry::Entry;
 use thread_flow::resource::{Kind, Resource};
 
+pub mod shape;
 pub mod sqlite;
 
 /// One request a [`MemoryStore`] got.
