@@ -14,9 +14,9 @@ the code gets a different word.
 | channel account | one configured identity on a channel, such as a mailbox. |
 | channel port | the interface every channel adapter implements. |
 | email adapter | the channel adapter for IMAP and SMTP, with maildir for tests. |
-| workspace | the container of a body of work: its tasks, resources, sessions, routines, policy, and artifacts. Many people may share one. Isolation is between workspaces. |
+| workspace | the container of a body of work: its tasks, practices, resources, sessions, policy, and artifacts. Many people may share one. Isolation is between workspaces. |
 | workspace registry | the record of workspaces: each workspace's id, name, people, and limits. |
-| practice | a shareable way of working: a goal, roles, routines, policy, required resources, and character templates. |
+| practice | a shareable way of working: a goal, roles, routines, policy, required resources, and character templates. A collection or sequence of routines, generalised so it transfers to another workspace. |
 | routine | a reusable sequence inside a practice: outcomes, approvals, escalations, and handoffs. |
 | person | the one human whose work a workspace keeps. A person may belong to many workspaces. |
 | resource | a provider profile, character, mailbox, folder, or budget stored as a record: one kind, one id, one name, one source. |

@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-27
 - Affects: domain, persistence, ports, service, channels, inference, protocol, server, cli, testkit, screens, shell
-- Specs: every spec; the paths change, see the map below
+- Specs: `specs/01-tasks.md`, `specs/02-command-line-program.md`, `specs/03-the-core.md`, `specs/04-the-program.md`, `specs/05-inference-providers.md`, `specs/06-resources.md`, `specs/07-channels.md`
 
 ## Context
 
