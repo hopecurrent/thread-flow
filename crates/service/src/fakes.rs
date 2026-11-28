@@ -731,9 +731,9 @@ impl crate::probe::ProviderProbe for FakeProbe {
 /// A mail port that answers from threads kept in memory.
 #[derive(Clone, Debug, Default)]
 pub struct FakeMail {
-    threads: Arc<Mutex<Vec<(String, thread_flow_channels::Thread)>>>,
+    threads: Arc<Mutex<Vec<(String, thread_flow_ports::Thread)>>>,
     tested: Arc<Mutex<Vec<String>>>,
-    sent: Arc<Mutex<Vec<(String, thread_flow_channels::Draft)>>>,
+    sent: Arc<Mutex<Vec<(String, thread_flow_ports::Draft)>>>,
 }
 
 impl FakeMail {
@@ -744,7 +744,7 @@ impl FakeMail {
     }
 
     /// Adds one thread to `account`.
-    pub fn add(&self, account: &str, thread: thread_flow_channels::Thread) {
+    pub fn add(&self, account: &str, thread: thread_flow_ports::Thread) {
         self.threads
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -762,7 +762,7 @@ impl FakeMail {
 
     /// The drafts sent so far, as the account's id and the draft.
     #[must_use]
-    pub fn sent(&self) -> Vec<(String, thread_flow_channels::Draft)> {
+    pub fn sent(&self) -> Vec<(String, thread_flow_ports::Draft)> {
         self.sent
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -778,7 +778,7 @@ impl FakeMail {
         &self,
         account: &str,
         id: &str,
-        message: thread_flow_channels::Message,
+        message: thread_flow_ports::Message,
     ) -> Result<(), String> {
         let mut threads = self
             .threads
@@ -793,18 +793,18 @@ impl FakeMail {
     }
 }
 
-impl thread_flow_channels::Mail for FakeMail {
+impl thread_flow_ports::Mail for FakeMail {
     fn threads(
         &self,
-        account: &thread_flow_channels::MailAccount,
-    ) -> Result<Vec<thread_flow_channels::ThreadSummary>, String> {
-        let mut all: Vec<thread_flow_channels::ThreadSummary> = self
+        account: &thread_flow_ports::MailAccount,
+    ) -> Result<Vec<thread_flow_ports::ThreadSummary>, String> {
+        let mut all: Vec<thread_flow_ports::ThreadSummary> = self
             .threads
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
             .filter(|(id, _)| id == &account.id)
-            .map(|(_, thread)| thread_flow_channels::ThreadSummary {
+            .map(|(_, thread)| thread_flow_ports::ThreadSummary {
                 id: thread.id.clone(),
                 subject: thread.subject.clone(),
                 participants: thread.participants.clone(),
@@ -822,9 +822,9 @@ impl thread_flow_channels::Mail for FakeMail {
 
     fn thread(
         &self,
-        account: &thread_flow_channels::MailAccount,
+        account: &thread_flow_ports::MailAccount,
         id: &str,
-    ) -> Result<thread_flow_channels::Thread, String> {
+    ) -> Result<thread_flow_ports::Thread, String> {
         self.threads
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -834,7 +834,7 @@ impl thread_flow_channels::Mail for FakeMail {
             .ok_or_else(|| format!("the mailbox {} has no thread {id}", account.id))
     }
 
-    fn test(&self, account: &thread_flow_channels::MailAccount) -> Result<String, String> {
+    fn test(&self, account: &thread_flow_ports::MailAccount) -> Result<String, String> {
         self.tested
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -844,8 +844,8 @@ impl thread_flow_channels::Mail for FakeMail {
 
     fn send(
         &self,
-        account: &thread_flow_channels::MailAccount,
-        draft: &thread_flow_channels::Draft,
+        account: &thread_flow_ports::MailAccount,
+        draft: &thread_flow_ports::Draft,
     ) -> Result<String, String> {
         draft.check()?;
         self.sent

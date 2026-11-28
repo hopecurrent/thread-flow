@@ -22,7 +22,6 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
-use thread_flow_channels::{Draft, Mail, MailAccount};
 use thread_flow_domain::commitment::{Move, Party, State, What};
 use thread_flow_domain::derived::{by_priority, ready};
 use thread_flow_domain::entry::{Change, Writer};
@@ -30,18 +29,18 @@ use thread_flow_domain::graph::TaskId;
 use thread_flow_domain::scripts::Script;
 use thread_flow_domain::task::Doer;
 use thread_flow_domain::usage::ModelUse;
-use thread_flow_ports::Store;
 use thread_flow_ports::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
     Tool,
 };
 use thread_flow_ports::{
-    Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
+    Banty, Clock, DoerInfo, DoerSource, Draft, Files, Landed, Mail, MailAccount, ModelHost,
+    PartDraft, Runner, Slots, Source, Store,
 };
 use thread_flow_protocol::{
     Action, ActionKind, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault, HelpView,
-    InboxRow, InboxView, Intent, LIMITS, Part, PartDraft, Permission, RunState, SettingsOp,
-    SettingsView, ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
+    InboxRow, InboxView, Intent, LIMITS, Part, Permission, RunState, SettingsOp, SettingsView,
+    ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
 };
 
 /// The largest file a run reads or writes in one step, in bytes: what fits a
@@ -1188,7 +1187,7 @@ impl Core {
         self.write_notes(number);
         // The card stands whether or not the card maker could start: with no
         // model, or a host that is down, the person still edits and adds it.
-        drop(self.start_card_maker(number, &thread_flow_channels::prompt_for(&thread)));
+        drop(self.start_card_maker(number, &crate::mail::prompt_for(&thread)));
         self.remember(request, number);
         Ok(View::Go {
             view: ViewRef::Card { number },

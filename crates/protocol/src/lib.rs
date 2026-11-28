@@ -12,6 +12,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+pub use thread_flow_ports::PartDraft;
+
 /// The version of the protocol. A screen that reads another version asks the
 /// person to restart.
 pub const VERSION: u32 = 1;
@@ -1204,32 +1206,6 @@ pub struct DraftView {
     /// The parts the card maker suggests the card breaks into, in the order
     /// to start them. Empty when it suggests no breakdown.
     pub parts: Vec<PartDraft>,
-}
-
-/// One part of a fan-out as the card maker suggests it, before any card
-/// exists.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct PartDraft {
-    /// The part's work, a short title.
-    pub what: String,
-    /// The intent, what done looks like, and what the doer gets.
-    pub brief: String,
-    /// What it asks of its doer, in order.
-    pub needs: Vec<String>,
-    /// The doer the part wants, by name; none when it names none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub doer: Option<String>,
-    /// The paths the part will touch, relative to the working folder.
-    pub claims: Vec<String>,
-    /// The parts of this draft it waits on, by their place in the list; each
-    /// one before it, so a fan-out never waits in a circle.
-    #[ts(type = "Array<number>")]
-    pub waits_on: Vec<u64>,
-    /// The paths another part of this fan-out claims too, worked out afresh
-    /// each time the view is built, so the person sees the collision before
-    /// anything starts.
-    pub conflict: Vec<String>,
 }
 
 /// The doer put first for a draft, with why, and the others.

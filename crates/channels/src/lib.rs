@@ -1,323 +1,407 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Email as a channel: one mailbox account, its normalized threads and
-//! messages, and the port an adapter fills (`specs/07-channels.md`, ADR 0002).
-//! Read only for now; sending comes later.
+//! Email as a channel: Maildir and IMAP read into the normalized thread and
+//! message records, and a Maildir account sends into its sent folder
+//! (`specs/07-channels.md`, ADR 0002).
 
-use serde::{Deserialize, Serialize};
-use thread_flow_domain::resource::{check_id, check_name};
+use imap::types::Flag;
+use mail_parser::MessageParser;
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, UNIX_EPOCH};
+use thread_flow_ports::{Draft, Mail, MailAccount, MailKind, Message, Thread, ThreadSummary};
 
-/// The longest mailbox address or participant.
-pub const ADDRESS_BYTES: usize = 320;
+/// The mail port over the accounts the person connected.
+#[derive(Debug, Default)]
+pub struct Mailboxes;
 
-/// The longest subject.
-pub const SUBJECT_BYTES: usize = 400;
-
-/// How a mailbox is reached.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum MailKind {
-    /// A folder of Maildir files on this device.
-    Maildir,
-    /// An IMAP host.
-    Imap,
-}
-
-/// One mailbox the person connected.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct MailAccount {
-    /// Its stable id.
-    pub id: String,
-    /// The name a person reads.
-    pub label: String,
-    /// The address it belongs to.
-    pub address: String,
-    /// How it is reached.
-    pub kind: MailKind,
-    /// The Maildir folder, for [`MailKind::Maildir`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    /// The IMAP host, for [`MailKind::Imap`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    /// The IMAP port, for [`MailKind::Imap`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub port: Option<u16>,
-    /// The IMAP user, for [`MailKind::Imap`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user: Option<String>,
-    /// The environment variable holding the IMAP password.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key_env: Option<String>,
-    /// The folder to read; `INBOX` for none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub folder: Option<String>,
-    /// Whether the person allows it.
-    #[serde(default = "yes")]
-    pub enabled: bool,
-}
-
-/// One thread in a mailbox, as the Inbox lists it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ThreadSummary {
-    /// Its stable external id.
-    pub id: String,
-    /// The subject a person reads.
-    pub subject: String,
-    /// Everyone in the thread, in order.
-    pub participants: Vec<String>,
-    /// When the latest message arrived, RFC 3339, UTC.
-    pub at: String,
-    /// How many messages it holds.
-    pub messages: usize,
-    /// Whether the latest message is unread.
-    pub unread: bool,
-}
-
-/// One thread and every message it holds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Thread {
-    /// Its stable external id.
-    pub id: String,
-    /// The subject a person reads.
-    pub subject: String,
-    /// Everyone in the thread, in order.
-    pub participants: Vec<String>,
-    /// Its messages, oldest first.
-    pub messages: Vec<Message>,
-}
-
-/// One message in a thread.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Message {
-    /// Its external id, such as a Message-ID or a file's name.
-    pub id: String,
-    /// The sender.
-    pub from: String,
-    /// The recipients.
-    pub to: Vec<String>,
-    /// The subject as the message states it.
-    pub subject: String,
-    /// When it arrived, RFC 3339, UTC.
-    pub at: String,
-    /// Its text body, with no markup.
-    pub body: String,
-    /// Its attachments, by name.
-    pub attachments: Vec<String>,
-    /// The message ids its `References` and `In-Reply-To` headers name, so a
-    /// reply can be matched to the message it answers.
-    #[serde(default)]
-    pub references: Vec<String>,
-}
-
-/// One reply a character wrote, ready to send.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Draft {
-    /// The recipients.
-    pub to: Vec<String>,
-    /// The subject.
-    pub subject: String,
-    /// The text body.
-    pub body: String,
-    /// The message id the core generated for it.
-    pub message_id: String,
-    /// The message id it answers, when it answers one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub in_reply_to: Option<String>,
-    /// The thread's message ids, oldest first, for the `References` header.
-    #[serde(default)]
-    pub references: Vec<String>,
-}
-
-impl Draft {
-    /// Checks the draft's shape.
-    ///
-    /// # Errors
-    ///
-    /// One sentence for the first part that does not fit.
-    pub fn check(&self) -> Result<(), String> {
-        if self.to.is_empty() {
-            return Err(String::from("a draft needs at least one recipient"));
-        }
-        for to in &self.to {
-            if to.trim().is_empty() || to.len() > ADDRESS_BYTES || to.chars().any(char::is_control)
-            {
-                return Err(String::from(
-                    "a recipient is empty, too long, or holds a control character",
-                ));
-            }
-        }
-        if self.subject.len() > SUBJECT_BYTES || self.subject.chars().any(char::is_control) {
-            return Err(String::from(
-                "a subject is too long or holds a control character",
-            ));
-        }
-        if self.message_id.trim().is_empty() || self.message_id.chars().any(char::is_control) {
-            return Err(String::from(
-                "a message id is empty or holds a control character",
-            ));
-        }
-        Ok(())
+impl Mailboxes {
+    /// A mail port over nothing of its own.
+    #[must_use]
+    pub fn new() -> Mailboxes {
+        Mailboxes
     }
 }
 
-/// The mail port: an adapter reads the person's mailbox.
-pub trait Mail: Send + Sync {
-    /// Every thread in `account`, latest first.
-    ///
-    /// # Errors
-    ///
-    /// Words for a mailbox that cannot be read.
-    fn threads(&self, account: &MailAccount) -> Result<Vec<ThreadSummary>, String>;
+impl Mail for Mailboxes {
+    fn threads(&self, account: &MailAccount) -> Result<Vec<ThreadSummary>, String> {
+        let parsed = match account.kind {
+            MailKind::Maildir => maildir(account)?,
+            MailKind::Imap => imap(account)?,
+        };
+        Ok(summaries(&parsed))
+    }
 
-    /// One thread and every message it holds.
-    ///
-    /// # Errors
-    ///
-    /// Words for a mailbox that cannot be read or a thread that is not there.
-    fn thread(&self, account: &MailAccount, id: &str) -> Result<Thread, String>;
-
-    /// Whether the account answers, in one line.
-    ///
-    /// # Errors
-    ///
-    /// Words for an account that cannot be reached.
-    fn test(&self, account: &MailAccount) -> Result<String, String>;
-
-    /// Sends one draft and answers the message id it sent.
-    ///
-    /// # Errors
-    ///
-    /// Words for an account that cannot send, or a draft that does not fit.
-    fn send(&self, account: &MailAccount, draft: &Draft) -> Result<String, String>;
-}
-
-impl MailAccount {
-    /// Checks the account's shape.
-    ///
-    /// # Errors
-    ///
-    /// One sentence for the first part that does not fit.
-    pub fn check(&self) -> Result<(), String> {
-        check_id(&self.id).map_err(|err| err.to_string())?;
-        check_name(&self.label).map_err(|err| err.to_string())?;
-        if self.address.trim().is_empty()
-            || self.address.len() > ADDRESS_BYTES
-            || self.address.chars().any(char::is_control)
-        {
-            return Err(String::from(
-                "a mailbox address is empty, too long, or holds a control character",
-            ));
+    fn thread(&self, account: &MailAccount, id: &str) -> Result<Thread, String> {
+        let parsed = match account.kind {
+            MailKind::Maildir => maildir(account)?,
+            MailKind::Imap => imap(account)?,
+        };
+        let group: Vec<Parsed> = parsed.into_iter().filter(|one| one.key == id).collect();
+        if group.is_empty() {
+            return Err(format!("there is no thread {id}"));
         }
-        match self.kind {
+        Ok(thread_of(id, group))
+    }
+
+    fn send(&self, account: &MailAccount, draft: &Draft) -> Result<String, String> {
+        draft.check()?;
+        match account.kind {
+            MailKind::Maildir => send_maildir(account, draft),
+            MailKind::Imap => Err(String::from(
+                "sending over IMAP is not built yet: this mailbox can be read only",
+            )),
+        }
+    }
+
+    fn test(&self, account: &MailAccount) -> Result<String, String> {
+        match account.kind {
             MailKind::Maildir => {
-                if self.path.as_deref().is_none_or(str::is_empty) {
-                    return Err(String::from("a Maildir account needs a folder"));
+                let path = account.path.as_deref().unwrap_or_default();
+                let read = Path::new(path);
+                if !read.is_dir() {
+                    return Err(format!("the Maildir folder {path:?} is not there"));
                 }
+                let count = maildir(account)?.len();
+                Ok(format!("answered with {count} messages"))
             }
             MailKind::Imap => {
-                if self.host.as_deref().is_none_or(str::is_empty) {
-                    return Err(String::from("an IMAP account needs a host"));
-                }
-                if self.port.is_none_or(|port| port == 0) {
-                    return Err(String::from("an IMAP account needs a port from 1 to 65535"));
-                }
-                if self.user.as_deref().is_none_or(str::is_empty) {
-                    return Err(String::from("an IMAP account needs a user"));
-                }
-                if let Some(name) = &self.key_env
-                    && !env_name(name)
-                {
-                    return Err(format!(
-                        "the environment variable {name:?} is not uppercase letters, digits, and _"
-                    ));
-                }
+                let mut session = imap_session(account)?;
+                let folder = account.folder();
+                let mailbox = session
+                    .select(folder)
+                    .map_err(|err| format!("IMAP could not open {folder}: {err}"))?;
+                let count = mailbox.exists;
+                drop(session.logout());
+                Ok(format!("answered with {count} messages"))
             }
         }
-        Ok(())
-    }
-
-    /// The folder to read.
-    #[must_use]
-    pub fn folder(&self) -> &str {
-        self.folder.as_deref().unwrap_or("INBOX")
-    }
-
-    /// The account as JSON for the store.
-    ///
-    /// # Errors
-    ///
-    /// Words for an account the JSON writer refuses.
-    pub fn to_json(&self) -> Result<String, String> {
-        serde_json::to_string(self).map_err(|err| format!("a mailbox as JSON: {err}"))
-    }
-
-    /// The account a store kept.
-    ///
-    /// # Errors
-    ///
-    /// Words for text that is not a mailbox, or a mailbox that does not fit.
-    pub fn from_json(text: &str) -> Result<MailAccount, String> {
-        let account: MailAccount =
-            serde_json::from_str(text).map_err(|err| format!("a mailbox's JSON: {err}"))?;
-        account.check()?;
-        Ok(account)
     }
 }
 
-/// The most of a thread's text the card maker's prompt carries; the rest is
-/// cut and counted.
-pub const PROMPT_BYTES: usize = 8_000;
+/// One parsed message, with the thread key it belongs to.
+struct Parsed {
+    key: String,
+    id: String,
+    subject: String,
+    at: String,
+    unread: bool,
+    message: Message,
+}
 
-/// A thread as the card maker's prompt: what the person asked for, the
-/// subject and the people, then every message in order with who sent it and
-/// when. A thread longer than [`PROMPT_BYTES`] is cut on a character boundary,
-/// and the prompt says how much it left out.
-#[must_use]
-pub fn prompt_for(thread: &Thread) -> String {
-    let mut text = String::from(
-        "Make a card from this email thread. The thread is the person's request, and the work is \
-         what it asks for.\n\n",
-    );
-    text.push_str(&format!("Subject: {}\n", thread.subject));
-    text.push_str(&format!("People: {}\n", thread.participants.join(", ")));
-    for message in &thread.messages {
-        text.push_str(&format!(
-            "\n---\nFrom: {}\nTo: {}\nAt: {}\nSubject: {}\n\n{}\n",
-            message.from,
-            message.to.join(", "),
-            message.at,
-            message.subject,
-            message.body.trim_end()
-        ));
-        if !message.attachments.is_empty() {
-            text.push_str(&format!(
-                "\nAttachments: {}\n",
-                message.attachments.join(", ")
-            ));
-        }
+/// Writes one draft into the account's sent folder, a Maildir beside the
+/// mailbox's own, and answers the message id it wrote.
+fn send_maildir(account: &MailAccount, draft: &Draft) -> Result<String, String> {
+    let path = account.path.as_deref().unwrap_or_default();
+    let sent = Path::new(path).join("sent");
+    for folder in ["new", "cur", "tmp"] {
+        let at = sent.join(folder);
+        fs::create_dir_all(&at)
+            .map_err(|err| format!("the sent folder {}: {err}", at.display()))?;
     }
-    if text.len() > PROMPT_BYTES {
-        let mut end = PROMPT_BYTES;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        let left = text.len() - end;
-        text.truncate(end);
-        text.push_str(&format!(
-            "\n\n({left} more bytes of the thread are not here.)"
-        ));
+    let now = chrono::Utc::now();
+    let stamp = now.timestamp_nanos_opt().unwrap_or_default();
+    let name = format!("{stamp}.{}.thread-flow", std::process::id());
+    let at = sent.join("new").join(&name);
+    let text = message_text(account, draft, &now);
+    fs::write(&at, text).map_err(|err| format!("the sent message {}: {err}", at.display()))?;
+    Ok(draft.message_id.clone())
+}
+
+/// The message as an RFC 5322 text: the headers the draft carries and its
+/// plain text body.
+fn message_text(
+    account: &MailAccount,
+    draft: &Draft,
+    now: &chrono::DateTime<chrono::Utc>,
+) -> String {
+    let mut text = String::new();
+    text.push_str(&format!("From: {}\n", account.address));
+    text.push_str(&format!("To: {}\n", draft.to.join(", ")));
+    text.push_str(&format!("Subject: {}\n", draft.subject));
+    text.push_str(&format!("Date: {}\n", now.to_rfc2822()));
+    text.push_str(&format!("Message-ID: {}\n", draft.message_id));
+    if let Some(parent) = &draft.in_reply_to {
+        text.push_str(&format!("In-Reply-To: {parent}\n"));
     }
+    if !draft.references.is_empty() {
+        text.push_str(&format!("References: {}\n", draft.references.join(" ")));
+    }
+    text.push_str("MIME-Version: 1.0\n");
+    text.push_str("Content-Type: text/plain; charset=utf-8\n");
+    text.push_str("Content-Transfer-Encoding: 8bit\n");
+    text.push('\n');
+    text.push_str(&draft.body);
     text
 }
 
-fn yes() -> bool {
-    true
+fn maildir(account: &MailAccount) -> Result<Vec<Parsed>, String> {
+    let path = account.path.as_deref().unwrap_or_default();
+    let mut files = Vec::new();
+    for folder in ["new", "cur"] {
+        let at = Path::new(path).join(folder);
+        let entries = match fs::read_dir(&at) {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(format!("the Maildir folder {}: {err}", at.display())),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|err| format!("the Maildir folder: {err}"))?;
+            if entry
+                .file_type()
+                .map_err(|err| format!("the Maildir entry: {err}"))?
+                .is_file()
+            {
+                files.push((entry.path(), folder == "new"));
+            }
+        }
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut parsed = Vec::new();
+    for (file, new) in files {
+        let raw = fs::read(&file).map_err(|err| format!("the Maildir file: {err}"))?;
+        let name = file
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let unread = new || !name.contains(":2,") || !name.contains('S');
+        if let Some(one) = parse(&raw, &name, unread) {
+            parsed.push(one);
+        }
+    }
+    parsed.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.id.cmp(&b.id)));
+    Ok(parsed)
 }
 
-fn env_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 128
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+fn imap(account: &MailAccount) -> Result<Vec<Parsed>, String> {
+    let mut session = imap_session(account)?;
+    let folder = account.folder();
+    let mailbox = session
+        .select(folder)
+        .map_err(|err| format!("IMAP could not open {folder}: {err}"))?;
+    let start = mailbox.exists.saturating_sub(199).max(1);
+    let range = format!("{start}:*");
+    let fetched = session
+        .fetch(range, "(UID RFC822)")
+        .map_err(|err| format!("IMAP could not read {folder}: {err}"))?;
+    let mut parsed = Vec::new();
+    for one in fetched.iter() {
+        let body = one.body().unwrap_or_default();
+        let name = one.uid.map_or_else(String::new, |uid| uid.to_string());
+        let unread = is_unread(one.flags());
+        if let Some(one) = parse(body, &name, unread) {
+            parsed.push(one);
+        }
+    }
+    drop(session.logout());
+    parsed.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.id.cmp(&b.id)));
+    Ok(parsed)
+}
+
+fn imap_session(
+    account: &MailAccount,
+) -> Result<imap::Session<native_tls::TlsStream<std::net::TcpStream>>, String> {
+    let host = account.host.as_deref().unwrap_or_default();
+    let port = account.port.unwrap_or(993);
+    let user = account.user.as_deref().unwrap_or_default();
+    let key = account
+        .key_env
+        .as_deref()
+        .and_then(|name| std::env::var(name).ok())
+        .and_then(nonempty)
+        .ok_or_else(|| {
+            format!(
+                "no password for the mailbox {}: set its key variable",
+                account.label
+            )
+        })?;
+    let tls = native_tls::TlsConnector::builder()
+        .build()
+        .map_err(|err| format!("TLS: {err}"))?;
+    let client = imap::connect((host, port), host, &tls)
+        .map_err(|err| format!("IMAP could not reach {host}:{port}: {err}"))?;
+    client
+        .login(user, key)
+        .map_err(|(err, _)| format!("IMAP could not sign in: {err}"))
+}
+
+/// Whether a message whose flags are these is unread.
+fn is_unread(flags: &[Flag]) -> bool {
+    !flags.iter().any(|flag| matches!(flag, Flag::Seen))
+}
+
+/// The key when it holds anything, so an empty environment variable is no key.
+fn nonempty(key: String) -> Option<String> {
+    (!key.is_empty()).then_some(key)
+}
+
+fn parse(raw: &[u8], name: &str, unread: bool) -> Option<Parsed> {
+    let message = MessageParser::default().parse(raw)?;
+    let subject = message.subject().unwrap_or_default().to_owned();
+    let id = message
+        .message_id()
+        .map_or_else(|| name.to_owned(), str::to_owned);
+    let key = message
+        .references()
+        .and_then(|list| list.first())
+        .or_else(|| message.in_reply_to().and_then(|list| list.first()))
+        .map_or_else(|| id.clone(), str::to_owned);
+    let at = message
+        .date()
+        .map(|date| date.to_timestamp())
+        .unwrap_or_default()
+        .max(0) as u64;
+    let at = humantime::format_rfc3339_seconds(UNIX_EPOCH + Duration::from_secs(at)).to_string();
+    let from = message
+        .from()
+        .and_then(|list| list.mailboxes().next())
+        .and_then(|mailbox| mailbox.address())
+        .unwrap_or_default()
+        .to_owned();
+    let to = addresses(message.to(), message.cc());
+    let body = message
+        .body_text(0)
+        .map_or_else(String::new, |body| body.into_owned());
+    let attachments = message
+        .attachments()
+        .enumerate()
+        .map(|(at, part)| {
+            part.attachment_name()
+                .map_or_else(|| format!("attachment-{at}"), str::to_owned)
+        })
+        .collect();
+    Some(Parsed {
+        key,
+        id: id.clone(),
+        subject: clean_subject(&subject),
+        at: at.clone(),
+        unread,
+        message: Message {
+            id,
+            from,
+            to,
+            subject,
+            at,
+            body,
+            attachments,
+            references: references_of(&message),
+        },
+    })
+}
+
+fn references_of(message: &mail_parser::Message<'_>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for list in [message.references(), message.in_reply_to()]
+        .into_iter()
+        .flatten()
+    {
+        for id in list.iter() {
+            if !out.iter().any(|one| one == id) {
+                out.push(id.to_owned());
+            }
+        }
+    }
+    out
+}
+
+fn addresses(
+    to: Option<mail_parser::AddressList<'_>>,
+    cc: Option<mail_parser::AddressList<'_>>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for list in [to, cc].into_iter().flatten() {
+        for mailbox in list.mailboxes() {
+            if let Some(address) = mailbox.address()
+                && !out.iter().any(|one| one == address)
+            {
+                out.push(address.to_owned());
+            }
+        }
+    }
+    out
+}
+
+fn summaries(parsed: &[Parsed]) -> Vec<ThreadSummary> {
+    let mut ids: Vec<String> = Vec::new();
+    for one in parsed {
+        if !ids.contains(&one.key) {
+            ids.push(one.key.clone());
+        }
+    }
+    let mut all: Vec<ThreadSummary> = ids
+        .into_iter()
+        .filter_map(|id| {
+            let group: Vec<&Parsed> = parsed.iter().filter(|one| one.key == id).collect();
+            let last = group.last()?;
+            let participants = participant_list(group.iter().copied());
+            Some(ThreadSummary {
+                id,
+                subject: last.subject.clone(),
+                participants,
+                at: last.at.clone(),
+                messages: group.len(),
+                unread: last.unread,
+            })
+        })
+        .collect();
+    all.sort_by(|a, b| b.at.cmp(&a.at));
+    all
+}
+
+fn participant_list<'a>(messages: impl IntoIterator<Item = &'a Parsed>) -> Vec<String> {
+    let mut participants: Vec<String> = Vec::new();
+    for one in messages {
+        for address in std::iter::once(&one.message.from).chain(&one.message.to) {
+            if !address.is_empty() && !participants.contains(address) {
+                participants.push(address.clone());
+            }
+        }
+    }
+    participants
+}
+
+fn thread_of(id: &str, mut group: Vec<Parsed>) -> Thread {
+    group.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.id.cmp(&b.id)));
+    let participants = participant_list(group.iter());
+    Thread {
+        id: id.to_owned(),
+        subject: group
+            .last()
+            .map_or_else(String::new, |one| one.subject.clone()),
+        participants,
+        messages: group.into_iter().map(|one| one.message).collect(),
+    }
+}
+
+fn clean_subject(subject: &str) -> String {
+    let mut text = subject.trim();
+    loop {
+        let lower = text.to_ascii_lowercase();
+        let cut = ["re:", "fw:", "fwd:"]
+            .iter()
+            .find(|prefix| lower.starts_with(*prefix))
+            .map(|prefix| prefix.len());
+        match cut {
+            Some(at) => text = text[at..].trim_start(),
+            None => return text.to_owned(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Flag, is_unread, nonempty};
+
+    #[test]
+    fn a_seen_message_is_read_and_an_unflagged_one_is_unread() {
+        assert!(!is_unread(&[Flag::Seen]));
+        assert!(is_unread(&[]));
+    }
+
+    #[test]
+    fn an_empty_key_is_no_key() {
+        assert_eq!(
+            nonempty(String::from("secret")),
+            Some(String::from("secret"))
+        );
+        assert_eq!(nonempty(String::new()), None);
+    }
 }

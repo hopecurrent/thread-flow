@@ -7,12 +7,12 @@ mod common;
 
 use common::{kit_with, kit_with_doers, settings};
 use std::time::SystemTime;
-use thread_flow_channels::{Draft, Mail, MailAccount, MailKind, Message, Thread};
 use thread_flow_domain::resource::Kind;
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost, Tool};
 use thread_flow_ports::{DoerId, DoerInfo};
+use thread_flow_ports::{Draft, Mail, MailAccount, MailKind, Message, Thread};
 use thread_flow_protocol::{
     ActionKind, Decision, DoerChoice, ErrorKind, Intent, MailboxInput, MailboxKind, Permission,
     SettingsOp, StateName, View, ViewRef,
@@ -596,7 +596,7 @@ fn a_draft_names_its_recipients_and_its_subject() {
             .is_ok(),
         "a body may hold a newline"
     );
-    let long = "a".repeat(thread_flow_channels::ADDRESS_BYTES + 1);
+    let long = "a".repeat(thread_flow_ports::ADDRESS_BYTES + 1);
     assert!(
         a_draft(&[&long], "Re: The bridge", "On it.")
             .check()

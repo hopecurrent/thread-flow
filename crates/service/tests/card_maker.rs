@@ -1923,8 +1923,8 @@ fn permissions_that_never_let_it_change_a_file_refuse_a_look() {
 // ----------------------------------------------------------------- parts
 
 /// One part as the card maker gives it.
-fn part(what: &str, claims: &[&str], waits_on: &[u64]) -> thread_flow_protocol::PartDraft {
-    thread_flow_protocol::PartDraft {
+fn part(what: &str, claims: &[&str], waits_on: &[u64]) -> thread_flow_ports::PartDraft {
+    thread_flow_ports::PartDraft {
         what: String::from(what),
         brief: String::from("what done looks like"),
         needs: vec![String::from("writes text")],
@@ -1935,7 +1935,7 @@ fn part(what: &str, claims: &[&str], waits_on: &[u64]) -> thread_flow_protocol::
     }
 }
 
-fn parts_of(card: &CardView) -> Vec<thread_flow_protocol::PartDraft> {
+fn parts_of(card: &CardView) -> Vec<thread_flow_ports::PartDraft> {
     card.draft
         .as_ref()
         .map(|draft| draft.parts.clone())
@@ -2145,7 +2145,7 @@ fn a_part_naming_no_known_doer_waits_without_one() {
     m.tool(
         card,
         Question::Parts {
-            parts: vec![thread_flow_protocol::PartDraft {
+            parts: vec![thread_flow_ports::PartDraft {
                 what: String::from("write the tests"),
                 brief: String::new(),
                 needs: Vec::new(),

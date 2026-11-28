@@ -9,11 +9,10 @@ use crate::permissions::Permissions;
 use crate::roles::Role;
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
-use thread_flow_channels::MailAccount;
 use thread_flow_domain::resource::{Kind, Resource, Source, check_id, check_name};
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Tool;
-use thread_flow_ports::{DoerId, DoerInfo, Slots};
+use thread_flow_ports::{DoerId, DoerInfo, MailAccount, Slots};
 
 /// The setting that keeps the role assignments.
 pub const ROLES: &str = "cast-roles";
