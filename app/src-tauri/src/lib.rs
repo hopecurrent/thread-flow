@@ -25,12 +25,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use tauri::ipc::Channel;
-use thread_flow_program::args::{self, Asked, Options};
-use thread_flow_program::dump::{Dump, Dumps};
-use thread_flow_program::http::{Seen, screen_name};
-use thread_flow_program::log::FileSlot;
-use thread_flow_program::run::{self, Door};
 use thread_flow_protocol::parse_intent;
+use thread_flow_server::args::{self, Asked, Options};
+use thread_flow_server::dump::{Dump, Dumps};
+use thread_flow_server::http::{Seen, screen_name};
+use thread_flow_server::log::FileSlot;
+use thread_flow_server::run::{self, Door};
 use tokio::sync::broadcast::error::RecvError;
 
 /// What a screen that fell behind the views is sent in place of those it

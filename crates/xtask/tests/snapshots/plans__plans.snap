@@ -25,8 +25,6 @@ $ cargo xtask build --plan
    cargo build -p thread-flow-service
 == build testkit
    cargo build -p thread-flow-testkit
-== build program
-   cargo build -p thread-flow-program
 == build screens
    npm --prefix app run build -w screens
 == build shell
@@ -63,8 +61,6 @@ $ cargo xtask test --plan
    cargo test -p thread-flow-service --all-targets
 == test testkit
    cargo test -p thread-flow-testkit --all-targets
-== test program
-   cargo test -p thread-flow-program --all-targets
 == test screens
    npm --prefix app test -w screens
 == test shell

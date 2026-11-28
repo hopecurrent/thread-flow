@@ -2,7 +2,7 @@
 //! What the app recorded, kept as a regression fixture. A view it drew, from
 //! its dumps: `cargo xtask keep-dump [--name N] DUMP FIXTURE`. A tape of the
 //! core's edge: `cargo xtask keep-tape [--name N] TAPE FIXTURE`, into
-//! `crates/program/tests/tapes/FIXTURE/`, which the program's tests replay.
+//! `crates/server/tests/tapes/FIXTURE/`, which the server's tests replay.
 //! For a dump: DUMP is a dump's number in
 //! the instance's data folder, or the path of its `.view.json`; FIXTURE names
 //! the file under the screens' `test/views/kept/`. The screens' tests then
@@ -19,7 +19,7 @@ pub const USAGE: &str = "usage: cargo xtask keep-dump [--name N] [--plan] DUMP F
 pub const TAPE_USAGE: &str = "usage: cargo xtask keep-tape [--name N] [--plan] TAPE FIXTURE";
 
 /// Where kept tapes go, from the repo's root.
-pub const KEPT_TAPES: &str = "crates/program/tests/tapes";
+pub const KEPT_TAPES: &str = "crates/server/tests/tapes";
 
 /// Where kept views go, from the repo's root.
 pub const KEPT: &str = "app/screens/test/views/kept";
@@ -140,7 +140,7 @@ pub fn tape_folder(asked: &Asked, home: &Path) -> PathBuf {
 }
 
 /// Runs `cargo xtask keep-tape`: copies the tape and the store it started
-/// from, and runs the program's tests of the kept tapes.
+/// from, and runs the server's tests of the kept tapes.
 pub fn keep_tape(args: &[String]) -> Result<(), Failed> {
     let asked = parse(args).map_err(|failed| {
         Failed::new(
@@ -174,7 +174,7 @@ pub fn keep_tape(args: &[String]) -> Result<(), Failed> {
         })?;
     }
     // rstest finds the tapes when the test compiles.
-    let test = "crates/program/tests/tapes.rs";
+    let test = "crates/server/tests/tapes.rs";
     std::fs::File::options()
         .append(true)
         .open(test)
@@ -184,7 +184,7 @@ pub fn keep_tape(args: &[String]) -> Result<(), Failed> {
         "cargo",
         "test",
         "-p",
-        "thread-flow-program",
+        "thread-flow-server",
         "--test",
         "tapes",
     ])?;

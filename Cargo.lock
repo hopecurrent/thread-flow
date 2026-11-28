@@ -4382,7 +4382,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "thread-flow-program"
+name = "thread-flow-protocol"
+version = "0.0.3"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
+]
+
+[[package]]
+name = "thread-flow-rubric"
+version = "0.0.3"
+dependencies = [
+ "insta",
+ "rstest",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "thread-flow-domain",
+ "thread-flow-persistence",
+ "thread-flow-ports",
+ "toml 1.2.3+spec-1.1.0",
+ "ts-rs",
+]
+
+[[package]]
+name = "thread-flow-server"
 version = "0.0.3"
 dependencies = [
  "axum",
@@ -4419,40 +4444,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "thread-flow-protocol"
-version = "0.0.3"
-dependencies = [
- "serde",
- "serde_json",
- "ts-rs",
-]
-
-[[package]]
-name = "thread-flow-rubric"
-version = "0.0.3"
-dependencies = [
- "insta",
- "rstest",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "thread-flow-domain",
- "thread-flow-persistence",
- "thread-flow-ports",
- "toml 1.2.3+spec-1.1.0",
- "ts-rs",
-]
-
-[[package]]
-name = "thread-flow-server"
-version = "0.0.3"
-dependencies = [
- "thread-flow-domain",
- "thread-flow-persistence",
- "thread-flow-ports",
-]
-
-[[package]]
 name = "thread-flow-service"
 version = "0.0.3"
 dependencies = [
@@ -4484,7 +4475,6 @@ dependencies = [
  "tauri-build",
  "thread-flow-domain",
  "thread-flow-ports",
- "thread-flow-program",
  "thread-flow-protocol",
  "thread-flow-server",
  "thread-flow-service",

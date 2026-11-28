@@ -42,7 +42,6 @@ fn the_plan_names_every_part_in_order() {
             "persistence",
             "service",
             "testkit",
-            "program",
             "screens",
             "shell",
         ]

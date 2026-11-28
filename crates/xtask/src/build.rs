@@ -10,7 +10,7 @@ use crate::run::{self, Failed};
 const BUNDLE_CONFIG: &str = "src-tauri/tauri.bundle.conf.json";
 
 /// The parts, in the order they build.
-pub const PARTS: [&str; 14] = [
+pub const PARTS: [&str; 13] = [
     "packages",
     "domain",
     "cli",
@@ -22,7 +22,6 @@ pub const PARTS: [&str; 14] = [
     "persistence",
     "service",
     "testkit",
-    "program",
     "screens",
     "shell",
 ];
@@ -52,7 +51,6 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
         (false, "persistence") => Some(vec!["cargo", "build", "-p", "thread-flow-persistence"]),
         (false, "service") => Some(vec!["cargo", "build", "-p", "thread-flow-service"]),
         (false, "testkit") => Some(vec!["cargo", "build", "-p", "thread-flow-testkit"]),
-        (false, "program") => Some(vec!["cargo", "build", "-p", "thread-flow-program"]),
         (false, "screens") => Some(vec![
             "npm", "--prefix", "app", "run", "build", "-w", "screens",
         ]),
@@ -136,13 +134,6 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
             "test",
             "-p",
             "thread-flow-testkit",
-            "--all-targets",
-        ]),
-        (true, "program") => Some(vec![
-            "cargo",
-            "test",
-            "-p",
-            "thread-flow-program",
             "--all-targets",
         ]),
         (true, "screens") => Some(vec!["npm", "--prefix", "app", "test", "-w", "screens"]),

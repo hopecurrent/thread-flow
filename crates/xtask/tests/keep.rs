@@ -99,7 +99,7 @@ fn a_tape_by_number_of_a_named_instance_is_in_its_tapes() {
 fn a_tape_goes_under_the_programs_kept_tapes() {
     let (_, text) = tape_plan(&["3", "first-run"]);
     assert!(
-        text.contains("crates/program/tests/tapes/first-run"),
+        text.contains("crates/server/tests/tapes/first-run"),
         "{text}"
     );
 }
