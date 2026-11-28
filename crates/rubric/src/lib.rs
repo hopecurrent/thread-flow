@@ -35,7 +35,7 @@ use std::fmt;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use thread_flow::store::Store;
+use thread_flow_ports::Store;
 use ts_rs::TS;
 
 /// The form of a counted phrase every language has, which marks an object of

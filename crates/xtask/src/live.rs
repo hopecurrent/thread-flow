@@ -225,7 +225,7 @@ pub fn live(args: &[String]) -> Result<(), Failed> {
     std::env::set_current_dir(&root)
         .map_err(|err| Failed::new(format!("xtask live: {}: {err}", root.display()), 1))?;
     if options.build {
-        crate::build::build(&[String::from("program"), String::from("screens")])?;
+        crate::build::build(&[String::from("server"), String::from("screens")])?;
     }
     if TcpListener::bind(("127.0.0.1", options.port)).is_err() {
         return Err(Failed::new(

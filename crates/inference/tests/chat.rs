@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The chat completions adapter (`src/wire/chat.rs`): the contract every
+//! adapter keeps, the request it builds from a profile, and the turn it reads
+//! from a recorded answer.
+
+mod common;
+
+use common::{PROFILE, call, contract};
+use rstest::rstest;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use thread_flow_inference::{
+    Adapters, Api, Ending, Failed, Message, Model, Part, Preferences, Profile, Providers, Quirks,
+    Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Wire,
+};
+
+const ANSWER: &str = include_str!("recordings/openrouter-answer.json");
+
+/// An answer whose words are JSON, for a call that asks for a schema.
+const JSON_ANSWER: &str = r#"{"choices":[{"finish_reason":"stop","message":{"content":"{\"ready\":true}"}}],"usage":{"prompt_tokens":4,"completion_tokens":2}}"#;
+
+fn quirks() -> Quirks {
+    Quirks {
+        streams: true,
+        temperature: true,
+        json_schema: true,
+        preferences: true,
+    }
+}
+
+fn profile() -> Profile {
+    Profile {
+        name: String::from(PROFILE),
+        base_url: String::from("https://openrouter.ai/api/v1"),
+        api: Api::ChatCompletions,
+        models: vec![String::from("small")],
+        key_env: vec![String::from("OPENROUTER_API_KEY")],
+        base_env: Vec::new(),
+        quirks: quirks(),
+    }
+}
+
+fn keys() -> BTreeMap<String, String> {
+    BTreeMap::from([(String::from(PROFILE), String::from("sk-test"))])
+}
+
+fn answering(status: u16, body: &str) -> (Arc<Recorded>, Adapters) {
+    let wire = Arc::new(Recorded::answering(status, body));
+    let chat = Adapters::new(wire.clone(), vec![profile()], keys());
+    (wire, chat)
+}
+
+#[test]
+fn the_chat_adapter_keeps_the_contract_every_adapter_keeps() {
+    let (_wire, chat) = answering(200, ANSWER);
+    contract(&chat, call());
+}
+
+#[test]
+fn the_request_goes_to_the_profiles_chat_completions_with_its_key() {
+    let (wire, chat) = answering(200, ANSWER);
+    futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
+    let sent = wire.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].url, "https://openrouter.ai/api/v1/chat/completions");
+    assert!(sent[0].headers.contains(&(
+        String::from("authorization"),
+        String::from("Bearer sk-test")
+    )));
+}
+
+#[test]
+fn the_turn_carries_what_the_recorded_answer_said() {
+    let (_wire, chat) = answering(200, ANSWER);
+    let got = futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
+    assert_eq!(got.text.as_deref(), Some("Done."));
+    assert_eq!(got.ended, Ending::Stop);
+    assert_eq!(got.usage.input, 128);
+    assert_eq!(got.usage.cached_input, 64);
+    assert_eq!(got.usage.output, 3);
+    assert_eq!(got.usage.cost, Some(0.00042));
+    assert_eq!(got.usage.provider.as_deref(), Some("Anthropic"));
+}
+
+#[test]
+fn a_tool_call_comes_back_with_its_arguments_as_json() {
+    let body = json!({
+        "choices": [{"finish_reason": "tool_calls", "message": {"content": null, "tool_calls": [
+            {"id": "call_1", "type": "function",
+             "function": {"name": "read", "arguments": "{\"path\":\"/tmp/a\"}"}}
+        ]}}],
+        "usage": {"prompt_tokens": 9, "completion_tokens": 2}
+    })
+    .to_string();
+    let (_wire, chat) = answering(200, &body);
+    let got = futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
+    assert_eq!(got.ended, Ending::Tool);
+    assert_eq!(
+        got.tool_calls,
+        vec![ToolCall {
+            id: String::from("call_1"),
+            name: String::from("read"),
+            arguments: json!({"path": "/tmp/a"}),
+        }]
+    );
+}
+
+#[test]
+fn the_request_carries_the_tools_the_schema_the_sampling_and_the_preferences() {
+    let (wire, chat) = answering(200, JSON_ANSWER);
+    let mut asking = call();
+    asking.tools = vec![ToolDef {
+        name: String::from("read"),
+        purpose: String::from("read a file"),
+        arguments: json!({"type": "object"}),
+    }];
+    asking.shape = Shape::Json {
+        schema: json!({"type": "object"}),
+    };
+    asking.sampling = Sampling {
+        temperature: Some(0.2),
+        max_tokens: Some(64),
+        stop: vec![String::from("\n\n")],
+    };
+    asking.preferences = Preferences {
+        only: vec![String::from("anthropic")],
+        first: vec![String::from("anthropic")],
+        zdr: true,
+    };
+    futures::executor::block_on(chat.call(asking, Stop::new())).expect("a turn");
+    let body: Value = serde_json::from_str(&wire.sent()[0].body).expect("json");
+    assert_eq!(body["temperature"], json!(0.2));
+    assert_eq!(body["max_tokens"], json!(64));
+    assert_eq!(body["stop"], json!(["\n\n"]));
+    assert_eq!(body["tools"][0]["function"]["name"], json!("read"));
+    assert_eq!(
+        body["response_format"]["json_schema"]["strict"],
+        json!(true)
+    );
+    assert_eq!(body["provider"]["only"], json!(["anthropic"]));
+    assert_eq!(body["provider"]["zdr"], json!(true));
+}
+
+#[test]
+fn a_profile_that_takes_no_schema_refuses_a_json_call_with_words() {
+    let mut quiet = profile();
+    quiet.quirks.json_schema = false;
+    let wire = Arc::new(Recorded::answering(200, ANSWER));
+    let chat = Adapters::new(wire, vec![quiet], keys());
+    let mut asking = call();
+    asking.shape = Shape::Json {
+        schema: json!({"type": "object"}),
+    };
+    let got = futures::executor::block_on(chat.call(asking, Stop::new()));
+    assert!(matches!(got, Err(Failed::Refused(_))));
+}
+
+#[test]
+fn a_profile_the_adapter_does_not_hold_is_a_fatal_with_words() {
+    let (_wire, chat) = answering(200, ANSWER);
+    let mut asking = call();
+    asking.model = Model {
+        profile: String::from("nowhere"),
+        model: String::from("small"),
+    };
+    let got = futures::executor::block_on(chat.call(asking, Stop::new()));
+    let why = got.expect_err("a failure");
+    assert!(matches!(why, Failed::Fatal(_)));
+    assert!(why.why().contains("nowhere"));
+}
+
+#[rstest]
+#[case(408, "no", Failed::Retryable(String::new()))]
+#[case(429, "slow down", Failed::Retryable(String::new()))]
+#[case(500, "no", Failed::Retryable(String::new()))]
+#[case(503, "no", Failed::Retryable(String::new()))]
+#[case(401, "no", Failed::Fatal(String::new()))]
+#[case(403, "no", Failed::Fatal(String::new()))]
+#[case(402, "pay us", Failed::Quota(String::new()))]
+#[case(429, "insufficient quota", Failed::Quota(String::new()))]
+#[case(413, "no", Failed::ContextTooLarge(String::new()))]
+#[case(
+    400,
+    "maximum context length is 8192",
+    Failed::ContextTooLarge(String::new())
+)]
+#[case(422, "the prompt is too long", Failed::ContextTooLarge(String::new()))]
+#[case(404, "no such model", Failed::Refused(String::new()))]
+#[case(418, "no", Failed::Refused(String::new()))]
+fn a_status_and_its_words_become_the_reason_a_caller_can_act_on(
+    #[case] status: u16,
+    #[case] body: &str,
+    #[case] want: Failed,
+) {
+    let (_wire, chat) = answering(status, body);
+    let got = futures::executor::block_on(chat.call(call(), Stop::new()));
+    let why = got.expect_err("a failure");
+    assert_eq!(
+        std::mem::discriminant(&why),
+        std::mem::discriminant(&want),
+        "{status} became {why:?}"
+    );
+}
+
+#[test]
+fn a_host_that_names_how_long_to_wait_says_so_in_the_reason() {
+    let wire = Arc::new(Recorded::with_headers(
+        429,
+        vec![(String::from("retry-after"), String::from("30"))],
+        "slow down",
+    ));
+    let chat = Adapters::new(wire, vec![profile()], keys());
+    let got = futures::executor::block_on(chat.call(call(), Stop::new()));
+    let why = got.expect_err("a failure");
+    assert!(why.again_may_answer());
+    assert!(why.why().contains("30 seconds"), "{}", why.why());
+}
+
+#[test]
+fn a_body_that_names_the_context_is_a_context_too_large() {
+    let (_wire, chat) = answering(400, "the context is too long for this model");
+    let got = futures::executor::block_on(chat.call(call(), Stop::new()));
+    assert!(matches!(got, Err(Failed::ContextTooLarge(_))));
+}
+
+#[test]
+fn a_reason_keeps_the_hosts_words_short() {
+    let long = "x".repeat(5_000);
+    let (_wire, chat) = answering(500, &long);
+    let got = futures::executor::block_on(chat.call(call(), Stop::new()));
+    let why = got.expect_err("a failure");
+    assert!(why.why().len() < 400, "a log line stays one line");
+}
+
+#[test]
+fn a_body_that_is_no_json_is_refused_with_words() {
+    let (_wire, chat) = answering(200, "not json");
+    let got = futures::executor::block_on(chat.call(call(), Stop::new()));
+    assert!(matches!(got, Err(Failed::Refused(_))));
+}
+
+#[test]
+fn a_tool_result_goes_as_the_wire_expects_it() {
+    let (wire, chat) = answering(200, ANSWER);
+    let mut asking = call();
+    asking.messages.push(Message {
+        role: Role::Tool,
+        parts: vec![Part::Result {
+            call: String::from("call_1"),
+            content: String::from("a file"),
+            error: false,
+        }],
+    });
+    futures::executor::block_on(chat.call(asking, Stop::new())).expect("a turn");
+    let body: Value = serde_json::from_str(&wire.sent()[0].body).expect("json");
+    assert_eq!(body["messages"][1]["role"], json!("tool"));
+    assert_eq!(body["messages"][1]["tool_call_id"], json!("call_1"));
+}
+
+#[test]
+fn a_json_shape_reads_the_answers_json() {
+    let body = json!({
+        "choices": [{"finish_reason": "stop", "message": {"content": "{\"ready\": true}"}}],
+        "usage": {"prompt_tokens": 4, "completion_tokens": 2}
+    })
+    .to_string();
+    let (_wire, chat) = answering(200, &body);
+    let mut asking = call();
+    asking.shape = Shape::Json {
+        schema: json!({"type": "object"}),
+    };
+    let got = futures::executor::block_on(chat.call(asking, Stop::new())).expect("a turn");
+    assert_eq!(got.json, Some(json!({"ready": true})));
+}
+
+#[test]
+fn the_adapter_reaches_a_host_through_a_transport_a_test_hands_in() {
+    let wire: Arc<dyn Wire> = Arc::new(Recorded::answering(200, ANSWER));
+    let chat = Adapters::new(wire, vec![profile()], keys());
+    let got = futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
+    assert_eq!(got.text.as_deref(), Some("Done."));
+}
+
+#[rstest]
+#[case(r#"{"prompt_tokens_details":{"cached_tokens":64}}"#, 64)]
+#[case(r#"{"prompt_cache_hit_tokens":32}"#, 32)]
+#[case(r#"{"cache_read_input_tokens":16}"#, 16)]
+#[case(r#"{}"#, 0)]
+fn a_host_names_its_cached_input_its_own_way(#[case] usage: &str, #[case] cached: u64) {
+    let body = format!(
+        r#"{{"choices":[{{"finish_reason":"stop","message":{{"content":"ok"}}}}],"usage":{usage}}}"#
+    );
+    let (_wire, chat) = answering(200, &body);
+    let got = futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
+    assert_eq!(got.usage.cached_input, cached);
+}

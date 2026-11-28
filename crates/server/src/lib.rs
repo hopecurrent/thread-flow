@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The server: the process that hosts the service and serves the screens.
+//! [`screen`] is the view a person sees, [`page`] draws it as one page,
+//! [`serve`] answers HTTP with either, and the modules beside them are the
+//! process host: it fills the ports with the device's real things, starts and
+//! supervises the model host, and listens on the protocol
+//! (`design/decisions/0009-parts-are-named-for-what-they-answer.md`).
+
+pub mod actor;
+pub mod args;
+pub mod disk;
+pub mod doers;
+pub mod dump;
+pub mod http;
+pub mod inference;
+pub mod inner;
+pub mod log;
+pub mod mail;
+pub mod model_host;
+pub mod models;
+pub mod page;
+pub mod places;
+pub mod registry;
+pub mod relay;
+pub mod run;
+pub mod runner;
+pub mod sandbox;
+pub mod screen;
+pub mod serve;
+pub mod source;
+pub mod strands;
+pub mod tapes;
+pub mod trace;
+pub mod writer;

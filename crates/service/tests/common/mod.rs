@@ -1,0 +1,1035 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Test data builders shared by the test files: a core over the fakes with a
+//! handle to each fake, a store that can be told to fail, a device that can
+//! refuse one kind of step, entries for a store, records a host would send,
+//! and session entries in pi's format.
+#![allow(
+    dead_code,
+    reason = "each test file uses its own part of the shared builders"
+)]
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use std::fmt::Debug;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
+use thread_flow_domain::commitment::{Move, Party, Terms, What};
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::{Edge, TaskId};
+use thread_flow_domain::resource::{Kind, Resource};
+use thread_flow_domain::task::{Doer, DoneWhen};
+use thread_flow_persistence::{MemoryStore, Request};
+use thread_flow_ports::Store;
+use thread_flow_ports::host::{Ending, FromHost, Model, Outcome, Question, ToHost, Tool};
+use thread_flow_ports::{Clock, Files, Source};
+use thread_flow_protocol::{
+    CardView, Decision, DoerChoice, Failed, Fault, Intent, ListView, Part, View, ViewRef,
+};
+use thread_flow_service::core::{Core, Event, Ports, Settings};
+use thread_flow_service::fakes::{
+    FakeBanty, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
+};
+use thread_flow_service::fakes::{FakeMail, FakeProbe};
+use thread_flow_service::permissions::Permissions;
+use thread_flow_service::resources::{ProviderProfile, Registry};
+use thread_flow_service::runs::run_id;
+
+/// The working folder of every test.
+pub const FOLDER: &str = "/work";
+/// The data folder of every test.
+pub const DATA: &str = "/data";
+/// The name of the person's character.
+pub const CHARACTER: &str = "helper";
+/// The audit file of every test.
+pub const AUDIT_FILE: &str = "/data/audit.jsonl";
+
+/// The time every built entry carries: 2026-11-21T12:00:00Z.
+pub fn at() -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_secs(1_795_262_400)
+}
+
+/// A clock a test keeps a handle to after the core takes it.
+pub struct SharedClock(pub Arc<FixedClock>);
+
+impl Clock for SharedClock {
+    fn now(&self) -> SystemTime {
+        self.0.now()
+    }
+}
+
+/// The fake store behind a handle, which can be told to fail its reads, or
+/// its appends after some more succeed.
+#[derive(Clone, Default)]
+pub struct SharedStore {
+    inner: Arc<Mutex<MemoryStore>>,
+    reads_fail: Arc<Mutex<bool>>,
+    appends_left: Arc<Mutex<Option<usize>>>,
+}
+
+impl SharedStore {
+    /// A store with no entry.
+    pub fn new() -> SharedStore {
+        SharedStore::default()
+    }
+
+    /// A store that already holds `entries`.
+    pub fn holding(entries: &[Entry]) -> SharedStore {
+        let store = SharedStore::new();
+        entries.iter().for_each(|entry| {
+            store
+                .inner
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .append(entry)
+                .expect("the fake store never fails");
+        });
+        store
+    }
+
+    /// Makes every read fail, or succeed again.
+    pub fn fail_reads(&self, fail: bool) {
+        *self
+            .reads_fail
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = fail;
+    }
+
+    /// Lets `more` appends succeed, and makes every later one fail.
+    pub fn fail_appends_after(&self, more: usize) {
+        *self
+            .appends_left
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(more);
+    }
+
+    /// Every request the fake store got.
+    pub fn requests(&self) -> Vec<Request> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .requests()
+    }
+
+    /// How many times the store was read.
+    pub fn reads(&self) -> usize {
+        self.requests()
+            .iter()
+            .filter(|r| matches!(r, Request::Entries))
+            .count()
+    }
+
+    /// Every entry appended, in order.
+    pub fn appended(&self) -> Vec<Entry> {
+        self.requests()
+            .into_iter()
+            .filter_map(|r| match r {
+                Request::Append(entry) => Some(entry),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Every change appended, in order.
+    pub fn changes(&self) -> Vec<Change> {
+        self.appended().into_iter().map(|e| e.change).collect()
+    }
+}
+
+impl Store for SharedStore {
+    fn append(&mut self, entry: &Entry) -> io::Result<()> {
+        let left = *self
+            .appends_left
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match left {
+            Some(0) => return Err(io::Error::other("the store cannot append")),
+            Some(left) => {
+                *self
+                    .appends_left
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(left - 1);
+            }
+            None => {}
+        }
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .append(entry)
+    }
+
+    fn entries(&self) -> io::Result<Vec<Entry>> {
+        if *self
+            .reads_fail
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            return Err(io::Error::other("the store cannot be read"));
+        }
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entries()
+    }
+
+    fn keep_setting(&mut self, name: &str, setting: &[u8]) -> io::Result<()> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keep_setting(name, setting)
+    }
+
+    fn setting(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .setting(name)
+    }
+
+    fn keep_resource(&mut self, resource: &Resource) -> io::Result<()> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keep_resource(resource)
+    }
+
+    fn resource(&self, kind: Kind, id: &str) -> io::Result<Option<Resource>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .resource(kind, id)
+    }
+
+    fn resources(&self, kind: Kind) -> io::Result<Vec<Resource>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .resources(kind)
+    }
+
+    fn remove_resource(&mut self, kind: Kind, id: &str) -> io::Result<()> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove_resource(kind, id)
+    }
+}
+
+/// A store that fails every read.
+pub struct UnreadableStore;
+
+impl Store for UnreadableStore {
+    fn append(&mut self, _entry: &Entry) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn entries(&self) -> io::Result<Vec<Entry>> {
+        Err(io::Error::other("the store cannot be read"))
+    }
+}
+
+/// A store that reads as empty and fails every append.
+pub struct FullStore;
+
+impl Store for FullStore {
+    fn append(&mut self, _entry: &Entry) -> io::Result<()> {
+        Err(io::Error::other("the store is full"))
+    }
+
+    fn entries(&self) -> io::Result<Vec<Entry>> {
+        Ok(Vec::new())
+    }
+}
+
+/// One kind of step on the device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Op {
+    /// `Files::resolve`.
+    Resolve,
+    /// `Files::read`.
+    Read,
+    /// `Files::size`.
+    Size,
+    /// `Files::write`.
+    Write,
+    /// `Files::append`.
+    Append,
+}
+
+/// The fake device, which can also refuse every step of one kind.
+#[derive(Clone, Default)]
+pub struct PickyFiles {
+    inner: MemoryFiles,
+    refused: Arc<Mutex<Vec<Op>>>,
+}
+
+impl PickyFiles {
+    /// A device over `inner` that refuses nothing more than `inner` does.
+    pub fn over(inner: MemoryFiles) -> PickyFiles {
+        PickyFiles {
+            inner,
+            refused: Arc::default(),
+        }
+    }
+
+    /// Makes the device refuse every step of this kind from now on.
+    pub fn refuse_every(&self, op: Op) {
+        self.refused
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(op);
+    }
+
+    fn check(&self, op: Op) -> io::Result<()> {
+        if self
+            .refused
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&op)
+        {
+            Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the device refused this kind of step",
+            ))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl Files for PickyFiles {
+    fn resolve(&self, path: &Path) -> io::Result<PathBuf> {
+        self.check(Op::Resolve)?;
+        self.inner.resolve(path)
+    }
+
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.check(Op::Read)?;
+        self.inner.read(path)
+    }
+
+    fn size(&self, path: &Path) -> io::Result<u64> {
+        self.check(Op::Size)?;
+        self.inner.size(path)
+    }
+
+    fn write(&mut self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        self.check(Op::Write)?;
+        self.inner.write(path, bytes)
+    }
+
+    fn append(&mut self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        self.check(Op::Append)?;
+        self.inner.append(path, bytes)
+    }
+}
+
+/// A provider's model, for the settings a core test gives.
+pub fn a_model() -> Model {
+    Model {
+        provider: String::from("test"),
+        model: String::from("model"),
+    }
+}
+
+/// Settings with a model, every tool, and a new character's permissions.
+pub fn settings() -> Settings {
+    Settings {
+        character: String::from(CHARACTER),
+        model: Some(a_model()),
+        tools: vec![Tool::Read, Tool::Edit, Tool::Write, Tool::Tell],
+        folder: PathBuf::from(FOLDER),
+        data: PathBuf::from(DATA),
+        permissions: Permissions::for_a_new_character(),
+        registry: std::sync::Arc::new(std::sync::Mutex::new(Registry::default())),
+        version: String::from("0.1.0-test"),
+    }
+}
+
+/// The same settings with no model set.
+pub fn settings_with_no_model() -> Settings {
+    Settings {
+        model: None,
+        ..settings()
+    }
+}
+
+/// The same settings with other permissions.
+pub fn settings_with(permissions: Permissions) -> Settings {
+    Settings {
+        permissions,
+        ..settings()
+    }
+}
+
+/// A core over the fakes, with a handle to each fake.
+pub struct Kit {
+    /// The core.
+    pub core: Core,
+    /// The store.
+    pub store: SharedStore,
+    /// The clock.
+    pub clock: Arc<FixedClock>,
+    /// What the device holds.
+    pub files: MemoryFiles,
+    /// The device, to make it refuse a kind of step.
+    pub device: PickyFiles,
+    /// The relay.
+    pub banty: FakeBanty,
+    /// The model host.
+    pub host: RecordingHost,
+    /// The runner of scripts.
+    pub runner: FakeRunner,
+    /// The mailboxes.
+    pub mail: FakeMail,
+    next: u64,
+}
+
+/// The provider the settings tests use: a local host with nothing else set.
+#[must_use]
+pub fn local_provider() -> ProviderProfile {
+    ProviderProfile {
+        id: String::from("local"),
+        label: String::from("Local"),
+        base_url: String::from("http://127.0.0.1:11434/v1"),
+        key_env: Vec::new(),
+        base_env: Vec::new(),
+        models: Vec::new(),
+        hosted: false,
+        enabled: true,
+        preferences: Default::default(),
+        quirks: Default::default(),
+        last_test: None,
+    }
+}
+
+/// A core with the usual settings, an empty store, and the host down.
+pub fn kit() -> Kit {
+    kit_over(settings(), &[])
+}
+
+/// A core with these settings and an empty store.
+pub fn kit_with(settings: Settings) -> Kit {
+    kit_over(settings, &[])
+}
+
+/// A core with the usual settings whose host has said it is ready.
+pub fn kit_up() -> Kit {
+    let mut kit = kit();
+    kit.ready();
+    kit
+}
+
+/// A core with these settings over a store that already holds `entries`,
+/// whose cards work in the working folder itself.
+pub fn kit_over(settings: Settings, entries: &[Entry]) -> Kit {
+    let source = InPlace::new(settings.folder.clone());
+    kit_from(settings, entries, Box::new(source))
+}
+
+/// A core reopened over what another left behind: the same store, and the
+/// same sessions, which is what a restart is. A card's account, a question and
+/// an answer outlive it; what the core held only in memory does not.
+pub fn reopened(settings: Settings, kit: &Kit) -> Kit {
+    let again = kit_over(settings, &kit.store.appended());
+    for (path, bytes) in kit.files.all() {
+        again.files.put(&path.display().to_string(), &bytes);
+    }
+    again
+}
+
+/// A core with these settings and an empty store, whose cards work in
+/// `source`'s scratch areas.
+pub fn kit_with_source(settings: Settings, source: Box<dyn Source + Send>) -> Kit {
+    kit_from(settings, &[], source)
+}
+
+/// A core with these settings and these doer sources, over an empty store.
+pub fn kit_with_doers(
+    settings: Settings,
+    doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>,
+) -> Kit {
+    let folder = settings.folder.clone();
+    kit_from_doers(settings, &[], Box::new(InPlace::new(folder)), doers)
+}
+
+fn kit_from(settings: Settings, entries: &[Entry], source: Box<dyn Source + Send>) -> Kit {
+    kit_from_doers(settings, entries, source, Vec::new())
+}
+
+fn kit_from_doers(
+    settings: Settings,
+    entries: &[Entry],
+    source: Box<dyn Source + Send>,
+    doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>,
+) -> Kit {
+    let store = SharedStore::holding(entries);
+    let clock = Arc::new(FixedClock::at_the_first_build());
+    let files = MemoryFiles::new();
+    let device = PickyFiles::over(files.clone());
+    let banty = FakeBanty::new();
+    let host = RecordingHost::new();
+    let runner = FakeRunner::new();
+    let mail = FakeMail::new();
+    let ports = Ports {
+        store: Box::new(store.clone()),
+        clock: Box::new(SharedClock(Arc::clone(&clock))),
+        files: Box::new(device.clone()),
+        banty: Box::new(banty.clone()),
+        host: Box::new(host.clone()),
+        source,
+        runner: Box::new(runner.clone()),
+        doers,
+        probe: Box::new(FakeProbe::new()),
+        mail: Box::new(mail.clone()),
+    };
+    let core = Core::new(ports, settings);
+    Kit {
+        core,
+        store,
+        clock,
+        files,
+        device,
+        banty,
+        host,
+        runner,
+        mail,
+        next: 100,
+    }
+}
+
+impl Kit {
+    fn fresh(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+
+    /// Hands the core one intent.
+    pub fn intent(&mut self, intent: Intent) -> Vec<View> {
+        self.core.handle(Event::Intent(intent))
+    }
+
+    /// Hands the core one record from the host.
+    pub fn host_says(&mut self, record: FromHost) -> Vec<View> {
+        self.core.handle(Event::Host(record))
+    }
+
+    /// The host says it is ready, in the core's protocol.
+    pub fn ready(&mut self) -> Vec<View> {
+        self.host_says(ready())
+    }
+
+    /// Shows one screen.
+    pub fn show(&mut self, view: ViewRef) -> Vec<View> {
+        self.intent(Intent::Show { view })
+    }
+
+    /// Starts a new card with a fresh key, and gives its number.
+    pub fn new_card(&mut self, what: &str, doer: DoerChoice, waits_on: &[u64]) -> u64 {
+        let request = format!("key-{}", self.fresh());
+        let views = self.intent(Intent::NewCard {
+            what: what.to_owned(),
+            doer,
+            waits_on: waits_on.to_vec(),
+            request,
+        });
+        match views.first() {
+            Some(View::Go {
+                view: ViewRef::Card { number },
+            }) => *number,
+            other => panic!("a new card answers with its number, not {other:?}"),
+        }
+    }
+
+    /// One card's view.
+    pub fn card(&mut self, number: u64) -> CardView {
+        match self.show(ViewRef::Card { number }).into_iter().next() {
+            Some(View::Card(card)) => *card,
+            other => panic!("card {number} shows as a card, not {other:?}"),
+        }
+    }
+
+    /// The list.
+    /// The faults the status screen shows, newest first, each as its part,
+    /// its card and its words.
+    pub fn faults(&mut self) -> Vec<(Part, Option<u64>, String)> {
+        match self.show(ViewRef::Status).into_iter().next() {
+            Some(View::Status(view)) => view
+                .faults
+                .into_iter()
+                .map(|fault: Fault| (fault.part, fault.card, fault.text))
+                .collect(),
+            other => panic!("the status did not show: {other:?}"),
+        }
+    }
+
+    pub fn list(&mut self) -> ListView {
+        match self.show(ViewRef::List).into_iter().next() {
+            Some(View::List(list)) => list,
+            other => panic!("the list shows as a list, not {other:?}"),
+        }
+    }
+
+    /// Asks one question for the run on `card` and gives the core's reply.
+    pub fn ask(&mut self, card: u64, question: Question) -> Outcome {
+        self.ask_as(&run_id(card), question)
+    }
+
+    /// Asks one question under any run id and gives the core's reply.
+    pub fn ask_as(&mut self, run: &str, question: Question) -> Outcome {
+        let id = self.fresh();
+        let before = self.host.records().len();
+        self.host_says(FromHost::Ask {
+            id,
+            run: run.to_owned(),
+            question,
+        });
+        let after = self.host.records();
+        after
+            .get(before..)
+            .unwrap_or_default()
+            .iter()
+            .find_map(|record| match record {
+                ToHost::Reply { id: to, outcome } if *to == id => Some(outcome.clone()),
+                _ => None,
+            })
+            .expect("the core replied to the question at once")
+    }
+
+    /// Asks a question whose answer waits for the person: gives the
+    /// question's id and the views, and checks no reply was sent.
+    pub fn ask_and_wait(&mut self, card: u64, question: Question) -> (u64, Vec<View>) {
+        let id = self.fresh();
+        let before = self.replies().len();
+        let views = self.host_says(FromHost::Ask {
+            id,
+            run: run_id(card),
+            question,
+        });
+        assert_eq!(self.replies().len(), before, "no reply before the person");
+        (id, views)
+    }
+
+    /// Asks whether a tool call may happen.
+    pub fn permit(&mut self, card: u64, tool: &str, args: Value) -> Outcome {
+        self.ask(
+            card,
+            Question::Permit {
+                tool: tool.to_owned(),
+                args,
+            },
+        )
+    }
+
+    /// Asks whether a tool call may happen, where the answer waits for the
+    /// person: gives the question's id and the views.
+    pub fn propose(&mut self, card: u64, tool: &str, args: Value) -> (u64, Vec<View>) {
+        self.ask_and_wait(
+            card,
+            Question::Permit {
+                tool: tool.to_owned(),
+                args,
+            },
+        )
+    }
+
+    /// The person answers a waiting question.
+    pub fn decide(&mut self, card: u64, ask: u64, decision: Decision) -> Vec<View> {
+        self.intent(Intent::Decide {
+            card,
+            ask: ask.to_string(),
+            decision,
+        })
+    }
+
+    /// The host says the run on `card` ended.
+    pub fn settle(&mut self, card: u64, ending: Ending, spent_ms: u64) -> Vec<View> {
+        self.host_says(FromHost::Settled {
+            run: run_id(card),
+            ending,
+            spent_ms,
+        })
+    }
+
+    /// The host says the run on `card` ended with this answer, at no cost.
+    pub fn settle_done(&mut self, card: u64, text: &str) -> Vec<View> {
+        self.settle(
+            card,
+            Ending::Done {
+                text: text.to_owned(),
+            },
+            0,
+        )
+    }
+
+    /// The host says the run on `card` failed with this reason, at no cost.
+    pub fn settle_failed(&mut self, card: u64, text: &str) -> Vec<View> {
+        self.settle(
+            card,
+            Ending::Failed {
+                text: text.to_owned(),
+            },
+            0,
+        )
+    }
+
+    /// The run ids of every run the host was told to start, in order.
+    pub fn started(&self) -> Vec<String> {
+        self.host
+            .records()
+            .into_iter()
+            .filter_map(|record| match record {
+                ToHost::Run { run, .. } => Some(run),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Every reply the host was sent, in order.
+    pub fn replies(&self) -> Vec<(u64, Outcome)> {
+        self.host
+            .records()
+            .into_iter()
+            .filter_map(|record| match record {
+                ToHost::Reply { id, outcome } => Some((id, outcome)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The last record that started a run on `card`.
+    pub fn run_record(&self, card: u64) -> ToHost {
+        self.host
+            .records()
+            .into_iter()
+            .rev()
+            .find(|record| matches!(record, ToHost::Run { run, .. } if *run == run_id(card)))
+            .expect("the host was told to start a run on the card")
+    }
+
+    /// The prompt of the last run started on `card`.
+    pub fn prompt(&self, card: u64) -> String {
+        match self.run_record(card) {
+            ToHost::Run { prompt, .. } => prompt,
+            _ => String::new(),
+        }
+    }
+
+    /// Every line of the audit file, parsed.
+    pub fn audit(&self) -> Vec<Value> {
+        self.files
+            .text(AUDIT_FILE)
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("an audit line is JSON"))
+            .collect()
+    }
+}
+
+/// The failure among some views, when there is one.
+pub fn failure(views: &[View]) -> Option<&Failed> {
+    views.iter().find_map(|view| match view {
+        View::Failed(failed) => Some(failed),
+        _ => None,
+    })
+}
+
+/// A what from a text the tests know is valid.
+pub fn what(text: &str) -> What {
+    What::new(text).expect("a test's text is 1 to 1,000 bytes")
+}
+
+/// The character as a task's doer.
+pub fn character() -> Doer {
+    Doer::Character {
+        model: String::from(CHARACTER),
+    }
+}
+
+pub fn by(writer: Writer, change: Change) -> Entry {
+    Entry {
+        writer,
+        at: at(),
+        change,
+    }
+}
+
+/// The character as the writer of an entry.
+pub fn character_writer() -> Writer {
+    Writer::Character(String::from(CHARACTER))
+}
+
+/// The person adds a task.
+pub fn added(text: &str, doer: Doer) -> Entry {
+    added_by(Writer::Person, text, doer)
+}
+
+/// Some writer adds a task.
+pub fn added_by(writer: Writer, text: &str, doer: Doer) -> Entry {
+    by(
+        writer,
+        Change::Add {
+            terms: Terms {
+                what: what(text),
+                by: None,
+            },
+            done_when: DoneWhen::Person,
+            doer,
+        },
+    )
+}
+
+/// The person drafts a task.
+pub fn drafted(text: &str, doer: Doer) -> Entry {
+    by(
+        Writer::Person,
+        Change::Draft {
+            terms: Terms {
+                what: what(text),
+                by: None,
+            },
+            done_when: DoneWhen::Person,
+            doer,
+        },
+    )
+}
+
+/// The task `from` waits on the task `to`.
+pub fn waits(from: u64, to: u64) -> Entry {
+    linked(from, Edge::WaitsOn, to)
+}
+
+/// The task `from` is part of the task `to`.
+pub fn part_of(from: u64, to: u64) -> Entry {
+    linked(from, Edge::PartOf, to)
+}
+
+fn linked(from: u64, kind: Edge, to: u64) -> Entry {
+    by(
+        Writer::Person,
+        Change::Link {
+            from: TaskId::numbered(from),
+            kind,
+            to: TaskId::numbered(to),
+        },
+    )
+}
+
+/// One side makes a move on a task.
+pub fn moved(task: u64, side: Party, mv: Move) -> Entry {
+    let writer = match side {
+        Party::Requester => Writer::Person,
+        Party::Performer => character_writer(),
+    };
+    by(
+        writer,
+        Change::Make {
+            task: TaskId::numbered(task),
+            by: side,
+            mv,
+        },
+    )
+}
+
+/// The doer promises a task.
+pub fn promised(task: u64) -> Entry {
+    moved(task, Party::Performer, Move::Promise)
+}
+
+/// The doer reports a task done.
+pub fn reported(task: u64, result: &str) -> Entry {
+    by(
+        character_writer(),
+        Change::ReportDone {
+            task: TaskId::numbered(task),
+            result: what(result),
+        },
+    )
+}
+
+/// The three entries that take a task from requested to accepted.
+pub fn finished(task: u64, result: &str) -> Vec<Entry> {
+    vec![
+        promised(task),
+        reported(task, result),
+        moved(task, Party::Requester, Move::Accept),
+    ]
+}
+
+/// The doer counters with other terms.
+pub fn countered(task: u64, offer: &str) -> Entry {
+    by(
+        character_writer(),
+        Change::Counter {
+            task: TaskId::numbered(task),
+            offer: Terms {
+                what: what(offer),
+                by: None,
+            },
+        },
+    )
+}
+
+/// The person sets a task's own priority.
+pub fn priority(task: u64, priority: i64) -> Entry {
+    by(
+        Writer::Person,
+        Change::OwnPriority {
+            task: TaskId::numbered(task),
+            priority: Some(priority),
+        },
+    )
+}
+
+/// A timer ran out on a task.
+pub fn lapsed(task: u64) -> Entry {
+    by(
+        Writer::Person,
+        Change::Lapse {
+            task: TaskId::numbered(task),
+        },
+    )
+}
+
+/// The host's first record, in the core's protocol.
+pub fn ready() -> FromHost {
+    FromHost::Ready {
+        versions: String::from("rig 0.47.0"),
+    }
+}
+
+/// A question about reading a file.
+pub fn read_file(path: &str) -> Question {
+    Question::ReadFile {
+        path: path.to_owned(),
+    }
+}
+
+/// A question about writing a file.
+pub fn write_file(path: &str, content: &str) -> Question {
+    Question::WriteFile {
+        path: path.to_owned(),
+        content: content.to_owned(),
+    }
+}
+
+/// A question about a file being there.
+pub fn access(path: &str) -> Question {
+    Question::Access {
+        path: path.to_owned(),
+    }
+}
+
+/// A question about sending a message.
+pub fn tell(to: &str, text: &str) -> Question {
+    Question::Tell {
+        to: to.to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+/// A session entry in pi's format that carries one message.
+pub fn message_entry(id: &str, message: Value) -> Value {
+    json!({
+        "type": "message",
+        "id": id,
+        "parentId": null,
+        "timestamp": "2026-11-21T12:00:00.000Z",
+        "message": message,
+    })
+}
+
+/// A session entry for something the person said.
+pub fn user_entry(text: &str) -> Value {
+    message_entry("u1", json!({ "role": "user", "content": text }))
+}
+
+/// A session entry for something the character said.
+pub fn assistant_entry(text: &str) -> Value {
+    message_entry(
+        "a1",
+        json!({ "role": "assistant", "content": [{ "type": "text", "text": text }] }),
+    )
+}
+
+/// A session entry for a tool the character called.
+pub fn tool_call_entry(name: &str, arguments: Value) -> Value {
+    message_entry(
+        "a2",
+        json!({
+            "role": "assistant",
+            "content": [{ "type": "toolCall", "id": "call-1", "name": name, "arguments": arguments }],
+        }),
+    )
+}
+
+/// A session entry for what a tool gave back.
+pub fn tool_result_entry(text: &str) -> Value {
+    message_entry("t1", tool_result(text))
+}
+
+/// A tool result as the loop's context holds it.
+pub fn tool_result(text: &str) -> Value {
+    json!({
+        "role": "toolResult",
+        "toolCallId": "call-1",
+        "toolName": "read",
+        "content": [{ "type": "text", "text": text }],
+        "isError": false,
+    })
+}
+
+/// A user message as the loop's context holds it.
+pub fn user_message(text: &str) -> Value {
+    json!({ "role": "user", "content": text })
+}
+
+/// A small generator of numbers from a fixed seed, for property-style tests.
+pub struct Seeded(u64);
+
+impl Seeded {
+    /// A generator that always gives the same numbers for the same seed.
+    pub fn new(seed: u64) -> Seeded {
+        Seeded(seed)
+    }
+
+    /// The next number.
+    pub fn next(&mut self) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        self.0 >> 33
+    }
+
+    /// A number below `bound`, which is not 0.
+    pub fn below(&mut self, bound: usize) -> usize {
+        usize::try_from(self.next()).unwrap_or(0) % bound
+    }
+}
+
+/// Checks a value becomes exactly `json` and comes back equal.
+pub fn round_trip<T: Serialize + DeserializeOwned + PartialEq + Debug>(value: &T, json: &Value) {
+    assert_eq!(&serde_json::to_value(value).expect("it serializes"), json);
+    let back: T = serde_json::from_value(json.clone()).expect("it deserializes");
+    assert_eq!(&back, value);
+}
+
+/// Ports over fresh fakes, with these doer sources.
+pub fn plain_ports(doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>) -> Ports {
+    Ports {
+        store: Box::new(thread_flow_persistence::MemoryStore::new()),
+        clock: Box::new(FixedClock::at_the_first_build()),
+        files: Box::new(MemoryFiles::new()),
+        banty: Box::new(FakeBanty::new()),
+        host: Box::new(RecordingHost::new()),
+        source: Box::new(thread_flow_service::fakes::InPlace::new(PathBuf::from(
+            FOLDER,
+        ))),
+        runner: Box::new(thread_flow_service::fakes::FakeRunner::new()),
+        doers,
+        probe: Box::new(FakeProbe::new()),
+        mail: Box::new(FakeMail::new()),
+    }
+}

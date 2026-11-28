@@ -7,7 +7,7 @@ says what to press and what you should see. They are a guide, not a spec: `specs
 
 ```sh
 cargo xtask app            # the desktop window
-cargo xtask live           # the hub and the screens, in the foreground
+cargo xtask live           # the server and the screens, in the foreground
 ```
 
 `cargo xtask live` prints the address to open, with a token in it. The token is the only way in.

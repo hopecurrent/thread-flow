@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The program's registry: the built-in provider profiles and character
+//! templates, the one shared registry, live provider adapters, and the
+//! provider test (`specs/06-resources.md`).
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use thread_flow_inference::profile::{Api, Profile, Quirks};
+use thread_flow_inference::{Adapters, Call, Failed, Providers as Inference, Stop, Turn, Wire};
+
+/// Where the program reads a provider's key or address variable.
+pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+use std::time::{Duration, SystemTime};
+use thread_flow_domain::resource::Source;
+use thread_flow_ports::Store;
+use thread_flow_ports::host::Model;
+use thread_flow_service::resources::{
+    BOOTSTRAP, CharacterTemplate, ProviderProfile, ProviderTest, Registry,
+};
+use thread_flow_service::roles::Role;
+
+/// The templates that ship with the program.
+const ASSISTANT: &str = include_str!("../../../templates/characters/assistant.toml");
+const CODER: &str = include_str!("../../../templates/characters/coder.toml");
+
+/// The built-in character templates, checked as they load.
+///
+/// # Errors
+///
+/// Words for a template that does not read or does not fit.
+pub fn templates() -> Result<Vec<CharacterTemplate>, String> {
+    [ASSISTANT, CODER]
+        .into_iter()
+        .map(|text| {
+            let template: CharacterTemplate =
+                toml::from_str(text).map_err(|err| format!("a character template: {err}"))?;
+            template.check()?;
+            Ok(template)
+        })
+        .collect()
+}
+
+/// The provider profiles the program ships, checked as they load. The typed
+/// decisions profile is not a run's host, so it is not a character's provider.
+///
+/// # Errors
+///
+/// Words for a profile that does not read or does not fit.
+pub fn builtin_providers() -> Result<Vec<ProviderProfile>, String> {
+    let mut all = Vec::new();
+    for profile in
+        thread_flow_inference::profiles::all().map_err(|why| format!("a profile: {why:?}"))?
+    {
+        if profile.name == "openrouter-decisions" {
+            continue;
+        }
+        let hosted = profile.name == "openrouter";
+        let provider = ProviderProfile {
+            id: profile.name.clone(),
+            label: title(&profile.name),
+            base_url: profile.base_url,
+            key_env: profile.key_env,
+            base_env: profile.base_env,
+            models: profile.models,
+            hosted,
+            enabled: true,
+            preferences: Default::default(),
+            quirks: thread_flow_service::resources::ProviderQuirks {
+                streams: profile.quirks.streams,
+                temperature: profile.quirks.temperature,
+                json_schema: profile.quirks.json_schema,
+                preferences: profile.quirks.preferences,
+            },
+            last_test: None,
+        };
+        provider.check()?;
+        all.push(provider);
+    }
+    Ok(all)
+}
+
+/// Loads the person's registry over the program's built-ins.
+///
+/// # Errors
+///
+/// Words for a store or a record that does not read.
+pub fn load(store: &dyn Store) -> Result<Registry, String> {
+    Registry::load(store, builtin_providers()?, templates()?)
+}
+
+/// Seeds one default character when the registry holds none, the model names
+/// a built-in provider, and the store did not seed before.
+///
+/// # Errors
+///
+/// Words for a store that refuses the seed.
+pub fn seed(
+    store: &mut dyn Store,
+    registry: &mut Registry,
+    model: Option<&Model>,
+    character: &str,
+    now: SystemTime,
+) -> Result<bool, String> {
+    let seeded = store
+        .setting(BOOTSTRAP)
+        .map_err(|err| format!("the bootstrap: {err}"))?
+        .is_some();
+    if seeded || !registry.characters().is_empty() {
+        return Ok(false);
+    }
+    let Some(model) = model else {
+        return Ok(false);
+    };
+    if registry.provider_source(&model.provider) != Some(Source::Builtin) {
+        return Ok(false);
+    }
+    let id = id_for(character);
+    let provider = model.provider.clone();
+    let model_id = model.model.clone();
+    registry.clone_character(
+        store,
+        "assistant",
+        &id,
+        character,
+        &provider,
+        &model_id,
+        now,
+    )?;
+    for role in Role::ALL {
+        registry.assign(store, role, character)?;
+    }
+    store
+        .keep_setting(BOOTSTRAP, b"1")
+        .map_err(|err| format!("the bootstrap: {err}"))?;
+    Ok(true)
+}
+
+/// The provider adapters over the shared registry. A call resolves its
+/// profile and key each time, so a profile changed in Settings is used by
+/// the next call without a restart.
+pub struct Providers {
+    registry: Arc<Mutex<Registry>>,
+    wire: Arc<dyn Wire>,
+    env: Env,
+}
+
+impl Providers {
+    /// The adapters over `wire`, reading `registry` and `env` on each call.
+    #[must_use]
+    pub fn new(registry: Arc<Mutex<Registry>>, wire: Arc<dyn Wire>, env: Env) -> Providers {
+        Providers {
+            registry,
+            wire,
+            env,
+        }
+    }
+}
+
+impl Inference for Providers {
+    fn call(&self, call: Call, stop: Stop) -> futures::future::BoxFuture<'_, Result<Turn, Failed>> {
+        let profile = {
+            let registry = self.registry.lock().unwrap_or_else(PoisonError::into_inner);
+            registry.provider(&call.model.profile).cloned()
+        };
+        let Some(profile) = profile.filter(|one| one.enabled) else {
+            return Box::pin(async move {
+                Err(Failed::Fatal(format!(
+                    "the profile {} is missing or disabled",
+                    call.model.profile
+                )))
+            });
+        };
+        let profile = wire_profile(&profile, self.env.as_ref());
+        let mut keys = BTreeMap::new();
+        if let Some(name) = profile
+            .key_env
+            .iter()
+            .find(|name| (self.env)(name).is_some_and(|key| !key.is_empty()))
+        {
+            keys.insert(
+                profile.name.clone(),
+                (self.env)(name).expect("the key just read"),
+            );
+        }
+        let adapters = Adapters::new(self.wire.clone(), vec![profile], keys);
+        Box::pin(async move { adapters.call(call, stop).await })
+    }
+}
+
+/// Tests a provider by asking for its model list, with no completion.
+///
+/// # Errors
+///
+/// Words for a request that could not be made.
+pub fn test(
+    profile: &ProviderProfile,
+    client: &reqwest::Client,
+    runtime: &tokio::runtime::Handle,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<ProviderTest, String> {
+    let profile = wire_profile(profile, env);
+    let url = format!("{}/models", profile.base_url.trim_end_matches('/'));
+    let key = profile
+        .key_env
+        .iter()
+        .find_map(|name| env(name).filter(|key| !key.is_empty()));
+    let answer = runtime.block_on(async {
+        let mut request = client
+            .get(&url)
+            .timeout(Duration::from_secs(10))
+            .header("user-agent", "thread-flow");
+        if let Some(key) = key {
+            request = request.bearer_auth(key);
+        }
+        request.send().await
+    });
+    let at = humantime::format_rfc3339_seconds(SystemTime::now()).to_string();
+    match answer {
+        Ok(answer) if answer.status().is_success() => Ok(ProviderTest {
+            ok: true,
+            text: format!("answered with {}", answer.status().as_u16()),
+            at,
+        }),
+        Ok(answer) => Ok(ProviderTest {
+            ok: false,
+            text: format!("answered with {}", answer.status().as_u16()),
+            at,
+        }),
+        Err(err) => Ok(ProviderTest {
+            ok: false,
+            text: format!("could not reach {url}: {err}"),
+            at,
+        }),
+    }
+}
+
+/// One provider as the inference crate reads it.
+#[must_use]
+pub fn wire_profile(profile: &ProviderProfile, env: &dyn Fn(&str) -> Option<String>) -> Profile {
+    let base_url = profile
+        .base_env
+        .iter()
+        .find_map(|name| env(name).filter(|value| !value.is_empty()))
+        .unwrap_or_else(|| profile.base_url.clone());
+    Profile {
+        name: profile.id.clone(),
+        base_url,
+        api: Api::ChatCompletions,
+        models: profile.models.clone(),
+        key_env: profile.key_env.clone(),
+        base_env: profile.base_env.clone(),
+        quirks: Quirks {
+            streams: profile.quirks.streams,
+            temperature: profile.quirks.temperature,
+            json_schema: profile.quirks.json_schema,
+            preferences: profile.quirks.preferences,
+        },
+    }
+}
+
+/// The id a character name makes, when it can be a resource id.
+#[must_use]
+pub fn id_for(name: &str) -> String {
+    let mut id = String::new();
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            id.push(ch.to_ascii_lowercase());
+        } else if !id.ends_with('-') {
+            id.push('-');
+        }
+    }
+    let id = id.trim_matches('-');
+    let mut id = if id.is_empty() {
+        String::from("character")
+    } else {
+        id.to_owned()
+    };
+    if !id.starts_with(|ch: char| ch.is_ascii_lowercase()) {
+        id.insert_str(0, "character-");
+    }
+    id.truncate(64);
+    while id.ends_with('-') {
+        id.pop();
+    }
+    if id.is_empty() {
+        String::from("character")
+    } else {
+        id
+    }
+}
+
+/// A built-in profile's label, in title case.
+fn title(name: &str) -> String {
+    let mut chars = name.chars();
+    match chars.next() {
+        None => String::new(),
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+    }
+}
+
+/// The provider test the core asks for through its probe port.
+pub struct Probe {
+    client: reqwest::Client,
+    runtime: tokio::runtime::Handle,
+    env: Env,
+}
+
+impl Probe {
+    /// A probe over `client`, `runtime`, and `env`.
+    #[must_use]
+    pub fn new(client: reqwest::Client, runtime: tokio::runtime::Handle, env: Env) -> Probe {
+        Probe {
+            client,
+            runtime,
+            env,
+        }
+    }
+}
+
+impl thread_flow_service::probe::ProviderProbe for Probe {
+    fn test(&self, profile: &ProviderProfile) -> Result<ProviderTest, String> {
+        test(profile, &self.client, &self.runtime, self.env.as_ref())
+    }
+}

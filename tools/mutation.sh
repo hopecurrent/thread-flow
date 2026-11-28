@@ -8,7 +8,7 @@ if ! command -v cargo-mutants >/dev/null 2>&1; then
   exit 2
 fi
 cargo mutants \
-  --package thread-flow-program \
-  --file crates/program/src/trace.rs \
+  --package thread-flow-server \
+  --file crates/server/src/trace.rs \
   --timeout 120 \
   "$@"

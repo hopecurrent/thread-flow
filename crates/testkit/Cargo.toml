@@ -1,0 +1,28 @@
+# thread-flow-testkit: how the tests see the world, as a dev-dependency: the
+# scenarios played into a core over the fakes. `design/decisions/0009-parts-are-
+# named-for-what-they-answer.md` also puts `fakes`, `tape`, and `dump` here; the
+# first two still have runtime users (`--tape`, and `tape`'s own ports) and
+# `dump` is kept by the program and the shell (`--dump`), so they stay in place
+# until a decision makes them test scenery alone.
+[package]
+name = "thread-flow-testkit"
+description = "thread-flow's test scenery: the scenarios the tests play"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "thread_flow_testkit"
+
+[lints]
+workspace = true
+
+[dependencies]
+thread-flow-domain.workspace = true
+thread-flow-service.workspace = true
+thread-flow-ports.workspace = true
+thread-flow-persistence.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,3026 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The core's one entry: every intent from a screen and every record from the
+//! model host comes in through [`Core::handle`], one at a time, and the views
+//! to show come out. The core is the single writer of the store, the
+//! sessions and the audit file (the spec's principle 3), and it runs the
+//! outer loop: which card's character starts when.
+
+use crate::cards::{self, Board, Session};
+use crate::context;
+use crate::drafts::SentRef;
+use crate::drafts::{self, Fields, Notes};
+use crate::permissions::{self, Lines, Permissions};
+use crate::probe::ProviderProbe;
+use crate::resources::{CharacterSpec, Registry};
+use crate::roles::Role;
+use crate::runs::{self, CHARACTERS_MOST, HostState, Lasting, PROPOSALS_MOST, Pending, Run, Step};
+use crate::search::{self, LINES_MOST};
+use crate::sessions::{self, Audit, Decided};
+use base64::Engine as _;
+use std::collections::{BTreeMap, VecDeque};
+use std::io;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+use thread_flow_channels::{Draft, Mail, MailAccount};
+use thread_flow_domain::commitment::{Move, Party, State, What};
+use thread_flow_domain::derived::{by_priority, ready};
+use thread_flow_domain::entry::{Change, Writer};
+use thread_flow_domain::graph::TaskId;
+use thread_flow_domain::scripts::Script;
+use thread_flow_domain::task::Doer;
+use thread_flow_domain::usage::ModelUse;
+use thread_flow_ports::Store;
+use thread_flow_ports::host::{
+    CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
+    Tool,
+};
+use thread_flow_ports::{
+    Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
+};
+use thread_flow_protocol::{
+    Action, ActionKind, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault, HelpView,
+    InboxRow, InboxView, Intent, LIMITS, Part, PartDraft, Permission, RunState, SettingsOp,
+    SettingsView, ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
+};
+
+/// The largest file a run reads or writes in one step, in bytes: what fits a
+/// record once it is base64.
+pub const FILE_BYTES: usize = LINE_BYTES / 2;
+
+/// The most files one search reads.
+pub const SEARCHED_MOST: usize = 20_000;
+
+/// An answer of lines, cut to [`LINES_MOST`].
+fn lines(mut all: Vec<String>) -> Outcome {
+    let more = all.len() > LINES_MOST;
+    all.truncate(LINES_MOST);
+    Outcome::Lines { lines: all, more }
+}
+
+/// The most explanations that run at once, beside the characters' runs.
+pub const EXPLAINS_MOST: usize = 4;
+
+/// The most model requests one explanation may make. It has no tools, so it
+/// asks once; a host that asks more is stopped.
+pub const EXPLAIN_REQUESTS_MOST: u32 = 3;
+
+/// The most card makers that run at once, beside the characters' runs.
+pub const DRAFTS_MOST: usize = 4;
+
+/// The most model requests one run of the card maker may make: each tool
+/// call, and the answer after it, is one.
+pub const DRAFT_REQUESTS_MOST: u32 = 12;
+
+/// The most idempotency keys the core remembers.
+pub const REQUESTS_KEPT: usize = 256;
+
+pub use crate::permissions::NAME_BYTES;
+
+/// What the composition root decides once, before the core starts.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    /// The name of the person's character, as the cards show it.
+    pub character: String,
+    /// The model the characters use; none when none is set (`C-ai-optional`).
+    pub model: Option<Model>,
+    /// The tools a run is given.
+    pub tools: Vec<Tool>,
+    /// The working folder, as the device resolves it.
+    pub folder: PathBuf,
+    /// The data folder, which holds the sessions and the audit file.
+    pub data: PathBuf,
+    /// What the characters may do.
+    pub permissions: Permissions,
+    /// The providers, characters, templates, and roles the person holds.
+    pub registry: Arc<Mutex<Registry>>,
+    /// The program's version, for the help.
+    pub version: String,
+}
+
+/// What comes in.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Event {
+    /// An intent from a screen.
+    Intent(Intent),
+    /// A record from the model host.
+    Host(FromHost),
+    /// A run's time bound may have passed: an [`Alarm::Arm`] the core asked
+    /// for has gone off. The core looks at its own clock, so an alarm that
+    /// comes early, or one left from an earlier run on the card, stops
+    /// nothing.
+    Due {
+        /// The card.
+        card: u64,
+    },
+    /// A script the runner started for a card's run has ended.
+    Ran {
+        /// The card.
+        card: u64,
+        /// The question it answers.
+        id: u64,
+        /// How it ended.
+        outcome: Outcome,
+    },
+}
+
+impl Event {
+    /// The card this event belongs to, for the strand that keeps its order;
+    /// none for an event that belongs to no single card.
+    #[must_use]
+    pub fn card(&self) -> Option<u64> {
+        match self {
+            Event::Due { card } | Event::Ran { card, .. } => Some(*card),
+            Event::Intent(intent) => match intent {
+                Intent::Show {
+                    view: ViewRef::Card { number },
+                } => Some(*number),
+                Intent::Show { .. }
+                | Intent::NewCard { .. }
+                | Intent::Settings { .. }
+                | Intent::FromThread { .. } => None,
+                Intent::Move { card, .. }
+                | Intent::SetScripts { card, .. }
+                | Intent::Report { card, .. }
+                | Intent::Decide { card, .. }
+                | Intent::Stop { card }
+                | Intent::Explain { card }
+                | Intent::PickDoer { card, .. }
+                | Intent::AddDraft { card }
+                | Intent::Later { card }
+                | Intent::Retry { card }
+                | Intent::Answer { card, .. } => Some(*card),
+                Intent::Say { card, .. } => *card,
+            },
+            Event::Host(record) => {
+                let run = match record {
+                    FromHost::Ask { run, .. }
+                    | FromHost::Entry { run, .. }
+                    | FromHost::Used { run, .. }
+                    | FromHost::Settled { run, .. } => Some(run.as_str()),
+                    FromHost::Fault { run, .. } => run.as_deref(),
+                    FromHost::Ready { .. } => None,
+                };
+                run.and_then(runs::parse_run).map(|name| match name {
+                    runs::RunName::Card(card)
+                    | runs::RunName::Explain(card)
+                    | runs::RunName::Draft(card) => card,
+                })
+            }
+        }
+    }
+}
+
+/// A timer the core asks the program around it for. The core keeps no
+/// timer itself: the program arms one, and its firing comes back as
+/// [`Event::Due`]. A card has one alarm at most; arming it again replaces
+/// the one before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Alarm {
+    /// Go off once, `after` from now, for the run on `card`.
+    Arm {
+        /// The card.
+        card: u64,
+        /// How long from now.
+        after: Duration,
+    },
+    /// The run on `card` ended; its alarm, if one is armed, is not needed.
+    Disarm {
+        /// The card.
+        card: u64,
+    },
+}
+
+/// Every port the core reaches, as the composition root picked them.
+pub struct Ports {
+    /// The entries.
+    pub store: Box<dyn Store + Send>,
+    /// The time.
+    pub clock: Box<dyn Clock + Send>,
+    /// The device's files.
+    pub files: Box<dyn Files + Send>,
+    /// Messages to other people.
+    pub banty: Box<dyn Banty + Send>,
+    /// The process that holds the model's turns.
+    pub host: Box<dyn ModelHost + Send>,
+    /// The cards' files and their scratch areas.
+    pub source: Box<dyn Source + Send>,
+    /// The cards' scripts: the commands a card runs.
+    pub runner: Box<dyn Runner + Send>,
+    /// The sources of doers: the person, the person's characters.
+    pub doers: Vec<Box<dyn DoerSource + Send>>,
+    /// Tests a provider profile when Settings asks.
+    pub probe: Box<dyn ProviderProbe + Send>,
+    /// Reads the person's connected mailboxes.
+    pub mail: Box<dyn Mail + Send>,
+}
+
+/// thread-flow's core.
+pub struct Core {
+    store: Box<dyn Store + Send>,
+    clock: Box<dyn Clock + Send>,
+    files: Box<dyn Files + Send>,
+    banty: Box<dyn Banty + Send>,
+    host: Box<dyn ModelHost + Send>,
+    source: Box<dyn Source + Send>,
+    runner: Box<dyn Runner + Send>,
+    doers: Vec<Box<dyn DoerSource + Send>>,
+    probe: Box<dyn ProviderProbe + Send>,
+    mail: Box<dyn Mail + Send>,
+    settings: Settings,
+    /// Whether the model host is up.
+    host_state: HostState,
+    /// The state of each card, the slice a card's strand owns (section 8.7).
+    cards: BTreeMap<u64, CardState>,
+    requests: VecDeque<(String, u64)>,
+    /// The faults kept to show, oldest first, [`LIMITS`]`.faults` at most.
+    faults: VecDeque<Fault>,
+    /// The faults nobody has taken yet, for the program's log.
+    untold: Vec<Fault>,
+    /// The alarms nobody has taken yet, for the program to arm.
+    alarms: Vec<Alarm>,
+}
+
+/// One card maker at work.
+#[derive(Clone, Debug)]
+struct Drafting {
+    /// The person's words it was started with.
+    said: String,
+    /// The model requests its run has made.
+    requests: u32,
+    /// Whether a permit let this run look at the working folder.
+    read: bool,
+}
+
+/// The state one card's strand owns: the run on
+/// the card, whether the scheduler held it, its explanation, its card maker,
+/// and what the core holds about its draft. It goes when the program ends;
+/// what must outlast a restart lives in the store.
+#[derive(Clone, Debug, Default)]
+struct CardState {
+    /// The run on this card, when one is at work.
+    run: Option<Run>,
+    /// Whether the scheduler held this card.
+    held: bool,
+    /// The card's explaining run, with the model requests it has made.
+    explaining: Option<u32>,
+    /// The card maker at work on this draft card.
+    drafting: Option<Drafting>,
+    /// What the core holds in memory about a draft card.
+    notes: Notes,
+    /// The question the card's character stopped on, until the person
+    /// answers it. A restart loses it, as it loses a draft's notes.
+    asked: Option<String>,
+}
+
+/// Why a run starts: on its own, or to go on from an answer the person gave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Going {
+    /// The character starts the card's work.
+    On,
+    /// The person answered the question that stopped the run, which goes on.
+    FromAnAnswer,
+}
+
+fn device(error: &io::Error) -> Outcome {
+    let kind = if error.kind() == io::ErrorKind::NotFound {
+        HostError::NotFound
+    } else {
+        HostError::Device
+    };
+    Outcome::Failed {
+        error: kind,
+        text: error.to_string(),
+    }
+}
+
+/// A message through Banty as one text, for binding a yes to it. The name's
+/// length comes first, so no other name and text make the same binding.
+fn told(to: &str, text: &str) -> String {
+    format!("{}\n{to}\n{text}", to.len())
+}
+
+/// The message id the core gives a draft it sends: unique enough for one
+/// mailbox, and the card it belongs to.
+fn message_id(now: std::time::SystemTime, card: u64) -> String {
+    let nanos = now
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_nanos())
+        .unwrap_or_default();
+    format!("<{nanos}.{card}@thread-flow.invalid>")
+}
+
+fn emailed(to: &[String], subject: &str, body: &str) -> String {
+    format!("{}\n{}\n{subject}\n{body}", to.join(", "), subject.len())
+}
+
+fn explain_failed(why: &str) -> View {
+    View::Failed(failed(ErrorKind::ExplainFailed, why))
+}
+
+fn refused(error: HostError, text: &str) -> Outcome {
+    Outcome::Failed {
+        error,
+        text: text.to_owned(),
+    }
+}
+
+impl Core {
+    /// A core over the ports the composition root picked. Each card works in
+    /// a scratch area of `source`'s, its change lands when the person
+    /// accepts it, and withdrawing it deletes the scratch area.
+    #[must_use]
+    pub fn new(ports: Ports, settings: Settings) -> Core {
+        let Ports {
+            store,
+            clock,
+            files,
+            banty,
+            host,
+            source,
+            runner,
+            doers,
+            probe,
+            mail,
+        } = ports;
+        Core {
+            store,
+            clock,
+            files,
+            banty,
+            host,
+            source,
+            runner,
+            doers,
+            probe,
+            mail,
+            settings,
+            host_state: HostState::Down,
+            cards: BTreeMap::new(),
+            requests: VecDeque::new(),
+            faults: VecDeque::new(),
+            untold: Vec::new(),
+            alarms: Vec::new(),
+        }
+    }
+
+    /// One card's state, when the core holds any.
+    fn card(&self, card: u64) -> Option<&CardState> {
+        self.cards.get(&card)
+    }
+
+    /// One card's state, made from its session when the core holds none: a
+    /// restart loses no ask, since a question no answer follows is still in
+    /// the session. The rest of
+    /// the state is memory only: a draft's notes, and the parts it suggested,
+    /// which a restart ends.
+    fn card_mut(&mut self, card: u64) -> &mut CardState {
+        self.resume_ask(card);
+        self.cards.entry(card).or_default()
+    }
+
+    /// What a card holds when the core first meets it, read back from what
+    /// outlives it: the card's session.
+    fn card_at_start(&self, card: u64) -> CardState {
+        CardState {
+            asked: self.open_question(card),
+            notes: self.maker_notes(card),
+            ..CardState::default()
+        }
+    }
+
+    /// The card maker's side of a card, as its session last held it: the open
+    /// question, whether it had enough, the doer the person picked, and the
+    /// fan-out it suggested. A card never drafted has none.
+    fn maker_notes(&self, card: u64) -> Notes {
+        sessions::entries(self.files.as_ref(), &self.settings.data, card)
+            .ok()
+            .and_then(|entries| sessions::last_notes(&entries).cloned())
+            .and_then(|notes| serde_json::from_value(notes).ok())
+            .unwrap_or_default()
+    }
+
+    /// Writes the card maker's side of a card into its session, whole, so a
+    /// restart brings the conversation back as it stood. A write the device
+    /// refuses is a fault of the session, and the conversation goes on in
+    /// memory (the owner, Nov 26, 2026).
+    fn write_notes(&mut self, card: u64) {
+        let notes = self
+            .card(card)
+            .map_or_else(Notes::default, |state| state.notes.clone());
+        let Ok(notes) = serde_json::to_value(&notes) else {
+            return;
+        };
+        let written = sessions::entries(self.files.as_ref(), &self.settings.data, card)
+            .map_err(|err| err.to_string())
+            .and_then(|entries| {
+                // A turn that changed nothing adds nothing: the last entry the
+                // session holds is the state, and a card nobody has drafted
+                // needs no entry saying so.
+                let last = sessions::last_notes(&entries);
+                let same = last == Some(&notes);
+                let quiet = last.is_none()
+                    && self
+                        .card(card)
+                        .is_none_or(|state| state.notes == Notes::default());
+                if same || quiet {
+                    return Ok(());
+                }
+                let entry =
+                    sessions::notes_entry(&entries, &notes, &sessions::rfc3339(self.clock.now()));
+                sessions::append(self.files.as_mut(), &self.settings.data, card, &entry)
+                    .map_err(|err| err.to_string())
+            });
+        if let Err(err) = written {
+            self.fault(
+                Part::Session,
+                Some(card),
+                &format!("the card maker's notes could not be written: {err}"),
+            );
+        }
+    }
+
+    /// The question a card's session waits on, when no answer follows it.
+    fn open_question(&self, card: u64) -> Option<String> {
+        sessions::entries(self.files.as_ref(), &self.settings.data, card)
+            .ok()
+            .and_then(|entries| sessions::open_question(&entries).map(str::to_owned))
+    }
+
+    /// Reads back what a card waits on, once: the first time the core meets a
+    /// card, from its session. After that the map holds it, so a view and the
+    /// scheduler see the ask without reading the session again.
+    fn resume_ask(&mut self, card: u64) {
+        if !self.cards.contains_key(&card) {
+            let state = self.card_at_start(card);
+            self.cards.insert(card, state);
+        }
+    }
+
+    /// The same, for every card the board holds. The scheduler reads it before
+    /// it decides what to start, so a card whose question the person has not
+    /// answered is not started again after a restart.
+    fn resume_asks(&mut self, board: &Board) {
+        for id in board.graph.ids() {
+            self.resume_ask(id.number());
+        }
+    }
+
+    /// The run on a card.
+    fn run(&self, card: u64) -> Option<&Run> {
+        self.card(card).and_then(|state| state.run.as_ref())
+    }
+
+    /// The run on a card, to change it.
+    fn run_mut(&mut self, card: u64) -> Option<&mut Run> {
+        self.card_mut(card).run.as_mut()
+    }
+
+    fn character_named(&self, name: &str) -> Option<CharacterSpec> {
+        self.settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .character_named(name)
+            .cloned()
+    }
+
+    fn role_character(&self, role: Role) -> Option<CharacterSpec> {
+        self.settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .character_for(role)
+            .cloned()
+    }
+
+    fn role_model(&self, role: Role) -> Option<Model> {
+        self.role_character(role)
+            .map(|one| Model {
+                provider: one.provider,
+                model: one.model,
+            })
+            .or_else(|| self.settings.model.clone())
+    }
+
+    fn role_permissions(&self, role: Role) -> Permissions {
+        self.role_character(role)
+            .map_or_else(|| self.settings.permissions.clone(), |one| one.permissions)
+    }
+
+    fn has_a_character(&self) -> bool {
+        self.settings.model.is_some()
+            || self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .characters()
+                .iter()
+                .any(|one| one.enabled)
+    }
+
+    /// How many runs are at work.
+    fn at_work(&self) -> usize {
+        self.cards
+            .values()
+            .filter(|state| state.run.is_some())
+            .count()
+    }
+
+    /// Whether another run may start.
+    fn has_room(&self) -> bool {
+        self.at_work() < CHARACTERS_MOST
+    }
+
+    /// Records a run on `card` as started at `now`. False, and nothing
+    /// changes, when the card has a run already or no room is left.
+    fn start_run(
+        &mut self,
+        card: u64,
+        now: std::time::SystemTime,
+        permissions: Permissions,
+    ) -> bool {
+        if self.run(card).is_some() || !self.has_room() {
+            return false;
+        }
+        let mut run = Run::started_at(card, now);
+        run.permissions = permissions;
+        self.card_mut(card).run = Some(run);
+        true
+    }
+
+    /// How many card makers are at work.
+    fn drafting_count(&self) -> usize {
+        self.cards
+            .values()
+            .filter(|state| state.drafting.is_some())
+            .count()
+    }
+
+    /// How many explanations run.
+    fn explaining_count(&self) -> usize {
+        self.cards
+            .values()
+            .filter(|state| state.explaining.is_some())
+            .count()
+    }
+
+    /// The alarms asked for since the last call, oldest first, for the
+    /// program around the core to arm or take back.
+    pub fn take_alarms(&mut self) -> Vec<Alarm> {
+        std::mem::take(&mut self.alarms)
+    }
+
+    /// Ends every run, as when the host is gone, and takes back their
+    /// alarms.
+    fn end_every_run(&mut self) {
+        let mut ended = Vec::new();
+        for (card, state) in &mut self.cards {
+            if state.run.take().is_some() {
+                ended.push(*card);
+            }
+            state.explaining = None;
+            state.drafting = None;
+        }
+        for card in ended {
+            self.alarms.push(Alarm::Disarm { card });
+        }
+    }
+
+    /// An alarm went off for `card`. A run whose time is up is stopped; the
+    /// host answers the stop with a settled record. A run with time left
+    /// gets an alarm for the rest of it.
+    fn due(&mut self, card: u64) -> Vec<View> {
+        let now = self.clock.now();
+        let Some(left) = self.run(card).and_then(|run| run.time_left(now)) else {
+            return Vec::new();
+        };
+        if !left.is_zero() {
+            self.alarms.push(Alarm::Arm { card, after: left });
+            return Vec::new();
+        }
+        self.tell_host(
+            Some(card),
+            &ToHost::Stop {
+                run: runs::run_id(card),
+            },
+        );
+        self.fault(
+            Part::Run,
+            Some(card),
+            "the run lasted longer than a run may and was stopped",
+        );
+        vec![View::Changed]
+    }
+
+    /// The faults kept since the last call, oldest first, for the program
+    /// around the core to log. The screens get them in their views.
+    pub fn take_faults(&mut self) -> Vec<Fault> {
+        std::mem::take(&mut self.untold)
+    }
+
+    /// Keeps one fault for the person: on the status screen, and on its
+    /// card's session when it has a card. A fault that cannot reach its
+    /// session is a fault of its own.
+    fn fault(&mut self, part: Part, card: Option<u64>, text: &str) {
+        let text = text.trim();
+        let fault = Fault {
+            at: sessions::rfc3339(self.clock.now()),
+            part,
+            card,
+            text: cut(
+                if text.is_empty() {
+                    sessions::NO_REASON
+                } else {
+                    text
+                },
+                LIMITS.text_bytes,
+            ),
+        };
+        if let Some(card) = card
+            && let Err(err) = self.write_fault(card, &fault)
+        {
+            self.keep(Fault {
+                part: Part::Session,
+                text: cut(
+                    &format!("a fault could not be written to the session: {err}"),
+                    LIMITS.text_bytes,
+                ),
+                ..fault.clone()
+            });
+        }
+        self.keep(fault);
+    }
+
+    /// Writes a fault at the end of its card's session, unless the session
+    /// already ends in a failure with the same words.
+    fn write_fault(&mut self, card: u64, fault: &Fault) -> io::Result<()> {
+        let entries = sessions::entries(self.files.as_ref(), &self.settings.data, card)?;
+        if sessions::last_failure(&entries) == Some(fault.text.as_str()) {
+            return Ok(());
+        }
+        let entry = sessions::fault_entry(&entries, fault);
+        sessions::append(self.files.as_mut(), &self.settings.data, card, &entry)
+    }
+
+    /// Keeps a fault to show. One that is kept already, with the same part,
+    /// card and words, is kept once, at its first time: a fault that comes
+    /// back with every event is not news each time.
+    fn keep(&mut self, fault: Fault) {
+        let same = |kept: &Fault| {
+            kept.part == fault.part && kept.card == fault.card && kept.text == fault.text
+        };
+        if self.faults.iter().any(same) {
+            return;
+        }
+        if self.faults.len() == LIMITS.faults {
+            self.faults.pop_front();
+        }
+        self.faults.push_back(fault.clone());
+        self.untold.push(fault);
+    }
+
+    /// Sends the host one record. A host that takes none is gone, and its
+    /// runs with it: that is a fault. Says whether the record went.
+    fn tell_host(&mut self, card: Option<u64>, record: &ToHost) -> bool {
+        match self.host.send(record) {
+            Ok(()) => true,
+            Err(err) => {
+                self.host_state = HostState::Down;
+                self.end_every_run();
+                self.fault(
+                    Part::Host,
+                    card,
+                    &format!("the model host took no record: {err}"),
+                );
+                false
+            }
+        }
+    }
+
+    /// Every doer the sources know now, source by source.
+    #[must_use]
+    pub fn doers(&self) -> Vec<DoerInfo> {
+        let slots = Slots {
+            at_work: self.at_work(),
+            most: CHARACTERS_MOST,
+        };
+        self.doers
+            .iter()
+            .flat_map(|source| source.doers(&slots))
+            .collect()
+    }
+
+    /// Lands a card's change before the person's accept is written, so an
+    /// accepted card's change is on its target. A conflict refuses the
+    /// accept and changes nothing.
+    fn land(&mut self, card: u64) -> Result<(), Failed> {
+        let (board, id) = self.board_of(card)?;
+        let Some(task) = board.graph.task(id) else {
+            return Err(failed(ErrorKind::NoSuchCard, &card.to_string()));
+        };
+        if !cards::actions(&board, id).contains(&Action::Accept) {
+            // The move's own check says why.
+            return Ok(());
+        }
+        let message = task.what().as_str().to_owned();
+        match self.source.land(card, &message) {
+            Ok(Landed::Nothing | Landed::Landed) => Ok(()),
+            Ok(Landed::Conflict(files)) => {
+                let files: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
+                Err(failed(
+                    ErrorKind::Refused,
+                    &cut(
+                        &format!("the change conflicts in {}", files.join(", ")),
+                        LIMITS.text_bytes,
+                    ),
+                ))
+            }
+            Err(err) => Err(failed(
+                ErrorKind::Refused,
+                &format!("the change could not land: {err}"),
+            )),
+        }
+    }
+
+    /// Takes one event and gives the views to show, in order. An intent's
+    /// answer goes to the screen that sent it; [`View::Changed`] goes to
+    /// every screen.
+    pub fn handle(&mut self, event: Event) -> Vec<View> {
+        let told = self.untold.len();
+        let mut views = self.handled(event);
+        // A new fault changes what the screens show.
+        if self.untold.len() > told && !views.contains(&View::Changed) {
+            views.push(View::Changed);
+        }
+        views
+    }
+
+    fn handled(&mut self, event: Event) -> Vec<View> {
+        match event {
+            Event::Intent(intent) => {
+                let view = self.intent(intent).unwrap_or_else(View::Failed);
+                let mut views = vec![view];
+                views.extend(self.schedule());
+                views
+            }
+            Event::Host(record) => {
+                let mut views = self.host_record(record);
+                views.extend(self.schedule());
+                views
+            }
+            Event::Due { card } => self.due(card),
+            Event::Ran { card, id, outcome } => {
+                // A run that ended meanwhile has no one to answer.
+                if self.run(card).is_some() {
+                    self.reply(id, outcome);
+                }
+                Vec::new()
+            }
+        }
+    }
+
+    fn intent(&mut self, intent: Intent) -> Result<View, Failed> {
+        let now = self.clock.now();
+        match intent {
+            Intent::Show { view } => self.view(&view),
+            Intent::NewCard {
+                what,
+                doer,
+                waits_on,
+                request,
+            } => {
+                let known = self
+                    .requests
+                    .iter()
+                    .find(|(key, _)| *key == request)
+                    .map(|&(_, n)| n);
+                let number = match known {
+                    Some(number) => number,
+                    None => {
+                        let character = self.settings.character.clone();
+                        let number = cards::add(
+                            self.store.as_mut(),
+                            now,
+                            &what,
+                            doer,
+                            &character,
+                            &waits_on,
+                        )?;
+                        // A card the core has just made holds nothing in memory
+                        // and has no session to read, so the core meets it now
+                        // rather than reading for an ask it cannot have.
+                        self.cards.insert(number, CardState::default());
+                        // A new card starts with the scripts of the newest
+                        // card that has any, for the person to change.
+                        let board = cards::load(self.store.as_ref())?;
+                        if let Some(scripts) = cards::latest_scripts(&board, number) {
+                            cards::set_scripts(self.store.as_mut(), now, number, scripts)?;
+                        }
+                        if self.requests.len() == REQUESTS_KEPT {
+                            self.requests.pop_front();
+                        }
+                        self.requests.push_back((request, number));
+                        number
+                    }
+                };
+                Ok(View::Go {
+                    view: ViewRef::Card { number },
+                })
+            }
+            Intent::Move { card, action } => {
+                if action == Action::Accept {
+                    self.land(card)?;
+                }
+                cards::act(self.store.as_mut(), now, card, action)?;
+                if action == Action::Withdraw
+                    && let Err(err) = self.source.discard(card)
+                {
+                    // The move stands either way; the scratch area stays.
+                    self.fault(
+                        Part::Source,
+                        Some(card),
+                        &format!("the scratch area could not be deleted: {err}"),
+                    );
+                }
+                if action == Action::Withdraw {
+                    self.stop_card_maker(card);
+                    self.card_mut(card).notes = Notes::default();
+                    self.write_notes(card);
+                }
+                if action == Action::Withdraw && self.run(card).is_some() {
+                    // The host answers with a settled record.
+                    self.tell_host(
+                        Some(card),
+                        &ToHost::Stop {
+                            run: runs::run_id(card),
+                        },
+                    );
+                }
+                self.view(&ViewRef::Card { number: card })
+            }
+            Intent::SetScripts { card, scripts } => {
+                let scripts = cards::scripts_from(&scripts)?;
+                cards::set_scripts(self.store.as_mut(), now, card, scripts)?;
+                self.view(&ViewRef::Card { number: card })
+            }
+            Intent::Answer {
+                card,
+                text,
+                request,
+            } => self.answer_doer(card, &text, request),
+            Intent::Retry { card } => self.retry(card, now),
+            Intent::Later { card } => {
+                cards::later(self.store.as_mut(), now, card)?;
+                self.view(&ViewRef::Home)
+            }
+            Intent::Report { card, result } => {
+                cards::report(self.store.as_mut(), now, card, &result)?;
+                self.view(&ViewRef::Card { number: card })
+            }
+            Intent::Decide {
+                card,
+                ask,
+                decision,
+            } => {
+                self.decide(card, &ask, decision)?;
+                self.view(&ViewRef::Card { number: card })
+            }
+            Intent::Stop { card } => {
+                if self.run(card).is_none() {
+                    return Err(failed(
+                        ErrorKind::Refused,
+                        "no character is at work on this card",
+                    ));
+                }
+                let stop = ToHost::Stop {
+                    run: runs::run_id(card),
+                };
+                if !self.tell_host(Some(card), &stop) {
+                    return Err(failed(ErrorKind::Refused, "the model host is gone"));
+                }
+                self.view(&ViewRef::Card { number: card })
+            }
+            Intent::Explain { card } => {
+                self.explain(card)?;
+                self.view(&ViewRef::Card { number: card })
+            }
+            Intent::Say {
+                card,
+                text,
+                request,
+            } => self.say(card, &text, request, now),
+            Intent::PickDoer { card, doer } => {
+                self.pick_doer(card, doer)?;
+                self.view(&ViewRef::Card { number: card })
+            }
+            Intent::Settings { op } => self.settings(op),
+            Intent::AddDraft { card } => {
+                self.add_draft(card, now)?;
+                self.view(&ViewRef::Card { number: card })
+            }
+            Intent::FromThread {
+                account,
+                id,
+                request,
+            } => self.draft_from_thread(&account, &id, request, now),
+        }
+    }
+
+    /// Sends a run's start to the host. A host that takes no record is gone,
+    /// and its runs with it.
+    fn send_run(&mut self, card: u64, run: &ToHost) -> Result<(), Failed> {
+        if self.tell_host(Some(card), run) {
+            Ok(())
+        } else {
+            Err(failed(ErrorKind::Refused, "the model host took no record"))
+        }
+    }
+
+    /// Adds a host's entry to a card's session, as the views to show.
+    fn keep_entry(&mut self, card: u64, entry: &serde_json::Value) -> Vec<View> {
+        match sessions::append(self.files.as_mut(), &self.settings.data, card, entry) {
+            Ok(()) => vec![View::Changed],
+            Err(err) => {
+                self.fault(
+                    Part::Session,
+                    Some(card),
+                    &format!("an entry could not be written to the session: {err}"),
+                );
+                vec![View::Failed(failed(
+                    ErrorKind::BrokenStore,
+                    &err.to_string(),
+                ))]
+            }
+        }
+    }
+
+    /// The card, when it is a draft.
+    fn draft_card(&self, card: u64) -> Result<cards::Board, Failed> {
+        let board = cards::load(self.store.as_ref())?;
+        match board.graph.task(TaskId::numbered(card)) {
+            None => Err(failed(ErrorKind::NoSuchCard, &card.to_string())),
+            Some(task) if task.commitment().state() == State::Draft => Ok(board),
+            Some(_) => Err(failed(ErrorKind::Refused, "the card is not a draft")),
+        }
+    }
+
+    /// The board and a card's id, or the failure that says there is no such
+    /// card.
+    fn board_of(&self, card: u64) -> Result<(Board, TaskId), Failed> {
+        let board = cards::load(self.store.as_ref())?;
+        let id = TaskId::numbered(card);
+        if board.graph.task(id).is_none() {
+            return Err(failed(ErrorKind::NoSuchCard, &card.to_string()));
+        }
+        Ok((board, id))
+    }
+
+    /// Tries a failed card's work again as a new card, since a released card
+    /// has ended and no move reopens it. The failed card stays
+    /// as the record of the try.
+    fn retry(&mut self, card: u64, now: std::time::SystemTime) -> Result<View, Failed> {
+        let (board, id) = self.board_of(card)?;
+        let Some(task) = board.graph.task(id) else {
+            return Err(failed(ErrorKind::NoSuchCard, &card.to_string()));
+        };
+        if task.commitment().state() != State::Released {
+            return Err(failed(
+                ErrorKind::Refused,
+                "the card did not end in a released try",
+            ));
+        }
+        let what = task.what().as_str().to_owned();
+        let doer = task.doer().clone();
+        let brief = task.brief().to_owned();
+        let needs = task.needs().to_vec();
+        let parent = board.graph.larger(id);
+        let number = cards::add_like(
+            self.store.as_mut(),
+            now,
+            &what,
+            doer,
+            &brief,
+            &needs,
+            parent,
+        )?;
+        // A card the core has just made has no session to read for an ask.
+        self.cards.insert(number, CardState::default());
+        // A character's card starts at once where one may; the scheduler takes
+        // it otherwise, and a card with no doer waits for the person.
+        if self.has_a_character() {
+            let mut board = cards::load(self.store.as_ref())?;
+            let tried = TaskId::numbered(number);
+            if self.has_room() && Self::is_a_characters_card(&board, tried) {
+                drop(self.start(&mut board, tried));
+            }
+        }
+        Ok(View::Go {
+            view: ViewRef::Card { number },
+        })
+    }
+
+    /// Answers the question a card's character stopped on, and starts the
+    /// character again with the answer. The question and the
+    /// answer go into the run's first message, so a run that asks again keeps
+    /// what it was told.
+    fn answer_doer(&mut self, card: u64, text: &str, request: String) -> Result<View, Failed> {
+        if self
+            .requests
+            .iter()
+            .any(|(key, at)| key == &request && *at == card)
+        {
+            return Ok(View::Go {
+                view: ViewRef::Card { number: card },
+            });
+        }
+        self.answer_card(card, text, request)
+    }
+
+    /// Records the answer and starts the character again, once the question
+    /// and the answer are in the session.
+    fn answer_card(&mut self, card: u64, text: &str, request: String) -> Result<View, Failed> {
+        self.resume_ask(card);
+        let Some(question) = self.card(card).and_then(|state| state.asked.clone()) else {
+            return Err(failed(
+                ErrorKind::Refused,
+                "the card's character asks nothing",
+            ));
+        };
+        if self.run(card).is_some() {
+            return Err(failed(
+                ErrorKind::Refused,
+                "the card's character is already at work",
+            ));
+        }
+        if !self.has_a_character() {
+            return Err(failed(ErrorKind::NoModel, "no character is set"));
+        }
+        if !self.has_room() {
+            return Err(failed(
+                ErrorKind::Refused,
+                "too many characters are at work on other cards",
+            ));
+        }
+        self.card_mut(card).asked = None;
+        let mut board = match cards::load(self.store.as_ref()) {
+            Ok(board) => board,
+            Err(broken) => {
+                self.card_mut(card).asked = Some(question);
+                return Err(broken);
+            }
+        };
+        // The answer goes into the session as its own line, after the
+        // question, so a later reader and a later run both have it. The run
+        // that goes on reads it there.
+        if let Err(broken) = self.write_answer(card, text) {
+            // The answer could not be recorded, so the question stands and the
+            // person may answer again.
+            self.card_mut(card).asked = Some(question);
+            return Err(broken);
+        }
+        let id = TaskId::numbered(card);
+        // The answer stands recorded, so the ask is over even when the run
+        // cannot begin: the card starts when it can, and its first message
+        // keeps what was said.
+        self.start_with(&mut board, id, Going::FromAnAnswer, None)?;
+        self.remember(request, card);
+        self.view(&ViewRef::Card { number: card })
+    }
+
+    /// The card an idempotency key already made, if it made one.
+    fn already_made(&self, request: &str) -> Option<u64> {
+        self.requests
+            .iter()
+            .find(|(key, _)| key == request)
+            .map(|&(_, number)| number)
+    }
+
+    /// Remembers that a request key made a card, so a second intent under the
+    /// same key does nothing.
+    fn remember(&mut self, request: String, number: u64) {
+        if self.requests.len() == REQUESTS_KEPT {
+            self.requests.pop_front();
+        }
+        self.requests.push_back((request, number));
+    }
+
+    /// The person says something to the card maker: on a new card, or on a
+    /// draft. Saying it twice under one key does it once.
+    fn say(
+        &mut self,
+        card: Option<u64>,
+        text: &str,
+        request: String,
+        now: std::time::SystemTime,
+    ) -> Result<View, Failed> {
+        if let Some(number) = self.already_made(&request) {
+            return Ok(View::Go {
+                view: ViewRef::Card { number },
+            });
+        }
+        let number = match card {
+            Some(number) => {
+                self.draft_card(number)?;
+                self.start_card_maker(number, text)?;
+                number
+            }
+            None => {
+                let number = cards::draft(self.store.as_mut(), now, text)?;
+                // A card the core has just made has no session to read.
+                self.cards.insert(number, CardState::default());
+                // The card stands whether or not the card maker could start:
+                // with no model, or a host that is down, the person still
+                // picks a doer and adds it (`C-ai-optional`), or says more.
+                drop(self.start_card_maker(number, text));
+                number
+            }
+        };
+        self.remember(request, number);
+        Ok(View::Go {
+            view: ViewRef::Card { number },
+        })
+    }
+
+    /// Makes a draft card from one email thread: the thread's messages become
+    /// the card maker's prompt, and the card stands as a draft the person edits
+    /// and adds. Asking twice under one key makes one card.
+    fn draft_from_thread(
+        &mut self,
+        account: &str,
+        id: &str,
+        request: String,
+        now: std::time::SystemTime,
+    ) -> Result<View, Failed> {
+        if let Some(number) = self.already_made(&request) {
+            return Ok(View::Go {
+                view: ViewRef::Card { number },
+            });
+        }
+        let mailbox = self.mailbox_of(account)?;
+        let thread = self.mail.thread(&mailbox, id).map_err(|text| {
+            failed(
+                ErrorKind::MailFailed,
+                &format!("the mailbox {}: {text}", mailbox.label),
+            )
+        })?;
+        let title = if thread.subject.trim().is_empty() {
+            String::from("Email thread")
+        } else {
+            thread.subject.clone()
+        };
+        let number = cards::draft(self.store.as_mut(), now, &title)?;
+        // A card the core has just made has no session to read.
+        let last = thread
+            .messages
+            .last()
+            .map_or_else(String::new, |message| message.id.clone());
+        let mut state = CardState::default();
+        state.notes.thread = Some(crate::drafts::ThreadRef {
+            account: account.to_owned(),
+            id: id.to_owned(),
+            last,
+        });
+        self.cards.insert(number, state);
+        self.write_notes(number);
+        // The card stands whether or not the card maker could start: with no
+        // model, or a host that is down, the person still edits and adds it.
+        drop(self.start_card_maker(number, &thread_flow_channels::prompt_for(&thread)));
+        self.remember(request, number);
+        Ok(View::Go {
+            view: ViewRef::Card { number },
+        })
+    }
+
+    /// Starts a run of the card maker on a draft card's session, with the
+    /// person's words as the prompt and the session as the history.
+    fn start_card_maker(&mut self, card: u64, said: &str) -> Result<(), Failed> {
+        let Some(model) = self.role_model(Role::CardMaker) else {
+            return Err(failed(ErrorKind::NoModel, "no character is set"));
+        };
+        if self
+            .card(card)
+            .is_some_and(|state| state.drafting.is_some())
+        {
+            return Err(failed(
+                ErrorKind::Refused,
+                "the card maker is working on this card already",
+            ));
+        }
+        if self.drafting_count() >= DRAFTS_MOST {
+            return Err(failed(ErrorKind::Refused, "too many card makers run now"));
+        }
+        let board = cards::load(self.store.as_ref())?;
+        if let Err(err) = self.source.open(card) {
+            return Err(failed(
+                ErrorKind::BrokenStore,
+                &format!("the scratch area of card {card}: {err}"),
+            ));
+        }
+        let entries = sessions::entries(self.files.as_ref(), &self.settings.data, card)
+            .map_err(|err| failed(ErrorKind::BrokenStore, &err.to_string()))?;
+        let run = ToHost::Run {
+            run: runs::draft_id(card),
+            cwd: self.settings.folder.display().to_string(),
+            system: {
+                let draft =
+                    context::draft_system(&board.graph, TaskId::numbered(card), &self.doers());
+                match self.role_character(Role::CardMaker) {
+                    Some(one) => format!("{draft}\n\n{}", one.prompt.trim()),
+                    None => draft,
+                }
+            },
+            prompt: said.to_owned(),
+            model,
+            tools: vec![
+                Tool::Draft,
+                Tool::Parts,
+                Tool::Ask,
+                Tool::Ready,
+                Tool::Read,
+                Tool::Ls,
+                Tool::Find,
+                Tool::Grep,
+            ],
+            entries,
+        };
+        self.send_run(card, &run)?;
+        let state = self.card_mut(card);
+        state.drafting = Some(Drafting {
+            said: said.to_owned(),
+            requests: 0,
+            read: false,
+        });
+        // What the person says answers the open question, and the card
+        // maker says again when it has enough.
+        state.notes.asking = None;
+        state.notes.ready = false;
+        self.write_notes(card);
+        Ok(())
+    }
+
+    /// Stops the card maker on a card, when one is at work. The host answers
+    /// with a settled record.
+    fn stop_card_maker(&mut self, card: u64) {
+        if self
+            .card(card)
+            .is_some_and(|state| state.drafting.is_some())
+        {
+            let _ = self.tell_host(
+                Some(card),
+                &ToHost::Stop {
+                    run: runs::draft_id(card),
+                },
+            );
+        }
+    }
+
+    fn pick_doer(&mut self, card: u64, pick: DoerPick) -> Result<(), Failed> {
+        self.draft_card(card)?;
+        if !drafts::is_known(&pick, &self.doers()) {
+            return Err(failed(ErrorKind::Refused, "no such doer"));
+        }
+        self.card_mut(card).notes.picked = Some(pick);
+        self.write_notes(card);
+        Ok(())
+    }
+
+    /// The person agrees the read-back: the doer chosen goes in, then the
+    /// requester's ask, so the card is requested and the scheduler may start
+    /// a character on it. A card maker still at work is stopped first.
+    fn add_draft(&mut self, card: u64, now: std::time::SystemTime) -> Result<(), Failed> {
+        let mut board = self.draft_card(card)?;
+        let id = TaskId::numbered(card);
+        let picked = self.card(card).and_then(|state| state.notes.picked.clone());
+        let doer = drafts::doer_to_give(&board.graph, id, &self.doers(), picked.as_ref());
+        let parts = self.card(card).map(|state| state.notes.parts.clone());
+        let give = Change::GiveTo { task: id, doer };
+        cards::write(
+            self.store.as_mut(),
+            &mut board.graph,
+            Writer::Person,
+            now,
+            give,
+        )?;
+        let ask = Change::Make {
+            task: id,
+            by: Party::Requester,
+            mv: Move::Ask,
+        };
+        cards::write(
+            self.store.as_mut(),
+            &mut board.graph,
+            Writer::Person,
+            now,
+            ask,
+        )?;
+        if let Some(parts) = parts.filter(|parts| !parts.is_empty()) {
+            let doers = self.doers();
+            cards::fan_out(self.store.as_mut(), now, id, &parts, &doers)?;
+        }
+        self.stop_card_maker(card);
+        // The card's thread and sends outlive the draft: the character answers
+        // in the thread the card came from.
+        let thread = self.card(card).and_then(|state| state.notes.thread.clone());
+        let sent = self
+            .card(card)
+            .map(|state| state.notes.sent.clone())
+            .unwrap_or_default();
+        self.card_mut(card).notes = Notes {
+            thread,
+            sent,
+            ..Notes::default()
+        };
+        self.write_notes(card);
+        Ok(())
+    }
+
+    /// Starts a run with no tools that explains a card, beside the card's
+    /// character. The run's end writes the explanation into the card's session.
+    fn explain(&mut self, card: u64) -> Result<(), Failed> {
+        let Some(model) = self.role_model(Role::Explainer) else {
+            return Err(failed(ErrorKind::NoModel, "no character is set"));
+        };
+        let board = cards::load(self.store.as_ref())?;
+        let id = TaskId::numbered(card);
+        if board.graph.task(id).is_none() {
+            return Err(failed(ErrorKind::NoSuchCard, &card.to_string()));
+        }
+        if self
+            .card(card)
+            .is_some_and(|state| state.explaining.is_some())
+        {
+            return Err(failed(
+                ErrorKind::Refused,
+                "the card is being explained already",
+            ));
+        }
+        if self.explaining_count() >= EXPLAINS_MOST {
+            return Err(failed(ErrorKind::Refused, "too many explanations run now"));
+        }
+        let entries = sessions::entries(self.files.as_ref(), &self.settings.data, card)
+            .map_err(|err| failed(ErrorKind::BrokenStore, &err.to_string()))?;
+        let (log, _) = sessions::log(&entries, context::EXPLAIN_LOG_LINES);
+        let run = ToHost::Run {
+            run: runs::explain_id(card),
+            cwd: self.settings.folder.display().to_string(),
+            system: context::explain_system(),
+            prompt: context::explain_prompt(&board.graph, id, &log),
+            model,
+            tools: Vec::new(),
+            entries: Vec::new(),
+        };
+        self.send_run(card, &run)?;
+        self.card_mut(card).explaining = Some(0);
+        Ok(())
+    }
+
+    /// Writes what a settled explanation says into its card's session.
+    fn explained(&mut self, card: u64, ending: &Ending) -> Vec<View> {
+        let text = match ending {
+            Ending::Done { text } => cut(text.trim(), LIMITS.text_bytes),
+            Ending::Failed { text } => {
+                return vec![View::Changed, explain_failed(text)];
+            }
+            Ending::Stopped => return vec![View::Changed],
+        };
+        if text.is_empty() {
+            return vec![View::Changed, explain_failed("the model gave no answer")];
+        }
+        let written = sessions::explanation(
+            self.files.as_mut(),
+            &self.settings.data,
+            card,
+            &self.settings.folder.display().to_string(),
+            &text,
+            self.clock.now(),
+        );
+        match written {
+            Ok(()) => vec![View::Changed],
+            Err(err) => vec![
+                View::Changed,
+                View::Failed(failed(ErrorKind::BrokenStore, &err.to_string())),
+            ],
+        }
+    }
+
+    fn view(&mut self, view: &ViewRef) -> Result<View, Failed> {
+        if *view == ViewRef::Help {
+            // The help shows no card, so a broken store does not stop it.
+            return Ok(self.help());
+        }
+        let mut board = cards::load(self.store.as_ref())?;
+        // What each card waits on comes back from its session before any view
+        // reads the card's state.
+        self.resume_asks(&board);
+        Ok(match view {
+            ViewRef::Home | ViewRef::List => {
+                let mut list = cards::list(&board, &|id| self.run_state(&board, id));
+                list.attention = self.attention(&board);
+                View::List(list)
+            }
+            ViewRef::Card { number } => {
+                let id = TaskId::numbered(*number);
+                let entries = sessions::entries(self.files.as_ref(), &self.settings.data, *number)
+                    .map_err(|err| failed(ErrorKind::BrokenStore, &err.to_string()))?;
+                let (log, log_more) = sessions::log(&entries, LIMITS.log_lines);
+                let proposals = self
+                    .run(*number)
+                    .map(|run| run.pending.iter().map(Pending::proposal).collect())
+                    .unwrap_or_default();
+                let session = Session {
+                    run: Some(self.run_state(&board, id)),
+                    asked: self.card(*number).and_then(|state| state.asked.clone()),
+                    proposals,
+                    log,
+                    log_more,
+                    explaining: self
+                        .card(*number)
+                        .is_some_and(|state| state.explaining.is_some()),
+                    waiting: self.card(*number).is_some_and(|state| state.notes.waits()),
+                    draft: board
+                        .graph
+                        .task(id)
+                        .filter(|task| task.commitment().state() == State::Draft)
+                        .map(|_| {
+                            drafts::view(
+                                &board.graph,
+                                id,
+                                &self.doers(),
+                                &self
+                                    .card(*number)
+                                    .map(|state| state.notes.clone())
+                                    .unwrap_or_default(),
+                                self.card(*number)
+                                    .is_some_and(|state| state.drafting.is_some()),
+                            )
+                        }),
+                };
+                let mut card = cards::card(&board, *number, session)?;
+                card.attention = self.attention(&board);
+                View::Card(Box::new(card))
+            }
+            ViewRef::New => {
+                let mut form = cards::new_view(&board, self.character_state());
+                form.attention = self.attention(&board);
+                View::New(form)
+            }
+            ViewRef::Settings => View::Settings(self.settings_view(&board)),
+            ViewRef::Inbox => View::Inbox(self.inbox(&mut board)?),
+            ViewRef::Thread { account, id } => View::Thread(Box::new(self.thread(account, id)?)),
+            ViewRef::Status => {
+                let mut status = cards::status(
+                    &board,
+                    &|id| self.run_state(&board, id),
+                    &|id| self.last_run_failed(id.number()),
+                    self.faults.iter().rev().cloned().collect(),
+                    self.clock.now(),
+                );
+                status.attention = self.attention(&board);
+                View::Status(status)
+            }
+            ViewRef::Help => self.help(),
+        })
+    }
+
+    /// Every enabled mailbox's threads, latest first, with the mailboxes the
+    /// Settings view lists.
+    fn inbox(&mut self, board: &mut cards::Board) -> Result<InboxView, Failed> {
+        let attention = self.attention(board);
+        let registry = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mailboxes = crate::settings::view(&registry, attention.clone()).mailboxes;
+        let enabled: Vec<MailAccount> = registry
+            .mailboxes()
+            .iter()
+            .filter(|one| one.enabled)
+            .cloned()
+            .collect();
+        drop(registry);
+        let mut threads = Vec::new();
+        for account in &enabled {
+            let listed = self.mail.threads(account).map_err(|text| {
+                failed(
+                    ErrorKind::MailFailed,
+                    &format!("the mailbox {}: {text}", account.label),
+                )
+            })?;
+            for thread in listed {
+                threads.push(InboxRow {
+                    account: account.id.clone(),
+                    id: thread.id,
+                    subject: thread.subject,
+                    participants: thread.participants,
+                    at: thread.at,
+                    messages: thread.messages,
+                    unread: thread.unread,
+                });
+            }
+        }
+        threads.sort_by(|a, b| b.at.cmp(&a.at));
+        self.match_replies(board)?;
+        Ok(InboxView {
+            mailboxes,
+            threads,
+            attention,
+        })
+    }
+
+    /// Looks for a reply to each send the cards keep, and starts the character
+    /// again on each card a reply answers (`specs/07-channels.md`, section 2.5).
+    fn match_replies(&mut self, board: &mut cards::Board) -> Result<(), Failed> {
+        for id in board.graph.ids() {
+            let card = id.number();
+            let Some(state) = self.card(card) else {
+                continue;
+            };
+            let Some(thread) = state.notes.thread.clone() else {
+                continue;
+            };
+            let waiting: Vec<SentRef> = state.notes.waiting().cloned().collect();
+            if waiting.is_empty() {
+                continue;
+            }
+            let Ok(mailbox) = self.mailbox_of(&thread.account) else {
+                continue;
+            };
+            let Ok(read) = self.mail.thread(&mailbox, &thread.id) else {
+                continue;
+            };
+            for message in read.messages {
+                let Some(sent) = waiting
+                    .iter()
+                    .find(|sent| message.references.contains(&sent.message_id))
+                else {
+                    continue;
+                };
+                let state = self.card_mut(card);
+                if let Some(send) = state
+                    .notes
+                    .sent
+                    .iter_mut()
+                    .find(|send| send.message_id == sent.message_id)
+                {
+                    send.replied = Some(message.id.clone());
+                }
+                self.write_notes(card);
+                if self.run(card).is_none() {
+                    let said = format!(
+                        "A reply arrived in the thread:\n\nFrom: {}\nSubject: {}\n\n{}",
+                        message.from, message.subject, message.body
+                    );
+                    drop(self.start_with(board, id, Going::On, Some(&said)));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// One of the person's enabled mailboxes, or the failure that says it is
+    /// missing or disabled.
+    fn mailbox_of(&self, account: &str) -> Result<MailAccount, Failed> {
+        self.settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .mailbox(account)
+            .filter(|one| one.enabled)
+            .cloned()
+            .ok_or_else(|| {
+                failed(
+                    ErrorKind::MailFailed,
+                    &format!("the mailbox {account} is missing or disabled"),
+                )
+            })
+    }
+
+    /// One thread of one mailbox, with every message.
+    fn thread(&self, account: &str, id: &str) -> Result<ThreadView, Failed> {
+        let mailbox = self.mailbox_of(account)?;
+        let thread = self.mail.thread(&mailbox, id).map_err(|text| {
+            failed(
+                ErrorKind::MailFailed,
+                &format!("the mailbox {}: {text}", mailbox.label),
+            )
+        })?;
+        Ok(ThreadView {
+            account: account.to_owned(),
+            id: thread.id,
+            subject: thread.subject,
+            participants: thread.participants,
+            messages: thread
+                .messages
+                .into_iter()
+                .map(|message| ThreadMessageView {
+                    id: message.id,
+                    from: message.from,
+                    to: message.to,
+                    subject: message.subject,
+                    at: message.at,
+                    body: message.body,
+                    attachments: message.attachments,
+                })
+                .collect(),
+        })
+    }
+
+    /// Applies one Settings operation and sends the screen the new snapshot.
+    fn settings(&mut self, op: SettingsOp) -> Result<View, Failed> {
+        let now = self.clock.now();
+        let registry = Arc::clone(&self.settings.registry);
+        let mut registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Err(text) = crate::settings::apply(
+            &mut registry,
+            self.store.as_mut(),
+            self.probe.as_ref(),
+            self.mail.as_ref(),
+            op,
+            now,
+        ) {
+            return Err(failed(ErrorKind::SettingsFailed, &text));
+        }
+        drop(registry);
+        self.view(&ViewRef::Settings)
+    }
+
+    /// Every provider, template, character, and role, with the rail's rows.
+    fn settings_view(&self, board: &cards::Board) -> SettingsView {
+        let attention = self.attention(board);
+        let registry = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        crate::settings::view(&registry, attention)
+    }
+
+    /// What wants the person now, for the rail every screen carries.
+    /// Nothing here is stored; the rows come from the graph and from what each
+    /// run has asked.
+    fn attention(&self, board: &cards::Board) -> AttentionView {
+        cards::attention(
+            board,
+            &|id| self.run_state(board, id),
+            &|card| {
+                self.run(card)
+                    .map(|run| run.pending.iter().map(Pending::proposal).collect())
+                    .unwrap_or_default()
+            },
+            &|card| self.card(card).and_then(|state| state.asked.clone()),
+            &|card| {
+                self.faults
+                    .iter()
+                    .find(|fault| fault.card == Some(card) && fault.part == Part::Run)
+                    .map(|fault| fault.text.clone())
+            },
+        )
+    }
+
+    /// Whether the card's last run failed: its session ends in a fault or
+    /// in a model request that failed. A session that cannot be read is a
+    /// failure too.
+    fn last_run_failed(&self, card: u64) -> bool {
+        sessions::entries(self.files.as_ref(), &self.settings.data, card)
+            .map_or(true, |entries| sessions::last_failure(&entries).is_some())
+    }
+
+    fn help(&self) -> View {
+        View::Help(HelpView {
+            version: self.settings.version.clone(),
+            text_bytes: LIMITS.text_bytes as u64,
+            characters_most: runs::CHARACTERS_MOST as u64,
+            permissions: self.role_permissions(Role::CardMaker).rows(),
+            model: self
+                .role_model(Role::CardMaker)
+                .as_ref()
+                .map(|model| format!("{}/{}", model.provider, model.model)),
+        })
+    }
+
+    /// What a character would do with a card that is its to start.
+    fn character_state(&self) -> RunState {
+        if !self.has_a_character() {
+            RunState::NoModel
+        } else if self.host_state == HostState::Down {
+            RunState::HostDown
+        } else {
+            RunState::Idle
+        }
+    }
+
+    fn run_state(&self, board: &Board, id: TaskId) -> RunState {
+        if let Some(run) = self.run(id.number()) {
+            return run.state();
+        }
+        if self
+            .card(id.number())
+            .is_some_and(|state| state.asked.is_some())
+        {
+            return RunState::Asks;
+        }
+        if !self.is_the_characters_to_start(board, id) {
+            return RunState::Idle;
+        }
+        match self.character_state() {
+            RunState::Idle => RunState::Queued,
+            other => other,
+        }
+    }
+
+    /// Whether the board alone says a character's card may start: it did not
+    /// break into parts, a character does it, it stands where the character's
+    /// next move is work, and nothing it waits on is unfinished.
+    fn is_a_characters_card(board: &Board, id: TaskId) -> bool {
+        board.graph.parts(id).is_empty()
+            && board.graph.task(id).is_some_and(|task| {
+                matches!(task.doer(), Doer::Character { .. })
+                    && matches!(
+                        task.commitment().state(),
+                        State::Requested | State::Promised
+                    )
+                    && ready(&board.graph, id)
+            })
+    }
+
+    fn is_the_characters_to_start(&self, board: &Board, id: TaskId) -> bool {
+        // A card whose character asked waits for the person's answer, and the
+        // answer starts the run.
+        if self
+            .card(id.number())
+            .is_some_and(|state| state.asked.is_some())
+        {
+            return false;
+        }
+        // A card that sent a message waits on its reply, and the reply starts
+        // the run (`specs/07-channels.md`, `MAIL-wait`).
+        if self
+            .card(id.number())
+            .is_some_and(|state| state.notes.waits())
+        {
+            return false;
+        }
+        Self::is_a_characters_card(board, id)
+    }
+
+    /// The outer loop's one step: starts the characters' ready cards, in the
+    /// order of `TASK-order`, while characters are free. A card that waits on
+    /// another starts only once that one is accepted (`TASK-ready`).
+    fn schedule(&mut self) -> Vec<View> {
+        if self.host_state == HostState::Down || !self.has_room() || !self.has_a_character() {
+            return Vec::new();
+        }
+        let mut board = match cards::load(self.store.as_ref()) {
+            Ok(board) => board,
+            Err(broken) => {
+                self.fault(Part::Store, None, &broken.text);
+                return vec![View::Failed(broken)];
+            }
+        };
+        // A card whose question no answer follows waits for the person, and
+        // the scheduler must not start it again after a restart.
+        self.resume_asks(&board);
+        let mut views = Vec::new();
+        for id in by_priority(&board.graph) {
+            if !self.has_room() || self.host_state == HostState::Down {
+                break;
+            }
+            if self.run(id.number()).is_some()
+                || self
+                    .card(id.number())
+                    .is_some_and(|state| state.drafting.is_some())
+                || self.card(id.number()).is_some_and(|state| state.held)
+                || !self.is_the_characters_to_start(&board, id)
+            {
+                continue;
+            }
+            match self.start(&mut board, id) {
+                Ok(()) => views.push(View::Changed),
+                Err(broken) => {
+                    self.fault(Part::Run, Some(id.number()), &broken.text);
+                    views.push(View::Failed(broken));
+                }
+            }
+        }
+        views
+    }
+
+    fn start(&mut self, board: &mut Board, id: TaskId) -> Result<(), Failed> {
+        self.start_with(board, id, Going::On, None)
+    }
+
+    /// Starts a character on a card: the first message is the card's context
+    /// and what the doer and the person already said to each other, and it says
+    /// to go on when the person has just answered a question.
+    fn start_with(
+        &mut self,
+        board: &mut Board,
+        id: TaskId,
+        going: Going,
+        said: Option<&str>,
+    ) -> Result<(), Failed> {
+        let card = id.number();
+        let entries =
+            sessions::entries(self.files.as_ref(), &self.settings.data, card).map_err(|err| {
+                failed(
+                    ErrorKind::BrokenStore,
+                    &format!("the session of card {card}: {err}"),
+                )
+            })?;
+        let Some(task) = board.graph.task(id) else {
+            return Ok(());
+        };
+        // The first message is the card's, built from the session the run goes
+        // on from: what the doer and the person said to each other there, so a
+        // later run has the earlier exchanges too (A4).
+        let exchanges: Vec<(String, String)> = sessions::exchanges(&entries)
+            .0
+            .into_iter()
+            .map(|(question, answer)| (question.to_owned(), answer.to_owned()))
+            .collect();
+        let mut prompt = context::prompt(&board.graph, id, &exchanges);
+        if going == Going::FromAnAnswer {
+            prompt.push_str(context::GO_ON);
+        }
+        if let Some(said) = said {
+            prompt.push_str("\n\n");
+            prompt.push_str(said);
+        }
+        let Doer::Character { model: name } = task.doer().clone() else {
+            return Ok(());
+        };
+        let character = self.character_named(&name);
+        let empty_cast = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .characters()
+            .is_empty();
+        let from_a_thread = self
+            .card(id.number())
+            .is_some_and(|state| state.notes.thread.is_some());
+        let (model, system, tools, permissions) = match character {
+            Some(one) if one.enabled => (
+                Model {
+                    provider: one.provider,
+                    model: one.model,
+                },
+                context::system_with(&one.prompt),
+                {
+                    let mut tools = one.tools;
+                    if !tools.contains(&Tool::Ask) {
+                        tools.push(Tool::Ask);
+                    }
+                    if from_a_thread && !tools.contains(&Tool::Email) {
+                        tools.push(Tool::Email);
+                    }
+                    tools
+                },
+                one.permissions,
+            ),
+            Some(one) => {
+                return Err(failed(
+                    ErrorKind::NoCharacter,
+                    &format!("the character {} is disabled", one.name),
+                ));
+            }
+            None if empty_cast => {
+                let Some(model) = self.settings.model.clone() else {
+                    return Err(failed(
+                        ErrorKind::NoCharacter,
+                        &format!("the character {name} is not in the cast"),
+                    ));
+                };
+                (
+                    model,
+                    context::system(),
+                    {
+                        let mut tools = self.settings.tools.clone();
+                        if !tools.contains(&Tool::Ask) {
+                            tools.push(Tool::Ask);
+                        }
+                        if from_a_thread && !tools.contains(&Tool::Email) {
+                            tools.push(Tool::Email);
+                        }
+                        tools
+                    },
+                    self.settings.permissions.clone(),
+                )
+            }
+            None => {
+                return Err(failed(
+                    ErrorKind::NoCharacter,
+                    &format!("the character {name} is not in the cast"),
+                ));
+            }
+        };
+        if let Err(err) = self.source.open(card) {
+            return Err(failed(
+                ErrorKind::BrokenStore,
+                &format!("the scratch area of card {card}: {err}"),
+            ));
+        }
+        let run = ToHost::Run {
+            run: runs::run_id(card),
+            cwd: self.settings.folder.display().to_string(),
+            system,
+            prompt: prompt.to_owned(),
+            model,
+            tools,
+            entries,
+        };
+        if !self.tell_host(Some(card), &run) {
+            return Ok(());
+        }
+        // The slot was checked by the caller, so this records the run.
+        if self.start_run(card, self.clock.now(), permissions) {
+            self.alarms.push(Alarm::Arm {
+                card,
+                after: runs::RUN_TIME_MOST,
+            });
+        } else {
+            self.fault(
+                Part::Run,
+                Some(card),
+                "the run started with no room left to record it",
+            );
+        }
+        if task.commitment().state() == State::Requested {
+            let promise = Change::Make {
+                task: id,
+                by: Party::Performer,
+                mv: Move::Promise,
+            };
+            cards::write(
+                self.store.as_mut(),
+                &mut board.graph,
+                Writer::Character(name),
+                self.clock.now(),
+                promise,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn host_record(&mut self, record: FromHost) -> Vec<View> {
+        match record {
+            FromHost::Ready { .. } => {
+                self.end_every_run();
+                self.host_state = HostState::Up;
+                vec![View::Changed]
+            }
+            FromHost::Ask { id, run, question } => {
+                if let Some(card) = runs::draft_of(&run) {
+                    let outcome = self.answer_draft(card, question);
+                    self.reply(id, outcome);
+                    return vec![View::Changed];
+                }
+                if let Some(card) = runs::explain_of(&run) {
+                    let outcome = self.answer_explain(card, question);
+                    self.reply(id, outcome);
+                    return Vec::new();
+                }
+                let card = runs::card_of(&run).filter(|&card| self.run(card).is_some());
+                let outcome = match card {
+                    Some(card) => self.answer(card, id, question),
+                    None => Some(refused(HostError::NoSuchRun, &run)),
+                };
+                match outcome {
+                    Some(outcome) => {
+                        self.reply(id, outcome);
+                        Vec::new()
+                    }
+                    None => vec![View::Changed],
+                }
+            }
+            FromHost::Entry { run, entry } if runs::draft_of(&run).is_some() => {
+                let Some(card) = runs::draft_of(&run) else {
+                    return Vec::new();
+                };
+                let Some(said) = self
+                    .card(card)
+                    .and_then(|state| state.drafting.as_ref())
+                    .map(|drafting| drafting.said.clone())
+                else {
+                    return Vec::new();
+                };
+                // The person's own words are marked as theirs, by the core.
+                let entry = sessions::marked_as_said(&entry, &said).unwrap_or(entry);
+                self.keep_entry(card, &entry)
+            }
+            FromHost::Settled { run, ending, .. } if runs::draft_of(&run).is_some() => {
+                let Some(card) = runs::draft_of(&run) else {
+                    return Vec::new();
+                };
+                if self.card_mut(card).drafting.take().is_none() {
+                    return Vec::new();
+                }
+                match ending {
+                    Ending::Failed { text } => vec![
+                        View::Changed,
+                        View::Failed(failed(ErrorKind::DraftFailed, &text)),
+                    ],
+                    Ending::Done { .. } | Ending::Stopped => vec![View::Changed],
+                }
+            }
+            FromHost::Entry { run, .. } if runs::explain_of(&run).is_some() => {
+                // The explanation is kept as the core writes it, when the run
+                // settles; the host's own entries are not the card's session.
+                Vec::new()
+            }
+            FromHost::Entry { run, entry } => {
+                let Some(card) = runs::card_of(&run).filter(|&card| self.run(card).is_some())
+                else {
+                    self.stray("an entry", &run);
+                    return Vec::new();
+                };
+                self.keep_entry(card, &entry)
+            }
+            FromHost::Settled { run, ending, .. } if runs::explain_of(&run).is_some() => {
+                let Some(card) = runs::explain_of(&run) else {
+                    return Vec::new();
+                };
+                if self.card_mut(card).explaining.take().is_none() {
+                    return Vec::new();
+                }
+                self.explained(card, &ending)
+            }
+            FromHost::Settled {
+                run,
+                ending,
+                spent_ms,
+            } => {
+                let Some(card) = runs::card_of(&run) else {
+                    self.stray("the end", &run);
+                    return Vec::new();
+                };
+                if self.card_mut(card).run.take().is_none() {
+                    self.stray("the end", &run);
+                    return Vec::new();
+                }
+                self.alarms.push(Alarm::Disarm { card });
+                match self.settle(card, &ending, spent_ms) {
+                    Ok(()) => vec![View::Changed],
+                    Err(broken) => {
+                        // The run's end could not be written. Starting the
+                        // card again would spend model time each round the
+                        // store stays broken, so it waits for a restart.
+                        self.card_mut(card).held = true;
+                        self.fault(
+                            Part::Store,
+                            Some(card),
+                            &format!("the run's end could not be written: {}", broken.text),
+                        );
+                        vec![View::Changed, View::Failed(broken)]
+                    }
+                }
+            }
+            FromHost::Used { run, used } => self.record_use(&run, used),
+            FromHost::Fault { run, text } => {
+                let card = run
+                    .as_deref()
+                    .and_then(runs::card_of)
+                    .filter(|&card| self.run(card).is_some());
+                self.fault(Part::Host, card, &text);
+                vec![View::Changed]
+            }
+        }
+    }
+
+    /// A record for a run that is not running: the host and the core
+    /// disagree about what runs, and that is a fault.
+    fn stray(&mut self, what: &str, run: &str) {
+        let run = cut(run, NAME_BYTES);
+        self.fault(
+            Part::Host,
+            None,
+            &format!("the model host sent {what} of the run {run:?}, which is not running"),
+        );
+    }
+
+    fn reply(&mut self, id: u64, outcome: Outcome) {
+        self.tell_host(None, &ToHost::Reply { id, outcome });
+    }
+
+    /// Answers a question from an explanation's run: its context, within a
+    /// few requests, and nothing else, since it has no tools.
+    fn answer_explain(&mut self, card: u64, question: Question) -> Outcome {
+        if self.card_mut(card).explaining.is_none() {
+            return refused(HostError::NoSuchRun, &runs::explain_id(card));
+        }
+        match question {
+            Question::Context { messages } => {
+                let count = self
+                    .card_mut(card)
+                    .explaining
+                    .unwrap_or(0)
+                    .saturating_add(1);
+                self.card_mut(card).explaining = Some(count);
+                if count > EXPLAIN_REQUESTS_MOST {
+                    let _ = self.tell_host(
+                        Some(card),
+                        &ToHost::Stop {
+                            run: runs::explain_id(card),
+                        },
+                    );
+                    return refused(
+                        HostError::Never,
+                        "the explanation reached its bound and was stopped",
+                    );
+                }
+                Outcome::Context {
+                    messages: if messages.len() > CONTEXT_MESSAGES {
+                        messages
+                    } else {
+                        context::before_request_tokens(messages, context::CONTEXT_TOKENS)
+                    },
+                }
+            }
+            _ => refused(HostError::Never, "an explanation has no tools"),
+        }
+    }
+
+    /// Answers one question from the card maker's run: its context within a
+    /// bound, and its three tools, each on a card still in draft. The tools
+    /// write the person's own entries on the person's own draft, so they
+    /// happen alone, unless the permissions never allow writing entries.
+    fn answer_draft(&mut self, card: u64, question: Question) -> Outcome {
+        let permissions = self.role_permissions(Role::CardMaker);
+        if self
+            .card(card)
+            .and_then(|state| state.drafting.as_ref())
+            .is_none()
+        {
+            return refused(HostError::NoSuchRun, &runs::draft_id(card));
+        }
+        match question {
+            Question::Context { messages } => {
+                let requests = self
+                    .card(card)
+                    .and_then(|state| state.drafting.as_ref())
+                    .map_or(0, |drafting| drafting.requests)
+                    .saturating_add(1);
+                if let Some(drafting) = self.card_mut(card).drafting.as_mut() {
+                    drafting.requests = requests;
+                }
+                if requests > DRAFT_REQUESTS_MOST {
+                    let _ = self.tell_host(
+                        Some(card),
+                        &ToHost::Stop {
+                            run: runs::draft_id(card),
+                        },
+                    );
+                    return refused(
+                        HostError::Never,
+                        "the card maker reached its bound and was stopped",
+                    );
+                }
+                Outcome::Context {
+                    messages: if messages.len() > CONTEXT_MESSAGES {
+                        messages
+                    } else {
+                        context::before_request_tokens(messages, context::CONTEXT_TOKENS)
+                    },
+                }
+            }
+            q @ (Question::Access { .. }
+            | Question::ReadFile { .. }
+            | Question::ListDir { .. }
+            | Question::Glob { .. }
+            | Question::Search { .. }) => self
+                .look(card, q)
+                .unwrap_or_else(|| refused(HostError::Never, "the card maker has no such tool")),
+            Question::Permit { tool, args } => {
+                if matches!(tool.as_str(), "read" | "ls" | "find" | "grep") {
+                    let mut checked = permissions::check(
+                        &permissions,
+                        self.files.as_ref(),
+                        &self.settings.folder,
+                        &tool,
+                        &args,
+                    );
+                    let allowed = checked.permission == Permission::Alone;
+                    if checked.permission == Permission::Propose {
+                        checked.reason = String::from(
+                            "the person's permissions ask before a look, and the card maker cannot ask for one while it drafts",
+                        );
+                    }
+                    let decided = if allowed {
+                        Decided::Alone
+                    } else {
+                        Decided::Never
+                    };
+                    if let Err(reason) = self.record(card, &tool, &checked, decided) {
+                        return Outcome::Refused { reason };
+                    }
+                    if allowed {
+                        if let Some(drafting) = self.card_mut(card).drafting.as_mut() {
+                            drafting.read = true;
+                        }
+                        return Outcome::Allowed;
+                    }
+                    return Outcome::Refused {
+                        reason: checked.reason,
+                    };
+                }
+                let known = matches!(tool.as_str(), "draft" | "ask" | "ready");
+                let allowed = known && permissions.get(ActionKind::WriteEntry) != Permission::Never;
+                let checked = permissions::Checked {
+                    permission: if allowed {
+                        Permission::Alone
+                    } else {
+                        Permission::Never
+                    },
+                    action: known.then_some(ActionKind::WriteEntry),
+                    summary: cut(&tool, LIMITS.text_bytes),
+                    reason: String::from("the card maker has no such tool, or may not write"),
+                };
+                let decided = if allowed {
+                    Decided::Alone
+                } else {
+                    Decided::Never
+                };
+                if let Err(reason) = self.record(card, &tool, &checked, decided) {
+                    return Outcome::Refused { reason };
+                }
+                if allowed {
+                    Outcome::Allowed
+                } else {
+                    Outcome::Refused {
+                        reason: checked.reason,
+                    }
+                }
+            }
+            Question::Draft {
+                title,
+                brief,
+                needs,
+                uses,
+            } => self.draft_tool(
+                card,
+                &Fields {
+                    title,
+                    brief,
+                    needs,
+                    uses,
+                },
+            ),
+            Question::AskPerson { question } => self.ask_tool(card, &question),
+            Question::Parts { parts } => self.parts_tool(card, parts),
+            Question::Ready => self.ready_tool(card),
+            _ => refused(HostError::Never, "the card maker has no such tool"),
+        }
+    }
+
+    /// The `draft` tool: the title, brief, needs and uses, all or none.
+    fn draft_tool(&mut self, card: u64, fields: &Fields) -> Outcome {
+        let mut board = match self.draft_card(card) {
+            Ok(board) => board,
+            Err(broken) => return refused(HostError::Never, &broken.text),
+        };
+        let id = TaskId::numbered(card);
+        let changes = match drafts::changes(&board.graph, id, fields) {
+            Ok(changes) => changes,
+            Err(why) => return Outcome::Refused { reason: why },
+        };
+        let now = self.clock.now();
+        for change in changes {
+            if let Err(broken) = cards::write(
+                self.store.as_mut(),
+                &mut board.graph,
+                Writer::Person,
+                now,
+                change,
+            ) {
+                return refused(HostError::Device, &broken.text);
+            }
+        }
+        Outcome::Done
+    }
+
+    /// The `ask` tool for a card's character: one question for the person, and
+    /// the run stops there until the answer comes.
+    fn ask_doer(&mut self, card: u64, question: &str) -> Outcome {
+        let question = question.trim();
+        if let Err(why) = permissions::showable(question, LIMITS.text_bytes, Lines::Many) {
+            return Outcome::Refused { reason: why };
+        }
+        if self.card(card).is_some_and(|state| state.asked.is_some()) {
+            return Outcome::Refused {
+                reason: String::from("the person holds a question from this card already"),
+            };
+        }
+        // The question belongs to the session, so a restart still says what
+        // the card waits on, and a later run reads it.
+        let written = sessions::entries(self.files.as_ref(), &self.settings.data, card)
+            .map_err(|err| err.to_string())
+            .and_then(|entries| {
+                let entry = sessions::question_entry(
+                    &entries,
+                    question,
+                    &sessions::rfc3339(self.clock.now()),
+                );
+                sessions::append(self.files.as_mut(), &self.settings.data, card, &entry)
+                    .map_err(|err| err.to_string())
+            });
+        if let Err(err) = written {
+            self.fault(
+                Part::Session,
+                Some(card),
+                &format!("the question could not be written to the session: {err}"),
+            );
+        }
+        self.card_mut(card).asked = Some(question.to_owned());
+        Outcome::Done
+    }
+
+    /// The `ready` tool: the card maker says it has enough to go on. The notes
+    /// go into the session, so a restart keeps that too.
+    fn ready_tool(&mut self, card: u64) -> Outcome {
+        if let Err(broken) = self.draft_card(card) {
+            return refused(HostError::Never, &broken.text);
+        }
+        self.card_mut(card).notes.ready = true;
+        self.write_notes(card);
+        Outcome::Done
+    }
+
+    /// Writes the person's answer to a doer's question at the end of the
+    /// card's session, closing the ask there.
+    fn write_answer(&mut self, card: u64, answer: &str) -> Result<(), Failed> {
+        let entries =
+            sessions::entries(self.files.as_ref(), &self.settings.data, card).map_err(|err| {
+                failed(
+                    ErrorKind::BrokenStore,
+                    &format!("the session of card {card}: {err}"),
+                )
+            })?;
+        let entry = sessions::answer_entry(&entries, answer, &sessions::rfc3339(self.clock.now()));
+        sessions::append(self.files.as_mut(), &self.settings.data, card, &entry).map_err(|err| {
+            failed(
+                ErrorKind::BrokenStore,
+                &format!("the answer could not be written to the session: {err}"),
+            )
+        })
+    }
+
+    /// The `parts` tool: the fan-out the card maker suggests. A part it
+    /// cannot use refuses the whole call, so the draft keeps what it had
+    fn parts_tool(&mut self, card: u64, parts: Vec<PartDraft>) -> Outcome {
+        if let Err(broken) = self.draft_card(card) {
+            return refused(HostError::Never, &broken.text);
+        }
+        match drafts::parts_check(parts) {
+            Ok(parts) => {
+                self.card_mut(card).notes.parts = parts;
+                self.write_notes(card);
+                Outcome::Done
+            }
+            Err(why) => Outcome::Refused { reason: why },
+        }
+    }
+
+    /// The `ask` tool: the card maker's open question.
+    fn ask_tool(&mut self, card: u64, question: &str) -> Outcome {
+        if let Err(broken) = self.draft_card(card) {
+            return refused(HostError::Never, &broken.text);
+        }
+        let question = question.trim();
+        if let Err(why) = permissions::showable(question, LIMITS.text_bytes, Lines::Many) {
+            return Outcome::Refused { reason: why };
+        }
+        let notes = &mut self.card_mut(card).notes;
+        notes.asking = Some(question.to_owned());
+        notes.ready = false;
+        self.write_notes(card);
+        Outcome::Done
+    }
+
+    /// Writes what one model request of a live run used, on the card the run
+    /// serves. A doer's run writes as the doer;
+    /// the card maker's and an explanation's write as the person's
+    /// character. A use the store cannot keep is a fault, and the run goes on.
+    fn record_use(&mut self, run: &str, used: ModelUse) -> Vec<View> {
+        let doing = runs::card_of(run).filter(|&card| self.run(card).is_some());
+        let side = runs::draft_of(run)
+            .filter(|&card| {
+                self.card(card)
+                    .is_some_and(|state| state.drafting.is_some())
+            })
+            .or_else(|| {
+                runs::explain_of(run).filter(|&card| {
+                    self.card(card)
+                        .is_some_and(|state| state.explaining.is_some())
+                })
+            });
+        let Some(card) = doing.or(side) else {
+            self.stray("a request's use", run);
+            return Vec::new();
+        };
+        let written = cards::load(self.store.as_ref()).and_then(|mut board| {
+            let id = TaskId::numbered(card);
+            // The doer's run writes as the doer. A card maker's or an
+            // explanation's run answers the person's own ask, and the
+            // strategizer owns the model it chose, so no character wrote it.
+            let writer = match board.graph.task(id).map(|task| task.doer().clone()) {
+                Some(Doer::Character { model: name }) if doing.is_some() => Writer::Character(name),
+                _ => Writer::Person,
+            };
+            let change = Change::Use {
+                task: id,
+                run: run.to_owned(),
+                used,
+            };
+            let now = self.clock.now();
+            cards::write(self.store.as_mut(), &mut board.graph, writer, now, change)
+        });
+        if let Err(broken) = written {
+            self.fault(
+                Part::Store,
+                Some(card),
+                &format!("a request's use could not be written: {}", broken.text),
+            );
+        }
+        vec![View::Changed]
+    }
+
+    /// Writes what a settled run means for its task: the model time, then
+    /// done with the result, or the task given back.
+    fn settle(&mut self, card: u64, ending: &Ending, spent_ms: u64) -> Result<(), Failed> {
+        let mut board = cards::load(self.store.as_ref())?;
+        let id = TaskId::numbered(card);
+        let Some(Doer::Character { model: name }) =
+            board.graph.task(id).map(|task| task.doer().clone())
+        else {
+            self.fault(
+                Part::Run,
+                Some(card),
+                "a run ended on a card that no character does; nothing was written",
+            );
+            return Ok(());
+        };
+        if let Ending::Failed { text } = ending {
+            self.fault(Part::Run, Some(card), text);
+        }
+        let now = self.clock.now();
+        let writer = Writer::Character(name);
+        if spent_ms > 0 {
+            let spend = Change::Spend {
+                task: id,
+                ms: spent_ms,
+            };
+            cards::write(
+                self.store.as_mut(),
+                &mut board.graph,
+                writer.clone(),
+                now,
+                spend,
+            )?;
+        }
+        if self.card(card).is_some_and(|state| state.asked.is_some()) {
+            // The run stopped on a question, so the card stays where it was
+            // until the person answers.
+            return Ok(());
+        }
+        if matches!(ending, Ending::Done { .. }) {
+            // A card that sent a message and waits for its answer is not
+            // done: the character finished its turn, and the reply comes
+            // later. The card stays as it stood, and the view says it waits.
+            if self.card(card).is_some_and(|state| state.notes.waits()) {
+                return Ok(());
+            }
+        }
+        let change = match ending {
+            Ending::Done { text } => {
+                let text = cut(text.trim(), LIMITS.text_bytes);
+                let result = What::new(if text.is_empty() {
+                    "(no answer)"
+                } else {
+                    &text
+                })
+                .map_err(|err| failed(ErrorKind::BadText, &err.to_string()))?;
+                Change::ReportDone { task: id, result }
+            }
+            Ending::Failed { .. } | Ending::Stopped => Change::Make {
+                task: id,
+                by: Party::Performer,
+                mv: Move::Release,
+            },
+        };
+        match cards::write(self.store.as_mut(), &mut board.graph, writer, now, change) {
+            // The task moved on while the character worked, as when the person
+            // withdrew it: the run's end changes nothing, and says so.
+            Err(Failed {
+                error: ErrorKind::Refused,
+                text,
+            }) => {
+                self.fault(
+                    Part::Run,
+                    Some(card),
+                    &format!("the run's end was not written, since the card had moved on: {text}"),
+                );
+                Ok(())
+            }
+            other => other,
+        }
+    }
+
+    /// Answers one question from a live run. `None` when the answer waits
+    /// for the person.
+    fn answer(&mut self, card: u64, id: u64, question: Question) -> Option<Outcome> {
+        let folder = self.settings.folder.clone();
+        match question {
+            Question::Permit { tool, args } => {
+                let permissions = self.run(card).map_or_else(
+                    || self.settings.permissions.clone(),
+                    |run| run.permissions.clone(),
+                );
+                let checked =
+                    permissions::check(&permissions, self.files.as_ref(), &folder, &tool, &args);
+                let bound = self.bound_of(&tool, &args);
+                let decided = match checked.permission {
+                    Permission::Alone => Decided::Alone,
+                    Permission::Never => Decided::Never,
+                    Permission::Propose => {
+                        let run = self.run_mut(card)?;
+                        if run.pending.len() == PROPOSALS_MOST {
+                            return Some(Outcome::Refused {
+                                reason: String::from("too many questions wait for the person"),
+                            });
+                        }
+                        if run.pending.iter().any(|waiting| waiting.id == id) {
+                            // Two questions with one id could not be told
+                            // apart when the person answers.
+                            return Some(Outcome::Refused {
+                                reason: String::from("a question with this id already waits"),
+                            });
+                        }
+                        // A kind the check knows, since only those can be proposed.
+                        let action = checked.action?;
+                        run.pending.push(Pending {
+                            id,
+                            tool,
+                            action,
+                            summary: checked.summary,
+                            bound,
+                        });
+                        return None;
+                    }
+                };
+                if let Err(reason) = self.record(card, &tool, &checked, decided) {
+                    return Some(Outcome::Refused { reason });
+                }
+                if decided == Decided::Alone {
+                    self.run_mut(card)?.grant(&tool, Lasting::TheRun);
+                    Some(Outcome::Allowed)
+                } else {
+                    Some(Outcome::Refused {
+                        reason: checked.reason,
+                    })
+                }
+            }
+            Question::Context { .. } if self.is_over_its_bound(card) => {
+                // Every model request asks for its context first, so this is
+                // where a run that loops, or lasts too long, ends. The host
+                // answers the stop with a settled record.
+                self.tell_host(
+                    Some(card),
+                    &ToHost::Stop {
+                        run: runs::run_id(card),
+                    },
+                );
+                Some(refused(
+                    HostError::Never,
+                    "the run reached its bound and was stopped",
+                ))
+            }
+            Question::Context { messages } => Some(Outcome::Context {
+                messages: if messages.len() > CONTEXT_MESSAGES {
+                    messages
+                } else {
+                    context::before_request_tokens(messages, context::CONTEXT_TOKENS)
+                },
+            }),
+            Question::WriteFile { path, content } => {
+                if content.len() > FILE_BYTES {
+                    return Some(refused(
+                        HostError::TooLarge,
+                        "the file is too large to write",
+                    ));
+                }
+                Some(self.on_a_file(card, Step::Write, &path, |files, real| {
+                    files
+                        .write(real, content.as_bytes())
+                        .map(|()| Outcome::Done)
+                }))
+            }
+            q @ (Question::Access { .. }
+            | Question::ReadFile { .. }
+            | Question::ListDir { .. }
+            | Question::Glob { .. }
+            | Question::Search { .. }) => self.look(card, q),
+            Question::AskPerson { question } => Some(self.ask_doer(card, &question)),
+            Question::Draft { .. } | Question::Parts { .. } | Question::Ready => {
+                Some(refused(HostError::Never, "this run has no such tool"))
+            }
+            Question::RunScript { name } => self.run_script(card, id, &name),
+            Question::Tell { to, text } => {
+                if !self.run_mut(card)?.take_for(Step::Tell, &told(&to, &text)) {
+                    return Some(refused(
+                        HostError::Never,
+                        "no permission was given for this step",
+                    ));
+                }
+                // The same rule as at the permit, so a grant for the run
+                // covers nothing a person could not have been shown.
+                let shown = permissions::showable(&to, NAME_BYTES, Lines::One)
+                    .and_then(|()| permissions::showable(&text, LIMITS.text_bytes, Lines::Many));
+                if let Err(why) = shown {
+                    return Some(refused(HostError::TooLarge, &why));
+                }
+                Some(match self.banty.send(&to, &text) {
+                    Ok(()) => Outcome::Done,
+                    Err(err) => refused(HostError::Device, &err.to_string()),
+                })
+            }
+            Question::Email { to, subject, body } => Some(self.email(card, &to, &subject, &body)),
+        }
+    }
+
+    /// The `email` tool: sends a reply in the thread the card came from. The
+    /// person's yes to the proposal is the run's grant, as for `tell`.
+    fn email(&mut self, card: u64, to: &[String], subject: &str, body: &str) -> Outcome {
+        if !self
+            .run_mut(card)
+            .is_some_and(|run| run.take_for(Step::Email, &emailed(to, subject, body)))
+        {
+            return refused(HostError::Never, "no permission was given for this step");
+        }
+        let shown = permissions::showable(&to.join(", "), NAME_BYTES, Lines::One)
+            .and_then(|()| permissions::showable(subject, LIMITS.text_bytes, Lines::One))
+            .and_then(|()| permissions::showable(body, LIMITS.text_bytes, Lines::Many));
+        if let Err(why) = shown {
+            return refused(HostError::TooLarge, &why);
+        }
+        let thread = self.card(card).and_then(|state| state.notes.thread.clone());
+        let Some(thread) = thread else {
+            return refused(
+                HostError::Never,
+                "this card did not come from an email thread",
+            );
+        };
+        let mailbox = match self.mailbox_of(&thread.account) {
+            Ok(mailbox) => mailbox,
+            Err(failed) => return refused(HostError::Never, &failed.text),
+        };
+        let now = self.clock.now();
+        let draft = Draft {
+            to: to.to_vec(),
+            subject: subject.to_owned(),
+            body: body.to_owned(),
+            message_id: message_id(now, card),
+            in_reply_to: Some(thread.last.clone()),
+            references: vec![thread.last.clone()],
+        };
+        match self.mail.send(&mailbox, &draft) {
+            Ok(sent) => {
+                let at = sessions::rfc3339(now);
+                let state = self.card_mut(card);
+                state.notes.sent.push(SentRef {
+                    message_id: sent,
+                    account: thread.account.clone(),
+                    thread: thread.id,
+                    at,
+                    replied: None,
+                });
+                self.write_notes(card);
+                Outcome::Done
+            }
+            Err(err) => refused(HostError::Device, &err),
+        }
+    }
+
+    /// Answers a read-only question about the working folder: the same for a
+    /// doer's run and for the card maker's.
+    fn look(&mut self, card: u64, question: Question) -> Option<Outcome> {
+        match question {
+            Question::Access { path } => {
+                Some(self.on_a_file(card, Step::Read, &path, |files, real| {
+                    files.size(real).map(|_| Outcome::Done)
+                }))
+            }
+            Question::ReadFile { path } => {
+                Some(self.on_a_file(card, Step::Read, &path, |files, real| {
+                    if files.size(real)? > FILE_BYTES as u64 {
+                        return Ok(refused(
+                            HostError::TooLarge,
+                            "the file is too large to read",
+                        ));
+                    }
+                    let bytes = files.read(real)?;
+                    Ok(Outcome::Bytes {
+                        base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+                    })
+                }))
+            }
+            Question::ListDir { path } => Some(self.in_a_folder(card, &path, |core, rel| {
+                let names = core.source.list(card, rel)?;
+                Ok(lines(names))
+            })),
+            Question::Glob { path, pattern } => {
+                let matcher = match search::glob(&pattern) {
+                    Ok(matcher) => matcher,
+                    Err(why) => return Some(Outcome::Refused { reason: why }),
+                };
+                Some(self.in_a_folder(card, &path, |core, rel| {
+                    let found = core
+                        .source
+                        .files(card, rel)?
+                        .into_iter()
+                        .filter_map(|file| {
+                            let under = file.strip_prefix(rel).ok()?.to_path_buf();
+                            matcher
+                                .is_match(&under)
+                                .then(|| under.display().to_string())
+                        })
+                        .collect();
+                    Ok(lines(found))
+                }))
+            }
+            Question::Search {
+                path,
+                pattern,
+                glob,
+                ignore_case,
+                literal,
+            } => {
+                let wanted = match search::pattern(&pattern, literal, ignore_case) {
+                    Ok(wanted) => wanted,
+                    Err(why) => return Some(Outcome::Refused { reason: why }),
+                };
+                let only = match glob.as_deref().map(search::glob).transpose() {
+                    Ok(only) => only,
+                    Err(why) => return Some(Outcome::Refused { reason: why }),
+                };
+                Some(self.in_a_folder(card, &path, |core, rel| {
+                    let place = core.source.read_place(card, rel)?;
+                    let files = if core.files.size(&place).is_ok() {
+                        vec![rel.to_path_buf()]
+                    } else {
+                        core.source.files(card, rel)?
+                    };
+                    let mut found = Vec::new();
+                    for file in files.iter().take(SEARCHED_MOST) {
+                        let under = file.strip_prefix(rel).unwrap_or(file);
+                        if only.as_ref().is_some_and(|only| !only.is_match(under)) {
+                            continue;
+                        }
+                        let place = core.source.read_place(card, file)?;
+                        if core.files.size(&place)? > FILE_BYTES as u64 {
+                            continue;
+                        }
+                        let Ok(text) = String::from_utf8(core.files.read(&place)?) else {
+                            continue;
+                        };
+                        found.extend(search::matches(file, &text, &wanted));
+                        if found.len() > LINES_MOST {
+                            break;
+                        }
+                    }
+                    Ok(lines(found))
+                }))
+            }
+            _ => None,
+        }
+    }
+
+    /// Counts one model request for a card's run, and says whether the run
+    /// is now over a bound.
+    fn is_over_its_bound(&mut self, card: u64) -> bool {
+        let now = self.clock.now();
+        self.run_mut(card)
+            .is_some_and(|run| run.count_request(now).is_some())
+    }
+
+    /// Starts one of the card's local scripts in its scratch area. `None`
+    /// once started: the runner's end answers the question.
+    fn run_script(&mut self, card: u64, id: u64, name: &str) -> Option<Outcome> {
+        if let Err(outcome) = self.checked(card, Step::Write, ".") {
+            return Some(outcome);
+        }
+        let board = match cards::load(self.store.as_ref()) {
+            Ok(board) => board,
+            Err(broken) => return Some(refused(HostError::Device, &broken.text)),
+        };
+        let scripts = board
+            .graph
+            .task(TaskId::numbered(card))
+            .map(|task| task.scripts().clone())
+            .unwrap_or_default();
+        let names: Vec<&str> = scripts.all().iter().map(Script::name).collect();
+        let Some(script) = scripts.named(name) else {
+            let reason = if names.is_empty() {
+                String::from("the card has no script")
+            } else {
+                format!("the card's scripts are: {}", names.join(", "))
+            };
+            return Some(Outcome::Refused { reason });
+        };
+        // A script runs the command the card wrote, in the folder the card
+        // works in. A build is an ordinary command, too: the undertaking's
+        // own build, run the way a developer runs it. The runner's end
+        // answers the question.
+        let Some(folder) = self.source.workdir(card) else {
+            return Some(Outcome::Refused {
+                reason: String::from("the card's source has no checkout to run a script in"),
+            });
+        };
+        let started = self.runner.start(card, id, &folder, script.words());
+        match started {
+            Ok(()) => None,
+            Err(err) => Some(device(&err)),
+        }
+    }
+
+    /// A look into a folder or across files: the path must be inside the
+    /// working folder, the run must hold a grant to read, and `act` gets the
+    /// path relative to the source's root.
+    fn in_a_folder(
+        &mut self,
+        card: u64,
+        path: &str,
+        act: impl FnOnce(&mut Core, &std::path::Path) -> io::Result<Outcome>,
+    ) -> Outcome {
+        let path = if path.is_empty() { "." } else { path };
+        let real = match self.checked(card, Step::Read, path) {
+            Ok(real) => real,
+            Err(outcome) => return outcome,
+        };
+        let Ok(rel) = real.strip_prefix(&self.settings.folder) else {
+            return refused(HostError::Outside, "the path is outside the working folder");
+        };
+        let rel = rel.to_path_buf();
+        act(self, &rel).unwrap_or_else(|err| device(&err))
+    }
+
+    /// The checks before any step on the device: the path's real place,
+    /// inside the working folder and outside thread-flow's records, and a
+    /// grant the run holds for the step.
+    fn checked(&mut self, card: u64, step: Step, path: &str) -> Result<PathBuf, Outcome> {
+        let real = match permissions::inside(self.files.as_ref(), &self.settings.folder, path) {
+            Ok(real) => real,
+            Err(why) => return Err(refused(HostError::Outside, &why)),
+        };
+        if self.settings.data.starts_with(&self.settings.folder)
+            && real.starts_with(&self.settings.data)
+        {
+            return Err(refused(
+                HostError::Outside,
+                "the path is in thread-flow's own records",
+            ));
+        }
+        let place = real.display().to_string();
+        let granted = self
+            .run_mut(card)
+            .is_some_and(|run| run.take_for(step, &place))
+            || (matches!(step, Step::Read)
+                && self
+                    .card(card)
+                    .and_then(|state| state.drafting.as_ref())
+                    .is_some_and(|drafting| drafting.read));
+        if !granted {
+            return Err(refused(
+                HostError::Never,
+                "no permission was given for this step",
+            ));
+        }
+        // The same rule as at the permit, so a grant for the run covers no
+        // path a person could not have been shown.
+        if let Err(why) = permissions::showable(path, LIMITS.text_bytes, Lines::One) {
+            return Err(refused(HostError::Outside, &why));
+        }
+        Ok(real)
+    }
+
+    /// One step on a file: the path must be inside the working folder, and
+    /// the run must hold a grant for the step.
+    fn on_a_file(
+        &mut self,
+        card: u64,
+        step: Step,
+        path: &str,
+        act: impl FnOnce(&mut dyn Files, &std::path::Path) -> io::Result<Outcome>,
+    ) -> Outcome {
+        let real = match self.checked(card, step, path) {
+            Ok(real) => real,
+            Err(outcome) => return outcome,
+        };
+        let Ok(rel) = real.strip_prefix(&self.settings.folder) else {
+            return refused(HostError::Outside, "the path is outside the working folder");
+        };
+        let place = match step {
+            Step::Write => self.source.write_place(card, rel),
+            Step::Read | Step::Tell | Step::Email => self.source.read_place(card, rel),
+        };
+        match place {
+            Ok(place) => act(self.files.as_mut(), &place).unwrap_or_else(|err| device(&err)),
+            Err(err) => device(&err),
+        }
+    }
+
+    /// What a person's yes to a proposed tool call is bound to: the file's
+    /// real place, or the name and the message. Empty when the call names
+    /// neither, and then the check has refused it already.
+    fn bound_of(&self, tool: &str, args: &serde_json::Value) -> String {
+        let text = |key: &str| {
+            args.get(key)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+        };
+        if tool == "tell" {
+            return told(text("to"), text("text"));
+        }
+        if tool == "email" {
+            let to: Vec<String> = args
+                .get("to")
+                .and_then(serde_json::Value::as_array)
+                .map(|list| {
+                    list.iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            return emailed(&to, text("subject"), text("body"));
+        }
+        permissions::inside(self.files.as_ref(), &self.settings.folder, text("path"))
+            .map(|real| real.display().to_string())
+            .unwrap_or_default()
+    }
+
+    /// Records one check in the audit file. A check that cannot be recorded
+    /// does not pass: the error is the reason to refuse.
+    fn record(
+        &mut self,
+        card: u64,
+        tool: &str,
+        checked: &permissions::Checked,
+        decided: Decided,
+    ) -> Result<(), String> {
+        let record = Audit {
+            at: sessions::rfc3339(self.clock.now()),
+            card,
+            tool: cut(tool, LIMITS.text_bytes),
+            action: checked.action,
+            permission: checked.permission,
+            decided,
+            summary: checked.summary.clone(),
+        };
+        sessions::audit(self.files.as_mut(), &self.settings.data, &record).map_err(|err| {
+            let reason = format!("the check could not be recorded: {err}");
+            self.fault(Part::Audit, Some(card), &reason);
+            reason
+        })
+    }
+
+    fn decide(&mut self, card: u64, ask: &str, decision: Decision) -> Result<(), Failed> {
+        let gone = || failed(ErrorKind::NoSuchAsk, ask);
+        let run = self.run_mut(card).ok_or_else(gone)?;
+        let at = run
+            .pending
+            .iter()
+            .position(|p| p.id.to_string() == ask)
+            .ok_or_else(gone)?;
+        let pending = run.pending.remove(at);
+        let checked = permissions::Checked {
+            permission: Permission::Propose,
+            action: Some(pending.action),
+            summary: pending.summary.clone(),
+            reason: String::new(),
+        };
+        let decided = match decision {
+            Decision::Allow => Decided::Allowed,
+            Decision::Refuse => Decided::Refused,
+        };
+        let outcome = match self.record(card, &pending.tool, &checked, decided) {
+            Err(reason) => Outcome::Refused { reason },
+            Ok(()) if decided == Decided::Allowed => {
+                if let Some(run) = self.run_mut(card) {
+                    run.grant_once(&pending.tool, &pending.bound);
+                }
+                Outcome::Allowed
+            }
+            Ok(()) => Outcome::Refused {
+                reason: String::from("the person refused this"),
+            },
+        };
+        self.reply(pending.id, outcome);
+        Ok(())
+    }
+}

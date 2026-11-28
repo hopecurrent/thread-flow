@@ -3,7 +3,7 @@
 # file and one target folder. `cargo xtask build` builds them in order.
 [workspace]
 resolver = "3"
-members = ["crates/tasks", "crates/core", "crates/program", "crates/inference-providers", "crates/rubric", "crates/xtask", "app/src-tauri"]
+members = ["crates/domain", "crates/cli", "crates/server", "crates/protocol", "crates/channels", "crates/ports", "crates/persistence", "crates/service", "crates/testkit", "crates/inference", "crates/rubric", "crates/xtask", "app/src-tauri"]
 
 [workspace.package]
 version = "0.0.3"
@@ -22,9 +22,15 @@ unwrap_used = "deny"
 let_underscore_must_use = "deny"
 
 [workspace.dependencies]
-thread-flow = { path = "crates/tasks" }
-thread-flow-core = { path = "crates/core" }
-thread-flow-program = { path = "crates/program" }
+thread-flow-domain = { path = "crates/domain" }
+thread-flow-server = { path = "crates/server" }
+thread-flow-protocol = { path = "crates/protocol" }
+thread-flow-inference = { path = "crates/inference" }
+thread-flow-channels = { path = "crates/channels" }
+thread-flow-ports = { path = "crates/ports" }
+thread-flow-persistence = { path = "crates/persistence" }
+thread-flow-service = { path = "crates/service" }
+thread-flow-testkit = { path = "crates/testkit" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 ts-rs = { version = "12.0.1", features = ["serde-json-impl"] }

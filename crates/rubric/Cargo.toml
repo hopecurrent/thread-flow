@@ -18,7 +18,8 @@ name = "rubric"
 workspace = true
 
 [dependencies]
-thread-flow.workspace = true
+thread-flow-domain.workspace = true
+thread-flow-ports.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -27,4 +28,5 @@ ts-rs.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
+thread-flow-persistence.workspace = true
 rstest.workspace = true

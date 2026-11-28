@@ -1,0 +1,377 @@
+// SPDX-License-Identifier: Proprietary
+//! The mail channel: Maildir and IMAP read into the core's normalized thread
+//! and message records, and a Maildir account sends into its sent folder
+//! (`specs/07-channels.md`, ADR 0002).
+
+use imap::types::Flag;
+use mail_parser::MessageParser;
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, UNIX_EPOCH};
+use thread_flow_channels::{Draft, Mail, MailAccount, MailKind, Message, Thread, ThreadSummary};
+
+/// The mail port over the accounts the person connected.
+#[derive(Debug, Default)]
+pub struct Mailboxes;
+
+impl Mailboxes {
+    /// A mail port over nothing of its own.
+    #[must_use]
+    pub fn new() -> Mailboxes {
+        Mailboxes
+    }
+}
+
+impl Mail for Mailboxes {
+    fn threads(&self, account: &MailAccount) -> Result<Vec<ThreadSummary>, String> {
+        let parsed = match account.kind {
+            MailKind::Maildir => maildir(account)?,
+            MailKind::Imap => imap(account)?,
+        };
+        Ok(summaries(&parsed))
+    }
+
+    fn thread(&self, account: &MailAccount, id: &str) -> Result<Thread, String> {
+        let parsed = match account.kind {
+            MailKind::Maildir => maildir(account)?,
+            MailKind::Imap => imap(account)?,
+        };
+        let group: Vec<Parsed> = parsed.into_iter().filter(|one| one.key == id).collect();
+        if group.is_empty() {
+            return Err(format!("there is no thread {id}"));
+        }
+        Ok(thread_of(id, group))
+    }
+
+    fn send(&self, account: &MailAccount, draft: &Draft) -> Result<String, String> {
+        draft.check()?;
+        match account.kind {
+            MailKind::Maildir => send_maildir(account, draft),
+            MailKind::Imap => Err(String::from(
+                "sending over IMAP is not built yet: this mailbox can be read only",
+            )),
+        }
+    }
+
+    fn test(&self, account: &MailAccount) -> Result<String, String> {
+        match account.kind {
+            MailKind::Maildir => {
+                let path = account.path.as_deref().unwrap_or_default();
+                let read = Path::new(path);
+                if !read.is_dir() {
+                    return Err(format!("the Maildir folder {path:?} is not there"));
+                }
+                let count = maildir(account)?.len();
+                Ok(format!("answered with {count} messages"))
+            }
+            MailKind::Imap => {
+                let mut session = imap_session(account)?;
+                let folder = account.folder();
+                let mailbox = session
+                    .select(folder)
+                    .map_err(|err| format!("IMAP could not open {folder}: {err}"))?;
+                let count = mailbox.exists;
+                drop(session.logout());
+                Ok(format!("answered with {count} messages"))
+            }
+        }
+    }
+}
+
+/// One parsed message, with the thread key it belongs to.
+struct Parsed {
+    key: String,
+    id: String,
+    subject: String,
+    at: String,
+    unread: bool,
+    message: Message,
+}
+
+/// Writes one draft into the account's sent folder, a Maildir beside the
+/// mailbox's own, and answers the message id it wrote.
+fn send_maildir(account: &MailAccount, draft: &Draft) -> Result<String, String> {
+    let path = account.path.as_deref().unwrap_or_default();
+    let sent = Path::new(path).join("sent");
+    for folder in ["new", "cur", "tmp"] {
+        let at = sent.join(folder);
+        fs::create_dir_all(&at)
+            .map_err(|err| format!("the sent folder {}: {err}", at.display()))?;
+    }
+    let now = chrono::Utc::now();
+    let stamp = now.timestamp_nanos_opt().unwrap_or_default();
+    let name = format!("{stamp}.{}.thread-flow", std::process::id());
+    let at = sent.join("new").join(&name);
+    let text = message_text(account, draft, &now);
+    fs::write(&at, text).map_err(|err| format!("the sent message {}: {err}", at.display()))?;
+    Ok(draft.message_id.clone())
+}
+
+/// The message as an RFC 5322 text: the headers the draft carries and its
+/// plain text body.
+fn message_text(
+    account: &MailAccount,
+    draft: &Draft,
+    now: &chrono::DateTime<chrono::Utc>,
+) -> String {
+    let mut text = String::new();
+    text.push_str(&format!("From: {}\n", account.address));
+    text.push_str(&format!("To: {}\n", draft.to.join(", ")));
+    text.push_str(&format!("Subject: {}\n", draft.subject));
+    text.push_str(&format!("Date: {}\n", now.to_rfc2822()));
+    text.push_str(&format!("Message-ID: {}\n", draft.message_id));
+    if let Some(parent) = &draft.in_reply_to {
+        text.push_str(&format!("In-Reply-To: {parent}\n"));
+    }
+    if !draft.references.is_empty() {
+        text.push_str(&format!("References: {}\n", draft.references.join(" ")));
+    }
+    text.push_str("MIME-Version: 1.0\n");
+    text.push_str("Content-Type: text/plain; charset=utf-8\n");
+    text.push_str("Content-Transfer-Encoding: 8bit\n");
+    text.push('\n');
+    text.push_str(&draft.body);
+    text
+}
+
+fn maildir(account: &MailAccount) -> Result<Vec<Parsed>, String> {
+    let path = account.path.as_deref().unwrap_or_default();
+    let mut files = Vec::new();
+    for folder in ["new", "cur"] {
+        let at = Path::new(path).join(folder);
+        let entries = match fs::read_dir(&at) {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(format!("the Maildir folder {}: {err}", at.display())),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|err| format!("the Maildir folder: {err}"))?;
+            if entry
+                .file_type()
+                .map_err(|err| format!("the Maildir entry: {err}"))?
+                .is_file()
+            {
+                files.push((entry.path(), folder == "new"));
+            }
+        }
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut parsed = Vec::new();
+    for (file, new) in files {
+        let raw = fs::read(&file).map_err(|err| format!("the Maildir file: {err}"))?;
+        let name = file
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let unread = new || !name.contains(":2,") || !name.contains('S');
+        if let Some(one) = parse(&raw, &name, unread) {
+            parsed.push(one);
+        }
+    }
+    parsed.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.id.cmp(&b.id)));
+    Ok(parsed)
+}
+
+fn imap(account: &MailAccount) -> Result<Vec<Parsed>, String> {
+    let mut session = imap_session(account)?;
+    let folder = account.folder();
+    let mailbox = session
+        .select(folder)
+        .map_err(|err| format!("IMAP could not open {folder}: {err}"))?;
+    let start = mailbox.exists.saturating_sub(199).max(1);
+    let range = format!("{start}:*");
+    let fetched = session
+        .fetch(range, "(UID RFC822)")
+        .map_err(|err| format!("IMAP could not read {folder}: {err}"))?;
+    let mut parsed = Vec::new();
+    for one in fetched.iter() {
+        let body = one.body().unwrap_or_default();
+        let name = one.uid.map_or_else(String::new, |uid| uid.to_string());
+        let unread = !one.flags().iter().any(|flag| matches!(flag, Flag::Seen));
+        if let Some(one) = parse(body, &name, unread) {
+            parsed.push(one);
+        }
+    }
+    drop(session.logout());
+    parsed.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.id.cmp(&b.id)));
+    Ok(parsed)
+}
+
+fn imap_session(
+    account: &MailAccount,
+) -> Result<imap::Session<native_tls::TlsStream<std::net::TcpStream>>, String> {
+    let host = account.host.as_deref().unwrap_or_default();
+    let port = account.port.unwrap_or(993);
+    let user = account.user.as_deref().unwrap_or_default();
+    let key = account
+        .key_env
+        .as_deref()
+        .and_then(|name| std::env::var(name).ok())
+        .filter(|key| !key.is_empty())
+        .ok_or_else(|| {
+            format!(
+                "no password for the mailbox {}: set its key variable",
+                account.label
+            )
+        })?;
+    let tls = native_tls::TlsConnector::builder()
+        .build()
+        .map_err(|err| format!("TLS: {err}"))?;
+    let client = imap::connect((host, port), host, &tls)
+        .map_err(|err| format!("IMAP could not reach {host}:{port}: {err}"))?;
+    client
+        .login(user, key)
+        .map_err(|(err, _)| format!("IMAP could not sign in: {err}"))
+}
+
+fn parse(raw: &[u8], name: &str, unread: bool) -> Option<Parsed> {
+    let message = MessageParser::default().parse(raw)?;
+    let subject = message.subject().unwrap_or_default().to_owned();
+    let id = message
+        .message_id()
+        .map_or_else(|| name.to_owned(), str::to_owned);
+    let key = message
+        .references()
+        .and_then(|list| list.first())
+        .or_else(|| message.in_reply_to().and_then(|list| list.first()))
+        .map_or_else(|| id.clone(), str::to_owned);
+    let at = message
+        .date()
+        .map(|date| date.to_timestamp())
+        .unwrap_or_default()
+        .max(0) as u64;
+    let at = humantime::format_rfc3339_seconds(UNIX_EPOCH + Duration::from_secs(at)).to_string();
+    let from = message
+        .from()
+        .and_then(|list| list.mailboxes().next())
+        .and_then(|mailbox| mailbox.address())
+        .unwrap_or_default()
+        .to_owned();
+    let to = addresses(message.to(), message.cc());
+    let body = message
+        .body_text(0)
+        .map_or_else(String::new, |body| body.into_owned());
+    let attachments = message
+        .attachments()
+        .enumerate()
+        .map(|(at, part)| {
+            part.attachment_name()
+                .map_or_else(|| format!("attachment-{at}"), str::to_owned)
+        })
+        .collect();
+    Some(Parsed {
+        key,
+        id: id.clone(),
+        subject: clean_subject(&subject),
+        at: at.clone(),
+        unread,
+        message: Message {
+            id,
+            from,
+            to,
+            subject,
+            at,
+            body,
+            attachments,
+            references: references_of(&message),
+        },
+    })
+}
+
+fn references_of(message: &mail_parser::Message<'_>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for list in [message.references(), message.in_reply_to()]
+        .into_iter()
+        .flatten()
+    {
+        for id in list.iter() {
+            if !out.iter().any(|one| one == id) {
+                out.push(id.to_owned());
+            }
+        }
+    }
+    out
+}
+
+fn addresses(
+    to: Option<mail_parser::AddressList<'_>>,
+    cc: Option<mail_parser::AddressList<'_>>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for list in [to, cc].into_iter().flatten() {
+        for mailbox in list.mailboxes() {
+            if let Some(address) = mailbox.address()
+                && !out.iter().any(|one| one == address)
+            {
+                out.push(address.to_owned());
+            }
+        }
+    }
+    out
+}
+
+fn summaries(parsed: &[Parsed]) -> Vec<ThreadSummary> {
+    let mut ids: Vec<String> = Vec::new();
+    for one in parsed {
+        if !ids.contains(&one.key) {
+            ids.push(one.key.clone());
+        }
+    }
+    let mut all: Vec<ThreadSummary> = ids
+        .into_iter()
+        .filter_map(|id| {
+            let group: Vec<&Parsed> = parsed.iter().filter(|one| one.key == id).collect();
+            let last = group.last()?;
+            let participants = participant_list(group.iter().copied());
+            Some(ThreadSummary {
+                id,
+                subject: last.subject.clone(),
+                participants,
+                at: last.at.clone(),
+                messages: group.len(),
+                unread: last.unread,
+            })
+        })
+        .collect();
+    all.sort_by(|a, b| b.at.cmp(&a.at));
+    all
+}
+
+fn participant_list<'a>(messages: impl IntoIterator<Item = &'a Parsed>) -> Vec<String> {
+    let mut participants: Vec<String> = Vec::new();
+    for one in messages {
+        for address in std::iter::once(&one.message.from).chain(&one.message.to) {
+            if !address.is_empty() && !participants.contains(address) {
+                participants.push(address.clone());
+            }
+        }
+    }
+    participants
+}
+
+fn thread_of(id: &str, mut group: Vec<Parsed>) -> Thread {
+    group.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.id.cmp(&b.id)));
+    let participants = participant_list(group.iter());
+    Thread {
+        id: id.to_owned(),
+        subject: group
+            .last()
+            .map_or_else(String::new, |one| one.subject.clone()),
+        participants,
+        messages: group.into_iter().map(|one| one.message).collect(),
+    }
+}
+
+fn clean_subject(subject: &str) -> String {
+    let mut text = subject.trim();
+    loop {
+        let lower = text.to_ascii_lowercase();
+        let cut = ["re:", "fw:", "fwd:"]
+            .iter()
+            .find(|prefix| lower.starts_with(*prefix))
+            .map(|prefix| prefix.len());
+        match cut {
+            Some(at) => text = text[at..].trim_start(),
+            None => return text.to_owned(),
+        }
+    }
+}

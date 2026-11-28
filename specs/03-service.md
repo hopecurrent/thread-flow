@@ -1,0 +1,179 @@
+# The specification of thread-flow's core
+
+**Reader.** Whoever builds the core, or writes a wrapper over it: the command-line program, the
+desktop app, the hub, or another app. After reading, they can write the core, write its tests,
+or send it intents and read its views.
+
+MUST, MUST NOT, and SHOULD in capitals have the meaning that RFC 2119 and RFC 8174 give them,
+and stand only in requirements. Requirements start with their ids, and sit in sections 2 and 4.
+The Summary and sections 1 and 3 are informative: they explain, and require nothing. Every
+paragraph marked *Informative* is informative too, and so is every example.
+
+## Summary
+
+thread-flow's core is a library. It holds every rule and every record, computes every view, and
+runs the character loop. It reaches outside itself only through the ports it defines, each with a
+fake, so the core tests headless. The core has no process, no command line, and no socket.
+
+The core's door is intents down and views up. A wrapper sends an intent and reads the views
+that come back. A wrapper carries the door over whatever transport fits: a Rust call, Tauri's
+commands, or HTTP. The core does not know which one.
+
+The core knows twelve intents and nine views. It checks an intent's shape and sizes at the
+door. A view is a whole snapshot of one screen. The core checks every action before it
+happens, writes an entry for every move the person makes, and runs each card's character.
+
+## 1. Words
+
+Every word that the [specification of tasks](01-domain.md), section 1, defines keeps its meaning
+here: task, doer, requester, state, move, side, link, entry, store, and the rest. This crate's
+own words follow.
+
+| word | meaning here |
+|---|---|
+| core | thread-flow's rules and records as a library, `thread-flow-core` |
+| door | the core's edge: an intent in, views out |
+| intent | one request to the core, as plain data |
+| view | one screen's whole content, as plain data |
+| wrapper | a program that carries the door over a transport: the command-line program, the desktop app, the hub |
+| transport | how a wrapper carries the door: a Rust call, Tauri's commands, or HTTP |
+| screen | one page a person looks at, named by what it shows |
+| card | one task as thread-flow shows it, with a number |
+| run | one bounded stretch of work on one card, started by the core, ended done, failed, or stopped |
+| character | a named model that acts for the person |
+| port | the trait the core defines for something outside itself |
+| event | something that happened, which the wrapper hands the core |
+| settings operation | one provider, character, or role change asked from the Settings screen |
+
+## 2. Requirements
+
+### 2.1 The library
+
+**`CORE-library`.** The core MUST be a library. It MUST have no process, no command line, and no
+socket.
+
+**`CORE-ports`.** The core MUST reach everything outside itself through a port it defines, each
+with a fake. A wrapper MUST fill the ports.
+
+**`CORE-truth`.** The core MUST hold every rule and every record, MUST compute every view, and
+MUST run the character loop.
+
+**`CORE-nowrite`.** The core MUST write no log. A wrapper writes the log.
+
+**`CORE-calls`.** The core MUST name the work each model request does with one call. The core MUST
+answer each call from the model table: the model, its serving preferences, and the models to
+fall back to in order. A run's model MUST come from the character that does the work, which
+holds its capabilities and the person's approval.
+
+### 2.2 The door
+
+**`CORE-door`.** The core MUST take an intent and give back zero or more views. A wrapper MUST
+reach the core through the door alone.
+
+**`CORE-intents`.** The core MUST know these sixteen intents.
+
+| intent | what it asks |
+|---|---|
+| `Show` | show a screen, named by what it shows |
+| `NewCard` | start a new card, with its work, its doer, and the cards it waits on |
+| `Move` | make a move on a card |
+| `Report` | report the person's own work on a card done, with its result |
+| `Decide` | answer an action the character proposed |
+| `Stop` | stop the character on a card |
+| `SetScripts` | put scripts in place of a card's scripts |
+| `Explain` | ask a model to explain a card |
+| `Say` | say something to the card maker |
+| `PickDoer` | choose the doer of a draft |
+| `Retry` | try a failed card's work again |
+| `Later` | leave a card for later |
+| `Answer` | answer the question a character stopped on |
+| `AddDraft` | agree the read-back of a draft |
+| `FromThread` | make a draft card from one email thread |
+| `Settings` | add, edit, remove, or test a provider; clone, edit, or remove a character; add, edit, remove, or test a mailbox; assign a role |
+
+**`CORE-views`.** The core MUST send these eleven views.
+
+| view | what it holds |
+|---|---|
+| `List` | the list of cards |
+| `Card` | one card |
+| `New` | the new-card form |
+| `Help` | the help |
+| `Settings` | every provider, character, template, mailbox, and role assignment |
+| `Inbox` | the connected mailboxes and their threads |
+| `Thread` | one email thread and its messages |
+| `Status` | every card and where it stands, and what the models cost |
+| `Go` | go to another screen, as the answer to an intent that moved the person |
+| `Changed` | something the core holds changed, so a screen asks for its view again |
+| `Failed` | the intent failed, with its reason |
+
+**`CORE-check`.** The core MUST check an intent's shape and sizes at the door, and MUST refuse
+one that does not fit with a `Failed` view. It MUST bound the intent at 16,384 bytes of JSON, a
+text at 1,000 bytes, a character prompt at 4,000 bytes, the cards a new card waits on at 16, and
+an idempotency key at 64 bytes.
+
+**`CORE-whole`.** A view MUST be one screen's whole content, as a snapshot. The core MUST NOT
+send a part of a view.
+
+**`CORE-screen`.** A view addressed to one screen MUST go to that screen alone. A view
+addressed to none MUST go to every screen.
+
+**`CORE-async`.** A wrapper MUST carry the door asynchronously. A call MUST NOT go deep into the
+stack (the spec's principle 11).
+
+**`CORE-transport`.** A wrapper MAY carry the door over a Rust call, Tauri's commands, or HTTP.
+The core MUST NOT depend on which one.
+
+### 2.3 The core's work
+
+**`CORE-actions`.** The core MUST check every action against the permissions in force for the
+character before it happens, and MUST stop an action the rules forbid.
+
+**`CORE-entries`.** The core MUST write one entry for each move the person makes, and MUST
+refuse a move that the task rules refuse.
+
+**`CORE-runs`.** The core MUST run each card's character, at most one run on one card at a time, and
+MUST keep the model host behind its port.
+
+**`CORE-usage`.** The core MUST write one use entry for each model request a run tells it of,
+on the card the run serves, written by the character that made the request: the card's doer for
+the doer's run, and the person's character for the card maker's and an explanation's run. A use
+whose entry the store refuses MUST become a fault, and the run MUST go on. A card's cost MUST
+count its own requests and those of every task part of it, and the status view's spend MUST hold
+today's, this week's, and this month's cost for each key, and this month's for each character.
+
+**`CORE-state`.** What must outlast a restart MUST live in the store. What lives only while the
+wrapper runs, such as a run's grants, MUST stay in memory.
+
+**`CORE-contract`.** From thread-flow's first release, whoever changes the core MUST keep every
+intent, view, port, and guarantee that this doc gives. Before that release, whoever changes one
+MUST change this doc in the same commit.
+
+## 3. What is not protected
+
+This doc makes no security claim, so it names no attacker.
+
+**What the core's rules do protect.** The core checks every action against the person's
+permissions, refuses a move the task rules refuse, and keeps what must outlast a restart in the
+store.
+
+**What they do not protect.**
+
+- **The ports are the edge.** Whatever a wrapper puts behind a port is the wrapper's own. The
+  core trusts the port's contract and nothing more.
+- **A wrapper that reaches past the door.** The core checks the door. A wrapper that writes the
+  store or the files by another path is the wrapper's fault.
+- **Two wrappers at once on one store.** The core holds no lock across two wrappers.
+- **A model's words.** The core takes nothing a model says on trust; it checks every action, and a model can still be wrong in what it writes.
+
+## 4. Tests
+
+**`CORE-tests-cover`.** The core's tests MUST cover every id of section 2 but `CORE-contract`.
+Each test's name MUST say what it checks.
+
+**`CORE-tests-fakes`.** The core's tests MUST run against the fakes in the crate, with no real
+store, clock, network, or model.
+
+**`CORE-tests-mutation`.** The repo's full run, `cargo xtask check`, MUST pass. It includes a mutation
+test: a tool changes each line of the code in turn, and at least one test MUST fail for each
+change.

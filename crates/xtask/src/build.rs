@@ -10,8 +10,21 @@ use crate::run::{self, Failed};
 const BUNDLE_CONFIG: &str = "src-tauri/tauri.bundle.conf.json";
 
 /// The parts, in the order they build.
-pub const PARTS: [&str; 7] = [
-    "packages", "tasks", "rubric", "core", "program", "screens", "shell",
+pub const PARTS: [&str; 14] = [
+    "packages",
+    "domain",
+    "cli",
+    "server",
+    "rubric",
+    "protocol",
+    "inference",
+    "channels",
+    "ports",
+    "persistence",
+    "service",
+    "testkit",
+    "screens",
+    "shell",
 ];
 
 /// Builds the named parts, or every part in order.
@@ -29,10 +42,17 @@ pub fn test(args: &[String]) -> Result<(), Failed> {
 fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
     match (testing, part) {
         (false, "packages") => Some(vec!["npm", "--prefix", "app", "ci", "--ignore-scripts"]),
-        (false, "tasks") => Some(vec!["cargo", "build", "-p", "thread-flow"]),
+        (false, "domain") => Some(vec!["cargo", "build", "-p", "thread-flow-domain"]),
+        (false, "cli") => Some(vec!["cargo", "build", "-p", "thread-flow-cli"]),
+        (false, "server") => Some(vec!["cargo", "build", "-p", "thread-flow-server"]),
         (false, "rubric") => Some(vec!["cargo", "build", "-p", "thread-flow-rubric"]),
-        (false, "core") => Some(vec!["cargo", "build", "-p", "thread-flow-core"]),
-        (false, "program") => Some(vec!["cargo", "build", "-p", "thread-flow-program"]),
+        (false, "protocol") => Some(vec!["cargo", "build", "-p", "thread-flow-protocol"]),
+        (false, "inference") => Some(vec!["cargo", "build", "-p", "thread-flow-inference"]),
+        (false, "channels") => Some(vec!["cargo", "build", "-p", "thread-flow-channels"]),
+        (false, "ports") => Some(vec!["cargo", "build", "-p", "thread-flow-ports"]),
+        (false, "persistence") => Some(vec!["cargo", "build", "-p", "thread-flow-persistence"]),
+        (false, "service") => Some(vec!["cargo", "build", "-p", "thread-flow-service"]),
+        (false, "testkit") => Some(vec!["cargo", "build", "-p", "thread-flow-testkit"]),
         (false, "screens") => Some(vec![
             "npm", "--prefix", "app", "run", "build", "-w", "screens",
         ]),
@@ -48,7 +68,27 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
             "--config",
             BUNDLE_CONFIG,
         ]),
-        (true, "tasks") => Some(vec!["cargo", "test", "-p", "thread-flow", "--all-targets"]),
+        (true, "domain") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-domain",
+            "--all-targets",
+        ]),
+        (true, "cli") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-cli",
+            "--all-targets",
+        ]),
+        (true, "server") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-server",
+            "--all-targets",
+        ]),
         (true, "rubric") => Some(vec![
             "cargo",
             "test",
@@ -56,18 +96,53 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
             "thread-flow-rubric",
             "--all-targets",
         ]),
-        (true, "core") => Some(vec![
+        (true, "protocol") => Some(vec![
             "cargo",
             "test",
             "-p",
-            "thread-flow-core",
+            "thread-flow-protocol",
             "--all-targets",
         ]),
-        (true, "program") => Some(vec![
+        (true, "inference") => Some(vec![
             "cargo",
             "test",
             "-p",
-            "thread-flow-program",
+            "thread-flow-inference",
+            "--all-targets",
+        ]),
+        (true, "channels") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-channels",
+            "--all-targets",
+        ]),
+        (true, "ports") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-ports",
+            "--all-targets",
+        ]),
+        (true, "persistence") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-persistence",
+            "--all-targets",
+        ]),
+        (true, "service") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-service",
+            "--all-targets",
+        ]),
+        (true, "testkit") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-testkit",
             "--all-targets",
         ]),
         (true, "screens") => Some(vec!["npm", "--prefix", "app", "test", "-w", "screens"]),

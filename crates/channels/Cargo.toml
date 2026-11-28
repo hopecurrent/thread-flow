@@ -1,0 +1,23 @@
+# thread-flow-channels: email as a channel (`specs/07-channels.md`, ADR 0002).
+# One mailbox account, its normalized threads and messages, and the port an
+# adapter fills. The IMAP and Maildir adapter stays in the program for now.
+# `design/decisions/0009-parts-are-named-for-what-they-answer.md`.
+[package]
+name = "thread-flow-channels"
+description = "thread-flow's email channel: accounts, threads, messages, and the mail port"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "thread_flow_channels"
+
+[lints]
+workspace = true
+
+[dependencies]
+thread-flow-domain.workspace = true
+serde.workspace = true
+serde_json.workspace = true

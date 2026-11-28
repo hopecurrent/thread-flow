@@ -1,0 +1,23 @@
+# thread-flow-inference: the wire to a model host, apart from the rules:
+# one call in, one turn out, with the failure's reason and the usage it read.
+[package]
+name = "thread-flow-inference"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "thread_flow_inference"
+
+[lints]
+workspace = true
+
+[dependencies]
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+rstest.workspace = true

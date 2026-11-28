@@ -28,11 +28,11 @@ requirements, and every question for the owner, go in a report.
 
 | spec | what it specifies | ids |
 |---|---|---|
-| [01-tasks.md](01-tasks.md) | a task across thread-flow: its states, moves, links, and entries, and the store | `TASK-` |
-| [02-command-line-program.md](02-command-line-program.md) | the command-line program that coding sessions run | `CLI-` |
-| [03-the-core.md](03-the-core.md) | the core: its door, the intents and views, and its guarantees | `CORE-` |
-| [04-the-program.md](04-the-program.md) | the program that wires the core and runs it: command line, exit status, core protocol, data folder, and log | `PROG-`, `LOG-` |
-| [05-inference-providers.md](05-inference-providers.md) | the crate that calls a model host: the call, the turn, the reason a call failed, and the profile of a host | `INF-` |
+| [01-domain.md](01-domain.md) | a task across thread-flow: its states, moves, links, and entries, and persistence | `TASK-` |
+| [02-cli.md](02-cli.md) | the command line that coding sessions run | `CLI-` |
+| [03-service.md](03-service.md) | the service: its door, the intents and views, and its guarantees | `CORE-` |
+| [04-server.md](04-server.md) | the server that hosts the service and serves the screens: command line, exit status, protocol, data folder, and log | `PROG-`, `LOG-` |
+| [05-inference.md](05-inference.md) | the part that calls a model host: the call, the turn, the reason a call failed, and the profile of a host | `INF-` |
 | [06-resources.md](06-resources.md) | resources, provider profiles, character templates and specs, the cast, roles, and the Settings screen | `RES-`, `PROV-`, `CHAR-`, `CAST-`, `SET-`, `BOOT-` |
 | [07-channels.md](07-channels.md) | email as the first channel: mailbox accounts, the mail port, normalized threads and messages, and the Inbox | `MAIL-` |
 

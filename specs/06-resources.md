@@ -25,7 +25,7 @@ settings operations through the core's door.
 
 ## 1. Words
 
-Every word that [`specs/01-tasks.md`](01-tasks.md) and [`specs/03-the-core.md`](03-the-core.md)
+Every word that [`specs/01-domain.md`](01-domain.md) and [`specs/03-service.md`](03-service.md)
 define keeps its meaning here. This spec's own words follow.
 
 | word | meaning here |

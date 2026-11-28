@@ -1,0 +1,23 @@
+# thread-flow-protocol: the one contract between the service and the screens,
+# and the only part that generates TypeScript: intents down, views up, and an
+# event that says a view changed.
+# `design/decisions/0009-parts-are-named-for-what-they-answer.md`.
+[package]
+name = "thread-flow-protocol"
+description = "thread-flow's one contract with the screens, and its generated TypeScript"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "thread_flow_protocol"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ts-rs.workspace = true

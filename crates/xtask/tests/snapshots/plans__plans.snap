@@ -5,14 +5,28 @@ expression: said
 $ cargo xtask build --plan
 == build packages
    npm --prefix app ci --ignore-scripts
-== build tasks
-   cargo build -p thread-flow
+== build domain
+   cargo build -p thread-flow-domain
+== build cli
+   cargo build -p thread-flow-cli
+== build server
+   cargo build -p thread-flow-server
 == build rubric
    cargo build -p thread-flow-rubric
-== build core
-   cargo build -p thread-flow-core
-== build program
-   cargo build -p thread-flow-program
+== build protocol
+   cargo build -p thread-flow-protocol
+== build inference
+   cargo build -p thread-flow-inference
+== build channels
+   cargo build -p thread-flow-channels
+== build ports
+   cargo build -p thread-flow-ports
+== build persistence
+   cargo build -p thread-flow-persistence
+== build service
+   cargo build -p thread-flow-service
+== build testkit
+   cargo build -p thread-flow-testkit
 == build screens
    npm --prefix app run build -w screens
 == build shell
@@ -29,14 +43,28 @@ $ cargo xtask build --plan shell
 $ cargo xtask test --plan
 == test packages
    no tests of its own here
-== test tasks
-   cargo test -p thread-flow --all-targets
+== test domain
+   cargo test -p thread-flow-domain --all-targets
+== test cli
+   cargo test -p thread-flow-cli --all-targets
+== test server
+   cargo test -p thread-flow-server --all-targets
 == test rubric
    cargo test -p thread-flow-rubric --all-targets
-== test core
-   cargo test -p thread-flow-core --all-targets
-== test program
-   cargo test -p thread-flow-program --all-targets
+== test protocol
+   cargo test -p thread-flow-protocol --all-targets
+== test inference
+   cargo test -p thread-flow-inference --all-targets
+== test channels
+   cargo test -p thread-flow-channels --all-targets
+== test ports
+   cargo test -p thread-flow-ports --all-targets
+== test persistence
+   cargo test -p thread-flow-persistence --all-targets
+== test service
+   cargo test -p thread-flow-service --all-targets
+== test testkit
+   cargo test -p thread-flow-testkit --all-targets
 == test screens
    npm --prefix app test -w screens
 == test shell

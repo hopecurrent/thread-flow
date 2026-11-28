@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The permissions check: before any action, code decides *alone*,
+//! *propose* or *never*. The
+//! model's words never reach this decision: it reads the tool's name, its
+//! arguments, and the working folder.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use thread_flow_ports::Files;
+use thread_flow_protocol::{ActionKind, LIMITS, Permission, PermissionRow, cut};
+
+/// What the permissions say for each kind of action. A kind with no
+/// row is *never*.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Permissions {
+    rows: BTreeMap<ActionKind, Permission>,
+}
+
+impl Permissions {
+    /// Permissions that allow nothing.
+    #[must_use]
+    pub fn none() -> Permissions {
+        Permissions {
+            rows: BTreeMap::new(),
+        }
+    }
+
+    /// The permissions a character starts with until a definition gives its own:
+    /// it calls the AI, writes its own entries and works on files in the
+    /// working folder alone; it proposes what reaches other people, new
+    /// sources, timers, accounts and money; and it never erases and never
+    /// changes a definition.
+    #[must_use]
+    pub fn for_a_new_character() -> Permissions {
+        Permissions::none()
+            .with(ActionKind::CallAi, Permission::Alone)
+            .with(ActionKind::WriteEntry, Permission::Alone)
+            .with(ActionKind::ChangeFile, Permission::Alone)
+            .with(ActionKind::Send, Permission::Propose)
+            .with(ActionKind::ReadSource, Permission::Propose)
+            .with(ActionKind::Schedule, Permission::Propose)
+            .with(ActionKind::AccountOrMoney, Permission::Propose)
+            .with(ActionKind::Erase, Permission::Never)
+            .with(ActionKind::ChangeDefinition, Permission::Never)
+    }
+
+    /// The same permissions with one kind set.
+    #[must_use]
+    pub fn with(mut self, action: ActionKind, permission: Permission) -> Permissions {
+        self.rows.insert(action, permission);
+        self
+    }
+
+    /// What the permissions say for one kind.
+    #[must_use]
+    pub fn get(&self, action: ActionKind) -> Permission {
+        self.rows.get(&action).copied().unwrap_or(Permission::Never)
+    }
+
+    /// Every row, in the order of [`ActionKind`].
+    #[must_use]
+    pub fn rows(&self) -> Vec<PermissionRow> {
+        self.rows
+            .iter()
+            .map(|(&action, &permission)| PermissionRow { action, permission })
+            .collect()
+    }
+}
+
+/// The longest name a message through Banty may be sent to, in bytes. The
+/// protocol carries the same limit; it is one number.
+pub use thread_flow_protocol::NAME_BYTES;
+
+/// The longest summary of a tool call: a name of [`NAME_BYTES`], a text of
+/// 1,000 bytes, and 16 bytes for the words between, so a summary of a call
+/// that can be shown is never cut.
+pub const SUMMARY_BYTES: usize = 1216;
+
+/// Whether a text a person is shown may run over several lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lines {
+    /// One line: no line break.
+    One,
+    /// Line breaks and tabs are fine.
+    Many,
+}
+
+/// Checks that a text can be shown to a person whole and as written: not
+/// empty, at most `most` bytes, and holding no control character, no
+/// character that draws nothing, and none that changes the order of what is
+/// read.
+///
+/// # Errors
+///
+/// A line saying why it cannot.
+pub fn showable(text: &str, most: usize, lines: Lines) -> Result<(), String> {
+    if text.is_empty() {
+        return Err(String::from("a name, a text or a path is empty"));
+    }
+    if text.len() > most {
+        return Err(String::from(
+            "a name, a text or a path is too long to show whole",
+        ));
+    }
+    let hidden = |c: char| {
+        let breaks = lines == Lines::Many && (c == '\n' || c == '\t');
+        (c.is_control() && !breaks)
+            || matches!(
+                c,
+                // Soft hyphen, direction marks, zero-width characters, line
+                // and paragraph separators, embeddings and overrides,
+                // invisible operators and deprecated format characters, the
+                // byte-order mark, fillers that draw nothing, and tags.
+                '\u{00AD}'
+                    | '\u{061C}'
+                    | '\u{115F}'
+                    | '\u{1160}'
+                    | '\u{180E}'
+                    | '\u{200B}'..='\u{200F}'
+                    | '\u{2028}'..='\u{202E}'
+                    | '\u{2060}'..='\u{206F}'
+                    | '\u{3164}'
+                    | '\u{FEFF}'
+                    | '\u{FFA0}'
+                    | '\u{E0000}'..='\u{E007F}'
+            )
+    };
+    if text.chars().any(hidden) {
+        return Err(String::from(
+            "a name, a text or a path holds a character that does not show",
+        ));
+    }
+    Ok(())
+}
+
+/// The check's answer for one tool call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Checked {
+    /// What happens to the call.
+    pub permission: Permission,
+    /// The kind of action, when the tool is one the check knows.
+    pub action: Option<ActionKind>,
+    /// What the call would do, in a line a person reads.
+    pub summary: String,
+    /// Why, when the answer is *never*.
+    pub reason: String,
+}
+
+/// The kind of action a tool is. A tool the check does not know has no
+/// kind, and never runs.
+#[must_use]
+pub fn kind_of(tool: &str) -> Option<ActionKind> {
+    match tool {
+        "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" => Some(ActionKind::ChangeFile),
+        "tell" | "email" => Some(ActionKind::Send),
+        _ => None,
+    }
+}
+
+/// Whether the tool works in a folder, the working folder when it names
+/// none: the three that look, and `run`, which runs a script there.
+#[must_use]
+pub fn looks_in_a_folder(tool: &str) -> bool {
+    matches!(tool, "ls" | "find" | "grep" | "run")
+}
+
+/// The real place of a path a tool named, when it is inside `folder`.
+/// A relative path is taken from `folder`. Links are followed first, so a
+/// link inside the folder that points outside it is outside.
+///
+/// # Errors
+///
+/// A line saying why, when the path is outside or the device cannot say.
+pub fn inside(files: &dyn Files, folder: &Path, path: &str) -> Result<PathBuf, String> {
+    if path.is_empty() {
+        return Err(String::from("the path is empty"));
+    }
+    let real = files
+        .resolve(&folder.join(path))
+        .map_err(|err| format!("the device could not find the path: {err}"))?;
+    if real.starts_with(folder) {
+        Ok(real)
+    } else {
+        Err(String::from("the path is outside the working folder"))
+    }
+}
+
+/// Checks one tool call (`C-actions-checked`). The order: a tool the check
+/// does not know is *never*; a file tool whose path is outside the working
+/// folder is *never*; otherwise the permissions decide.
+#[must_use]
+pub fn check(
+    permissions: &Permissions,
+    files: &dyn Files,
+    folder: &Path,
+    tool: &str,
+    args: &Value,
+) -> Checked {
+    let Some(action) = kind_of(tool) else {
+        return Checked {
+            permission: Permission::Never,
+            action: None,
+            summary: cut(tool, LIMITS.text_bytes),
+            reason: String::from("the permissions name no such tool"),
+        };
+    };
+    let text = |key: &str| match (key, args.get(key).and_then(Value::as_str)) {
+        ("path", None | Some("")) if looks_in_a_folder(tool) => ".",
+        (_, found) => found.unwrap_or(""),
+    };
+    // An email's recipients are a list, and the person reads them joined.
+    let recipients = || match args.get("to") {
+        Some(Value::Array(list)) => list
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
+        _ => text("to").to_owned(),
+    };
+    let summary = match action {
+        ActionKind::Send if tool == "email" => {
+            format!("{tool} {}: {}", recipients(), text("subject"))
+        }
+        ActionKind::Send => format!("{tool} {}: {}", text("to"), text("text")),
+        _ => format!("{tool} {}", text("path")),
+    };
+    // The person's yes covers the whole call, so the whole call must fit
+    // what the person is shown, with nothing in it that hides or reorders
+    // what they read. A call that does not is never proposed.
+    let shown = match action {
+        ActionKind::Send if tool == "email" => showable(&recipients(), NAME_BYTES, Lines::One)
+            .and_then(|()| showable(text("subject"), LIMITS.text_bytes, Lines::One))
+            .and_then(|()| showable(text("body"), LIMITS.text_bytes, Lines::Many)),
+        ActionKind::Send => showable(text("to"), NAME_BYTES, Lines::One)
+            .and_then(|()| showable(text("text"), LIMITS.text_bytes, Lines::Many)),
+        _ => showable(text("path"), LIMITS.text_bytes, Lines::One),
+    };
+    let summary = cut(&summary, SUMMARY_BYTES);
+    if let Err(reason) = shown {
+        return Checked {
+            permission: Permission::Never,
+            action: Some(action),
+            summary,
+            reason,
+        };
+    }
+    if action == ActionKind::ChangeFile
+        && let Err(reason) = inside(files, folder, text("path"))
+    {
+        return Checked {
+            permission: Permission::Never,
+            action: Some(action),
+            summary,
+            reason,
+        };
+    }
+    let permission = permissions.get(action);
+    let reason = match permission {
+        Permission::Never => String::from("the permissions never allow this"),
+        Permission::Alone | Permission::Propose => String::new(),
+    };
+    Checked {
+        permission,
+        action: Some(action),
+        summary,
+        reason,
+    }
+}

@@ -1,0 +1,25 @@
+# thread-flow-domain: the records of specs/01-domain.md and their invariants. The command line moved
+# to `thread-flow-cli` in `crates/cli`; the rest of this crate follows
+# `design/decisions/0009-parts-are-named-for-what-they-answer.md`.
+[package]
+name = "thread-flow-domain"
+description = "thread-flow's domain: the records and what must always be true of them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+serde_json.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+thread-flow-ports.workspace = true
+thread-flow-persistence.workspace = true

@@ -1,0 +1,27 @@
+# thread-flow-persistence: how records are kept, and how an old shape comes
+# forward. The store port's two implementations, the fake `MemoryStore` and
+# the SQLite adapter, with the schema and its migrations.
+# `design/decisions/0009-parts-are-named-for-what-they-answer.md`.
+[package]
+name = "thread-flow-persistence"
+description = "thread-flow's store implementations: memory and SQLite, with the schema"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "thread_flow_persistence"
+
+[lints]
+workspace = true
+
+[dependencies]
+thread-flow-domain.workspace = true
+thread-flow-ports.workspace = true
+rusqlite.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+rstest.workspace = true

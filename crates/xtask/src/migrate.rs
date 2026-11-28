@@ -82,7 +82,7 @@ pub fn migrate(args: &[String]) -> Result<(), Failed> {
     }
     std::env::set_current_dir(crate::live::root())
         .map_err(|err| Failed::new(format!("xtask migrate: the repo: {err}"), 1))?;
-    run::run(&["cargo", "build", "--quiet", "-p", "thread-flow-program"])?;
+    run::run(&["cargo", "build", "--quiet", "-p", "thread-flow-server"])?;
     let hub = crate::live::root().join("target/debug/thread-flow-hub");
     let hub = hub.display().to_string();
     for folder in &folders {

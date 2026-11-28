@@ -13,10 +13,10 @@ use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context};
 use tauri::webview::InvokeRequest;
 use tauri::{App, WebviewWindow, WebviewWindowBuilder};
-use thread_flow_program::args::Options;
-use thread_flow_program::dump::{DUMP_FOLDER, Dumps};
-use thread_flow_program::log::FileSlot;
-use thread_flow_program::run::{self, Door};
+use thread_flow_server::args::Options;
+use thread_flow_server::dump::{DUMP_FOLDER, Dumps};
+use thread_flow_server::log::FileSlot;
+use thread_flow_server::run::{self, Door};
 use thread_flow_shell_lib::wire;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);

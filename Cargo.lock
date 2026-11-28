@@ -1894,17 +1894,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "inference-providers"
-version = "0.0.3"
-dependencies = [
- "futures",
- "insta",
- "rstest",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "insta"
 version = "1.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4326,64 +4315,79 @@ dependencies = [
 ]
 
 [[package]]
-name = "thread-flow"
+name = "thread-flow-channels"
+version = "0.0.3"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thread-flow-domain",
+]
+
+[[package]]
+name = "thread-flow-cli"
+version = "0.0.3"
+dependencies = [
+ "insta",
+ "rstest",
+ "serde",
+ "serde_json",
+ "thread-flow-domain",
+ "thread-flow-persistence",
+ "thread-flow-ports",
+]
+
+[[package]]
+name = "thread-flow-domain"
 version = "0.0.3"
 dependencies = [
  "insta",
  "proptest",
+ "rstest",
+ "serde",
+ "serde_json",
+ "thread-flow-persistence",
+ "thread-flow-ports",
+]
+
+[[package]]
+name = "thread-flow-inference"
+version = "0.0.3"
+dependencies = [
+ "futures",
+ "insta",
+ "rstest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "thread-flow-persistence"
+version = "0.0.3"
+dependencies = [
+ "insta",
  "rstest",
  "rusqlite",
- "serde",
- "serde_json",
+ "thread-flow-domain",
+ "thread-flow-ports",
 ]
 
 [[package]]
-name = "thread-flow-core"
+name = "thread-flow-ports"
 version = "0.0.3"
 dependencies = [
- "base64 0.23.1",
- "globset",
- "humantime",
- "insta",
- "proptest",
- "regex",
- "rstest",
  "serde",
  "serde_json",
- "thread-flow",
+ "thread-flow-domain",
+ "thread-flow-protocol",
+]
+
+[[package]]
+name = "thread-flow-protocol"
+version = "0.0.3"
+dependencies = [
+ "serde",
+ "serde_json",
  "ts-rs",
-]
-
-[[package]]
-name = "thread-flow-program"
-version = "0.0.3"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "chrono",
- "futures",
- "getrandom 0.4.3",
- "humantime",
- "imap",
- "inference-providers",
- "insta",
- "mail-parser",
- "native-tls",
- "proptest",
- "reqwest",
- "rstest",
- "serde",
- "serde_json",
- "thread-flow",
- "thread-flow-core",
- "tokio",
- "tokio-stream",
- "toml 1.2.3+spec-1.1.0",
- "tower",
- "tower-http 0.7.1",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -4395,9 +4399,69 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "thread-flow",
+ "thread-flow-domain",
+ "thread-flow-persistence",
+ "thread-flow-ports",
  "toml 1.2.3+spec-1.1.0",
  "ts-rs",
+]
+
+[[package]]
+name = "thread-flow-server"
+version = "0.0.3"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "futures",
+ "getrandom 0.4.3",
+ "humantime",
+ "imap",
+ "insta",
+ "mail-parser",
+ "native-tls",
+ "proptest",
+ "reqwest",
+ "rstest",
+ "serde",
+ "serde_json",
+ "thread-flow-channels",
+ "thread-flow-domain",
+ "thread-flow-inference",
+ "thread-flow-persistence",
+ "thread-flow-ports",
+ "thread-flow-protocol",
+ "thread-flow-service",
+ "thread-flow-testkit",
+ "tokio",
+ "tokio-stream",
+ "toml 1.2.3+spec-1.1.0",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "thread-flow-service"
+version = "0.0.3"
+dependencies = [
+ "base64 0.23.1",
+ "globset",
+ "humantime",
+ "insta",
+ "proptest",
+ "regex",
+ "rstest",
+ "serde",
+ "serde_json",
+ "thread-flow-channels",
+ "thread-flow-domain",
+ "thread-flow-persistence",
+ "thread-flow-ports",
+ "thread-flow-protocol",
+ "thread-flow-testkit",
 ]
 
 [[package]]
@@ -4409,12 +4473,26 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
- "thread-flow",
- "thread-flow-core",
- "thread-flow-program",
+ "thread-flow-domain",
+ "thread-flow-ports",
+ "thread-flow-protocol",
+ "thread-flow-server",
+ "thread-flow-service",
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "thread-flow-testkit"
+version = "0.0.3"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thread-flow-domain",
+ "thread-flow-persistence",
+ "thread-flow-ports",
+ "thread-flow-service",
 ]
 
 [[package]]

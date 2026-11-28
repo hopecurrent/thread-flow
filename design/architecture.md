@@ -34,14 +34,14 @@ Outside Thread Flow:
 Inside Thread Flow:
 
 - the screens and shell
-- the hub, when the screens are in a browser
-- the core and its dispatcher
+- the server, when the screens are in a browser
+- the service and its dispatcher
 - the task ledger
 - the resource registry and assignments
 - channels and their adapters
 - the agent runtime and its tools
 - provider profiles
-- the store, sessions, audit records, and cost records
+- persistence, sessions, audit records, and cost records
 
 Not in 0.0.0: automatic email triage, Gmail and Outlook APIs, group chat, external agent processes,
 and per-channel spend limits.
@@ -50,8 +50,8 @@ and per-channel spend limits.
 
 | part | job | current state |
 |---|---|---|
-| task ledger | tasks, commitments, moves, links, readiness, priority, usage, store | built |
-| core and dispatcher | rules, views, runs, attention, scheduling | built; a card names its character, and resource ranking waits |
+| task ledger | tasks, commitments, moves, links, readiness, priority, usage, persistence | built |
+| service and dispatcher | rules, views, runs, attention, scheduling | built; a card names its character, and resource ranking waits |
 | resource registry | provider profiles, character specs, templates, roles, availability | built |
 | character templates and cast | built-in templates, user clones, role assignments | built |
 | assignment ledger | task-to-resource assignments, states, leases, reasons, artifacts | planned |
@@ -98,7 +98,7 @@ does not end at send time.
 
 **Configuration.** The resource registry is the source of truth for providers, characters,
 templates, and roles. Built-ins are versioned templates; user records are resources. A change is
-written to the store first, then applied to the shared registry, so the next provider call sees
+written to persistence first, then applied to the shared registry, so the next provider call sees
 it without a restart.
 
 **Ownership.** Every resource has a source: builtin, user, or external. A clone belongs to the
@@ -126,7 +126,7 @@ id or request key. A retry must not duplicate a task, a message, or a run.
 the template's history.
 
 **Cost.** A model request is recorded against the task and the character. A budget belongs to a
-resource and an assignment, not only to the whole program.
+resource and an assignment, not only to the whole server.
 
 **Time.** Waiting-on-external is a real state with a deadline and a next check. A restart must not
 forget that a reply is outstanding.

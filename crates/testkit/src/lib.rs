@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! How the tests see the world (`design/decisions/0009-parts-are-named-for-
+//! what-they-answer.md`): [`scenario`] is a list of events and the device it
+//! starts on, played into a core over the fakes.
+//!
+//! This crate is a dev-dependency and never ships. The other test scenery the
+//! decision names — `fakes`, `tape`, and `dump` — still has runtime users, so
+//! it stays in the crates that use it.
+
+pub mod scenario;
