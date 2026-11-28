@@ -244,7 +244,7 @@ pub fn list(board: &Board, run: &dyn Fn(TaskId) -> RunState) -> ListView {
     ListView {
         cards,
         more: total.saturating_sub(LIMITS.rows) as u64,
-        ended: (graph.ids().len() - live.len()) as u64,
+        ended: graph.ids().len().saturating_sub(live.len()) as u64,
         attention: AttentionView::default(),
     }
 }
@@ -279,7 +279,7 @@ pub fn attention(
 ) -> AttentionView {
     let graph = &board.graph;
     let mut rows: Vec<AttentionRow> = Vec::new();
-    let mut working = 0;
+    let mut working: u64 = 0;
     for id in graph.ids() {
         if graph.task(id).is_none() {
             continue;
@@ -308,7 +308,7 @@ pub fn attention(
             continue;
         };
         if run(id) == RunState::Working {
-            working += 1;
+            working = working.saturating_add(1);
         }
         let unblocks = waiting(graph, id) as u64;
         let group = largest(graph, id).number();
@@ -1155,7 +1155,7 @@ pub fn status(
     rows.sort_by_key(|row| {
         let ended = rank(row.status) == 6;
         let order = if ended {
-            u64::MAX - row.number
+            u64::MAX.saturating_sub(row.number)
         } else {
             row.number
         };

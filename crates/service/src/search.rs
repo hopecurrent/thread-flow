@@ -59,7 +59,7 @@ pub fn shown(line: &str) -> &str {
     }
     let mut end = LINE_SHOWN;
     while !line.is_char_boundary(end) {
-        end -= 1;
+        end = end.saturating_sub(1);
     }
     &line[..end]
 }
@@ -70,6 +70,13 @@ pub fn matches(path: &Path, text: &str, pattern: &Regex) -> Vec<String> {
     text.lines()
         .enumerate()
         .filter(|(_, line)| pattern.is_match(line))
-        .map(|(at, line)| format!("{}:{}:{}", path.display(), at + 1, shown(line)))
+        .map(|(at, line)| {
+            format!(
+                "{}:{}:{}",
+                path.display(),
+                at.saturating_add(1),
+                shown(line)
+            )
+        })
         .collect()
 }

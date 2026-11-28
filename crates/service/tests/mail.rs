@@ -24,6 +24,7 @@ use thread_flow_protocol::{
 };
 use thread_flow_service::core::Settings;
 use thread_flow_service::fakes::FakeDoers;
+use thread_flow_service::mail::{PROMPT_BYTES, prompt_for};
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::Registry;
 use thread_flow_service::runs;
@@ -201,6 +202,26 @@ fn a_disabled_mailbox_is_not_read() {
         panic!("a disabled mailbox fails, not {views:?}");
     };
     assert_eq!(failed.error, ErrorKind::MailFailed);
+}
+
+#[test]
+fn a_thread_longer_than_the_prompt_is_cut_on_a_character_boundary() {
+    let mut empty = thread("bridge", vec![message("one", "2026-11-01T10:00:00Z", "")]);
+    let body_at = prompt_for(&empty).len();
+    assert!(body_at < PROMPT_BYTES);
+    let shift = if (PROMPT_BYTES - body_at).is_multiple_of(2) {
+        1
+    } else {
+        0
+    };
+    let body = format!("{}{}", "a".repeat(shift), "\u{00e9}".repeat(PROMPT_BYTES));
+    empty.messages[0].body = body;
+    let text = prompt_for(&empty);
+    assert!(
+        text.ends_with("more bytes of the thread are not here.)"),
+        "the prompt counts what it left out: {text}"
+    );
+    assert!(text.len() > PROMPT_BYTES);
 }
 
 #[test]

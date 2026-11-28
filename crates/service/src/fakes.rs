@@ -31,6 +31,10 @@ impl FixedClock {
 
     /// A clock at 2026-11-21T12:00:00Z, the day of the first build.
     #[must_use]
+    #[allow(
+        clippy::arithmetic_side_effects,
+        reason = "the fixed date is a constant well inside SystemTime's range"
+    )]
     pub fn at_the_first_build() -> FixedClock {
         FixedClock::new(SystemTime::UNIX_EPOCH + Duration::from_secs(1_795_262_400))
     }
@@ -38,7 +42,9 @@ impl FixedClock {
     /// Moves the clock on.
     pub fn tick(&self, by: Duration) {
         let mut now = self.now.lock().unwrap_or_else(PoisonError::into_inner);
-        *now += by;
+        if let Some(moved) = now.checked_add(by) {
+            *now = moved;
+        }
     }
 }
 

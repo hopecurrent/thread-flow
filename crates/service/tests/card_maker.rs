@@ -1806,14 +1806,21 @@ fn the_instructions_hold_what_the_draft_has_so_far() {
 
 #[test]
 fn the_instructions_count_the_open_cards_they_leave_out() {
-    let many: Vec<_> = (0..context::DRAFT_CARDS_MOST + 3)
-        .map(|n| common::added(&format!("card number {n}"), Doer::Person))
-        .collect();
-    let mut m = maker_with(common::settings(), &many);
-    m.begin("x");
-    let (system, _, _, _) = m.run_of(&format!("draft-{}", many.len()));
-    assert!(system.contains("(3 more)"));
-    assert!(system.contains("none known") || system.contains("the person: anything"));
+    let instructions_with = |count: usize| {
+        let many: Vec<_> = (0..count)
+            .map(|n| common::added(&format!("card number {n}"), Doer::Person))
+            .collect();
+        let mut m = maker_with(common::settings(), &many);
+        m.begin("x");
+        let (system, _, _, _) = m.run_of(&format!("draft-{}", many.len()));
+        system
+    };
+    let over = instructions_with(context::DRAFT_CARDS_MOST + 3);
+    assert!(over.contains("(3 more)"));
+    assert!(over.contains("none known") || over.contains("the person: anything"));
+    let exact = instructions_with(context::DRAFT_CARDS_MOST);
+    assert!(!exact.contains("(0 more)"), "{exact}");
+    assert!(exact.contains("none known") || exact.contains("the person: anything"));
 }
 
 #[test]

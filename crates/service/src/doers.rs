@@ -65,9 +65,9 @@ impl Record {
         let mut standing = Standing::default();
         for (d, held, accepted) in &self.cards {
             if *d == who {
-                standing.given += 1;
-                standing.load += usize::from(*held);
-                standing.accepted += usize::from(*accepted);
+                standing.given = standing.given.saturating_add(1);
+                standing.load = standing.load.saturating_add(usize::from(*held));
+                standing.accepted = standing.accepted.saturating_add(usize::from(*accepted));
             }
         }
         standing
@@ -157,7 +157,10 @@ fn reason(best: &DoerInfo, ranked: &[(DoerInfo, Standing)], strategy: Strategy) 
         Strategy::Random(_) => format!("picked at random from the {n} who can"),
         Strategy::Best if n == 1 => String::from("the only one who can"),
         Strategy::Best => {
-            let (_, why) = compare((&ranked[0].0, ranked[0].1), (&ranked[1].0, ranked[1].1));
+            let (_, why) = match (ranked.first(), ranked.get(1)) {
+                (Some(first), Some(second)) => compare((&first.0, first.1), (&second.0, second.1)),
+                _ => (Ordering::Equal, Criterion::Tie),
+            };
             match why {
                 Criterion::Cost => format!("cheapest of the {n} who can"),
                 Criterion::Free => {
@@ -220,9 +223,14 @@ pub fn choose(
     let at = match strategy {
         Strategy::Best => 0,
         // The length is a count of doers, far below u64's range.
-        Strategy::Random(seed) => (mix(seed) % passed.len() as u64) as usize,
+        Strategy::Random(seed) => mix(seed)
+            .checked_rem(passed.len() as u64)
+            .map_or(0, |at| at as usize),
     };
-    let reason = reason(&passed[at].0, &passed, strategy);
+    let reason = match passed.get(at) {
+        Some((best, _)) => reason(best, &passed, strategy),
+        None => String::from("no doer is known"),
+    };
     // Best's reason compares the first two, which is the best against the
     // runner-up; a random pick's reason does not compare.
     let (chosen, _) = passed.remove(at);
