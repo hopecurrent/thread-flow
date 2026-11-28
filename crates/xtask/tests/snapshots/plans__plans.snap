@@ -7,6 +7,8 @@ $ cargo xtask build --plan
    npm --prefix app ci --ignore-scripts
 == build tasks
    cargo build -p thread-flow
+== build cli
+   cargo build -p thread-flow-cli
 == build rubric
    cargo build -p thread-flow-rubric
 == build core
@@ -31,6 +33,8 @@ $ cargo xtask test --plan
    no tests of its own here
 == test tasks
    cargo test -p thread-flow --all-targets
+== test cli
+   cargo test -p thread-flow-cli --all-targets
 == test rubric
    cargo test -p thread-flow-rubric --all-targets
 == test core

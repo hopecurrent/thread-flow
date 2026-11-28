@@ -1,0 +1,32 @@
+# thread-flow-cli: the command line of `specs/02-command-line-program.md`:
+# reading a command line, running it against a store, and the program that
+# does both. It depends on the task crate for now; the rename of the rest
+# (`design/decisions/0009-parts-are-named-for-what-they-answer.md`) moves the
+# task model to `domain`.
+[package]
+name = "thread-flow-cli"
+description = "thread-flow's command line: reading a command, running it, and the program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "thread_flow_cli"
+
+[[bin]]
+name = "thread-flow-cli"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+thread-flow.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+rstest.workspace = true
+serde.workspace = true
+serde_json.workspace = true

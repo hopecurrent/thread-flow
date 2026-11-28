@@ -4338,6 +4338,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "thread-flow-cli"
+version = "0.0.3"
+dependencies = [
+ "insta",
+ "rstest",
+ "serde",
+ "serde_json",
+ "thread-flow",
+]
+
+[[package]]
 name = "thread-flow-core"
 version = "0.0.3"
 dependencies = [

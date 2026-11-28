@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! thread-flow's command-line program
 //! (`specs/02-command-line-program.md`). It is the wiring only: it hands the
-//! command line to [`thread_flow::command::read`], opens the store, reads the
-//! clock, hands the command to [`thread_flow::run::run`], prints, and ends.
+//! command line to [`thread_flow_cli::command::read`], opens the store, reads the
+//! clock, hands the command to [`thread_flow_cli::run::run`], prints, and ends.
 //!
 //! One run, in order:
 //!
@@ -14,12 +14,12 @@
 //!    process's own, and only `read` decides whether to read it.
 //! 2. When `read` gives an error, the program prints `thread-flow: ` and the
 //!    message as one line on standard error, and ends with exit status 2.
-//! 3. For [`thread_flow::command::Asked::Help`] it prints
-//!    [`thread_flow::command::HELP`] and a line break to standard output,
+//! 3. For [`thread_flow_cli::command::Asked::Help`] it prints
+//!    [`thread_flow_cli::command::HELP`] and a line break to standard output,
 //!    and ends with exit status 0. For
-//!    [`thread_flow::command::Asked::Version`] it prints
-//!    [`thread_flow::command::VERSION`] the same way. Neither opens a store.
-//! 4. For [`thread_flow::command::Asked::Run`] it opens the SQLite store at
+//!    [`thread_flow_cli::command::Asked::Version`] it prints
+//!    [`thread_flow_cli::command::VERSION`] the same way. Neither opens a store.
+//! 4. For [`thread_flow_cli::command::Asked::Run`] it opens the SQLite store at
 //!    the path ([`thread_flow::store::sqlite::SqliteStore::open`]), which
 //!    makes the file when the path names none. SQLite reads `:memory:` as
 //!    a store kept in memory and a path that starts with `file:` as a URI,
@@ -27,12 +27,12 @@
 //!    path that starts with `:` or with `file:` goes to the store with `./`
 //!    in front, which names the file of that name in the current folder;
 //!    every other path goes as given. When the store does not open, the
-//!    failure is [`thread_flow::run::did_not_open`] with the path as the
+//!    failure is [`thread_flow_cli::run::did_not_open`] with the path as the
 //!    command line gave it, without the `./`. Otherwise it calls `run` with
 //!    the caller and the system's clock.
 //! 5. For a failure, from the open or from `run`, it prints `thread-flow: `
 //!    and the failure's message as one line on standard error, and ends with
-//!    the failure's status ([`thread_flow::run::Failed::status`]).
+//!    the failure's status ([`thread_flow_cli::run::Failed::status`]).
 //! 6. For what `run` gives to print, it prints the output and a line break
 //!    to standard output, or nothing at all when the output is empty. It
 //!    prints the note, when there is one, as `thread-flow: ` and the note on
@@ -50,10 +50,10 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::SystemTime;
 
-use thread_flow::command::{Asked, Command, HELP, VERSION, read};
 use thread_flow::entry::Writer;
-use thread_flow::run::{Failed, did_not_open, run};
 use thread_flow::store::sqlite::SqliteStore;
+use thread_flow_cli::command::{Asked, Command, HELP, VERSION, read};
+use thread_flow_cli::run::{Failed, did_not_open, run};
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();

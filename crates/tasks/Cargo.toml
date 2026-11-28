@@ -1,18 +1,14 @@
-# thread-flow: the task model of specs/01-tasks.md, and the command-line
-# program of specs/02-command-line-program.md. The tooling around it is
-# 
+# thread-flow: the task model of specs/01-tasks.md. The command line moved
+# to `thread-flow-cli` in `crates/cli`; the rest of this crate follows
+# `design/decisions/0009-parts-are-named-for-what-they-answer.md`.
 [package]
 name = "thread-flow"
-description = "thread-flow's task model and its command-line program"
+description = "thread-flow's task model"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-
-[[bin]]
-name = "thread-flow-cli"
-path = "src/main.rs"
 
 [lints]
 workspace = true

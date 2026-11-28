@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Tests of `thread_flow::command::read`: one command line read by steps 1 to
+//! Tests of `thread_flow_cli::command::read`: one command line read by steps 1 to
 //! 7 of `CLI-order` (`specs/02-command-line-program.md`, sections 2.2 and
 //! 2.3): help, version, the options, the subcommand, the subcommand's own
 //! arguments, the store and the caller, and standard input.
@@ -7,11 +7,11 @@
 use std::ffi::OsString;
 use std::io::{self, Cursor, Read};
 
-use thread_flow::command::{Asked, Command, DEFAULT_LIMIT, HELP, VERSION, read};
 use thread_flow::commitment::{Move, Party, Terms, What};
 use thread_flow::entry::{Change, Writer};
 use thread_flow::graph::{Edge, TaskId};
 use thread_flow::task::{Doer, DoneWhen};
+use thread_flow_cli::command::{Asked, Command, DEFAULT_LIMIT, HELP, VERSION, read};
 
 const OPTION_TAIL: &str = " is not an option; the options are --store, --as, --doer, --when, --limit, --help and --version; put -- before a text that starts with a dash";
 const SUBCOMMAND_TAIL: &str = " is not a subcommand; the subcommands are add, link, promise, decline, release, withdraw, accept, reject, counter, done, show, next, usage and help";

@@ -133,10 +133,10 @@
 use std::ffi::OsString;
 use std::io::Read;
 
-use crate::commitment::{BadWhat, Move, Party, Terms, WHAT_MAX_BYTES, What};
-use crate::entry::{Change, Writer};
-use crate::graph::{Edge, TaskId};
-use crate::task::{Doer, DoneWhen};
+use thread_flow::commitment::{BadWhat, Move, Party, Terms, WHAT_MAX_BYTES, What};
+use thread_flow::entry::{Change, Writer};
+use thread_flow::graph::{Edge, TaskId};
+use thread_flow::task::{Doer, DoneWhen};
 
 /// The value options, each with the word its missing value is named by.
 const VALUE_OPTIONS: [(&str, &str); 5] = [
@@ -355,15 +355,15 @@ pub enum Asked {
 ///
 /// - `add WHAT` is [`Command::Write`] with a [`Change::Add`]: terms that
 ///   hold the text and no time; the mark of `--when`, and
-///   [`crate::task::DoneWhen::Person`] without that option; the doer of
+///   [`thread_flow::task::DoneWhen::Person`] without that option; the doer of
 ///   `--doer`, and [`Doer::Person`] without that option. A `--doer` of
 ///   `person` is [`Doer::Person`], and any other name is [`Doer::Character`]
 ///   with that name as its model.
 /// - `link N part-of M` and `link N waits-on M` are a [`Change::Link`] from
 ///   N to M.
 /// - `promise N`, `decline N`, and `release N` are a [`Change::Make`] by
-///   [`crate::commitment::Party::Performer`]; `withdraw N`, `accept N`, and
-///   `reject N` are one by [`crate::commitment::Party::Requester`].
+///   [`thread_flow::commitment::Party::Performer`]; `withdraw N`, `accept N`, and
+///   `reject N` are one by [`thread_flow::commitment::Party::Requester`].
 /// - `counter N WHAT` is a [`Change::Counter`] whose offer holds the text
 ///   and no time.
 /// - `done N RESULT` is a [`Change::ReportDone`].
