@@ -6,14 +6,14 @@
 
 use crate::sessions::rfc3339;
 use std::time::SystemTime;
-use thread_flow::commitment::{Move, Party, State, Terms, What};
-use thread_flow::derived::{by_priority, cost, ready, waiting};
-use thread_flow::entry::{Change, Entry, Writer, apply, replay};
-use thread_flow::graph::{Edge, Graph, TaskId};
-use thread_flow::needs::{Need, asked, need, needs};
-use thread_flow::scripts::{BadScript, Script, ScriptKind, Scripts};
-use thread_flow::task::{Doer, DoneWhen, Needs};
-use thread_flow::usage::Usage;
+use thread_flow_domain::commitment::{Move, Party, State, Terms, What};
+use thread_flow_domain::derived::{by_priority, cost, ready, waiting};
+use thread_flow_domain::entry::{Change, Entry, Writer, apply, replay};
+use thread_flow_domain::graph::{Edge, Graph, TaskId};
+use thread_flow_domain::needs::{Need, asked, need, needs};
+use thread_flow_domain::scripts::{BadScript, Script, ScriptKind, Scripts};
+use thread_flow_domain::task::{Doer, DoneWhen, Needs};
+use thread_flow_domain::usage::Usage;
 use thread_flow_ports::Store;
 use thread_flow_ports::{DoerId, DoerInfo};
 use thread_flow_protocol::{
@@ -1188,7 +1188,7 @@ fn cost_view(usage: &Usage) -> CostView {
 /// from the sum the command-line program reads too.
 #[must_use]
 pub fn spend(entries: &[Entry], now: SystemTime) -> SpendView {
-    let spend = thread_flow::spend::of(entries, now);
+    let spend = thread_flow_domain::spend::of(entries, now);
     SpendView {
         keys: spend
             .keys

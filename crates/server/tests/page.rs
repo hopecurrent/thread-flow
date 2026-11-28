@@ -3,9 +3,9 @@
 //! a screen. Every
 //! screen is built by hand from its public fields.
 
-use thread_flow::commitment::State;
-use thread_flow::graph::TaskId;
-use thread_flow::needs::Need;
+use thread_flow_domain::commitment::State;
+use thread_flow_domain::graph::TaskId;
+use thread_flow_domain::needs::Need;
 use thread_flow_server::page::{at, escape, notice, page, path};
 use thread_flow_server::screen::{
     At, Card, Decision, Line, Main, Move, Moves, Note, Screen, Step, Tile,

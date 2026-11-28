@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use thread_flow::usage::ModelUse;
+use thread_flow_domain::usage::ModelUse;
 
 /// The largest line of a session's file, in bytes, LF included; a file a
 /// run reads or writes is held to half of it. A file larger than fits is

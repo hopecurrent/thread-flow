@@ -18,7 +18,7 @@ name = "thread-flow-hub"
 path = "src/main.rs"
 
 [dependencies]
-thread-flow.workspace = true
+thread-flow-domain.workspace = true
 thread-flow-core.workspace = true
 thread-flow-protocol.workspace = true
 thread-flow-channels.workspace = true

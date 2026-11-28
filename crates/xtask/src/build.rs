@@ -12,7 +12,7 @@ const BUNDLE_CONFIG: &str = "src-tauri/tauri.bundle.conf.json";
 /// The parts, in the order they build.
 pub const PARTS: [&str; 14] = [
     "packages",
-    "tasks",
+    "domain",
     "cli",
     "server",
     "rubric",
@@ -42,7 +42,7 @@ pub fn test(args: &[String]) -> Result<(), Failed> {
 fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
     match (testing, part) {
         (false, "packages") => Some(vec!["npm", "--prefix", "app", "ci", "--ignore-scripts"]),
-        (false, "tasks") => Some(vec!["cargo", "build", "-p", "thread-flow"]),
+        (false, "domain") => Some(vec!["cargo", "build", "-p", "thread-flow-domain"]),
         (false, "cli") => Some(vec!["cargo", "build", "-p", "thread-flow-cli"]),
         (false, "server") => Some(vec!["cargo", "build", "-p", "thread-flow-server"]),
         (false, "rubric") => Some(vec!["cargo", "build", "-p", "thread-flow-rubric"]),
@@ -68,7 +68,13 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
             "--config",
             BUNDLE_CONFIG,
         ]),
-        (true, "tasks") => Some(vec!["cargo", "test", "-p", "thread-flow", "--all-targets"]),
+        (true, "domain") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-domain",
+            "--all-targets",
+        ]),
         (true, "cli") => Some(vec![
             "cargo",
             "test",

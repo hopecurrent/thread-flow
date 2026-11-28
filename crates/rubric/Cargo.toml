@@ -18,7 +18,7 @@ name = "rubric"
 workspace = true
 
 [dependencies]
-thread-flow.workspace = true
+thread-flow-domain.workspace = true
 thread-flow-ports.workspace = true
 schemars.workspace = true
 serde.workspace = true

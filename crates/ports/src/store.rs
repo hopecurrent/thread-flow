@@ -4,8 +4,8 @@
 
 use std::io;
 
-use thread_flow::entry::Entry;
-use thread_flow::resource::{Kind, Resource};
+use thread_flow_domain::entry::Entry;
+use thread_flow_domain::resource::{Kind, Resource};
 
 /// Where entries are kept. A store only ever adds; it checks nothing about
 /// what an entry changes.

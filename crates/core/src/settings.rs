@@ -9,8 +9,8 @@ use crate::probe::ProviderProbe;
 use crate::resources::{CharacterSpec, ProviderProfile, ProviderQuirks, Registry};
 use crate::roles::Role;
 use std::time::SystemTime;
-use thread_flow::resource::Source;
 use thread_flow_channels::{Mail, MailAccount, MailKind};
+use thread_flow_domain::resource::Source;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Tool;
 use thread_flow_protocol::{

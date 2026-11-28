@@ -3,11 +3,11 @@
 
 use std::time::{Duration, SystemTime};
 
-use thread_flow::commitment::{Move, NotAllowed, Party, State, Terms, What};
-use thread_flow::entry::{Change, Entry, Refused, Writer, apply, replay};
-use thread_flow::graph::{BadEdge, Edge, Graph, TaskId};
-use thread_flow::task::{Doer, DoneWhen, NotFree, Sort, Task};
-use thread_flow::usage::{MicroUsd, ModelUse, Priced, Usage};
+use thread_flow_domain::commitment::{Move, NotAllowed, Party, State, Terms, What};
+use thread_flow_domain::entry::{Change, Entry, Refused, Writer, apply, replay};
+use thread_flow_domain::graph::{BadEdge, Edge, Graph, TaskId};
+use thread_flow_domain::task::{Doer, DoneWhen, NotFree, Sort, Task};
+use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced, Usage};
 
 mod h {
     use super::*;
@@ -418,10 +418,10 @@ fn replay_counts_the_first_entry_as_place_0() {
 
 #[test]
 fn a_finding_is_a_record_about_a_task_and_changes_nothing_else() {
-    use thread_flow::commitment::{Terms, What};
-    use thread_flow::entry::{Change, apply};
-    use thread_flow::graph::{Graph, TaskId};
-    use thread_flow::task::{Doer, DoneWhen};
+    use thread_flow_domain::commitment::{Terms, What};
+    use thread_flow_domain::entry::{Change, apply};
+    use thread_flow_domain::graph::{Graph, TaskId};
+    use thread_flow_domain::task::{Doer, DoneWhen};
     let mut graph = Graph::new();
     let add = Change::Add {
         terms: Terms {

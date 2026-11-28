@@ -11,7 +11,7 @@ use replay::{text, tool};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use thread_flow::usage::{MicroUsd, ModelUse, Priced, Usage};
+use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced, Usage};
 use thread_flow_ports::host::{Ending, HostError, Outcome, Question, Tool};
 use thread_flow_program::inner::fake::Step;
 use thread_flow_program::inner::{Edges, Loop, LoopRequest, Ran, Stop};

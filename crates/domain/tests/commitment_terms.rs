@@ -10,7 +10,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 mod common;
 
 use common::{accepted, terms};
-use thread_flow::commitment::{BadWhat, Commitment, Move, NotAllowed, Party, State, Terms, What};
+use thread_flow_domain::commitment::{
+    BadWhat, Commitment, Move, NotAllowed, Party, State, Terms, What,
+};
 
 fn countered() -> Commitment {
     let mut c = Commitment::request(terms("paint the fence"));

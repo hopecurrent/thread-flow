@@ -18,7 +18,7 @@ name = "thread_flow_server"
 workspace = true
 
 [dependencies]
-thread-flow.workspace = true
+thread-flow-domain.workspace = true
 thread-flow-ports.workspace = true
 
 [dev-dependencies]

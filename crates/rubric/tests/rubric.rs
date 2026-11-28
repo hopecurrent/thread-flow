@@ -10,7 +10,7 @@
 use std::io;
 
 use rubric::{Catalog, Pillar, Refused, Template, WEIGHT_MOST, load};
-use thread_flow::entry::Entry;
+use thread_flow_domain::entry::Entry;
 use thread_flow_persistence::{MemoryStore, Request};
 use thread_flow_ports::Store;
 

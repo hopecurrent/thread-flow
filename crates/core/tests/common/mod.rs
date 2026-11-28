@@ -16,11 +16,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
-use thread_flow::commitment::{Move, Party, Terms, What};
-use thread_flow::entry::{Change, Entry, Writer};
-use thread_flow::graph::{Edge, TaskId};
-use thread_flow::resource::{Kind, Resource};
-use thread_flow::task::{Doer, DoneWhen};
 use thread_flow_core::core::{Core, Event, Ports, Settings};
 use thread_flow_core::fakes::{
     FakeBanty, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
@@ -29,6 +24,11 @@ use thread_flow_core::fakes::{FakeMail, FakeProbe};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::resources::{ProviderProfile, Registry};
 use thread_flow_core::runs::run_id;
+use thread_flow_domain::commitment::{Move, Party, Terms, What};
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::{Edge, TaskId};
+use thread_flow_domain::resource::{Kind, Resource};
+use thread_flow_domain::task::{Doer, DoneWhen};
 use thread_flow_persistence::{MemoryStore, Request};
 use thread_flow_ports::Store;
 use thread_flow_ports::host::{Ending, FromHost, Model, Outcome, Question, ToHost, Tool};

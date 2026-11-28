@@ -3,8 +3,8 @@
 //! with a reason.
 
 use std::cmp::Ordering;
-use thread_flow::graph::Graph;
-use thread_flow::task::Doer;
+use thread_flow_domain::graph::Graph;
+use thread_flow_domain::task::Doer;
 use thread_flow_ports::{DoerId, DoerInfo};
 
 /// How the one is bound from those who passed.
@@ -39,7 +39,7 @@ impl Record {
             .into_iter()
             .filter_map(|id| graph.task(id))
             .filter(|task| {
-                task.commitment().state() != thread_flow::commitment::State::Draft
+                task.commitment().state() != thread_flow_domain::commitment::State::Draft
                     && task.doer() != &Doer::Nobody
             })
             .map(|task| {
@@ -47,7 +47,7 @@ impl Record {
                 (
                     task.doer().clone(),
                     !state.is_ended(),
-                    state == thread_flow::commitment::State::Accepted,
+                    state == thread_flow_domain::commitment::State::Accepted,
                 )
             })
             .collect();
@@ -231,5 +231,73 @@ pub fn choose(
         reason,
         others: passed.into_iter().map(|(d, _)| d).collect(),
         filtered,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Record;
+    use std::time::UNIX_EPOCH;
+    use thread_flow_domain::commitment::{Move, Party, Terms, What};
+    use thread_flow_domain::entry::{Change, Entry, Writer, replay};
+    use thread_flow_domain::graph::TaskId;
+    use thread_flow_domain::task::{Doer, DoneWhen};
+
+    fn what(text: &str) -> What {
+        What::new(text).expect("a short what")
+    }
+
+    fn terms(text: &str) -> Terms {
+        Terms {
+            what: what(text),
+            by: None,
+        }
+    }
+
+    fn entry(change: Change) -> Entry {
+        Entry {
+            writer: Writer::Person,
+            at: UNIX_EPOCH,
+            change,
+        }
+    }
+
+    #[test]
+    fn a_graph_records_held_and_accepted_cards_and_leaves_drafts_out() {
+        let a = Doer::Character {
+            model: String::from("a"),
+        };
+        let add = |text: &str, doer: &Doer| Change::Add {
+            terms: terms(text),
+            done_when: DoneWhen::Person,
+            doer: doer.clone(),
+        };
+        let make = |n: u64, by, mv| Change::Make {
+            task: TaskId::numbered(n),
+            by,
+            mv,
+        };
+        let entries = vec![
+            entry(Change::Draft {
+                terms: terms("a draft"),
+                done_when: DoneWhen::Person,
+                doer: a.clone(),
+            }),
+            entry(add("a holds", &a)),
+            entry(make(1, Party::Performer, Move::Promise)),
+            entry(add("a is accepted", &a)),
+            entry(make(2, Party::Performer, Move::Promise)),
+            entry(Change::ReportDone {
+                task: TaskId::numbered(2),
+                result: what("ok"),
+            }),
+            entry(make(2, Party::Requester, Move::Accept)),
+        ];
+        let graph = replay(&entries).expect("the entries apply");
+        let record = Record::from_graph(&graph);
+        assert_eq!(
+            record.cards,
+            vec![(a.clone(), true, false), (a, false, true)]
+        );
     }
 }

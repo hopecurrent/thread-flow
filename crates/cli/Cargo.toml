@@ -23,7 +23,7 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-thread-flow.workspace = true
+thread-flow-domain.workspace = true
 thread-flow-ports.workspace = true
 thread-flow-persistence.workspace = true
 

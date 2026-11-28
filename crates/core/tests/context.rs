@@ -10,14 +10,14 @@ use common::{
     waits,
 };
 use serde_json::{Value, json};
-use thread_flow::commitment::{Move, Party};
-use thread_flow::entry::{Entry, replay};
-use thread_flow::graph::{Graph, TaskId};
-use thread_flow::task::Doer;
 use thread_flow_core::context::{
     BYTES_PER_TOKEN, CONTEXT_BYTES, KEPT_LAST, LEFT_OUT, RULES, TOOL_RESULT_LINES, before_request,
     before_request_tokens, prompt, system,
 };
+use thread_flow_domain::commitment::{Move, Party};
+use thread_flow_domain::entry::{Entry, replay};
+use thread_flow_domain::graph::{Graph, TaskId};
+use thread_flow_domain::task::Doer;
 
 fn graph(entries: &[Entry]) -> Graph {
     replay(entries).expect("the test's entries apply")

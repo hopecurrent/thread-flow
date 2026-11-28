@@ -38,7 +38,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use thread_flow::usage::ModelUse;
+use thread_flow_domain::usage::ModelUse;
 use thread_flow_ports::host::{Ending, Model, Outcome, Question, Tool};
 use tokio::sync::Notify;
 

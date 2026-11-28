@@ -9,13 +9,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::shape::{Migrated, migrate};
 use rusqlite::{Connection, params};
 
-use thread_flow::commitment::{Move, Party, Terms, What};
-use thread_flow::entry::{Change, Entry, Writer};
-use thread_flow::graph::{Edge, TaskId};
-use thread_flow::resource::{Kind, Resource, Source};
-use thread_flow::scripts::Scripts;
-use thread_flow::task::{Doer, DoneWhen, Needs, Sort};
-use thread_flow::usage::ModelUse;
+use thread_flow_domain::commitment::{Move, Party, Terms, What};
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::{Edge, TaskId};
+use thread_flow_domain::resource::{Kind, Resource, Source};
+use thread_flow_domain::scripts::Scripts;
+use thread_flow_domain::task::{Doer, DoneWhen, Needs, Sort};
+use thread_flow_domain::usage::ModelUse;
 use thread_flow_ports::Store;
 
 /// A store in one SQLite database file.

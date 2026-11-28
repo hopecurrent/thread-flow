@@ -2,7 +2,7 @@
 //! A commitment's states and moves (`src/commitment.rs`), against the table in
 //!
 
-use thread_flow::commitment::{Move, NotAllowed, Party, State};
+use thread_flow_domain::commitment::{Move, NotAllowed, Party, State};
 
 const STATES: [State; 8] = [
     State::Requested,

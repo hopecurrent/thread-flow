@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What the screen shows: the place, the main view, the list at the side, and the moves.
 
-use thread_flow::commitment::{Move as Cm, Party, State, Terms, What};
-use thread_flow::entry::Writer;
-use thread_flow::graph::{Edge, Graph, TaskId};
-use thread_flow::needs::Need;
-use thread_flow::task::{Doer, DoneWhen, Task};
+use thread_flow_domain::commitment::{Move as Cm, Party, State, Terms, What};
+use thread_flow_domain::entry::Writer;
+use thread_flow_domain::graph::{Edge, Graph, TaskId};
+use thread_flow_domain::needs::Need;
+use thread_flow_domain::task::{Doer, DoneWhen, Task};
 use thread_flow_server::screen::{
     At, Card, Decision, Line, Main, Move, Moves, Note, Screen, Step, THEN_MOST, Tile, WORKING_MOST,
     screen,

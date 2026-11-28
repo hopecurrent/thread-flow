@@ -4326,25 +4326,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "thread-flow"
-version = "0.0.3"
-dependencies = [
- "insta",
- "proptest",
- "rstest",
- "serde",
- "serde_json",
- "thread-flow-persistence",
- "thread-flow-ports",
-]
-
-[[package]]
 name = "thread-flow-channels"
 version = "0.0.3"
 dependencies = [
  "serde",
  "serde_json",
- "thread-flow",
+ "thread-flow-domain",
 ]
 
 [[package]]
@@ -4355,7 +4342,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "thread-flow",
+ "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
 ]
@@ -4373,12 +4360,25 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "thread-flow",
  "thread-flow-channels",
+ "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
  "thread-flow-protocol",
  "thread-flow-testkit",
+]
+
+[[package]]
+name = "thread-flow-domain"
+version = "0.0.3"
+dependencies = [
+ "insta",
+ "proptest",
+ "rstest",
+ "serde",
+ "serde_json",
+ "thread-flow-persistence",
+ "thread-flow-ports",
 ]
 
 [[package]]
@@ -4388,7 +4388,7 @@ dependencies = [
  "insta",
  "rstest",
  "rusqlite",
- "thread-flow",
+ "thread-flow-domain",
  "thread-flow-ports",
 ]
 
@@ -4398,7 +4398,7 @@ version = "0.0.3"
 dependencies = [
  "serde",
  "serde_json",
- "thread-flow",
+ "thread-flow-domain",
  "thread-flow-protocol",
 ]
 
@@ -4422,9 +4422,9 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "thread-flow",
  "thread-flow-channels",
  "thread-flow-core",
+ "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
  "thread-flow-protocol",
@@ -4457,7 +4457,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "thread-flow",
+ "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
  "toml 1.2.3+spec-1.1.0",
@@ -4468,7 +4468,7 @@ dependencies = [
 name = "thread-flow-server"
 version = "0.0.3"
 dependencies = [
- "thread-flow",
+ "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
 ]
@@ -4482,8 +4482,8 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
- "thread-flow",
  "thread-flow-core",
+ "thread-flow-domain",
  "thread-flow-ports",
  "thread-flow-program",
  "thread-flow-protocol",
@@ -4499,8 +4499,8 @@ version = "0.0.3"
 dependencies = [
  "serde",
  "serde_json",
- "thread-flow",
  "thread-flow-core",
+ "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
 ]

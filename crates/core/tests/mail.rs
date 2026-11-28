@@ -7,7 +7,6 @@ mod common;
 
 use common::{kit_with, kit_with_doers, settings};
 use std::time::SystemTime;
-use thread_flow::resource::Kind;
 use thread_flow_channels::{Draft, Mail, MailAccount, MailKind, Message, Thread};
 use thread_flow_core::core::Settings;
 use thread_flow_core::fakes::FakeDoers;
@@ -15,6 +14,7 @@ use thread_flow_core::permissions::Permissions;
 use thread_flow_core::resources::Registry;
 use thread_flow_core::runs;
 use thread_flow_core::runs::run_id;
+use thread_flow_domain::resource::Kind;
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost, Tool};

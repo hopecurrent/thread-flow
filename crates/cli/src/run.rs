@@ -17,7 +17,7 @@
 //!   `withdraw`, `accept`, `reject`, `counter`, or `done`. A
 //!   [`Change::Counter`] is `counter`, a [`Change::ReportDone`] is `done`,
 //!   and a [`Change::Make`] is the name of its move, with
-//!   [`thread_flow::commitment::Move::ReportDone`] as `done`.
+//!   [`thread_flow_domain::commitment::Move::ReportDone`] as `done`.
 //! - A **text** (a task's text, an offer, a result) and a **name** (a
 //!   doer's, a requester's, a caller's) print on one line, in the output
 //!   and in every message: a backslash as `\\`; a line break, a tab, and a
@@ -67,10 +67,10 @@
 //! - **A plain move that is a counter** ([`Refused::NoTerms`]), which only a
 //!   stored entry can hold: `task 3 cannot take a counter as a plain move`.
 //! - **A plain move that is a report**, a [`Change::Make`] whose move is
-//!   [`thread_flow::commitment::Move::ReportDone`]:
+//!   [`thread_flow_domain::commitment::Move::ReportDone`]:
 //!   `task 3 cannot take a report as a plain move`. This file refuses it
 //!   itself, wherever it would apply a change, a stored entry's or the
-//!   command's own, because [`thread_flow::entry::apply`] lets it through. A task
+//!   command's own, because [`thread_flow_domain::entry::apply`] lets it through. A task
 //!   the graph does not have comes before this reason, and so does
 //!   `CLI-who` for the command's own change.
 //! - **A hand-over that is not allowed** ([`Refused::NotFree`]), which only
@@ -83,12 +83,12 @@ use std::io;
 use std::time::SystemTime;
 
 use crate::command::Command;
-use thread_flow::commitment::{Move, NotAllowed, Party, State};
-use thread_flow::derived;
-use thread_flow::entry::{Change, Entry, Refused, Writer, apply};
-use thread_flow::graph::{BadEdge, Edge, Graph, TaskId};
-use thread_flow::task::{Doer, DoneWhen, NotFree};
-use thread_flow::usage::Usage;
+use thread_flow_domain::commitment::{Move, NotAllowed, Party, State};
+use thread_flow_domain::derived;
+use thread_flow_domain::entry::{Change, Entry, Refused, Writer, apply};
+use thread_flow_domain::graph::{BadEdge, Edge, Graph, TaskId};
+use thread_flow_domain::task::{Doer, DoneWhen, NotFree};
+use thread_flow_domain::usage::Usage;
 use thread_flow_ports::Store;
 
 /// What a run that worked prints.
@@ -151,7 +151,7 @@ pub fn did_not_open(path: &str, why: &io::Error) -> Failed {
 /// `the store failed: REASON; tell the person`, where REASON is the error as
 /// its `Display` prints it, printed as a reason. It then builds the graph: starting from a graph
 /// with no task, it applies each entry's change in order
-/// ([`thread_flow::entry::apply`]). A change that does not apply is
+/// ([`thread_flow_domain::entry::apply`]). A change that does not apply is
 /// [`Failed::Store`] with `entry 12 of the store does not apply: REASON; no
 /// run can work until someone repairs the store; tell the person`. The
 /// entry's number is its place in the store, counted from 0. REASON is the
@@ -167,7 +167,7 @@ pub fn did_not_open(path: &str, why: &io::Error) -> Failed {
 /// 2. The change is a doer's move, and the caller's name is not the name of
 ///    the task's doer, byte for byte: [`Failed::Refused`] with the message
 ///    of `CLI-who`. The doer's moves are a [`Change::Make`] by
-///    [`thread_flow::commitment::Party::Performer`], a [`Change::Counter`], and a
+///    [`thread_flow_domain::commitment::Party::Performer`], a [`Change::Counter`], and a
 ///    [`Change::ReportDone`]. Every other change may come from any caller.
 /// 3. The change does not apply to the graph: [`Failed::Refused`] with that
 ///    refusal's message.
@@ -206,8 +206,8 @@ pub fn did_not_open(path: &str, why: &io::Error) -> Failed {
 /// ```
 ///
 /// The requester is the writer of the entry whose add made the task. The
-/// level is [`thread_flow::derived::level`], and `ready` is `yes` or `no` by
-/// [`thread_flow::derived::ready`]. The `offer` line is there only while the
+/// level is [`thread_flow_domain::derived::level`], and `ready` is `yes` or `no` by
+/// [`thread_flow_domain::derived::ready`]. The `offer` line is there only while the
 /// state is `countered`, with the offer's text. The `result` line is there
 /// only when the task has a result. A `part of` line stands for each larger
 /// task up to the top, the nearest first, with that task's number and text.
@@ -218,7 +218,7 @@ pub fn did_not_open(path: &str, why: &io::Error) -> Failed {
 /// the same form.
 ///
 /// **[`Command::Next`]** adds nothing to the store. Its lines are the ready
-/// tasks in the order of [`thread_flow::derived::by_priority`], each as
+/// tasks in the order of [`thread_flow_domain::derived::by_priority`], each as
 /// `3 promised haiku: TEXT`: the number, the state, the doer, a colon, and
 /// the text. With a doer, only that doer's tasks count. The output holds the
 /// first `limit` lines. The note is:
@@ -748,7 +748,7 @@ fn writer_name(writer: &Writer) -> String {
 /// cost with its parts; or `nothing was spent` when no model request was
 /// recorded.
 fn usage_lines(entries: &[Entry], built: &Built, now: SystemTime) -> String {
-    let spend = thread_flow::spend::of(entries, now);
+    let spend = thread_flow_domain::spend::of(entries, now);
     if spend.is_empty() {
         return String::from("nothing was spent");
     }

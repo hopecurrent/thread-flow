@@ -6,10 +6,10 @@
 
 use crate::cards;
 use serde_json::{Value, json};
-use thread_flow::commitment::State;
-use thread_flow::derived::level;
-use thread_flow::graph::{Graph, TaskId};
-use thread_flow::task::{Doer, Task};
+use thread_flow_domain::commitment::State;
+use thread_flow_domain::derived::level;
+use thread_flow_domain::graph::{Graph, TaskId};
+use thread_flow_domain::task::{Doer, Task};
 use thread_flow_ports::{DoerId, DoerInfo};
 use thread_flow_protocol::{LIMITS, LineWriter, LogLine};
 

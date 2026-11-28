@@ -10,12 +10,12 @@ use common::{
     added, at, by, character, character_writer, countered, drafted, lapsed, moved, part_of,
     priority, promised, reported, waits, what,
 };
-use thread_flow::commitment::{Move, Party, Terms};
-use thread_flow::entry::{Change, Entry, Writer};
-use thread_flow::graph::TaskId;
-use thread_flow::scripts::Scripts;
-use thread_flow::task::{Doer, Needs, Sort};
 use thread_flow_core::cards::{Session, card, history, load};
+use thread_flow_domain::commitment::{Move, Party, Terms};
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::TaskId;
+use thread_flow_domain::scripts::Scripts;
+use thread_flow_domain::task::{Doer, Needs, Sort};
 use thread_flow_protocol::{HistoryKind, HistoryLine, LIMITS, Who};
 
 fn id(n: u64) -> TaskId {

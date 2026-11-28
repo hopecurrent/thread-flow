@@ -50,9 +50,9 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::SystemTime;
 
-use thread_flow::entry::Writer;
 use thread_flow_cli::command::{Asked, Command, HELP, VERSION, read};
 use thread_flow_cli::run::{Failed, did_not_open, run};
+use thread_flow_domain::entry::Writer;
 use thread_flow_persistence::sqlite::SqliteStore;
 
 fn main() -> ExitCode {

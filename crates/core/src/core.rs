@@ -22,14 +22,14 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
-use thread_flow::commitment::{Move, Party, State, What};
-use thread_flow::derived::{by_priority, ready};
-use thread_flow::entry::{Change, Writer};
-use thread_flow::graph::TaskId;
-use thread_flow::scripts::Script;
-use thread_flow::task::Doer;
-use thread_flow::usage::ModelUse;
 use thread_flow_channels::{Draft, Mail, MailAccount};
+use thread_flow_domain::commitment::{Move, Party, State, What};
+use thread_flow_domain::derived::{by_priority, ready};
+use thread_flow_domain::entry::{Change, Writer};
+use thread_flow_domain::graph::TaskId;
+use thread_flow_domain::scripts::Script;
+use thread_flow_domain::task::Doer;
+use thread_flow_domain::usage::ModelUse;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,

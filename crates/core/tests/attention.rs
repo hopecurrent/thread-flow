@@ -10,15 +10,15 @@ use common::{
     reopened, reported, settings, waits,
 };
 use serde_json::{Value, json};
-use thread_flow::commitment::{Move, Party};
-use thread_flow::task::Doer;
 use thread_flow_core::runs::run_id;
+use thread_flow_domain::commitment::{Move, Party};
+use thread_flow_domain::task::Doer;
 use thread_flow_protocol::{
     AttentionKind, AttentionRow, Decision, DoerChoice, Intent, RunState, StateName, View, ViewRef,
 };
 
 /// What the list shows as wanting the person.
-fn rows(entries: &[thread_flow::entry::Entry]) -> Vec<AttentionRow> {
+fn rows(entries: &[thread_flow_domain::entry::Entry]) -> Vec<AttentionRow> {
     let mut kit = kit_over(settings(), entries);
     match kit.show(ViewRef::List).into_iter().next() {
         Some(View::List(list)) => list.attention.rows,
@@ -27,7 +27,7 @@ fn rows(entries: &[thread_flow::entry::Entry]) -> Vec<AttentionRow> {
 }
 
 /// The kinds of the rows, in the order the core gives them.
-fn kinds(entries: &[thread_flow::entry::Entry]) -> Vec<AttentionKind> {
+fn kinds(entries: &[thread_flow_domain::entry::Entry]) -> Vec<AttentionKind> {
     rows(entries).into_iter().map(|row| row.kind).collect()
 }
 

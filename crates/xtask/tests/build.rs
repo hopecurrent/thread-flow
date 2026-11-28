@@ -32,7 +32,7 @@ fn the_plan_names_every_part_in_order() {
         order(&text),
         [
             "packages",
-            "tasks",
+            "domain",
             "cli",
             "server",
             "rubric",

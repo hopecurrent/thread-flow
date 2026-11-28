@@ -14,10 +14,10 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use thread_flow::commitment::{Move, Party, Terms, What};
-use thread_flow::entry::{Change, Entry, Writer};
-use thread_flow::graph::{Edge, TaskId};
-use thread_flow::task::{Doer, DoneWhen};
+use thread_flow_domain::commitment::{Move, Party, Terms, What};
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::{Edge, TaskId};
+use thread_flow_domain::task::{Doer, DoneWhen};
 use thread_flow_persistence::shape::{COPIES_MOST, MIGRATIONS, Migrated, SHAPE, backup_of};
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::Store;

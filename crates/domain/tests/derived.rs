@@ -2,11 +2,11 @@
 //! What the code works out from the task graph: level, ready, waiting, and
 //! the order of work.
 
-use thread_flow::commitment::{Move, Party, Terms, What};
-use thread_flow::derived::{by_priority, cost, level, ready, waiting};
-use thread_flow::graph::{Edge, Graph, TaskId};
-use thread_flow::task::{Doer, DoneWhen, Task};
-use thread_flow::usage::{MicroUsd, Priced, Usage};
+use thread_flow_domain::commitment::{Move, Party, Terms, What};
+use thread_flow_domain::derived::{by_priority, cost, level, ready, waiting};
+use thread_flow_domain::graph::{Edge, Graph, TaskId};
+use thread_flow_domain::task::{Doer, DoneWhen, Task};
+use thread_flow_domain::usage::{MicroUsd, Priced, Usage};
 
 /// A graph of `n` tasks, every one requested, and their names in the order added.
 fn graph(n: usize) -> (Graph, Vec<TaskId>) {

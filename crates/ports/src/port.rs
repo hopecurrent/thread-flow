@@ -195,7 +195,7 @@ pub enum DoerId {
     Person,
     /// One of the person's characters, by its name and the model it runs.
     /// The name is what a card's doer and an entry's writer carry for the
-    /// character (`thread_flow::task::Doer::Character`), so the record finds it
+    /// character (`thread_flow_domain::task::Doer::Character`), so the record finds it
     /// by name.
     Character {
         /// The character's name, as the cards show it.
@@ -208,10 +208,10 @@ pub enum DoerId {
 impl DoerId {
     /// The doer a card holds when this one does it.
     #[must_use]
-    pub fn task_doer(&self) -> thread_flow::task::Doer {
+    pub fn task_doer(&self) -> thread_flow_domain::task::Doer {
         match self {
-            DoerId::Person => thread_flow::task::Doer::Person,
-            DoerId::Character { name, .. } => thread_flow::task::Doer::Character {
+            DoerId::Person => thread_flow_domain::task::Doer::Person,
+            DoerId::Character { name, .. } => thread_flow_domain::task::Doer::Character {
                 model: name.clone(),
             },
         }

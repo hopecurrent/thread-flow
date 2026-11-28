@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What the models cost, summed from the use entries (`src/spend.rs`).
 use std::time::{Duration, UNIX_EPOCH};
-use thread_flow::spend;
+use thread_flow_domain::spend;
 
 #[test]
 fn a_clock_in_the_first_days_of_1970_does_not_run_below_the_epoch() {

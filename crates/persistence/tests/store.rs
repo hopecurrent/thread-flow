@@ -12,8 +12,8 @@ mod contract;
 use std::time::UNIX_EPOCH;
 
 use std::io;
-use thread_flow::entry::{Change, Entry, Writer};
-use thread_flow::graph::TaskId;
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::TaskId;
 
 use thread_flow_persistence::{MemoryStore, Request};
 use thread_flow_ports::Store;

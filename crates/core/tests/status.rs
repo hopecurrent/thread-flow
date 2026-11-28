@@ -5,13 +5,13 @@
 mod common;
 
 use common::{added, drafted, kit_over, moved, settings};
-use thread_flow::commitment::{Move, Party};
-use thread_flow::entry::Change;
-use thread_flow::graph::TaskId;
-use thread_flow::task::Doer;
+use thread_flow_domain::commitment::{Move, Party};
+use thread_flow_domain::entry::Change;
+use thread_flow_domain::graph::TaskId;
+use thread_flow_domain::task::Doer;
 use thread_flow_protocol::{Status, View, ViewRef};
 
-fn statuses(entries: &[thread_flow::entry::Entry]) -> Vec<(u64, Status)> {
+fn statuses(entries: &[thread_flow_domain::entry::Entry]) -> Vec<(u64, Status)> {
     let mut kit = kit_over(settings(), entries);
     match kit.show(ViewRef::Status).as_slice() {
         [View::Status(view)] => view.cards.iter().map(|c| (c.number, c.status)).collect(),
@@ -22,7 +22,7 @@ fn statuses(entries: &[thread_flow::entry::Entry]) -> Vec<(u64, Status)> {
 #[test]
 fn each_card_gets_its_status_and_the_open_come_before_the_ended() {
     let drop = common::by(
-        thread_flow::entry::Writer::Person,
+        thread_flow_domain::entry::Writer::Person,
         Change::Drop {
             task: TaskId::numbered(3),
         },
@@ -57,7 +57,7 @@ fn with_no_card_the_status_view_is_empty() {
 #[test]
 fn a_card_after_a_draft_keeps_its_own_requester() {
     let characters = common::added_by(
-        thread_flow::entry::Writer::Character(String::from(common::CHARACTER)),
+        thread_flow_domain::entry::Writer::Character(String::from(common::CHARACTER)),
         "the character's question",
         Doer::Person,
     );

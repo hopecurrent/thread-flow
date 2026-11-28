@@ -9,12 +9,12 @@ use std::cell::RefCell;
 use std::io;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use thread_flow::commitment::{Move, Party, State, Terms, What};
-use thread_flow::entry::{Change, Entry, Writer};
-use thread_flow::graph::{Edge, TaskId};
-use thread_flow::task::{Doer, DoneWhen};
 use thread_flow_cli::command::Command;
 use thread_flow_cli::run::{Failed, Printed, did_not_open, run};
+use thread_flow_domain::commitment::{Move, Party, State, Terms, What};
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::{Edge, TaskId};
+use thread_flow_domain::task::{Doer, DoneWhen};
 use thread_flow_persistence::{MemoryStore, Request};
 use thread_flow_ports::Store;
 
@@ -717,7 +717,7 @@ fn cli_error_wording_no_such_task_for_a_change_of_each_other_kind() {
         },
         Change::SortAs {
             task: id(3),
-            sort: thread_flow::task::Sort::Concrete,
+            sort: thread_flow_domain::task::Sort::Concrete,
         },
         Change::Spend { task: id(3), ms: 5 },
     ];

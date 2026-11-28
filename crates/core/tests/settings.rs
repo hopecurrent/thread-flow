@@ -5,10 +5,10 @@
 mod common;
 
 use std::sync::{Arc, Mutex};
-use thread_flow::resource::Kind;
 use thread_flow_core::core::{Event, Settings};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::resources::{CharacterTemplate, Registry};
+use thread_flow_domain::resource::Kind;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::{ToHost, Tool};
 use thread_flow_protocol::{
@@ -113,7 +113,7 @@ fn add_provider_writes_the_resource_and_the_view_lists_it() {
         .resource(Kind::Provider, "mine")
         .expect("the provider")
         .expect("the provider row");
-    assert_eq!(kept.source, thread_flow::resource::Source::User);
+    assert_eq!(kept.source, thread_flow_domain::resource::Source::User);
 }
 
 #[test]

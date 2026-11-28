@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-use thread_flow::usage::ModelUse;
+use thread_flow_domain::usage::ModelUse;
 use thread_flow_ports::host::{Ending, HostError, Outcome, Question, Tool};
 use thread_flow_program::inner::fake::Step;
 use thread_flow_program::inner::{Edges, Loop, LoopRequest, Stop};

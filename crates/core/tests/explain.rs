@@ -10,13 +10,13 @@ use common::{
 };
 use serde_json::{Value, json};
 use std::path::Path;
-use thread_flow::entry::{Change, Writer};
-use thread_flow::graph::TaskId;
-use thread_flow::task::Needs;
 use thread_flow_core::context::{explain_prompt, explain_system};
 use thread_flow_core::core::{EXPLAIN_REQUESTS_MOST, EXPLAINS_MOST};
 use thread_flow_core::runs::{RunName, card_of, explain_id, explain_of, parse_run, run_id};
 use thread_flow_core::sessions::{self, EXPLANATION};
+use thread_flow_domain::entry::{Change, Writer};
+use thread_flow_domain::graph::TaskId;
+use thread_flow_domain::task::Needs;
 use thread_flow_ports::Clock;
 use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost};
 use thread_flow_protocol::{DoerChoice, ErrorKind, Intent, LIMITS, LineWriter, View};
@@ -438,8 +438,8 @@ fn the_prompt_holds_the_card_its_brief_needs_state_doer_and_neighbours() {
     let t = |n: u64| TaskId::numbered(n);
     let entries = vec![
         added("Run the gathering", character()),
-        added("Book the hall", thread_flow::task::Doer::Person),
-        added("Send invitations", thread_flow::task::Doer::Nobody),
+        added("Book the hall", thread_flow_domain::task::Doer::Person),
+        added("Send invitations", thread_flow_domain::task::Doer::Nobody),
         part_of(1, 0),
         part_of(2, 0),
         waits(2, 1),
@@ -522,7 +522,7 @@ fn the_prompt_carries_the_end_of_the_session_and_never_the_persons_name() {
 
 #[test]
 fn the_prompt_for_a_card_the_graph_lacks_is_empty() {
-    let board = thread_flow::graph::Graph::new();
+    let board = thread_flow_domain::graph::Graph::new();
     assert_eq!(explain_prompt(&board, TaskId::numbered(3), &[]), "");
 }
 

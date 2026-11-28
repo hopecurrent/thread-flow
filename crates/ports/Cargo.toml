@@ -18,7 +18,7 @@ name = "thread_flow_ports"
 workspace = true
 
 [dependencies]
-thread-flow.workspace = true
+thread-flow-domain.workspace = true
 thread-flow-protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true

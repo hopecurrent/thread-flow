@@ -10,12 +10,12 @@ use common::{
 };
 use rstest::rstest;
 use std::time::{Duration, SystemTime};
-use thread_flow::entry::{Change, Entry, Writer};
-use thread_flow::graph::TaskId;
-use thread_flow::task::Doer;
-use thread_flow::usage::{MicroUsd, ModelUse, Priced, Usage};
 use thread_flow_core::cards::spend;
 use thread_flow_core::runs::{draft_id, explain_id, run_id};
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::TaskId;
+use thread_flow_domain::task::Doer;
+use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced, Usage};
 use thread_flow_ports::host::FromHost;
 use thread_flow_protocol::{
     CharacterSpend, CostView, DoerChoice, Intent, KeySpend, Part, SpendView, View, ViewRef,

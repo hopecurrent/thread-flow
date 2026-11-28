@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A task and its commitment.
 
-use thread_flow::commitment::{Move, NotAllowed, Party, State, Terms, What};
-use thread_flow::task::{Doer, DoneWhen, NotFree, Sort, Task};
+use thread_flow_domain::commitment::{Move, NotAllowed, Party, State, Terms, What};
+use thread_flow_domain::task::{Doer, DoneWhen, NotFree, Sort, Task};
 
 fn what(text: &str) -> What {
     What::new(text).expect("a short what")

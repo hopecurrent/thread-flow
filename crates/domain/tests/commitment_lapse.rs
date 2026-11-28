@@ -5,7 +5,7 @@
 mod common;
 
 use common::{accepted, terms};
-use thread_flow::commitment::{Commitment, Move, NotAllowed, Party, State};
+use thread_flow_domain::commitment::{Commitment, Move, NotAllowed, Party, State};
 
 const NOT_ENDED: [State; 4] = [
     State::Requested,

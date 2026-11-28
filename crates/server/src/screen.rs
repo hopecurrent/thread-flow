@@ -8,12 +8,12 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use thread_flow::commitment::State;
-use thread_flow::derived::{by_priority, ready};
-use thread_flow::entry::Writer;
-use thread_flow::graph::{Graph, TaskId};
-use thread_flow::needs::{Need, need, needs, shown};
-use thread_flow::task::{Doer, Task};
+use thread_flow_domain::commitment::State;
+use thread_flow_domain::derived::{by_priority, ready};
+use thread_flow_domain::entry::Writer;
+use thread_flow_domain::graph::{Graph, TaskId};
+use thread_flow_domain::needs::{Need, need, needs, shown};
+use thread_flow_domain::task::{Doer, Task};
 
 /// The largest count of lines in [`Screen::then`].
 pub const THEN_MOST: usize = 5;
@@ -105,7 +105,7 @@ pub struct Card {
     pub doer: String,
     /// For [`Need::Accept`], the task's result, when it has one. For
     /// [`Need::Counter`], the what of the terms offered
-    /// ([`thread_flow::commitment::Commitment::offer`]). For [`Need::Answer`],
+    /// ([`thread_flow_domain::commitment::Commitment::offer`]). For [`Need::Answer`],
     /// none.
     pub detail: Option<String>,
     /// The whats of the larger tasks it belongs to, from the top down, the
@@ -114,7 +114,7 @@ pub struct Card {
     /// The whats of the tasks that wait on it: every task, in the order
     /// added, whose commitment has not ended and from which a path of
     /// *waits on* edges leads to this task. They are the tasks that
-    /// [`thread_flow::derived::waiting`] counts.
+    /// [`thread_flow_domain::derived::waiting`] counts.
     pub waiters: Vec<String>,
 }
 
@@ -131,7 +131,7 @@ pub struct Tile {
     pub doer: String,
     /// How many of its parts have not ended.
     pub parts: usize,
-    /// What the person owes it, if anything ([`thread_flow::needs::need`]).
+    /// What the person owes it, if anything ([`thread_flow_domain::needs::need`]).
     pub need: Option<Need>,
 }
 
@@ -210,8 +210,8 @@ pub struct Screen {
 }
 
 /// What the screen shows at the place `at`. `asked` says who asked for each
-/// task ([`thread_flow::needs::asked`]). Below, *the needs* are
-/// [`thread_flow::needs::needs`] of the graph, and *the first top task* is the
+/// task ([`thread_flow_domain::needs::asked`]). Below, *the needs* are
+/// [`thread_flow_domain::needs::needs`] of the graph, and *the first top task* is the
 /// first task added that is part of no other.
 ///
 /// # The place
@@ -235,13 +235,13 @@ pub struct Screen {
 ///
 /// - At [`At::Start`]: [`Main::Empty`].
 /// - In the pass: the cards of the needs at the places
-///   [`thread_flow::needs::shown`] gives for the task's place, in order;
+///   [`thread_flow_domain::needs::shown`] gives for the task's place, in order;
 ///   `current` is the task's place among those cards; `pending` is the
 ///   pending answer.
 /// - In the levels, the person does not search. *The tasks shown* of a set of tasks are the ones whose
 ///   commitment has not ended, in this order: first the ones among the
 ///   needs, in the needs' order; then the others that can go on, in the
-///   order of [`thread_flow::derived::by_priority`]; then the ones that cannot,
+///   order of [`thread_flow_domain::derived::by_priority`]; then the ones that cannot,
 ///   in the order added.
 /// - `list` holds the tasks shown of the parts of the task's larger task,
 ///   or, for a task that is part of no other, the tasks shown of every
@@ -257,7 +257,7 @@ pub struct Screen {
 ///   of the needs.
 /// - `working` holds every task whose commitment has not ended and that is
 ///   not among the needs: first the ones that can go on, in the order of
-///   [`thread_flow::derived::by_priority`], each with [`Note::Doer`]; then the
+///   [`thread_flow_domain::derived::by_priority`], each with [`Note::Doer`]; then the
 ///   ones that cannot, in the order added, each with [`Note::Waits`].
 /// - `then` keeps its first [`THEN_MOST`] lines and `working` its first
 ///   [`WORKING_MOST`]; `then_more` and `working_more` count the lines left

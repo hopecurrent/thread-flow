@@ -8,13 +8,13 @@
 )]
 
 use std::time::{Duration, UNIX_EPOCH};
-use thread_flow::commitment::{Terms, What};
-use thread_flow::entry::{Change, Entry, Writer, apply};
-use thread_flow::graph::{Graph, TaskId};
-use thread_flow::scripts::{
+use thread_flow_domain::commitment::{Terms, What};
+use thread_flow_domain::entry::{Change, Entry, Writer, apply};
+use thread_flow_domain::graph::{Graph, TaskId};
+use thread_flow_domain::scripts::{
     BadScript, NAME_BYTES, SCRIPTS_MOST, Script, ScriptKind, Scripts, WORD_BYTES, WORDS_MOST,
 };
-use thread_flow::task::{Doer, DoneWhen, Task};
+use thread_flow_domain::task::{Doer, DoneWhen, Task};
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::Store;
 

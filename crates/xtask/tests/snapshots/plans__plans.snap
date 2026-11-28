@@ -5,8 +5,8 @@ expression: said
 $ cargo xtask build --plan
 == build packages
    npm --prefix app ci --ignore-scripts
-== build tasks
-   cargo build -p thread-flow
+== build domain
+   cargo build -p thread-flow-domain
 == build cli
    cargo build -p thread-flow-cli
 == build server
@@ -43,8 +43,8 @@ $ cargo xtask build --plan shell
 $ cargo xtask test --plan
 == test packages
    no tests of its own here
-== test tasks
-   cargo test -p thread-flow --all-targets
+== test domain
+   cargo test -p thread-flow-domain --all-targets
 == test cli
    cargo test -p thread-flow-cli --all-targets
 == test server

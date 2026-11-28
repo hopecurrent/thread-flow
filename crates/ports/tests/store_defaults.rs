@@ -4,8 +4,8 @@
 
 use std::io;
 
-use thread_flow::entry::Entry;
-use thread_flow::resource::Kind;
+use thread_flow_domain::entry::Entry;
+use thread_flow_domain::resource::Kind;
 use thread_flow_ports::Store;
 
 /// A store that keeps entries only, and takes every default the trait gives.

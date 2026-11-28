@@ -3,11 +3,11 @@
 
 use std::time::SystemTime;
 
-use thread_flow::commitment::{Move, Party, Terms, What};
-use thread_flow::entry::{Change, Entry, Writer};
-use thread_flow::graph::{Edge, Graph, TaskId};
-use thread_flow::needs::{Need, SHOWN_MOST, asked, need, needs, shown, tied};
-use thread_flow::task::{Doer, DoneWhen, Sort, Task};
+use thread_flow_domain::commitment::{Move, Party, Terms, What};
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::{Edge, Graph, TaskId};
+use thread_flow_domain::needs::{Need, SHOWN_MOST, asked, need, needs, shown, tied};
+use thread_flow_domain::task::{Doer, DoneWhen, Sort, Task};
 
 fn what(text: &str) -> What {
     What::new(text).expect("a short what")

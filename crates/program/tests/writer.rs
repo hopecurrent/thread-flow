@@ -5,8 +5,8 @@
 
 use std::io;
 use std::time::UNIX_EPOCH;
-use thread_flow::entry::{Change, Entry, Writer as LogWriter};
-use thread_flow::graph::TaskId;
+use thread_flow_domain::entry::{Change, Entry, Writer as LogWriter};
+use thread_flow_domain::graph::TaskId;
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Store;
 use thread_flow_program::writer::Writer;

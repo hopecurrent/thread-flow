@@ -17,7 +17,7 @@ use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
-use thread_flow::{
+use thread_flow_domain::{
     commitment::{Move, Party, Terms, What},
     entry::{Change, Entry, Writer},
     graph::{Edge, TaskId},

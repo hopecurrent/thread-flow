@@ -11,11 +11,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// Where the program reads a provider's key or address variable.
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 use std::time::{Duration, SystemTime};
-use thread_flow::resource::Source;
 use thread_flow_core::resources::{
     BOOTSTRAP, CharacterTemplate, ProviderProfile, ProviderTest, Registry,
 };
 use thread_flow_core::roles::Role;
+use thread_flow_domain::resource::Source;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
 

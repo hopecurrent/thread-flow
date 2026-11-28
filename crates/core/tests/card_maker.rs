@@ -10,9 +10,6 @@ mod support;
 use common::{DATA, FOLDER, SharedStore, assistant_entry, message_entry, ready, user_entry};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use thread_flow::entry::{Change, Writer};
-use thread_flow::graph::{Edge, TaskId};
-use thread_flow::task::Doer;
 use thread_flow_core::context;
 use thread_flow_core::core::{Core, DRAFT_REQUESTS_MOST, DRAFTS_MOST, Event, Ports, Settings};
 use thread_flow_core::drafts::{self, Fields};
@@ -22,6 +19,9 @@ use thread_flow_core::fakes::{
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::runs::{RunName, card_of, draft_id, draft_of, explain_of, parse_run, run_id};
 use thread_flow_core::sessions;
+use thread_flow_domain::entry::{Change, Writer};
+use thread_flow_domain::graph::{Edge, TaskId};
+use thread_flow_domain::task::Doer;
 use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost, Tool};
 use thread_flow_ports::{DoerId, DoerInfo, Files};
 use thread_flow_protocol::{
@@ -75,7 +75,7 @@ fn the_doers() -> FakeDoers {
     ])
 }
 
-fn maker_with(settings: Settings, entries: &[thread_flow::entry::Entry]) -> Maker {
+fn maker_with(settings: Settings, entries: &[thread_flow_domain::entry::Entry]) -> Maker {
     let store = SharedStore::holding(entries);
     let files = MemoryFiles::new();
     let host = RecordingHost::new();
@@ -747,8 +747,8 @@ fn agreeing_a_draft_gives_the_picked_doer_then_asks_and_the_card_is_requested() 
             },
             Change::Make {
                 task: id,
-                by: thread_flow::commitment::Party::Requester,
-                mv: thread_flow::commitment::Move::Ask
+                by: thread_flow_domain::commitment::Party::Requester,
+                mv: thread_flow_domain::commitment::Move::Ask
             },
         ]
     );
@@ -1743,8 +1743,8 @@ fn the_instructions_say_how_to_make_a_card_and_hold_the_open_cards_and_the_doers
         common::added("Old thing", Doer::Person),
         common::moved(
             1,
-            thread_flow::commitment::Party::Requester,
-            thread_flow::commitment::Move::Withdraw,
+            thread_flow_domain::commitment::Party::Requester,
+            thread_flow_domain::commitment::Move::Withdraw,
         ),
         common::drafted("Another draft", Doer::Nobody),
     ];
@@ -1808,7 +1808,7 @@ fn the_instructions_count_the_open_cards_they_leave_out() {
 
 #[test]
 fn the_instructions_with_no_doer_and_no_card_say_none() {
-    let graph = thread_flow::graph::Graph::new();
+    let graph = thread_flow_domain::graph::Graph::new();
     let text = context::draft_system(&graph, TaskId::numbered(0), &[]);
     assert!(text.contains("The open cards: none"));
     assert!(text.contains("none known"));
@@ -1818,7 +1818,7 @@ fn the_instructions_with_no_doer_and_no_card_say_none() {
 
 #[test]
 fn a_draft_changes_nothing_when_the_card_is_missing_from_the_graph() {
-    let graph = thread_flow::graph::Graph::new();
+    let graph = thread_flow_domain::graph::Graph::new();
     let out = drafts::changes(
         &graph,
         TaskId::numbered(0),
@@ -2102,7 +2102,7 @@ fn agreeing_a_draft_with_parts_writes_the_parent_and_a_card_for_each_part() {
             matches!(
                 change,
                 Change::Link {
-                    kind: thread_flow::graph::Edge::PartOf,
+                    kind: thread_flow_domain::graph::Edge::PartOf,
                     ..
                 }
             )
@@ -2115,7 +2115,7 @@ fn agreeing_a_draft_with_parts_writes_the_parent_and_a_card_for_each_part() {
             matches!(
                 change,
                 Change::Link {
-                    kind: thread_flow::graph::Edge::WaitsOn,
+                    kind: thread_flow_domain::graph::Edge::WaitsOn,
                     ..
                 }
             )

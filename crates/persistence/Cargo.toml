@@ -18,7 +18,7 @@ name = "thread_flow_persistence"
 workspace = true
 
 [dependencies]
-thread-flow.workspace = true
+thread-flow-domain.workspace = true
 thread-flow-ports.workspace = true
 rusqlite.workspace = true
 

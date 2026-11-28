@@ -4,7 +4,7 @@
 
 use proptest::prelude::*;
 use rstest::rstest;
-use thread_flow::usage::{BadUse, MicroUsd, ModelUse, Priced, Usage};
+use thread_flow_domain::usage::{BadUse, MicroUsd, ModelUse, Priced, Usage};
 
 fn full(n: u64) -> Usage {
     Usage {

@@ -2,9 +2,9 @@
 //! The task graph: its tasks, its two kinds of edge, and the edges it
 //! refuses.
 
-use thread_flow::commitment::{Terms, What};
-use thread_flow::graph::{BadEdge, Edge, Graph, TaskId};
-use thread_flow::task::{Doer, DoneWhen, Task};
+use thread_flow_domain::commitment::{Terms, What};
+use thread_flow_domain::graph::{BadEdge, Edge, Graph, TaskId};
+use thread_flow_domain::task::{Doer, DoneWhen, Task};
 
 fn task(what: &str) -> Task {
     let terms = Terms {

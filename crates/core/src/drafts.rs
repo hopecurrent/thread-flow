@@ -6,10 +6,10 @@
 
 use crate::doers::{self, Record, Strategy, Suggestion};
 use serde::{Deserialize, Serialize};
-use thread_flow::commitment::What;
-use thread_flow::entry::{Change, apply};
-use thread_flow::graph::{Edge, Graph, TaskId};
-use thread_flow::task::{Doer, Needs};
+use thread_flow_domain::commitment::What;
+use thread_flow_domain::entry::{Change, apply};
+use thread_flow_domain::graph::{Edge, Graph, TaskId};
+use thread_flow_domain::task::{Doer, Needs};
 use thread_flow_ports::{DoerId, DoerInfo};
 use thread_flow_protocol::{
     DoerPick, DoerSuggestion, DraftView, FilteredDoer, LIMITS, PartDraft, Who, cut,
@@ -380,7 +380,7 @@ pub fn changes(graph: &Graph, id: TaskId, fields: &Fields) -> Result<Vec<Change>
             format!(
                 "the need {:?} is empty, longer than {} bytes, holds a control character, or comes twice",
                 bad.0,
-                thread_flow::task::NEED_BYTES
+                thread_flow_domain::task::NEED_BYTES
             )
         })?;
         out.push(Change::Needs { task: id, needs });

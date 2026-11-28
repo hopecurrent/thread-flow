@@ -4,7 +4,7 @@
 //! Read only for now; sending comes later.
 
 use serde::{Deserialize, Serialize};
-use thread_flow::resource::{check_id, check_name};
+use thread_flow_domain::resource::{check_id, check_name};
 
 /// The longest mailbox address or participant.
 pub const ADDRESS_BYTES: usize = 320;

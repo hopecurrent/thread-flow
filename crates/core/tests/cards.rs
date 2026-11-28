@@ -16,13 +16,13 @@ use common::{
 };
 use rstest::rstest;
 use std::time::Duration;
-use thread_flow::commitment::{Move, Party, State};
-use thread_flow::entry::{Change, Entry, Writer};
-use thread_flow::graph::{Edge, TaskId};
-use thread_flow::task::{Doer, DoneWhen};
 use thread_flow_core::cards::{
     Board, Session, act, actions, add, card, list, load, new_view, report, state_name, write,
 };
+use thread_flow_domain::commitment::{Move, Party, State};
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::{Edge, TaskId};
+use thread_flow_domain::task::{Doer, DoneWhen};
 use thread_flow_protocol::{
     Action, ActionKind, AttentionView, CardLink, CardView, DoerChoice, ErrorKind, HistoryKind,
     HistoryLine, LIMITS, LineWriter, ListView, LogLine, Owed, Proposal, Readiness, Reporting,
@@ -766,7 +766,7 @@ fn task_refused_write_adds_no_entry_for_a_change_that_does_not_apply() {
 fn write_leaves_the_graph_as_it_was_when_the_store_refuses_the_entry() {
     let mut graph = load(&FullStore).expect("it reads as empty").graph;
     let change = Change::Add {
-        terms: thread_flow::commitment::Terms {
+        terms: thread_flow_domain::commitment::Terms {
             what: what("a"),
             by: None,
         },
@@ -816,7 +816,7 @@ fn task_new_add_writes_one_add_by_the_person_at_the_time_given() {
             writer: Writer::Person,
             at: now,
             change: Change::Add {
-                terms: thread_flow::commitment::Terms {
+                terms: thread_flow_domain::commitment::Terms {
                     what: what("call bob"),
                     by: None
                 },

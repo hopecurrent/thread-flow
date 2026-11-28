@@ -17,7 +17,7 @@ use std::io;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use thread_flow::usage::ModelUse;
+use thread_flow_domain::usage::ModelUse;
 use thread_flow_ports::ModelHost;
 use thread_flow_ports::host::{FromHost, Outcome, Question, ToHost};
 use tokio::sync::oneshot;

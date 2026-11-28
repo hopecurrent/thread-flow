@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Choosing a doer: filter, score, bind.
 
-use std::time::SystemTime;
-use thread_flow::commitment::{Move, Party, Terms, What};
-use thread_flow::entry::{Change, Entry, Writer, replay};
-use thread_flow::graph::TaskId;
-use thread_flow::task::{Doer, DoneWhen};
 use thread_flow_core::doers::{Record, Strategy, choose};
 use thread_flow_ports::{DoerId, DoerInfo};
 
@@ -310,73 +305,4 @@ fn random_with_one_who_passed_picks_it_and_keeps_the_others_in_score_order() {
         let costs: Vec<f64> = s.others.iter().map(|d| d.cost).collect();
         assert!(costs.windows(2).all(|w| w[0] <= w[1]));
     });
-}
-
-fn entry(change: Change) -> Entry {
-    Entry {
-        writer: Writer::Person,
-        at: SystemTime::UNIX_EPOCH,
-        change,
-    }
-}
-
-fn terms(text: &str) -> Terms {
-    Terms {
-        what: What::new(text).expect("a what"),
-        by: None,
-    }
-}
-
-#[test]
-fn the_record_of_a_graph_counts_what_each_doer_holds_and_was_accepted() {
-    let character_doer = Doer::Character {
-        model: String::from("a"),
-    };
-    let add = |text: &str, doer: &Doer| Change::Add {
-        terms: terms(text),
-        done_when: DoneWhen::Person,
-        doer: doer.clone(),
-    };
-    let make = |n: u64, by, mv| Change::Make {
-        task: TaskId::numbered(n),
-        by,
-        mv,
-    };
-    let entries = vec![
-        entry(add("held", &character_doer)),
-        entry(add("done", &character_doer)),
-        entry(make(1, Party::Performer, Move::Promise)),
-        entry(Change::ReportDone {
-            task: TaskId::numbered(1),
-            result: What::new("ok").expect("a what"),
-        }),
-        entry(make(1, Party::Requester, Move::Accept)),
-        entry(Change::Draft {
-            terms: terms("draft"),
-            done_when: DoneWhen::Person,
-            doer: character_doer.clone(),
-        }),
-        entry(Change::Draft {
-            terms: terms("nobody's"),
-            done_when: DoneWhen::Person,
-            doer: Doer::Nobody,
-        }),
-    ];
-    let graph = replay(&entries).expect("the entries apply");
-    let record = Record::from_graph(&graph);
-    let a = character("a", &["x"], true, 1.0);
-    let b = character("b", &["x"], true, 1.0);
-    // a holds one card, was accepted once, and was given two; b has none.
-    let s = best(&["x"], &[a.clone(), b.clone()], &record);
-    assert_eq!(chosen(&s), "b");
-    let record_a_accepted = record_of(&[(&a, false, true)]);
-    let s = best(&["x"], &[a.clone(), b], &record_a_accepted);
-    assert_eq!(chosen(&s), "a", "an accepted card counts for a");
-    assert_eq!(
-        s.reason,
-        "its cards are accepted most often of the 2 who can, and free now"
-    );
-    // Load shows: with a holding one and equal otherwise, b leads; so a lone a is not preferred.
-    let s = best(&["x"], &[a], &record);
-    assert_eq!(chosen(&s), "a");
 }

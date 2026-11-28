@@ -18,6 +18,6 @@ name = "thread_flow_channels"
 workspace = true
 
 [dependencies]
-thread-flow.workspace = true
+thread-flow-domain.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -4,13 +4,13 @@
 
 mod common;
 
-use thread_flow::task::NEED_BYTES;
 use thread_flow_core::core::Core;
 use thread_flow_core::doer_sources::{
     BadModel, CHARACTER_CAPABILITIES, CODE_CAPABILITY, CharacterDoers, CharacterModel, PersonDoers,
 };
 use thread_flow_core::fakes::FakeDoers;
 use thread_flow_core::runs::CHARACTERS_MOST;
+use thread_flow_domain::task::NEED_BYTES;
 use thread_flow_ports::{DoerId, DoerInfo, DoerSource, Slots};
 
 const ROOM: Slots = Slots {
@@ -160,7 +160,7 @@ fn a_model_with_a_bad_price_or_no_name_is_refused() {
 
 #[test]
 fn the_doer_id_names_the_doer_a_card_holds() {
-    use thread_flow::task::Doer;
+    use thread_flow_domain::task::Doer;
     assert_eq!(DoerId::Person.task_doer(), Doer::Person);
     let id = DoerId::Character {
         name: String::from("character"),

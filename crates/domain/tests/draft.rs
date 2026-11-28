@@ -3,10 +3,10 @@
 //! drop.
 
 use std::time::{Duration, UNIX_EPOCH};
-use thread_flow::commitment::{Move, Party, State, Terms, What};
-use thread_flow::entry::{Change, Entry, Writer, apply, replay};
-use thread_flow::graph::{Graph, TaskId};
-use thread_flow::task::{BadNeed, Doer, DoneWhen, NEED_BYTES, Needs, Task};
+use thread_flow_domain::commitment::{Move, Party, State, Terms, What};
+use thread_flow_domain::entry::{Change, Entry, Writer, apply, replay};
+use thread_flow_domain::graph::{Graph, TaskId};
+use thread_flow_domain::task::{BadNeed, Doer, DoneWhen, NEED_BYTES, Needs, Task};
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::Store;
 
@@ -361,7 +361,7 @@ fn task_retitle_is_refused_once_the_draft_is_asked_for_and_changes_nothing() {
     let refused = apply(&mut graph, &retitle(0, "b")).expect_err("refused");
     assert_eq!(
         refused,
-        thread_flow::entry::Refused::NotDraft(thread_flow::commitment::NotDraft {
+        thread_flow_domain::entry::Refused::NotDraft(thread_flow_domain::commitment::NotDraft {
             state: State::Requested
         })
     );
@@ -389,7 +389,9 @@ fn task_retitle_of_an_unknown_task_is_refused() {
     let mut graph = Graph::new();
     assert_eq!(
         apply(&mut graph, &retitle(3, "b")),
-        Err(thread_flow::entry::Refused::Unknown(TaskId::numbered(3)))
+        Err(thread_flow_domain::entry::Refused::Unknown(
+            TaskId::numbered(3)
+        ))
     );
 }
 

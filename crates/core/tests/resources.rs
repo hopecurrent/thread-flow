@@ -5,12 +5,12 @@
 mod common;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use thread_flow::resource::{Kind, Resource, Source};
 use thread_flow_core::permissions::Permissions;
 use thread_flow_core::resources::{
     CharacterSpec, CharacterTemplate, ProviderProfile, Registry, RoleAssignments,
 };
 use thread_flow_core::roles::Role;
+use thread_flow_domain::resource::{Kind, Resource, Source};
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Slots;
 use thread_flow_ports::Store;
@@ -274,7 +274,7 @@ fn the_registry_lists_enabled_doers_and_names_their_model() {
 #[test]
 fn a_resource_body_over_the_limit_is_refused_by_the_store() {
     let mut store = MemoryStore::new();
-    let body = vec![b'x'; thread_flow::resource::BODY_BYTES + 1];
+    let body = vec![b'x'; thread_flow_domain::resource::BODY_BYTES + 1];
     let resource = Resource {
         kind: Kind::Provider,
         id: String::from("big"),
