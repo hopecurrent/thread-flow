@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Cards (`src/cards.rs`): the board replayed from the store, the list, one
 //! card opened, the new-card form, and the person's writes, each checked
-//! against the graph before its entry is added (`specs/01-tasks.md`).
+//! against the graph before its entry is added (`specs/01-domain.md`).
 #![allow(
     clippy::let_underscore_must_use,
     reason = "a test may drop a result it is not about, such as a cleanup's"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The program (`src/main.rs`, `specs/02-command-line-program.md`, section 4):
+//! The program (`src/main.rs`, `specs/02-cli.md`, section 4):
 //! each test runs the built program `thread-flow` as a new process, with the
 //! two variables set or cleared by the test itself and standard input given,
 //! and compares the whole of standard output, the whole of standard error, and
@@ -30,7 +30,7 @@ use thread_flow_ports::Store;
 /// The help of `CLI-help`: the fenced block that follows the requirement in
 /// the spec itself, taken at compile time.
 fn help_block() -> &'static str {
-    let spec = include_str!("../../../specs/02-command-line-program.md");
+    let spec = include_str!("../../../specs/02-cli.md");
     let from = spec.find("**`CLI-help`.**").expect("the requirement");
     let rest = &spec[from..];
     let open = rest.find("```text\n").expect("the block") + "```text\n".len();

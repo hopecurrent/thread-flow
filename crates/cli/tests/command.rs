@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Tests of `thread_flow_cli::command::read`: one command line read by steps 1 to
-//! 7 of `CLI-order` (`specs/02-command-line-program.md`, sections 2.2 and
+//! 7 of `CLI-order` (`specs/02-cli.md`, sections 2.2 and
 //! 2.3): help, version, the options, the subcommand, the subcommand's own
 //! arguments, the store and the caller, and standard input.
 
@@ -240,7 +240,7 @@ fn text_of(n: usize) -> String {
 
 #[test]
 fn cli_help_the_help_text_is_the_specs() {
-    let spec = include_str!("../../../specs/02-command-line-program.md");
+    let spec = include_str!("../../../specs/02-cli.md");
     let from = spec.find("**`CLI-help`.**").expect("the id is in the spec");
     let block = &spec[from..];
     let start = block.find("```text\n").expect("a block") + "```text\n".len();

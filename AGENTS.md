@@ -9,13 +9,19 @@ their own provider on the same runtime.
 
 | part | where | its job |
 |---|---|---|
-| task model | `crates/tasks` | tasks, their states, moves, links and entries, and the store; the `thread-flow-cli` program |
-| core | `crates/core` | the library each app links: rules, views, dispatch, runs, attention |
-| inference providers | `crates/inference-providers` | the wire to a model host: one call in, one turn out, a profile for each host as data, and no policy |
-| program | `crates/program` | the composition root, a library each app opens the core's door through, and the `thread-flow-hub` program |
+| domain | `crates/domain` | the records and what must always be true of them: tasks, moves, links, entries, needs, commitments, resources, usage. No IO. |
+| ports | `crates/ports` | one trait per outside thing, with the messages that cross it. No implementations. |
+| persistence | `crates/persistence` | the store port's two implementations, memory and SQLite, and the shape and migrations. |
+| service | `crates/service` | what the system does: intents, views, dispatch, attention, runs, drafts, calls, doers, scripts, permissions, search. |
+| channels | `crates/channels` | email as the first channel: mailbox accounts, threads, messages, and the mail port. |
+| inference | `crates/inference` | how one call becomes one turn: the wire, profiles, the catalog, and the reason a call failed. |
+| protocol | `crates/protocol` | what the screens and the server agree on: intents down, views up. The only part that generates TypeScript. |
+| server | `crates/server` | the process host, the data folder, the log, HTTP, the page, and the served screens; the `thread-flow-hub` binary. |
+| cli | `crates/cli` | the command line, its order and its exit status; the `thread-flow-cli` binary. |
+| testkit | `crates/testkit` | how the tests see the world. A dev-dependency, never in the shipped binary. |
 | rubric | `crates/rubric` | the undertaking's pillars, rules, roles, signals, schema, and catalog |
 | screens | `app/screens` | TypeScript screens that draw whole views, bundled by Vite |
-| shell | `app/src-tauri` | the Tauri 2 shell, which holds the device and links the core in its own process |
+| shell | `app/src-tauri` | the Tauri 2 shell, which holds the device and runs the server in its own process |
 
 `specs/` says what each part does and is the normative layer. `design/` explains the shape and why.
 `roadmap/` says what ships when. Keep those jobs separate.
@@ -23,15 +29,15 @@ their own provider on the same runtime.
 ## Build and check
 
 - `cargo xtask build [PART...]` builds; `cargo xtask test [PART...]` runs those parts' tests.
-- `cargo xtask live [--name N] [--port P] [--model M]` builds the hub and the screens and runs one
-  hub in the foreground, with its own port and data folder; `--plan` prints its command.
-- `cargo xtask app [--name N] [--model M]` builds and runs the Tauri shell with the core in its own
+- `cargo xtask live [--name N] [--port P] [--model M]` builds the server and the screens and runs one
+  server in the foreground, with its own port and data folder; `--plan` prints its command.
+- `cargo xtask app [--name N] [--model M]` builds and runs the Tauri shell with the server in its own
   process. `cargo xtask build shell` makes `thread-flow.app` under
   `target/debug/bundle/macos`; with `--dump`, each page the window draws goes to `DATA/dumps/`.
 - `cargo xtask keep-dump [--name N] DUMP FIXTURE` keeps a dump's view as a regression fixture of
   the screens, whose drawn HTML the screens' tests then keep.
-- `cargo xtask app --tape` and `cargo xtask live --tape` keep a tape of the core's edge in
-  `DATA/tapes/`, and `cargo xtask keep-tape [--name N] TAPE FIXTURE` keeps one for the program's
+- `cargo xtask app --tape` and `cargo xtask live --tape` keep a tape of the service's edge in
+  `DATA/tapes/`, and `cargo xtask keep-tape [--name N] TAPE FIXTURE` keeps one for the server's
   tests to replay.
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
 - `cargo xtask check` is the full run: lint, every test, coverage, the mutation check, and one JUnit
@@ -42,10 +48,10 @@ their own provider on the same runtime.
 
 Releases are 0.0.x. The workspace states the version the tree builds, and `cargo xtask release`
 tags it and starts the next version. A release works with or without `CHANGELOG.md`; when that file
-exists, its section must say what the release does to the store.
+exists, its section must say what the release does to persistence.
 
-A change to the store's shape adds one step to the end of `MIGRATIONS` in
-`crates/tasks/src/store/sqlite.rs`, never edits a released one. Thread Flow brings an older store
+A change to persistence's shape adds one step to the end of `MIGRATIONS` in
+`crates/persistence/src/shape.rs`, never edits a released one. Thread Flow brings an older store
 forward by itself when it opens it, after a copy; `cargo xtask migrate` does it ahead of time for
 every data folder on the desk.
 
@@ -62,7 +68,7 @@ every data folder on the desk.
 - **Traces.** A trace is for test, debug, and triage, never the only oracle. A trace line is a
   fixed `event` with known fields and the file and line of the code that wrote it (`wrote!`),
   never a sentence or a field a model chose; text of a person or a model goes only under
-  `verbose`. A test asserts the event stream and the effect (the store, the view, the file, the
+  `verbose`. A test asserts the event stream and the effect (persistence, the view, the file, the
   answer). The model never writes a trace; the composition root does.
 - **A red check is the next step.** A failing test, lint finding, or mutation survivor is work,
   not a reason to stop.

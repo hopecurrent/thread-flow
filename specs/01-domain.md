@@ -24,7 +24,7 @@ thread-flow stores no task as such. It stores every change in the order made, an
 records its writer and its time. Before a component answers a question about tasks, and before it checks a
 new change, it builds the tasks from every stored change. This doc states the rules
 that every component of thread-flow keeps when it reads or makes such a change. A component,
-such as the [command-line program](02-command-line-program.md), has its own specification.
+such as the [command-line program](02-cli.md), has its own specification.
 
 The stored changes, and nothing else, are the record: thread-flow works
 out a task's level, its readiness, and its place in the order, and never stores them.

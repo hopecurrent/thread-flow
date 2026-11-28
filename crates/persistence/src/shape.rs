@@ -2,7 +2,7 @@
 //! The store's shape: the schema, the migrations that bring an older store
 //! forward, and the copy kept before one runs. A new shape adds one step to
 //! the end of [`MIGRATIONS`]; a released step never changes
-//! (`specs/01-tasks.md`, `TASK-store-shape`).
+//! (`specs/01-domain.md`, `TASK-store-shape`).
 
 use std::io;
 use std::path::{Path, PathBuf};

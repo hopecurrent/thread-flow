@@ -3,7 +3,7 @@
 A task dispatcher with a Tauri 2 desktop app. A person asks for work, a character does it, and the
 person keeps the last word.
 
-> **In development.** Thread Flow is early and unreleased. It is version `0.0.x`, the store's shape
+> **In development.** Thread Flow is early and unreleased. It is version `0.0.x`, persistence's shape
 > still changes, and it has not been run end to end with a real model yet. Expect rough edges and
 > breaking changes. It is proprietary software; see `LICENSE`.
 
@@ -12,7 +12,7 @@ install.
 
 ## Opening the app
 
-The app is the Tauri shell in `app/src-tauri`, which links the core in its own process.
+The app is the Tauri shell in `app/src-tauri`, which runs the server in its own process.
 
 ```sh
 cargo xtask app            # build and run the app
@@ -31,7 +31,7 @@ To build a single self-contained binary with the screens inside it:
 cargo xtask build shell    # writes target/debug/bundle/macos/thread-flow.app
 ```
 
-To run just the hub (the core program with the screens) in the foreground instead of the window:
+To run just the server with the screens in the foreground instead of the window:
 
 ```sh
 cargo xtask live
@@ -47,8 +47,8 @@ Install these before the first build:
   Linux the usual Tauri system libraries (WebKitGTK and friends, see the Tauri prerequisites
   page).
 
-`cargo xtask build` builds the parts in order (`packages`, `tasks`, `rubric`, `core`, `program`,
-`screens`, `shell`). Name parts to build only those. `npm ci` in `app/` installs the frontend
+`cargo xtask build` builds the parts in order (`packages`, `domain`, `cli`, `server`, `rubric`, `protocol`, `inference`,
+`channels`, `ports`, `persistence`, `service`, `testkit`, `screens`, `shell`). Name parts to build only those. `npm ci` in `app/` installs the frontend
 dependencies.
 
 ## Checking and tooling

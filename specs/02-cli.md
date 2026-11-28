@@ -31,7 +31,7 @@ and its error messages have to hold everything a session needs.
 
 ## 1. Words
 
-Every word that the [specification of tasks](01-tasks.md), section 1, defines keeps its meaning here:
+Every word that the [specification of tasks](01-domain.md), section 1, defines keeps its meaning here:
 task, doer, requester, state, move, side, link, entry, store, and the rest. This program's own
 words follow, each with the field's standard term where it has one.
 
@@ -61,7 +61,7 @@ words follow, each with the field's standard term where it has one.
 ### 2.1 Tasks and the store
 
 **`CLI-tasks`.** Whenever the program reads or changes tasks, it MUST keep the requirements of
-the [specification of tasks](01-tasks.md), section 2.
+the [specification of tasks](01-domain.md), section 2.
 
 **`CLI-entry`.** A run that changes tasks MUST add exactly one entry. The entry's writer MUST
 be the caller, its time MUST be the system's clock, and its change MUST be the one this table
@@ -470,7 +470,7 @@ rules refuse, and under `CLI-who` cannot make a doer's move on another doer's ta
   another component wrote, `CLI-who` takes such a character for the person, since it compares
   names.
 - **Two runs at the same moment.** That gap belongs to every component of thread-flow, and
-  the [specification of tasks](01-tasks.md), section 3, describes it.
+  the [specification of tasks](01-domain.md), section 3, describes it.
 
 ## 4. Tests
 

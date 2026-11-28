@@ -25,7 +25,7 @@ happens, writes an entry for every move the person makes, and runs each card's c
 
 ## 1. Words
 
-Every word that the [specification of tasks](01-tasks.md), section 1, defines keeps its meaning
+Every word that the [specification of tasks](01-domain.md), section 1, defines keeps its meaning
 here: task, doer, requester, state, move, side, link, entry, store, and the rest. This crate's
 own words follow.
 

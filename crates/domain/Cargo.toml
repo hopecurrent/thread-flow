@@ -1,4 +1,4 @@
-# thread-flow-domain: the records of specs/01-tasks.md and their invariants. The command line moved
+# thread-flow-domain: the records of specs/01-domain.md and their invariants. The command line moved
 # to `thread-flow-cli` in `crates/cli`; the rest of this crate follows
 # `design/decisions/0009-parts-are-named-for-what-they-answer.md`.
 [package]

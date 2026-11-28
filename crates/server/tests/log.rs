@@ -338,7 +338,7 @@ fn rigs_own_events_show_at_warn_at_most_whatever_the_level() {
     assert!(!quiet.would_enable("rig_agent::run", &tracing::Level::WARN));
 }
 
-// The event table of the core program's spec (`specs/04-the-program.md`, section 2.6).
+// The event table of the core program's spec (`specs/04-server.md`, section 2.6).
 
 /// The event names in `source`: the text between `event = "` and the quote
 /// that closes it.
@@ -370,7 +370,7 @@ fn events_specified(spec: &str) -> Vec<String> {
 
 #[test]
 fn log_events_the_spec_table_holds_every_event_the_program_writes() {
-    let spec = include_str!("../../../specs/04-the-program.md");
+    let spec = include_str!("../../../specs/04-server.md");
     let mut written: Vec<String> = [
         include_str!("../src/run.rs"),
         include_str!("../src/trace.rs"),

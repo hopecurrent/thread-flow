@@ -4,7 +4,7 @@
 //! fills the ports; the tests fill them with the fakes in [`fakes`].
 //!
 //! The task model is the `thread-flow` package at the repo's root, which this
-//! crate builds on (`specs/01-tasks.md`).
+//! crate builds on (`specs/01-domain.md`).
 
 pub mod calls;
 pub mod cards;

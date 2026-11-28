@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Reading one command line of thread-flow's command-line program: steps 1
-//! to 7 of `CLI-order` (`specs/02-command-line-program.md`, sections 2.2 and
+//! to 7 of `CLI-order` (`specs/02-cli.md`, sections 2.2 and
 //! 2.3). This file opens no store and reads no environment: `src/main.rs`
 //! hands in the arguments, the two variables, and standard input.
 //!

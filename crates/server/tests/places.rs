@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The places a card read and wrote (`crates/program/src/places.rs`): the one
+//! The places a card read and wrote (`crates/server/src/places.rs`): the one
 //! rule the record keeps (the owner, Nov 25, "the places a card read and
 //! wrote… let's keep that").
 

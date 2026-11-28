@@ -20,7 +20,7 @@ the code gets a different word.
 | routine | a reusable sequence inside a practice: outcomes, approvals, escalations, and handoffs. |
 | person | the one human whose work a workspace keeps. A person may belong to many workspaces. |
 | resource | a provider profile, character, mailbox, folder, or budget stored as a record: one kind, one id, one name, one source. |
-| resource registry | the store's resources, and the program's and core's one shared view of them. |
+| resource registry | persistence's resources, and the server's and service's one shared view of them. |
 | character | a named resource that acts for a person or a workspace, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. |
 | character spec | one character's definition: model, prompt, capabilities, tools, permissions, template and version. |
 | template | a built-in character definition that a person may clone. |

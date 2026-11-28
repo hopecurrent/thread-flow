@@ -1,4 +1,4 @@
-# thread-flow-cli: the command line of `specs/02-command-line-program.md`:
+# thread-flow-cli: the command line of `specs/02-cli.md`:
 # reading a command line, running it against a store, and the program that
 # does both. It depends on the task crate for now; the rename of the rest
 # (`design/decisions/0009-parts-are-named-for-what-they-answer.md`) moves the

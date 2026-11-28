@@ -114,7 +114,7 @@ fn the_help_ends_without_a_newline() {
 
 #[test]
 fn prog_tests_help_the_help_text_is_the_specs() {
-    let spec = include_str!("../../../specs/04-the-program.md");
+    let spec = include_str!("../../../specs/04-server.md");
     let after = spec
         .split_once("**`PROG-help`.**")
         .expect("the id is in the spec")

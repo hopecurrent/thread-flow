@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! thread-flow's command-line program
-//! (`specs/02-command-line-program.md`). It is the wiring only: it hands the
+//! (`specs/02-cli.md`). It is the wiring only: it hands the
 //! command line to [`thread_flow_cli::command::read`], opens the store, reads the
 //! clock, hands the command to [`thread_flow_cli::run::run`], prints, and ends.
 //!

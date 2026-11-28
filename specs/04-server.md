@@ -1,7 +1,7 @@
 # The specification of thread-flow's program
 
 **Reader.** Anyone who builds, tests, or runs thread-flow's program, with no earlier knowledge
-of it. The program is the composition root that wires the [core](03-the-core.md) to real parts
+of it. The program is the composition root that wires the [core](03-service.md) to real parts
 and runs it. After reading, they can write the program, write its tests, or run it.
 
 MUST, MUST NOT, and SHOULD in capitals have the meaning that RFC 2119 and RFC 8174 give them,
@@ -12,7 +12,7 @@ paragraph marked *Informative* is informative too, and so is every example.
 ## Summary
 
 thread-flow's program is the composition root: the one place that makes the core's real parts
-and wires them. The [core](03-the-core.md) is a library, and this program is what runs it. The
+and wires them. The [core](03-service.md) is a library, and this program is what runs it. The
 binary is `thread-flow-hub`, of the kind the field calls a "daemon": an operator starts it
 once, and it runs until told to stop. The person never types it. The desktop app links the
 core directly and does not run this binary. Where the desktop carries the core's door over
@@ -31,7 +31,7 @@ core protocol behind a token, and takes an intent or a stream only from a screen
 
 ## 1. Words
 
-Every word that the [specification of tasks](01-tasks.md), section 1, defines keeps its meaning
+Every word that the [specification of tasks](01-domain.md), section 1, defines keeps its meaning
 here. This program's own words follow.
 
 | word | meaning here |

@@ -23,7 +23,7 @@ the card waits for an answer. A reply that names the sent message resumes the ca
 
 ## 1. Words
 
-Every word that [`specs/03-the-core.md`](03-the-core.md) and
+Every word that [`specs/03-service.md`](03-service.md) and
 [`specs/06-resources.md`](06-resources.md) define keeps its meaning here. This spec's own words
 follow.
 

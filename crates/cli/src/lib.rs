@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The command line of `specs/02-command-line-program.md`: [`command`] reads
+//! The command line of `specs/02-cli.md`: [`command`] reads
 //! one command line, [`run`] runs it against a store and gives what to print,
 //! and the `thread-flow-cli` program wires the two together.
 //!

@@ -2,7 +2,7 @@
 //! Running one command against a store (`src/run.rs`): steps 8 and 9 of
 //! `CLI-order`, the entry a write appends, and everything a run prints
 //! about tasks: the one line of a change, `show`, `next`, their notes, and
-//! each message of a failed run (`specs/02-command-line-program.md`,
+//! each message of a failed run (`specs/02-cli.md`,
 //! sections 2.1, 2.4, and 2.5).
 
 use std::cell::RefCell;

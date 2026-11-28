@@ -2,7 +2,7 @@
 //! How records are kept: the store port's two implementations, the fake
 //! [`MemoryStore`] and the SQLite adapter in [`sqlite`], with the schema and
 //! its migrations. The port itself is `thread_flow_ports::Store`. The fake and
-//! the adapter pass one contract test (`specs/01-tasks.md`, ADR 0009).
+//! the adapter pass one contract test (`specs/01-domain.md`, ADR 0009).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

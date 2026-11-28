@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Running one command against a store: steps 8 and 9 of `CLI-order`, and
-//! everything a run prints about tasks (`specs/02-command-line-program.md`,
-//! sections 2.1, 2.4, and 2.5; `specs/01-tasks.md`, section 2.1).
+//! everything a run prints about tasks (`specs/02-cli.md`,
+//! sections 2.1, 2.4, and 2.5; `specs/01-domain.md`, section 2.1).
 //!
 //! # How things print
 //!
