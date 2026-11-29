@@ -149,8 +149,10 @@ the thread, and the time. A send MUST be kept before the card goes on. The core 
 draft or a message body in the send's record.
 
 **`MAIL-wait`.** A card MUST stand as waiting on external while it holds a send no reply answers.
-A card's run that ends after a send MUST NOT report the card done: the card stays as it stood, and
-the view says it waits. A card whose every send is answered MUST NOT stand as waiting.
+The wait MUST be the card's assignment wait, named `WaitOn::Person` for the message's recipients
+(`ASG-wait`); a card MUST NOT keep a second wait for the channel. A card's run that ends after a
+send MUST NOT report the card done (`ASG-wait-done`). A reply MUST wake the wait (`ASG-wake`). A
+card whose every send is answered MUST NOT stand as waiting.
 
 **`MAIL-match`.** Reading the Inbox MUST look for a reply to each send the cards keep. A reply
 MUST be a message whose `References` or `In-Reply-To` names the sent message id. A reply MUST

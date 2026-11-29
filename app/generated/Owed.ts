@@ -4,4 +4,4 @@
 /**
  * What a card needs from the person.
  */
-export type Owed = "answer" | "yes-to-work" | "yes-to-terms" | "yes-to-action";
+export type Owed = "answer" | "yes-to-work" | "yes-to-terms" | "yes-to-action" | "wait";

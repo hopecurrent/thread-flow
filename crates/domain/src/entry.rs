@@ -5,6 +5,7 @@
 
 use std::time::SystemTime;
 
+use crate::assignment::{ClaimTo, Role, Rule, WaitOn, WakeTo};
 use crate::commitment::{Move, NotAllowed, NotDraft, Party, Terms, What};
 use crate::graph::{BadEdge, Edge, Graph, TaskId};
 use crate::practice::PracticeRef;
@@ -168,6 +169,77 @@ pub enum Change {
         /// The practice and routine version.
         practice: PracticeRef,
     },
+    /// A card's assignment: the doer that owns it, its role, and the rule that
+    /// chose it (`ASG-one`).
+    Assign {
+        /// The card.
+        card: TaskId,
+        /// The doer that owns it.
+        doer: Doer,
+        /// The part it plays for the card.
+        role: Role,
+        /// The rule that chose it.
+        rule: Rule,
+    },
+    /// One step of a claim: offered to claimed, or claimed to running
+    /// (`ASG-claim`).
+    Claim {
+        /// The card.
+        card: TaskId,
+        /// The step the claim permits.
+        to: ClaimTo,
+    },
+    /// A card enters its one wait (`ASG-wait`).
+    Wait {
+        /// The card.
+        card: TaskId,
+        /// What it waits on.
+        on: WaitOn,
+        /// When the wait is due, if it is.
+        deadline: Option<SystemTime>,
+        /// How long before the dispatcher looks again, if it polls.
+        next_check: Option<std::time::Duration>,
+    },
+    /// A waiting card wakes, to running, finished, or failed (`ASG-wake`).
+    Wake {
+        /// The card.
+        card: TaskId,
+        /// Where the waking goes.
+        to: WakeTo,
+    },
+    /// A card's assignment ends with its work.
+    Finish {
+        /// The card.
+        card: TaskId,
+    },
+    /// A card's assignment ends without its work.
+    Fail {
+        /// The card.
+        card: TaskId,
+    },
+    /// A card's doer gives the assignment back.
+    Release {
+        /// The card.
+        card: TaskId,
+    },
+}
+
+impl Change {
+    /// Whether the change is about a card's assignment rather than its task.
+    /// An assignment change changes no task and no link.
+    #[must_use]
+    pub fn is_assignment(&self) -> bool {
+        matches!(
+            self,
+            Change::Assign { .. }
+                | Change::Claim { .. }
+                | Change::Wait { .. }
+                | Change::Wake { .. }
+                | Change::Finish { .. }
+                | Change::Fail { .. }
+                | Change::Release { .. }
+        )
+    }
 }
 
 /// One entry in a writer's log.
@@ -205,6 +277,12 @@ pub enum Refused {
 /// Applies one change to the graph. A refused change changes nothing, and
 /// never panics.
 pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
+    // An assignment change is not a change to the tasks. The assignment ledger
+    // checks it (`ASG-*` in `specs/03-service.md`), and the graph has nothing
+    // to do.
+    if change.is_assignment() {
+        return Ok(());
+    }
     let id = match change {
         Change::Add {
             terms,
@@ -241,6 +319,9 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
         | Change::Drop { task }
         | Change::Retitle { task, .. }
         | Change::Practice { task, .. } => *task,
+        // Every assignment change returned above, so nothing else reaches
+        // here.
+        _ => return Ok(()),
     };
     let task = graph.task_mut(id).ok_or(Refused::Unknown(id))?;
     match change {
@@ -299,10 +380,18 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
             task.set_practice(practice.clone());
             Ok(())
         }
-        Change::Add { .. } | Change::Draft { .. } | Change::Link { .. } => Ok(()),
+        Change::Add { .. }
+        | Change::Draft { .. }
+        | Change::Link { .. }
+        | Change::Assign { .. }
+        | Change::Claim { .. }
+        | Change::Wait { .. }
+        | Change::Wake { .. }
+        | Change::Finish { .. }
+        | Change::Fail { .. }
+        | Change::Release { .. } => Ok(()),
     }
 }
-
 /// The graph that the entries build: each change applied in order, starting
 /// from a graph with no task. It stops at the first change that does not
 /// apply, and gives that entry's place in the list, counted from 0, with the

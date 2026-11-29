@@ -4,6 +4,7 @@
 //! The command line is `thread-flow-cli` in `crates/cli`. The design is in
 //! `design/`; the tooling that checks this crate is in `crates/xtask`.
 
+pub mod assignment;
 pub mod commitment;
 pub mod derived;
 pub mod entry;

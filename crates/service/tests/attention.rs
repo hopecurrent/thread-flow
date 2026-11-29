@@ -15,7 +15,11 @@ use common::{
     reopened, reported, settings, waits,
 };
 use serde_json::{Value, json};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use thread_flow_domain::assignment::{ClaimTo, Role, Rule, WaitOn};
 use thread_flow_domain::commitment::{Move, Party};
+use thread_flow_domain::entry::{Change, Entry, Writer};
+use thread_flow_domain::graph::TaskId;
 use thread_flow_domain::task::Doer;
 use thread_flow_protocol::{
     AttentionKind, AttentionRow, Decision, DoerChoice, Intent, RunState, StateName, View, ViewRef,
@@ -34,6 +38,106 @@ fn rows(entries: &[thread_flow_domain::entry::Entry]) -> Vec<AttentionRow> {
 /// The kinds of the rows, in the order the core gives them.
 fn kinds(entries: &[thread_flow_domain::entry::Entry]) -> Vec<AttentionKind> {
     rows(entries).into_iter().map(|row| row.kind).collect()
+}
+
+/// A promised card on an assignment that waits on `on`, with `deadline`.
+fn waiting_on(on: WaitOn, deadline: Option<SystemTime>) -> Vec<Entry> {
+    let card = TaskId::numbered(0);
+    let at = |place: u64| common::at() + Duration::from_secs(place);
+    let next_check = if matches!(on, WaitOn::World { .. }) {
+        None
+    } else {
+        Some(Duration::from_secs(60))
+    };
+    vec![
+        added("book the room", character()),
+        promised(0),
+        Entry {
+            writer: Writer::Person,
+            at: at(1),
+            change: Change::Assign {
+                card,
+                doer: character(),
+                role: Role::Doer,
+                rule: Rule::new(String::from("the card's own doer")).expect("a short rule"),
+            },
+        },
+        Entry {
+            writer: Writer::Person,
+            at: at(2),
+            change: Change::Claim {
+                card,
+                to: ClaimTo::Claimed,
+            },
+        },
+        Entry {
+            writer: Writer::Person,
+            at: at(3),
+            change: Change::Claim {
+                card,
+                to: ClaimTo::Running,
+            },
+        },
+        Entry {
+            writer: Writer::Person,
+            at: at(4),
+            change: Change::Wait {
+                card,
+                on,
+                deadline,
+                next_check,
+            },
+        },
+    ]
+}
+
+/// `ASG-wait`: a wait on a person is the person's to deal with.
+#[test]
+fn a_wait_on_a_person_wants_the_person() {
+    let entries = waiting_on(
+        WaitOn::Person {
+            who: String::from("ada@example.invalid"),
+        },
+        None,
+    );
+    assert_eq!(kinds(&entries), vec![AttentionKind::Wait]);
+}
+
+/// `ASG-wait`: a wait on work is the dispatcher's to check, not the person's.
+#[test]
+fn a_wait_on_work_does_not_want_the_person() {
+    let entries = waiting_on(
+        WaitOn::Work {
+            run: String::from("build-7"),
+        },
+        Some(UNIX_EPOCH),
+    );
+    assert!(kinds(&entries).is_empty());
+}
+
+/// `ASG-wait`: a world wait past its deadline wants the person.
+#[test]
+fn a_wait_on_the_world_past_its_deadline_wants_the_person() {
+    let entries = waiting_on(
+        WaitOn::World {
+            what: String::from("the contract"),
+        },
+        Some(UNIX_EPOCH),
+    );
+    assert_eq!(kinds(&entries), vec![AttentionKind::Wait]);
+}
+
+/// `ASG-wait`: a world wait before its deadline is still quiet.
+#[test]
+fn a_wait_on_the_world_before_its_deadline_does_not_want_the_person() {
+    let far = common::at() + Duration::from_secs(10 * 365 * 24 * 60 * 60);
+    let entries = waiting_on(
+        WaitOn::World {
+            what: String::from("the contract"),
+        },
+        Some(far),
+    );
+    assert!(kinds(&entries).is_empty());
 }
 
 #[test]

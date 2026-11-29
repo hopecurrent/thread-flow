@@ -89,6 +89,7 @@ fn owes_of(c: &Card) -> String {
         Need::Answer => "A question for you.".to_string(),
         Need::Accept => format!("Reported done by {}. Accept?", c.doer),
         Need::Counter => format!("{} offers other terms. Accept?", c.doer),
+        Need::Wait => "Waiting on someone or something.".to_string(),
     }
 }
 
@@ -1694,6 +1695,7 @@ fn need_word(need: Need) -> &'static str {
         Need::Answer => "answer",
         Need::Accept => "accept?",
         Need::Counter => "counter",
+        Need::Wait => "waiting",
     }
 }
 

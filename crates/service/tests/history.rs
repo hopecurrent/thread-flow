@@ -302,7 +302,7 @@ fn the_card_view_holds_the_history_bounded_by_the_log_limit() {
         entries.push(priority(0, p));
     });
     let board = load(&SharedStore::holding(&entries)).expect("it applies");
-    let view = card(&board, 0, Session::default()).expect("the card");
+    let view = card(&board, 0, Session::default(), at()).expect("the card");
     assert_eq!(view.history.len(), LIMITS.log_lines);
     assert_eq!(view.history_more, 6);
 }

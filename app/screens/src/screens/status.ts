@@ -32,6 +32,8 @@ function row(card: StatusRow): VNode {
       card.what,
     ),
     h("span", { class: "doer" }, fill(S.list.doer, { who: who(card.doer) })),
+    card.wait &&
+      h("span", { class: "wait" }, fill(S.status.wait[card.wait.on], { what: card.wait.what })),
   );
 }
 

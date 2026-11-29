@@ -7,13 +7,16 @@ use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-use thread_flow_domain::commitment::{Move, Party, Terms, What};
-use thread_flow_domain::entry::{Change, Entry, Writer};
-use thread_flow_domain::graph::{Edge, TaskId};
-use thread_flow_domain::practice::{Practice, PracticeRef};
-use thread_flow_domain::resource::{BODY_BYTES, Kind, Resource, Source};
-use thread_flow_domain::task::{Doer, DoneWhen, Sort};
-use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced, Usage};
+use thread_flow_domain::{
+    assignment::{ClaimTo, Role, Rule, WaitOn, WakeTo},
+    commitment::{Move, Party, Terms, What},
+    entry::{Change, Entry, Writer},
+    graph::{Edge, TaskId},
+    practice::{Practice, PracticeRef},
+    resource::{BODY_BYTES, Kind, Resource, Source},
+    task::{Doer, DoneWhen, Sort},
+    usage::{MicroUsd, ModelUse, Priced, Usage},
+};
 use thread_flow_ports::Store;
 
 fn what(text: &str) -> What {
@@ -300,6 +303,47 @@ fn sample() -> Vec<Entry> {
                 },
             },
         ),
+        entry(
+            p(),
+            24,
+            Change::Assign {
+                card: id(0),
+                doer: model("scribe"),
+                role: Role::Doer,
+                rule: Rule::new(String::from("the card's own doer")).expect("a short rule"),
+            },
+        ),
+        entry(
+            p(),
+            25,
+            Change::Claim {
+                card: id(0),
+                to: ClaimTo::Running,
+            },
+        ),
+        entry(
+            p(),
+            26,
+            Change::Wait {
+                card: id(0),
+                on: WaitOn::Person {
+                    who: odd.to_owned(),
+                },
+                deadline: by,
+                next_check: Some(Duration::from_secs(60)),
+            },
+        ),
+        entry(
+            p(),
+            27,
+            Change::Wake {
+                card: id(0),
+                to: WakeTo::Finished,
+            },
+        ),
+        entry(p(), 28, Change::Finish { card: id(0) }),
+        entry(p(), 29, Change::Fail { card: id(0) }),
+        entry(p(), 30, Change::Release { card: id(0) }),
     ]
 }
 

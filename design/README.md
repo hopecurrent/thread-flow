@@ -19,8 +19,9 @@ required behaviour; `specs/` does.
 Seed, 2026-11-27. The first refactor is built: the resource registry, provider profiles,
 character templates and clones, the cast and its roles, the Settings screen, the email read path,
 making a card from a thread, and the email write path up to Maildir sending, reply matching, and
-the waiting-on-external state. The assignment ledger, artifacts, SMTP sending, and external
-agents are not built. The collaboration design, drafted in `notes/`, is now decision: ADR 0008
+the waiting-on-external state, which is now the assignment's one wait. The assignment ledger is
+built; artifacts, SMTP sending, and external agents are not built. The collaboration design,
+drafted in `notes/`, is now decision: ADR 0008
 (workspaces), refined by 0013 (practices import into a workspace) and 0014 (membership and policy
 scope). Dispatch takes a strategy (0012), and the 0.0.0 end-to-end proof is a gated tape (0015).
 `policies/security.md` and `policies/data.md` are accepted standing constraints.

@@ -4,7 +4,9 @@
 //! important.
 
 use std::ops::Range;
+use std::time::SystemTime;
 
+use crate::assignment::AssignmentLedger;
 use crate::commitment::State;
 use crate::derived::{by_priority, ready, waiting};
 use crate::entry::{Change, Entry, Writer};
@@ -20,6 +22,9 @@ pub enum Need {
     Accept,
     /// The person asked for the task, and the doer offered other terms.
     Counter,
+    /// The card waits in a way the person should hear about: on a person, or
+    /// past its deadline (`ASG-wait`). A wait on work is not the person's.
+    Wait,
 }
 
 /// Who asked for each task: the writers of the entries whose change is
@@ -39,8 +44,9 @@ pub fn asked(entries: &[Entry]) -> Vec<Writer> {
 /// nothing.
 ///
 /// A task needs nothing when the graph has no such task, or when
-/// [`crate::derived::ready`] says it cannot go on. Otherwise its
-/// commitment's state decides:
+/// [`crate::derived::ready`] says it cannot go on. Otherwise, when its
+/// assignment waits in a way the person should hear about, it needs
+/// [`Need::Wait`]. Otherwise its commitment's state decides:
 ///
 /// - requested or promised, and its doer is the person: [`Need::Answer`];
 /// - reported done, its result is checked by the person's yes
@@ -55,10 +61,19 @@ pub fn asked(entries: &[Entry]) -> Vec<Writer> {
 ///
 /// Any other case needs nothing.
 #[must_use]
-pub fn need(graph: &Graph, asked: &[Writer], id: TaskId) -> Option<Need> {
+pub fn need(
+    graph: &Graph,
+    asked: &[Writer],
+    assignments: &AssignmentLedger,
+    now: SystemTime,
+    id: TaskId,
+) -> Option<Need> {
     let task = graph.task(id)?;
     if !ready(graph, id) {
         return None;
+    }
+    if assignments.attention(id, now) {
+        return Some(Need::Wait);
     }
     let asker = usize::try_from(id.number())
         .ok()
@@ -78,10 +93,15 @@ pub fn need(graph: &Graph, asked: &[Writer], id: TaskId) -> Option<Need> {
 /// Every task that needs the person, each with its need, the first to deal
 /// with first: the order of [`crate::derived::by_priority`].
 #[must_use]
-pub fn needs(graph: &Graph, asked: &[Writer]) -> Vec<(TaskId, Need)> {
+pub fn needs(
+    graph: &Graph,
+    asked: &[Writer],
+    assignments: &AssignmentLedger,
+    now: SystemTime,
+) -> Vec<(TaskId, Need)> {
     by_priority(graph)
         .into_iter()
-        .filter_map(|id| need(graph, asked, id).map(|n| (id, n)))
+        .filter_map(|id| need(graph, asked, assignments, now, id).map(|n| (id, n)))
         .collect()
 }
 

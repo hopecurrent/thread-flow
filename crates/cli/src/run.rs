@@ -452,6 +452,9 @@ fn named(change: &Change) -> Option<TaskId> {
 
 /// The task of a change that names one in its own field, and none for an add or a link.
 fn other_task(change: &Change) -> Option<TaskId> {
+    if change.is_assignment() {
+        return None;
+    }
     match change {
         Change::Spend { task, .. }
         | Change::Use { task, .. }
@@ -470,6 +473,9 @@ fn other_task(change: &Change) -> Option<TaskId> {
         | Change::Retitle { task, .. }
         | Change::Practice { task, .. } => Some(*task),
         Change::Add { .. } | Change::Draft { .. } | Change::Link { .. } => None,
+        // An assignment change is no task change, and the early return above
+        // already took it.
+        _ => None,
     }
 }
 
