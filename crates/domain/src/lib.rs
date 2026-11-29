@@ -8,6 +8,7 @@ pub mod assignment;
 pub mod commitment;
 pub mod derived;
 pub mod entry;
+pub mod evidence;
 pub mod graph;
 pub mod needs;
 pub mod practice;

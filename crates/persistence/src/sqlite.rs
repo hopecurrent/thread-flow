@@ -17,7 +17,7 @@ use thread_flow_domain::graph::{Edge, TaskId};
 use thread_flow_domain::practice::{Practice, PracticeRef};
 use thread_flow_domain::resource::{Kind, Resource, Source};
 use thread_flow_domain::scripts::Scripts;
-use thread_flow_domain::task::{Doer, DoneWhen, Needs, Sort};
+use thread_flow_domain::task::{Doer, DoerId, DoneWhen, Needs, Sort};
 use thread_flow_domain::usage::ModelUse;
 use thread_flow_ports::Store;
 
@@ -160,6 +160,55 @@ fn terms_to(r: &mut Row, t: &Terms) -> io::Result<()> {
     Ok(())
 }
 
+/// A draft's evidence and author in the `sub2` column the entry table already
+/// has, so the sixteenth field costs no store shape step (`TASK-evidence`):
+/// the evidence, a newline, and the author as JSON, or `none`.
+fn encode_evidence(
+    evidence: Option<&thread_flow_domain::evidence::Evidence>,
+    author: Option<&DoerId>,
+) -> String {
+    let evidence = evidence.map_or("", thread_flow_domain::evidence::Evidence::as_str);
+    let author = author.map_or_else(
+        || String::from("none"),
+        |one| {
+            format!(
+                "json:{}",
+                serde_json::to_string(one).unwrap_or_else(|_| String::from("null"))
+            )
+        },
+    );
+    format!("{evidence}\n{author}")
+}
+
+/// The evidence and author the `sub2` column held. An older row wrote
+/// `person` or `character:<name>`, and still reads.
+fn decode_evidence(
+    text: Option<&str>,
+) -> (
+    Option<thread_flow_domain::evidence::Evidence>,
+    Option<DoerId>,
+) {
+    let Some(text) = text else {
+        return (None, None);
+    };
+    let (evidence, author) = text.split_once('\n').unwrap_or((text, "none"));
+    let evidence = (!evidence.is_empty())
+        .then(|| thread_flow_domain::evidence::Evidence::new(evidence).ok())
+        .flatten();
+    let author = match author {
+        "person" => Some(DoerId::Person),
+        other if other.starts_with("json:") => {
+            serde_json::from_str(other.trim_start_matches("json:")).ok()
+        }
+        other if other.starts_with("character:") => Some(DoerId::Character {
+            name: other.trim_start_matches("character:").to_owned(),
+            model: other.trim_start_matches("character:").to_owned(),
+        }),
+        _ => None,
+    };
+    (evidence, author)
+}
+
 fn encode(e: &Entry) -> io::Result<Row> {
     let id = |t: &TaskId| int(t.number()).map(Some);
     let s = |name: &str| Some(name.to_owned());
@@ -194,10 +243,13 @@ fn encode(e: &Entry) -> io::Result<Row> {
             terms,
             done_when,
             doer,
+            evidence,
+            author,
         } => {
             terms_to(&mut r, terms)?;
             r.doer = doer_to(doer);
             r.sub = done_when_to(*done_when);
+            r.sub2 = Some(encode_evidence(evidence.as_ref(), author.as_ref()));
             "draft"
         }
         Change::Brief { task, brief } => {
@@ -366,16 +418,21 @@ fn decode(r: Row) -> io::Result<Entry> {
             },
             doer: doer_from(r.doer.clone()),
         },
-        "draft" => Change::Draft {
-            terms: terms()?,
-            done_when: match sub {
-                "check" => DoneWhen::Check,
-                "larger_task" => DoneWhen::LargerTask,
-                "person" => DoneWhen::Person,
-                _ => return corrupt("an unknown done-when"),
-            },
-            doer: doer_from(r.doer.clone()),
-        },
+        "draft" => {
+            let (evidence, author) = decode_evidence(r.sub2.as_deref());
+            Change::Draft {
+                terms: terms()?,
+                done_when: match sub {
+                    "check" => DoneWhen::Check,
+                    "larger_task" => DoneWhen::LargerTask,
+                    "person" => DoneWhen::Person,
+                    _ => return corrupt("an unknown done-when"),
+                },
+                doer: doer_from(r.doer.clone()),
+                evidence,
+                author,
+            }
+        }
         "brief" => Change::Brief {
             task: task()?,
             brief: need(r.text.clone())?,

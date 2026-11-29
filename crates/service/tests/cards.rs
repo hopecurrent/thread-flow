@@ -505,6 +505,7 @@ fn card_shows_a_new_card_of_the_persons_own() {
             history_more: 0,
             brief: String::new(),
             needs: Vec::new(),
+            evidence: None,
             draft: None,
             cost: None,
             attention: AttentionView::default(),

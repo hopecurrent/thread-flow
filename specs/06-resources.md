@@ -122,8 +122,9 @@ capabilities, a tool kit, and default permissions. It MUST NOT name a provider p
 A template MUST be validated when it loads.
 
 **`CHAR-builtin`.** The program MUST ship three templates, `assistant`, `auditor`, and `coder`, at
-version 1. `assistant` MUST carry the general tools. `auditor` MUST read and check, and MUST NOT
-change a file. `coder` MUST add the code capability and the same tools.
+version 1. `assistant` MUST carry the general tools. `auditor` MUST read a folder and propose cards
+for the person, and MUST NOT change a file (`AUD-template`). `coder` MUST add the code capability
+and the same tools.
 
 **`CHAR-spec`.** A character spec MUST hold an id, a name, its source, the template id and version
 it came from, a provider profile id, a model, a system prompt, capabilities, a tool kit,

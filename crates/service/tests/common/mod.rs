@@ -827,6 +827,8 @@ pub fn drafted(text: &str, doer: Doer) -> Entry {
             },
             done_when: DoneWhen::Person,
             doer,
+            evidence: None,
+            author: None,
         },
     )
 }

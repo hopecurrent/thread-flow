@@ -464,6 +464,7 @@ const draftView = shape<DraftView>({
   suggestion: doerSuggestion,
   picked: maybe(who),
   ready: flag,
+  evidence: maybe(text),
   parts: many(partDraft),
 });
 const costView = shape<CostView>({
@@ -505,6 +506,7 @@ const cardView = shape<Kinded<"card", CardView>>({
   history_more: number,
   brief: text,
   needs: many(text),
+  evidence: maybe(text),
   draft: maybe(draftView),
   cost: maybe(costView),
   attention: attentionView,

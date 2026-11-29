@@ -146,7 +146,13 @@ fn intake_expands_into_a_card_with_its_mark() {
             routine: "intake".to_owned(),
         })
     );
-    assert_eq!(task.needs(), &["the request".to_owned()]);
+    assert_eq!(task.needs(), &["the folder".to_owned()]);
+    assert_eq!(
+        task.doer(),
+        &thread_flow_domain::task::Doer::Character {
+            model: "auditor".to_owned()
+        }
+    );
 }
 
 #[test]

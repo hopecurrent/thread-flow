@@ -11,10 +11,11 @@ use thread_flow_domain::{
     assignment::{ClaimTo, Role, Rule, WaitOn, WakeTo},
     commitment::{Move, Party, Terms, What},
     entry::{Change, Entry, Writer},
+    evidence::Evidence,
     graph::{Edge, TaskId},
     practice::{Practice, PracticeRef},
     resource::{BODY_BYTES, Kind, Resource, Source},
-    task::{Doer, DoneWhen, Sort},
+    task::{Doer, DoerId, DoneWhen, Sort},
     usage::{MicroUsd, ModelUse, Priced, Usage},
 };
 use thread_flow_ports::Store;
@@ -69,6 +70,20 @@ fn sample() -> Vec<Entry> {
                 terms: terms("plain", None),
                 done_when: DoneWhen::Person,
                 doer: Doer::Person,
+            },
+        ),
+        entry(
+            p(),
+            1,
+            Change::Draft {
+                terms: terms("a draft with evidence", None),
+                done_when: DoneWhen::Person,
+                doer: Doer::Nobody,
+                evidence: Some(Evidence::new("folder/a.rs@abc:1-2").expect("evidence")),
+                author: Some(DoerId::Character {
+                    name: String::from("auditor"),
+                    model: String::from("sonnet"),
+                }),
             },
         ),
         entry(

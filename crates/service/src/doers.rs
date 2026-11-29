@@ -660,6 +660,8 @@ mod tests {
                 terms: terms("a draft"),
                 done_when: DoneWhen::Person,
                 doer: a.clone(),
+                evidence: None,
+                author: None,
             }),
             entry(add("a holds", &a)),
             entry(make(1, Party::Performer, Move::Promise)),

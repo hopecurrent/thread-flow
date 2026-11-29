@@ -31,6 +31,11 @@ picked?: Who,
  */
 ready: boolean, 
 /**
+ * The pointer the draft carries for what its author said about it, when
+ * it carries one (`TASK-evidence`).
+ */
+evidence?: string, 
+/**
  * The parts the card maker suggests the card breaks into, in the order
  * to start them. Empty when it suggests no breakdown.
  */

@@ -4,6 +4,7 @@
 //! from whoever does it.
 
 use crate::commitment::{Commitment, Move, NotAllowed, NotDraft, Party, State, Terms, What};
+use crate::evidence::Evidence;
 use crate::practice::PracticeRef;
 use crate::scripts::Scripts;
 use crate::usage::Usage;
@@ -31,6 +32,58 @@ pub enum Doer {
     },
     /// No one: the task never gets done until someone takes it.
     Nobody,
+}
+
+/// Who a doer is, with the model a character runs. A card's doer carries the
+/// character's name; a record that chooses a doer carries both.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum DoerId {
+    /// The person.
+    Person,
+    /// One of the person's characters, by its name and the model it runs.
+    Character {
+        /// The character's name, as the cards show it.
+        name: String,
+        /// The model it runs, as the settings name it.
+        model: String,
+    },
+}
+
+impl DoerId {
+    /// The doer a card holds when this one does it.
+    #[must_use]
+    pub fn task_doer(&self) -> Doer {
+        match self {
+            DoerId::Person => Doer::Person,
+            DoerId::Character { name, .. } => Doer::Character {
+                model: name.clone(),
+            },
+        }
+    }
+
+    /// A short name to show: `person`, or the character's name and model.
+    #[must_use]
+    pub fn label(&self) -> String {
+        match self {
+            DoerId::Person => String::from("person"),
+            DoerId::Character { name, model } => format!("{name} ({model})"),
+        }
+    }
+
+    /// The id for a card's doer. A character's model is its name, because a
+    /// card carries no other name for it; nobody has no id.
+    #[must_use]
+    pub fn of(doer: &Doer) -> Option<DoerId> {
+        match doer {
+            Doer::Person => Some(DoerId::Person),
+            Doer::Character { model } => Some(DoerId::Character {
+                name: model.clone(),
+                model: model.clone(),
+            }),
+            Doer::Nobody => None,
+        }
+    }
 }
 
 /// What sorting found about a task.
@@ -104,6 +157,7 @@ pub struct Task {
     scripts: Scripts,
     brief: String,
     needs: Vec<String>,
+    evidence: Option<Evidence>,
     practice: Option<PracticeRef>,
 }
 
@@ -130,6 +184,7 @@ impl Task {
             scripts: Scripts::default(),
             brief: String::new(),
             needs: Vec::new(),
+            evidence: None,
             practice: None,
         }
     }
@@ -209,12 +264,31 @@ impl Task {
         &self.needs
     }
 
+    /// The pointer this card carries for what its author said about it
+    /// (`TASK-evidence`).
+    #[must_use]
+    pub fn evidence(&self) -> Option<&Evidence> {
+        self.evidence.as_ref()
+    }
+
     /// A new task as a draft: as [`Task::new`], with its
     /// commitment in [`State::Draft`].
     #[must_use]
     pub fn draft(terms: Terms, done_when: DoneWhen, doer: Doer) -> Task {
+        Task::draft_with_evidence(terms, done_when, doer, None)
+    }
+
+    /// A new task as a draft that carries `evidence`, when it has one.
+    #[must_use]
+    pub fn draft_with_evidence(
+        terms: Terms,
+        done_when: DoneWhen,
+        doer: Doer,
+        evidence: Option<Evidence>,
+    ) -> Task {
         let mut task = Task::new(terms.clone(), done_when, doer);
         task.commitment = Commitment::draft(terms);
+        task.evidence = evidence;
         task
     }
 
@@ -330,6 +404,11 @@ impl Task {
     /// Puts `needs` in place of the needs it had.
     pub fn set_needs(&mut self, needs: Needs) {
         self.needs = needs.0;
+    }
+
+    /// Puts `evidence` in place of the evidence it had, or takes it away.
+    pub fn set_evidence(&mut self, evidence: Option<Evidence>) {
+        self.evidence = evidence;
     }
 
     /// The practice and routine version that made it, when one did.

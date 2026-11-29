@@ -16,6 +16,9 @@
 #![deny(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 pub mod assignments;
+pub mod auditor;
+/// The auditor under the seam's shorter name.
+pub use auditor as audit;
 pub mod calls;
 pub mod cards;
 pub mod characters;

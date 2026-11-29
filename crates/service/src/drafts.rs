@@ -200,6 +200,10 @@ pub fn view(
         },
         picked: notes.picked.as_ref().map(who_of_pick),
         ready: notes.ready,
+        evidence: graph
+            .task(id)
+            .and_then(|task| task.evidence())
+            .map(|one| one.as_str().to_owned()),
         parts: with_conflicts(&notes.parts),
     }
 }

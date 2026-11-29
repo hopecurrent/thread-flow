@@ -44,10 +44,10 @@ id = "intake"
 name = "Intake"
 
 [[routines.steps]]
-name = "read the request"
-outcome = { what = "the request is understood and shaped into a card" }
-doer = { role = "card maker" }
-needs = ["the request"]
+name = "read the folder and propose the work"
+outcome = { what = "the folder is read and the work it asks for is proposed as cards" }
+doer = { character = "auditor" }
+needs = ["the folder"]
 approval = "none"
 
 [[routines]]
