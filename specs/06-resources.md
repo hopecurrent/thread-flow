@@ -234,6 +234,8 @@ source. The merge policy MUST be `person` or `gate`. A folder with no place root
 `Unsupported` when a card asks for a place; it MUST NOT copy itself so that a change looks
 possible.
 
+**`FOLD-policy`.** A folder's merge policy MUST be read by one rule, named `MERGE-once`, and that rule MUST require the person's accept unless a recorded rule id says the gate alone may merge. The `gate` policy MUST NOT merge without that recorded rule.
+
 **`FOLD-validate`.** The core MUST refuse a folder whose id or name is not a resource id or name,
 whose own location is not a folder that exists, whose remote is set without a default branch,
 whose gate words are not a `build` script's words (`TASK-scripts`), whose place root is not

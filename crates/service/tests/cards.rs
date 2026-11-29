@@ -507,6 +507,8 @@ fn card_shows_a_new_card_of_the_persons_own() {
             needs: Vec::new(),
             branch: None,
             head: None,
+            gate: None,
+            merge: None,
             wait: None,
             evidence: None,
             draft: None,

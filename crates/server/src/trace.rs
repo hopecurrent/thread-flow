@@ -555,9 +555,14 @@ impl<T: Source + ?Sized> Source for TracedSource<T> {
             Ok(Landed::Nothing) => {
                 wrote!(info, target: SOURCE, event = "source.landed", card, trace, ending = "nothing");
             }
-            Ok(Landed::Landed) => {
-                wrote!(info, target: SOURCE, event = "source.landed", card, trace, ending = "landed");
-            }
+            Ok(Landed::Landed(sha)) => wrote!(info,
+                target: SOURCE,
+                event = "source.landed",
+                card,
+                trace,
+                ending = "landed",
+                sha,
+            ),
             Ok(Landed::Conflict(files)) => wrote!(info,
                 target: SOURCE,
                 event = "source.landed",

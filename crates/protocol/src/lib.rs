@@ -1081,6 +1081,16 @@ pub struct StatusRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub wait: Option<WaitView>,
+    /// The gate's last result for the card's place, when it has one
+    /// (`GATE-run`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub gate: Option<GateView>,
+    /// The merge that landed the card's sha, when one has
+    /// (`MERGE-once`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub merge: Option<MergeView>,
 }
 
 /// Which of the three cases a wait is, for a screen.
@@ -1278,6 +1288,9 @@ pub enum ActionKind {
     ChangeFile,
     /// Publishing a card's branch, which a run does once, at its end.
     Publish,
+    /// Merging a card's branch into the folder's default branch. No
+    /// character has this row by default (`MERGE-once`).
+    Merge,
     /// Setting something to happen later.
     Schedule,
     /// Touching an account, or money.
@@ -1327,6 +1340,40 @@ pub enum Reporting {
     None,
     /// The person does the task and may report it done with a result.
     Result,
+}
+
+/// How a folder's gate ended for a card's head (`GATE-run`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum GateOutcome {
+    /// The gate passed.
+    Green,
+    /// The gate failed, or could not run.
+    Red,
+}
+
+/// The gate's last result for a card's place (`GATE-run`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct GateView {
+    /// The folder whose gate ran.
+    pub folder: String,
+    /// The head sha the gate ran on.
+    pub sha: String,
+    /// How it ended.
+    pub outcome: GateOutcome,
+    /// The end of its output, bounded by the core.
+    pub log_tail: String,
+}
+
+/// The one merge that landed a card's sha (`MERGE-once`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MergeView {
+    /// The folder the merge landed in.
+    pub folder: String,
+    /// The branch it landed on.
+    pub branch: String,
+    /// The sha that landed.
+    pub sha: String,
 }
 
 /// One card, opened: everything the task holds, its session, and what the
@@ -1403,6 +1450,16 @@ pub struct CardView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub head: Option<String>,
+    /// The gate's last result for the card's place, when it has one
+    /// (`GATE-run`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub gate: Option<GateView>,
+    /// The merge that landed the card's sha, when one has
+    /// (`MERGE-once`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub merge: Option<MergeView>,
     /// The one wait the card is in, when it waits (`ASG-wait`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

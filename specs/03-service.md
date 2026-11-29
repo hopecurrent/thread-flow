@@ -299,6 +299,16 @@ A run whose character may change a file works in its card's place, not in the pe
 
 **`RUN-branch`.** A card MUST have one branch, named from its number alone, and the branch name MUST come from one function. A run MUST make one commit per run and MUST push that commit's sha to the branch. The commit trailer MUST name the card's number and the run's idempotency key, so a retry of the same run finds the same place and branch and makes no second branch. `ActionKind::Publish` MUST carry the permission for a push; a coder character's permission MUST be `propose`, so a run's push is allowed once and is not a grant for the rest of the run. A model that asks for a merge, a push to the folder's default branch, or a force push MUST be refused with a `Failed` naming the missing tool or the refused ref. No tool variant may reach the folder's contract.
 
+**`GATE-run`.** The folder's gate words MUST run in the card's place, through the service's `Runner`, on the head sha the run pushed. The outcome MUST be one entry, `Gate { card, folder, sha, outcome, log_tail }`, whose outcome is green or red, and whose log is the end of the gate's output bounded by `GATE_LOG_BYTES` and kept outside the folder. A gate that cannot start MUST be recorded red with the reason. The card MUST NOT be reported done by its run; a green gate MAY report it done, with the branch, the sha, and the gate as its result.
+
+**`GATE-fresh`.** An accept of a code card MUST read the last gate entry for its folder. It MUST refuse with the sha named when that entry is absent, red, or for a sha that is not the place's head. A green entry for another sha MUST NOT be evidence, and the refusal MUST name the sha the entry read. A refused accept MUST change nothing in the folder.
+
+**`MERGE-once`.** The accept of a code card MUST be the merge, and the merge key MUST be `(folder, branch, sha)`. One key MUST merge once: a second accept for it MUST be refused and MUST NOT retry the merge. The merge MUST be done only by the person's accept. `ActionKind::Merge` MUST have no row for a new character, and no tool variant MAY reach the folder's contract.
+
+**`MERGE-conflict`.** A merge that conflicts MUST refuse the accept, MUST name the files, and MUST return the card to `promised` as the reject move does. It MUST leave the folder as it was and MUST keep the card's place.
+
+**`MERGE-after`.** A merge that lands MUST advance the folder's default branch, MUST discard the card's place, and MUST keep the merge as an entry. The card's result MUST name the branch, the sha, and the gate entry. Whether the gate is green after the merge MUST be left to the folder's observation, never assumed here.
+
 ## 3. What is not protected
 
 This doc makes no security claim, so it names no attacker.

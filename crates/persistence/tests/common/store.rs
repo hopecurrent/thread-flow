@@ -367,6 +367,38 @@ fn sample() -> Vec<Entry> {
                 rule: Rule::new(format!("DSP-blocked: no doer meets {odd}")).expect("a short rule"),
             },
         ),
+        entry(
+            p(),
+            32,
+            Change::Gate {
+                card: id(0),
+                folder: String::from("repo"),
+                sha: String::from("abc123"),
+                outcome: thread_flow_domain::entry::GateOutcome::Green,
+                log_tail: format!("{odd}\nthe gate passed"),
+            },
+        ),
+        entry(
+            p(),
+            33,
+            Change::Gate {
+                card: id(0),
+                folder: String::from("repo"),
+                sha: String::from("def456"),
+                outcome: thread_flow_domain::entry::GateOutcome::Red,
+                log_tail: String::from("the gate failed"),
+            },
+        ),
+        entry(
+            p(),
+            34,
+            Change::Merge {
+                card: id(0),
+                folder: String::from("repo"),
+                branch: String::from("main"),
+                sha: String::from("abc123"),
+            },
+        ),
     ]
 }
 

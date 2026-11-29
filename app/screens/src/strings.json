@@ -161,6 +161,8 @@
       "person": "waits on {what}",
       "world": "waits on {what}"
     },
+    "gate": "gate {outcome} at {sha}",
+    "merge": "merged on {branch} at {sha}",
     "faults": "What went wrong",
     "faultCard": "Card {n}",
     "part": {
@@ -202,6 +204,14 @@
     },
     "waitsOn": "Uses the result of",
     "waits": "It starts once the card whose result it uses is accepted.",
+    "branch": "Branch",
+    "head": "At",
+    "gate": "Gate",
+    "merge": "Merged",
+    "gateOutcome": {
+      "green": "passed",
+      "red": "failed"
+    },
     "waitedBy": "Its result is used by",
     "moves": "Your moves",
     "move": {
@@ -314,6 +324,7 @@
     "read-source": "Reading a source you have not shown it",
     "change-file": "Opening or changing a file in the working folder",
     "publish": "Publishing the card's branch",
+    "merge": "Merging the card's branch",
     "schedule": "Setting something to happen later",
     "account-or-money": "Touching an account, or money"
   },

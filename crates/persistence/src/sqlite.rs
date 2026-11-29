@@ -332,6 +332,29 @@ fn encode(e: &Entry) -> io::Result<Row> {
             (r.task, r.sub) = (id(task)?, Some(practice_to(practice)?));
             "practice"
         }
+        // A gate result keeps its card, folder, sha, outcome, and the end of
+        // its output apart, so a log with newlines comes back as it went in.
+        Change::Gate {
+            card,
+            folder,
+            sha,
+            outcome,
+            log_tail,
+        } => {
+            (r.task, r.sub, r.sub2) = (id(card)?, s(folder), s(sha));
+            r.num = Some(if outcome.is_green() { 0 } else { 1 });
+            r.text = s(log_tail);
+            "gate"
+        }
+        Change::Merge {
+            card,
+            folder,
+            branch,
+            sha,
+        } => {
+            (r.task, r.sub, r.sub2, r.text) = (id(card)?, s(folder), s(branch), s(sha));
+            "merge"
+        }
         Change::Assign {
             card,
             doer,
@@ -524,6 +547,23 @@ fn decode(r: Row) -> io::Result<Entry> {
         "practice" => Change::Practice {
             task: task()?,
             practice: practice_from(&need(r.sub.clone())?)?,
+        },
+        "gate" => Change::Gate {
+            card: task()?,
+            folder: need(r.sub.clone())?,
+            sha: need(r.sub2.clone())?,
+            outcome: match num()? {
+                0 => thread_flow_domain::entry::GateOutcome::Green,
+                1 => thread_flow_domain::entry::GateOutcome::Red,
+                _ => return corrupt("an unknown gate outcome"),
+            },
+            log_tail: r.text.clone().unwrap_or_default(),
+        },
+        "merge" => Change::Merge {
+            card: task()?,
+            folder: need(r.sub.clone())?,
+            branch: need(r.sub2.clone())?,
+            sha: need(r.text.clone())?,
         },
         "assign" => Change::Assign {
             card: task()?,

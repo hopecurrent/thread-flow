@@ -481,6 +481,63 @@ pub fn reopened(settings: Settings, kit: &Kit) -> Kit {
 
 /// A core with these settings and an empty store, whose cards work in
 /// `source`'s scratch areas.
+/// A core over a folder resource in a scratch repository, with the fake
+/// folder registered and the host up.
+pub fn folder_kit(test: &str, gate: &[&str]) -> (Scratch, Kit) {
+    use thread_flow_service::resources::{Folder, MergePolicy, Registry};
+    let scratch = Scratch::new(test);
+    let repo = scratch.join("repo");
+    fs::create_dir_all(&repo).expect("the folder");
+    let places = scratch.join("places");
+    fs::create_dir_all(&places).expect("the place root");
+    let folder = Folder::new(
+        "repo",
+        "Repo",
+        thread_flow_ports::Location::local(&repo),
+        None,
+        "main",
+        gate.iter().map(|word| (*word).to_owned()).collect(),
+        Some(thread_flow_ports::Location::local(&places)),
+        MergePolicy::Person,
+        thread_flow_domain::resource::Source::User,
+    )
+    .expect("a folder");
+    let mut store = MemoryStore::new();
+    let mut registry = Registry::load(&store, Vec::new(), Vec::new()).expect("a registry");
+    registry
+        .add_folder(&mut store, folder.clone(), at())
+        .expect("the folder registers");
+    let permissions = Permissions::none()
+        .with(
+            thread_flow_protocol::ActionKind::ChangeFile,
+            thread_flow_protocol::Permission::Alone,
+        )
+        .with(
+            thread_flow_protocol::ActionKind::Publish,
+            thread_flow_protocol::Permission::Propose,
+        );
+    let mut settings = settings_with(permissions);
+    settings.registry = Arc::new(Mutex::new(registry));
+    let mut kit = kit_with(settings);
+    kit.folders.register(&folder).expect("the fake folder");
+    kit.ready();
+    (scratch, kit)
+}
+
+/// A code card whose run changed and pushed its place, with the head sha.
+pub fn code_card(kit: &mut Kit) -> (u64, String) {
+    use thread_flow_ports::Folder as _;
+    let card = kit.new_card(
+        "make the change",
+        thread_flow_protocol::DoerChoice::Character,
+        &[],
+    );
+    kit.folders.change("repo", card);
+    kit.settle_done(card, "I changed it");
+    let head = kit.folders.head("repo", card).expect("the place head").sha;
+    (card, head)
+}
+
 pub fn kit_with_source(settings: Settings, source: Box<dyn Source + Send>) -> Kit {
     kit_from(settings, &[], source)
 }
@@ -693,6 +750,11 @@ impl Kit {
             ending,
             spent_ms,
         })
+    }
+
+    /// A runner question for `card` ended.
+    pub fn ran(&mut self, card: u64, id: u64, outcome: Outcome) -> Vec<View> {
+        self.core.handle(Event::Ran { card, id, outcome })
     }
 
     /// The host says the run on `card` ended with this answer, at no cost.

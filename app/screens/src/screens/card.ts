@@ -45,6 +45,15 @@ function facts(view: CardView): VNode {
         ),
       ),
     showRun && fact(S.card.character, S.run[view.run]),
+    view.branch !== undefined &&
+      fact(
+        S.card.branch,
+        view.head === undefined ? view.branch : `${view.branch} ${S.card.head} ${view.head}`,
+      ),
+    view.gate !== undefined &&
+      fact(S.card.gate, `${S.card.gateOutcome[view.gate.outcome]} ${view.gate.sha}`),
+    view.merge !== undefined &&
+      fact(S.card.merge, `${view.merge.branch} ${S.card.head} ${view.merge.sha}`),
   );
 }
 

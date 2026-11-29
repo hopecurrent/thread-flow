@@ -5,8 +5,10 @@ import type { AttentionView } from "./AttentionView.ts";
 import type { CardLink } from "./CardLink.ts";
 import type { CostView } from "./CostView.ts";
 import type { DraftView } from "./DraftView.ts";
+import type { GateView } from "./GateView.ts";
 import type { HistoryLine } from "./HistoryLine.ts";
 import type { LogLine } from "./LogLine.ts";
+import type { MergeView } from "./MergeView.ts";
 import type { Owed } from "./Owed.ts";
 import type { Proposal } from "./Proposal.ts";
 import type { Readiness } from "./Readiness.ts";
@@ -133,6 +135,16 @@ branch?: string,
  * The head sha of the card's place, when it has one (`RUN-branch`).
  */
 head?: string, 
+/**
+ * The gate's last result for the card's place, when it has one
+ * (`GATE-run`).
+ */
+gate?: GateView, 
+/**
+ * The merge that landed the card's sha, when one has
+ * (`MERGE-once`).
+ */
+merge?: MergeView, 
 /**
  * The one wait the card is in, when it waits (`ASG-wait`).
  */

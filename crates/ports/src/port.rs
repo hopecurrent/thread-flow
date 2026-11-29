@@ -58,11 +58,23 @@ pub trait Files {
 pub enum Landed {
     /// The card changed nothing, so nothing landed.
     Nothing,
-    /// The change is on its target, and the scratch area is gone.
-    Landed,
+    /// The change is on its target at this sha, and the scratch area is
+    /// gone. A landing always names the sha it landed (`MERGE-once`).
+    Landed(crate::folder::Sha),
     /// The target moved under these files, relative to the source's root;
     /// the target and the scratch area are as they were.
     Conflict(Vec<PathBuf>),
+}
+
+impl Landed {
+    /// The sha a landing put on its target, when it landed one.
+    #[must_use]
+    pub fn sha(&self) -> Option<&str> {
+        match self {
+            Landed::Nothing | Landed::Conflict(_) => None,
+            Landed::Landed(sha) => Some(sha),
+        }
+    }
 }
 
 /// A card's source: where its files come from, and where its change goes

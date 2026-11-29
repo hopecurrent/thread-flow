@@ -27,10 +27,10 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
-use thread_flow_domain::assignment::{AssignmentState, WaitOn, WakeTo};
+use thread_flow_domain::assignment::{AssignmentState, WaitKind, WaitOn, WakeTo};
 use thread_flow_domain::commitment::{Move, Party, State, What};
 use thread_flow_domain::derived::{by_priority, ready};
-use thread_flow_domain::entry::{Change, Writer};
+use thread_flow_domain::entry::{Change, GateOutcome, Writer, gate_log};
 use thread_flow_domain::evidence::Pointer;
 use thread_flow_domain::graph::TaskId;
 use thread_flow_domain::scripts::{Script, ScriptKind};
@@ -297,6 +297,20 @@ struct CardState {
     /// The question the card's character stopped on, until the person
     /// answers it. A restart loses it, as it loses a draft's notes.
     asked: Option<String>,
+    /// The gate this core started for the card's place, until the runner
+    /// answers with its end.
+    gate: Option<GateRun>,
+}
+
+/// One gate the runner is running for a card's head.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct GateRun {
+    /// The question id the runner's end names.
+    id: u64,
+    /// The folder whose gate runs.
+    folder: String,
+    /// The sha the gate runs on.
+    sha: String,
 }
 
 /// The advice last derived for a wake, and whether its sentence is being
@@ -833,20 +847,37 @@ impl Core {
     }
 
     /// Lands a card's change before the person's accept is written, so an
-    /// accepted card's change is on its target. A conflict refuses the
-    /// accept and changes nothing.
+    /// accepted card's change is on its target. A code card lands through
+    /// its folder's gate and merge (`GATE-run`, `MERGE-once`); any other card
+    /// lands through its source. A conflict refuses the accept and changes
+    /// nothing.
     fn land(&mut self, card: u64) -> Result<(), Failed> {
-        let (board, id) = self.board_of(card)?;
+        let (mut board, id) = self.board_of(card)?;
         let Some(task) = board.graph.task(id) else {
             return Err(failed(ErrorKind::NoSuchCard, &card.to_string()));
         };
-        if !cards::actions(&board, id).contains(&Action::Accept) {
+        if task.commitment().state().is_ended() {
             // The move's own check says why.
             return Ok(());
         }
         let message = task.what().as_str().to_owned();
+        // A code run ends waiting on its folder's gate, and that wait is the
+        // card's durable sign that its change lands by a merge. Its accept
+        // reads the gate even while the card still stands promised, before
+        // a green gate reports it done.
+        let through_merge = board
+            .assignments
+            .wait(id)
+            .is_some_and(|wait| wait.on().kind() == WaitKind::Work);
+        if through_merge {
+            return self.land_through_merge(&mut board, id);
+        }
+        if !cards::actions(&board, id).contains(&Action::Accept) {
+            // The move's own check says why.
+            return Ok(());
+        }
         match self.source.land(card, &message) {
-            Ok(Landed::Nothing | Landed::Landed) => Ok(()),
+            Ok(Landed::Nothing | Landed::Landed(_)) => Ok(()),
             Ok(Landed::Conflict(files)) => {
                 let files: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
                 Err(failed(
@@ -862,6 +893,161 @@ impl Core {
                 &format!("the change could not land: {err}"),
             )),
         }
+    }
+
+    /// Lands a code card's change by merging the sha its gate passed. The
+    /// gate entry must be green and for the place's head, and the merge key
+    /// must not have landed before (`GATE-fresh`, `MERGE-once`).
+    fn land_through_merge(&mut self, board: &mut Board, id: TaskId) -> Result<(), Failed> {
+        let card = id.number();
+        let Some(folder) = self.folder_for(board, id) else {
+            return Err(failed(
+                ErrorKind::Refused,
+                &format!("the gate of card {card} names no folder"),
+            ));
+        };
+        let head = self
+            .run(card)
+            .and_then(|run| run.at.as_ref())
+            .map(|at| at.place.head.clone())
+            .or_else(|| self.forge.head(&folder.id, card).ok().map(|head| head.sha))
+            .ok_or_else(|| {
+                failed(
+                    ErrorKind::Refused,
+                    &format!("card {card} has no place head to merge"),
+                )
+            })?;
+        let gate = board
+            .entries
+            .iter()
+            .rev()
+            .find_map(|entry| match &entry.change {
+                Change::Gate {
+                    card: about,
+                    folder: at,
+                    sha,
+                    outcome,
+                    ..
+                } if about.number() == card && at == &folder.id => Some((sha.clone(), *outcome)),
+                _ => None,
+            });
+        let Some((gate_sha, outcome)) = gate else {
+            return Err(failed(
+                ErrorKind::Refused,
+                &format!(
+                    "the gate has no entry for sha {head} of card {card} in folder {}",
+                    folder.id
+                ),
+            ));
+        };
+        if gate_sha != head {
+            return Err(failed(
+                ErrorKind::Refused,
+                &format!("the gate's entry is for sha {gate_sha}, not the place's head {head}"),
+            ));
+        }
+        if !outcome.is_green() {
+            return Err(failed(
+                ErrorKind::Refused,
+                &format!("the gate's entry for sha {head} is red"),
+            ));
+        }
+        // A green gate is what the code run promised; reporting it done lets
+        // the person's accept take the work (`MERGE-once`).
+        self.report_gate(id, &head)?;
+        let branch = folder.branch.clone();
+        let merged = board.entries.iter().any(|entry| {
+            matches!(
+                &entry.change,
+                Change::Merge {
+                    folder: at,
+                    branch: on,
+                    sha,
+                    ..
+                } if at == &folder.id && on == &branch && sha == &head
+            )
+        });
+        if merged {
+            return Err(failed(
+                ErrorKind::Refused,
+                &format!(
+                    "sha {head} already merged on {branch} of folder {}",
+                    folder.id
+                ),
+            ));
+        }
+        match self.forge.merge(&folder.id, &branch, &head) {
+            Ok(
+                thread_flow_ports::folder::Merge::Done | thread_flow_ports::folder::Merge::Already,
+            ) => {
+                let now = self.clock.now();
+                cards::write(
+                    self.store.as_mut(),
+                    &mut board.graph,
+                    Writer::Person,
+                    now,
+                    Change::Merge {
+                        card: id,
+                        folder: folder.id.clone(),
+                        branch,
+                        sha: head,
+                    },
+                )?;
+                if let Err(err) = self.forge.forget(&folder.id, card) {
+                    self.fault(
+                        Part::Source,
+                        Some(card),
+                        &format!("the place of card {card} could not be removed: {err}"),
+                    );
+                }
+                Ok(())
+            }
+            Ok(thread_flow_ports::folder::Merge::Conflict(files)) => {
+                let files: Vec<String> = files
+                    .iter()
+                    .map(|file| file.display().to_string())
+                    .collect();
+                self.back_to_promised(board, id)?;
+                Err(failed(
+                    ErrorKind::Refused,
+                    &cut(
+                        &format!(
+                            "the change conflicts in {}; the folder and the place are as they were",
+                            files.join(", ")
+                        ),
+                        LIMITS.text_bytes,
+                    ),
+                ))
+            }
+            Err(err) => Err(failed(
+                ErrorKind::Refused,
+                &format!("the change could not merge: {err}"),
+            )),
+        }
+    }
+
+    /// The reject move's shape after a merge conflict: a reported card goes
+    /// back to promised, and a card already promised stays there.
+    fn back_to_promised(&mut self, board: &mut Board, id: TaskId) -> Result<(), Failed> {
+        let reported = board
+            .graph
+            .task(id)
+            .is_some_and(|task| task.commitment().state() == State::ReportedDone);
+        if !reported {
+            return Ok(());
+        }
+        let now = self.clock.now();
+        cards::write(
+            self.store.as_mut(),
+            &mut board.graph,
+            Writer::Person,
+            now,
+            Change::Make {
+                task: id,
+                by: Party::Requester,
+                mv: Move::Reject,
+            },
+        )
     }
 
     /// Takes one event and gives the views to show, in order. An intent's
@@ -892,6 +1078,15 @@ impl Core {
             }
             Event::Due { card } => self.due(card),
             Event::Ran { card, id, outcome } => {
+                // A gate is not a model run: its end is the result the
+                // person's accept reads (`GATE-run`).
+                if self
+                    .card(card)
+                    .and_then(|state| state.gate.as_ref())
+                    .is_some_and(|gate| gate.id == id)
+                {
+                    return self.gate_ran(card, outcome);
+                }
                 // A run that ended meanwhile has no one to answer.
                 if self.run(card).is_some() {
                     self.reply(id, outcome);
@@ -2174,6 +2369,7 @@ impl Core {
         }
         Ok(Some(runs::At {
             gate: folder.gate.join(" "),
+            gate_words: folder.gate,
             folder: folder.id,
             place,
             rev,
@@ -3197,7 +3393,139 @@ impl Core {
                 Some(assignments::CHECK_AGAIN),
             )?;
         }
+        // The gate speaks next. It runs on the sha the run pushed, through
+        // the same runner a card's local script uses (`GATE-run`).
+        if let Some(root) = at.root() {
+            self.start_gate(card, &at.folder, &sha, &root, &at.gate_words);
+        }
         Ok(())
+    }
+
+    /// Starts the folder's gate on `sha` in the card's place. A gate that
+    /// cannot start is already red, so the person's accept is refused with
+    /// the reason (`GATE-run`).
+    fn start_gate(
+        &mut self,
+        card: u64,
+        folder: &str,
+        sha: &str,
+        root: &std::path::Path,
+        words: &[String],
+    ) {
+        if self
+            .card(card)
+            .and_then(|state| state.gate.as_ref())
+            .is_some()
+        {
+            return;
+        }
+        let id = runs::gate_question(card);
+        match self.runner.start(card, id, root, words) {
+            Ok(()) => {
+                self.card_mut(card).gate = Some(GateRun {
+                    id,
+                    folder: folder.to_owned(),
+                    sha: sha.to_owned(),
+                });
+            }
+            Err(err) => {
+                let log = gate_log(&format!("the gate could not start: {err}"));
+                self.write_gate(card, folder, sha, GateOutcome::Red, &log);
+                self.fault(
+                    Part::Run,
+                    Some(card),
+                    &format!("the gate of card {card} could not start: {err}"),
+                );
+            }
+        }
+    }
+
+    /// Records the end of the gate this core started.
+    fn gate_ran(&mut self, card: u64, outcome: Outcome) -> Vec<View> {
+        let Some(gate) = self.card_mut(card).gate.take() else {
+            return Vec::new();
+        };
+        let (outcome, output) = match outcome {
+            Outcome::Ran { code, output } => (
+                if code == Some(0) {
+                    GateOutcome::Green
+                } else {
+                    GateOutcome::Red
+                },
+                output,
+            ),
+            Outcome::Failed { text, .. } => (GateOutcome::Red, text),
+            other => (
+                GateOutcome::Red,
+                format!("the gate did not finish: {other:?}"),
+            ),
+        };
+        self.write_gate(card, &gate.folder, &gate.sha, outcome, &gate_log(&output));
+        if outcome.is_green()
+            && let Err(broken) = self.report_gate(TaskId::numbered(card), &gate.sha)
+        {
+            self.fault(
+                Part::Store,
+                Some(card),
+                &format!("the gate's result could not be reported: {}", broken.text),
+            );
+        }
+        vec![View::Changed]
+    }
+
+    /// Reports a card done after its gate passes, with the branch, the sha,
+    /// and the gate in its result. A card that has already moved on is left
+    /// as it is.
+    fn report_gate(&mut self, id: TaskId, sha: &str) -> Result<(), Failed> {
+        let mut board = cards::load(self.store.as_ref())?;
+        let Some(task) = board.graph.task(id) else {
+            return Ok(());
+        };
+        if task.commitment().state() != State::Promised {
+            return Ok(());
+        }
+        let text = cut(
+            &format!("branch {} at {sha}; gate green", runs::branch(id.number())),
+            LIMITS.text_bytes,
+        );
+        let result =
+            What::new(&text).map_err(|err| failed(ErrorKind::BadText, &err.to_string()))?;
+        let writer = assignments::writer_for(&board, id);
+        let now = self.clock.now();
+        cards::write(
+            self.store.as_mut(),
+            &mut board.graph,
+            writer,
+            now,
+            Change::ReportDone { task: id, result },
+        )
+    }
+
+    /// Keeps one gate result as an entry, outside the folder (`GATE-run`).
+    fn write_gate(&mut self, card: u64, folder: &str, sha: &str, outcome: GateOutcome, log: &str) {
+        let written = cards::load(self.store.as_ref()).and_then(|mut board| {
+            let now = self.clock.now();
+            cards::write(
+                self.store.as_mut(),
+                &mut board.graph,
+                Writer::Person,
+                now,
+                Change::Gate {
+                    card: TaskId::numbered(card),
+                    folder: folder.to_owned(),
+                    sha: sha.to_owned(),
+                    outcome,
+                    log_tail: log.to_owned(),
+                },
+            )
+        });
+        if let Err(broken) = written {
+            self.fault(
+                Part::Store,
+                Some(card),
+                &format!("the gate's result could not be written: {}", broken.text),
+            );
+        }
     }
 
     /// Answers one question from a live run. `None` when the answer waits

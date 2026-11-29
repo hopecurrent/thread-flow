@@ -34,6 +34,21 @@ function row(card: StatusRow): VNode {
     h("span", { class: "doer" }, fill(S.list.doer, { who: who(card.doer) })),
     card.wait &&
       h("span", { class: "wait" }, fill(S.status.wait[card.wait.on], { what: card.wait.what })),
+    card.gate &&
+      h(
+        "span",
+        { class: "gate" },
+        fill(S.status.gate, {
+          outcome: S.card.gateOutcome[card.gate.outcome],
+          sha: card.gate.sha,
+        }),
+      ),
+    card.merge &&
+      h(
+        "span",
+        { class: "merge" },
+        fill(S.status.merge, { branch: card.merge.branch, sha: card.merge.sha }),
+      ),
   );
 }
 
