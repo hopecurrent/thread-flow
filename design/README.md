@@ -10,7 +10,8 @@ required behaviour; `specs/` does.
 3. `glossary.md` — the words the design depends on.
 4. `policies/` — the standing constraints (security, data) that decisions and specs must satisfy.
 5. `decisions/` — the choices behind the shape, one per file.
-6. `seams/` — how one part meets another: the calls, the answers, and the authority.
+6. `seams/` — one contract per part (invariants, illegal states, failure classes, non-goals,
+   checks), and the seams where two parts meet: the calls, the answers, and the authority.
 7. `notes/` — dated proposals and reconciliations that are not decisions yet.
 8. `../roadmap/0.0.0-first-slice.md` — what ships first.
 
