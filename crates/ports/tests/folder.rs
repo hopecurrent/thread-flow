@@ -31,12 +31,15 @@ fn a_local_location_answers_its_path_and_comparisons() {
     ));
     assert_ne!(location, Path::new("/tmp/other"));
     assert_ne!(location, "/tmp/other");
+    assert_eq!(location.as_path(), path.as_path());
+    assert_eq!(Path::new(&location), path.as_path());
 }
 
 #[test]
 fn a_remote_location_has_no_local_path() {
     let location = Location::remote("cloud://places");
     assert_eq!(location.path(), None);
+    assert_eq!(location.as_path(), Path::new(""));
     assert!(!location.is_local());
     assert_eq!(location.to_string(), "cloud://places");
 }

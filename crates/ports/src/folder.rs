@@ -12,6 +12,7 @@
 //! The contract is git-only and has seven calls. It holds no gate: a gate is
 //! the service's [`crate::Runner`]'s business, not this adapter's opinion.
 
+use std::ffi::OsStr;
 use std::io;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
@@ -109,6 +110,12 @@ impl Location {
     pub fn is_local(&self) -> bool {
         matches!(self, Location::Local(_) | Location::Path(_))
     }
+
+    /// The local path, or the empty path for a location that is not local.
+    #[must_use]
+    pub fn as_path(&self) -> &Path {
+        self.path().unwrap_or_else(|| Path::new(""))
+    }
 }
 
 impl Deref for Location {
@@ -117,13 +124,19 @@ impl Deref for Location {
     /// The local path, or the empty path for a location that is not local.
     /// A caller that must have a path asks [`Location::path`] first.
     fn deref(&self) -> &Path {
-        self.path().unwrap_or_else(|| Path::new(""))
+        self.as_path()
     }
 }
 
 impl AsRef<Path> for Location {
     fn as_ref(&self) -> &Path {
-        self
+        self.as_path()
+    }
+}
+
+impl AsRef<OsStr> for Location {
+    fn as_ref(&self) -> &OsStr {
+        self.as_path().as_os_str()
     }
 }
 
