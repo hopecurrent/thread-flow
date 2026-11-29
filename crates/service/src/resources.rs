@@ -12,7 +12,7 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use thread_flow_domain::resource::{Kind, Resource, Source, check_id, check_name};
 use thread_flow_domain::scripts::{Script, ScriptKind};
 use thread_flow_ports::Store;
@@ -505,9 +505,38 @@ pub struct Folder {
     /// What accepts the work before it lands.
     #[serde(default, alias = "merge_policy")]
     pub merge: MergePolicy,
+    /// How long a card in this folder may wait before the person is told it
+    /// is stuck (`ATTN-stuck`). A day when the folder names none.
+    #[serde(
+        default = "default_patience",
+        alias = "patience_seconds",
+        deserialize_with = "patience_seconds",
+        serialize_with = "as_patience_seconds"
+    )]
+    pub patience: Duration,
     /// Where the folder came from.
     #[serde(default = "user_source")]
     pub source: Source,
+}
+
+/// How long a folder's card may wait when the folder names nothing.
+pub fn default_patience() -> Duration {
+    crate::attention::PATIENCE_DEFAULT
+}
+
+fn patience_seconds<'de, D>(deserializer: D) -> Result<Duration, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let seconds = u64::deserialize(deserializer)?;
+    Ok(Duration::from_secs(seconds))
+}
+
+fn as_patience_seconds<S>(patience: &Duration, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    serializer.serialize_u64(patience.as_secs())
 }
 
 fn user_source() -> Source {
@@ -560,6 +589,7 @@ impl Folder {
             gate,
             place_root,
             merge,
+            patience: default_patience(),
             source,
         };
         folder.check()?;
@@ -733,6 +763,20 @@ impl Folder {
     #[must_use]
     pub fn merge_policy(&self) -> MergePolicy {
         self.merge
+    }
+
+    /// How long a card in this folder may wait before it is stuck.
+    #[must_use]
+    pub fn patience(&self) -> Duration {
+        self.patience
+    }
+
+    /// The same folder with another patience, for a person or a test that
+    /// wants a wait to come back sooner.
+    #[must_use]
+    pub fn with_patience(mut self, patience: Duration) -> Folder {
+        self.patience = patience;
+        self
     }
 }
 

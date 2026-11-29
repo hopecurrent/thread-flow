@@ -11,7 +11,7 @@ use thread_flow_domain::commitment::{Move, Party, State, Terms, What};
 use thread_flow_domain::derived::{by_priority, cost, ready, waiting};
 use thread_flow_domain::entry::{Change, Entry, Writer, apply, replay};
 use thread_flow_domain::graph::{Edge, Graph, TaskId};
-use thread_flow_domain::needs::{Need, asked, need, needs};
+use thread_flow_domain::needs::{Need, asked, needs};
 use thread_flow_domain::scripts::{BadScript, Script, ScriptKind, Scripts};
 use thread_flow_domain::task::{Doer, DoneWhen, Needs};
 use thread_flow_domain::usage::Usage;
@@ -271,13 +271,8 @@ fn largest(graph: &Graph, id: TaskId) -> TaskId {
 
 /// What wants the person now, the thing to deal with first first: the
 /// characters' questions, the work to check, the terms to answer, and the
-/// person's own work. The core stores none of this; it
-/// builds every row from the graph and the runs each time the view is asked
-/// for.
-///
-/// A row ranks by kind, then by how many cards answering it frees, then by the
-/// card's number, so the order holds still between two builds of the same
-/// state.
+/// person's own work. The core stores none of this; it builds every row from
+/// the graph, the assignments, and the runs each time the view is asked for.
 #[must_use]
 pub fn attention(
     board: &Board,
@@ -287,93 +282,56 @@ pub fn attention(
     failed: &dyn Fn(u64) -> Option<String>,
     now: SystemTime,
 ) -> AttentionView {
+    let entries = crate::attention::entries(board, run, asks, asked, failed, now, &|_| None);
+    attention_of(board, entries, run, asks)
+}
+
+/// The view of an attention set already derived, so a caller that has the
+/// entries for a notice does not derive them twice.
+#[must_use]
+pub fn attention_of(
+    board: &Board,
+    entries: Vec<crate::attention::Entry>,
+    run: &dyn Fn(TaskId) -> RunState,
+    asks: &dyn Fn(u64) -> Vec<Proposal>,
+) -> AttentionView {
     let graph = &board.graph;
-    let mut rows: Vec<AttentionRow> = Vec::new();
     let mut working: u64 = 0;
     for id in graph.ids() {
-        if graph.task(id).is_none() {
-            continue;
-        }
-        if readiness(graph, id) == Readiness::Ended {
-            // A try that failed ended the card, and the person is the one who
-            // decides what happens to the work now.
-            if let Some(text) = failed(id.number()) {
-                rows.push(AttentionRow {
-                    kind: AttentionKind::Failed,
-                    card: id.number(),
-                    what: graph
-                        .task(id)
-                        .map(|task| task.what().as_str().to_owned())
-                        .unwrap_or_default(),
-                    ask: None,
-                    tool: None,
-                    summary: Some(text),
-                    unblocks: 0,
-                    group: largest(graph, id).number(),
-                });
-            }
-            continue;
-        }
-        let Some(what) = graph.task(id).map(|task| task.what().as_str().to_owned()) else {
-            continue;
-        };
         if run(id) == RunState::Working {
             working = working.saturating_add(1);
         }
-        let unblocks = waiting(graph, id) as u64;
-        let group = largest(graph, id).number();
-        if let Some(question) = asked(id.number()) {
-            rows.push(AttentionRow {
-                kind: AttentionKind::Question,
-                card: id.number(),
-                what: what.clone(),
-                ask: None,
-                tool: None,
-                summary: Some(question),
-                unblocks,
-                group,
-            });
-        }
-        if run(id) == RunState::Asks {
-            for ask in asks(id.number()) {
-                rows.push(AttentionRow {
-                    kind: AttentionKind::YesToAction,
-                    card: id.number(),
-                    what: what.clone(),
-                    ask: Some(ask.ask),
-                    tool: Some(ask.tool),
-                    summary: Some(ask.summary),
-                    unblocks,
-                    group,
-                });
-            }
-            continue;
-        }
-        let Some(need) = need(graph, &board.asked, &board.assignments, now, id) else {
-            continue;
-        };
-        let kind = match need {
-            Need::Accept => AttentionKind::YesToWork,
-            Need::Counter => AttentionKind::YesToTerms,
-            Need::Answer => AttentionKind::DoTheWork,
-            Need::Wait => AttentionKind::Wait,
-        };
-        rows.push(AttentionRow {
-            kind,
-            card: id.number(),
-            what,
-            ask: None,
-            tool: None,
-            summary: None,
-            unblocks,
-            group,
-        });
     }
+    let mut rows: Vec<AttentionRow> = entries
+        .into_iter()
+        .filter_map(|entry| {
+            let task = graph.task(entry.card)?;
+            let proposals = asks(entry.card.number());
+            let ask = match entry.kind {
+                AttentionKind::YesToAction => proposals
+                    .into_iter()
+                    .find(|ask| Some(&ask.summary) == entry.summary.as_ref()),
+                _ => None,
+            };
+            Some(AttentionRow {
+                kind: entry.kind,
+                card: entry.card.number(),
+                rule: entry.rule.to_owned(),
+                what: task.what().as_str().to_owned(),
+                ask: ask.as_ref().map(|ask| ask.ask.clone()),
+                tool: ask.as_ref().map(|ask| ask.tool.clone()),
+                summary: entry.summary,
+                unblocks: waiting(graph, entry.card) as u64,
+                group: largest(graph, entry.card).number(),
+            })
+        })
+        .collect();
     rows.sort_by(|a, b| {
         a.kind
             .cmp(&b.kind)
             .then(b.unblocks.cmp(&a.unblocks))
             .then(a.card.cmp(&b.card))
+            .then(a.rule.cmp(&b.rule))
     });
     let total = rows.len();
     rows.truncate(LIMITS.attention_rows);

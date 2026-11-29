@@ -5,6 +5,7 @@
 // went wrong since the core started, newest first, and what the models
 // cost: each key by day, week, and month, and each character this month.
 import type { Fault } from "../../../generated/Fault.ts";
+import type { AttentionView } from "../../../generated/AttentionView.ts";
 import type { StatusRow } from "../../../generated/StatusRow.ts";
 import type { SpendView } from "../../../generated/SpendView.ts";
 import type { StatusView } from "../../../generated/StatusView.ts";
@@ -49,6 +50,38 @@ function row(card: StatusRow): VNode {
         { class: "merge" },
         fill(S.status.merge, { branch: card.merge.branch, sha: card.merge.sha }),
       ),
+  );
+}
+
+/** The person's own list: what they can act on and what cannot be funneled
+ * away automatically. It is titled as their work, not as the machine's. */
+function mine(view: AttentionView): VNode | false {
+  return (
+    view.rows.length > 0 &&
+    h(
+      "section",
+      { class: "mine" },
+      h("h2", {}, S.status.mine),
+      h(
+        "ul",
+        {},
+        view.rows.map((row) =>
+          h(
+            "li",
+            { class: `attention-${row.kind}` },
+            h(
+              "a",
+              {
+                href: toFragment({ kind: "card", number: row.card }),
+                "data-card": String(row.card),
+              },
+              row.what,
+            ),
+            h("span", { class: "rule" }, row.rule),
+          ),
+        ),
+      ),
+    )
   );
 }
 
@@ -136,6 +169,7 @@ export function status(view: StatusView): VNode {
     "div",
     { class: "status-screen" },
     h("h1", {}, S.status.heading),
+    mine(view.attention),
     view.cards.length === 0
       ? h("p", { class: "quiet" }, S.status.empty)
       : h("ul", { class: "statuses" }, view.cards.map(row)),

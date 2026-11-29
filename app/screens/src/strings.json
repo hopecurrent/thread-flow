@@ -27,7 +27,9 @@
       "yes-to-work": "reported done",
       "yes-to-terms": "offered other terms",
       "do-the-work": "yours to do",
-      "wait": "waits on someone"
+      "wait": "waits on someone",
+      "blocked": "cannot be done yet",
+      "stuck": "stuck waiting"
     },
     "more": {
       "one": "{n} more",
@@ -125,6 +127,7 @@
   },
   "status": {
     "heading": "Status",
+    "mine": "Your work",
     "empty": "There are no cards yet.",
     "more": {
       "one": "{n} more not shown",

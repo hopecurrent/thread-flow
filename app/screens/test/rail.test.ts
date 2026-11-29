@@ -18,6 +18,7 @@ const row = (
 ): AttentionRow => ({
   kind,
   card,
+  rule: "ATTN-question",
   what,
   unblocks: 0,
   group,

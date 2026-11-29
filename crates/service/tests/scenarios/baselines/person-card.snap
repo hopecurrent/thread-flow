@@ -160,6 +160,7 @@ expression: turns
             {
               "kind": "do-the-work",
               "card": 0,
+              "rule": "ATTN-answer",
               "what": "Water the plants",
               "unblocks": 0,
               "group": 0
@@ -268,6 +269,7 @@ expression: turns
             {
               "kind": "do-the-work",
               "card": 0,
+              "rule": "ATTN-answer",
               "what": "Water the plants",
               "unblocks": 0,
               "group": 0

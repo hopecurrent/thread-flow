@@ -36,6 +36,7 @@ fn body(test: &str) -> (Scratch, Folder) {
         gate: vec![String::from("true")],
         place_root: Some(Location::local(&places)),
         merge: MergePolicy::Person,
+        patience: std::time::Duration::from_secs(86_400),
         source: Source::User,
     };
     (scratch, folder)

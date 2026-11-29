@@ -33,6 +33,7 @@ pub fn ports(
         doers,
         probe: Box::new(thread_flow_service::fakes::FakeProbe::new()),
         mail: Box::new(thread_flow_service::fakes::FakeMail::new()),
+        notify: Box::new(thread_flow_service::fakes::FakeNotify::new()),
     }
 }
 

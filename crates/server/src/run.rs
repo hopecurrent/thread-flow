@@ -13,6 +13,7 @@ use crate::http::{self, Protocol, Seen, Sent};
 use crate::inner::ours::Ours;
 use crate::log::{FileSlot, LOG_FOLDER, Level, NETWORK, PROGRAM, PROTOCOL, Trace, daily};
 use crate::model_host::InProcessHost;
+use crate::notify::LogNotify;
 use crate::relay::{OUTBOX, OutboxRelay};
 use crate::runner::{self, NoRunner, ScriptRunner};
 use crate::sandbox;
@@ -28,7 +29,7 @@ use std::thread;
 use std::time::SystemTime;
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::host::Tool;
-use thread_flow_ports::{Clock, Files, Runner, Source};
+use thread_flow_ports::{Clock, Files, Notify, Runner, Source};
 use thread_flow_protocol::{Fault, Intent, View};
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::permissions::Permissions;
@@ -329,6 +330,16 @@ impl Door {
 ///
 /// A line for the person when a part cannot start.
 pub fn open(options: &Options, file: &FileSlot) -> Result<Door, String> {
+    open_with(options, file, Box::new(LogNotify::new()))
+}
+
+/// The same, with the wrapper's own notification adapter: the desktop shell
+/// shows one on its device, and the hub writes its own log.
+pub fn open_with(
+    options: &Options,
+    file: &FileSlot,
+    notify: Box<dyn Notify + Send>,
+) -> Result<Door, String> {
     let (views, _) = broadcast::channel(http::VIEWS_KEPT);
     // The runtime comes first: the core's alarms are armed on its timers.
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -337,7 +348,7 @@ pub fn open(options: &Options, file: &FileSlot) -> Result<Door, String> {
         .build()
         .map_err(|err| format!("the core's runtime could not start: {err}"))?;
     let handle = runtime.handle().clone();
-    let running = compose(options, views.clone(), file, handle.clone())?;
+    let running = compose(options, views.clone(), file, handle.clone(), notify)?;
     Ok(Door {
         events: running.events,
         views,
@@ -356,6 +367,7 @@ fn compose(
     views: broadcast::Sender<Sent>,
     file: &FileSlot,
     runtime: tokio::runtime::Handle,
+    notify: Box<dyn Notify + Send>,
 ) -> Result<Running, String> {
     let mut files = DiskFiles;
     let made = |what: &str, err: std::io::Error| format!("{what}: {err}");
@@ -681,6 +693,7 @@ fn compose(
             Arc::clone(&env),
         )),
         mail: Box::new(thread_flow_channels::Mailboxes::new()),
+        notify,
     };
     let ports = match &taping {
         Some((tape, _)) => tape.recording_ports(ports),

@@ -43,6 +43,7 @@ fn body(id: &str, root: &Path, place_root: Option<&Path>) -> FolderBody {
         gate: vec![String::from("true")],
         place_root: place_root.map(thread_flow_ports::Location::local),
         merge: MergePolicy::Person,
+        patience: std::time::Duration::from_secs(86_400),
         source: Source::User,
     }
 }
@@ -426,6 +427,7 @@ fn run_forge_flow_a_real_run_commits_and_pushes_one_branch_and_waits() {
         doers: Vec::new(),
         probe: Box::new(FakeProbe::new()),
         mail: Box::new(FakeMail::new()),
+        notify: Box::new(thread_flow_service::fakes::FakeNotify::new()),
     };
     let mut core = Core::new(ports, settings);
     core.handle(Event::Host(FromHost::Ready {

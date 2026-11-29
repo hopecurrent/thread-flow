@@ -916,3 +916,86 @@ impl thread_flow_ports::Mail for FakeMail {
         Ok(draft.message_id.clone())
     }
 }
+
+/// What a test's wrapper was told, in order.
+#[derive(Clone, Debug, Default)]
+pub struct FakeNotify {
+    shown: Arc<Mutex<Vec<thread_flow_ports::Notice>>>,
+}
+
+impl FakeNotify {
+    /// A wrapper that has shown nothing yet.
+    #[must_use]
+    pub fn new() -> FakeNotify {
+        FakeNotify::default()
+    }
+
+    /// Every notice shown, in order, with a free one among them.
+    #[must_use]
+    pub fn notices(&self) -> Vec<thread_flow_ports::Notice> {
+        self.shown
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The notices under the name a reader may use.
+    #[must_use]
+    pub fn shown(&self) -> Vec<thread_flow_ports::Notice> {
+        self.notices()
+    }
+
+    /// The notices under another name a test may use.
+    #[must_use]
+    pub fn notified(&self) -> Vec<thread_flow_ports::Notice> {
+        self.notices()
+    }
+
+    /// Every notice, taking them out of the recorder.
+    #[must_use]
+    pub fn take(&self) -> Vec<thread_flow_ports::Notice> {
+        std::mem::take(&mut *self.shown.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Every card freed, in order.
+    #[must_use]
+    pub fn frees(&self) -> Vec<thread_flow_ports::Free> {
+        self.notices()
+            .into_iter()
+            .filter(thread_flow_ports::Notice::is_free)
+            .map(|notice| thread_flow_ports::Free { card: notice.card })
+            .collect()
+    }
+
+    /// The cards freed, under the shorter name.
+    #[must_use]
+    pub fn freed(&self) -> Vec<u64> {
+        self.frees().into_iter().map(|free| free.card).collect()
+    }
+
+    /// The notices that ask the person to act, without the free ones.
+    #[must_use]
+    pub fn raised(&self) -> Vec<thread_flow_ports::Notice> {
+        self.notices()
+            .into_iter()
+            .filter(|notice| !notice.is_free())
+            .collect()
+    }
+
+    /// Forgets every notice, as a restart's baseline does.
+    pub fn clear(&self) {
+        self.shown
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+}
+
+impl thread_flow_ports::Notify for FakeNotify {
+    fn show(&mut self, notice: &thread_flow_ports::Notice) {
+        self.shown
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(notice.clone());
+    }
+}

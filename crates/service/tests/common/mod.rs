@@ -32,7 +32,7 @@ use thread_flow_protocol::{
 };
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::fakes::{
-    FakeBanty, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
+    FakeBanty, FakeNotify, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
 };
 use thread_flow_service::fakes::{FakeMail, FakeProbe};
 use thread_flow_service::permissions::Permissions;
@@ -434,6 +434,8 @@ pub struct Kit {
     pub mail: FakeMail,
     /// The folders' places.
     pub folders: FakeFolders,
+    /// What the wrapper was told.
+    pub notify: FakeNotify,
     next: u64,
 }
 
@@ -601,6 +603,7 @@ fn kit_from_doers_with(
     let runner = FakeRunner::new();
     let mail = FakeMail::new();
     let folders = FakeFolders::new();
+    let notify = FakeNotify::new();
     let ports = Ports {
         store: Box::new(store.clone()),
         clock: Box::new(SharedClock(Arc::clone(&clock))),
@@ -613,6 +616,7 @@ fn kit_from_doers_with(
         doers,
         probe: Box::new(FakeProbe::new()),
         mail: Box::new(mail.clone()),
+        notify: Box::new(notify.clone()),
     };
     let core = Core::new(ports, settings);
     Kit {
@@ -626,6 +630,7 @@ fn kit_from_doers_with(
         runner,
         mail,
         folders,
+        notify,
         next: 100,
     }
 }
@@ -1169,5 +1174,6 @@ pub fn plain_ports(doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>) ->
         doers,
         probe: Box::new(FakeProbe::new()),
         mail: Box::new(FakeMail::new()),
+        notify: Box::new(FakeNotify::new()),
     }
 }

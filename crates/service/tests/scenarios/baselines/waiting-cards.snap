@@ -176,6 +176,7 @@ expression: turns
             {
               "kind": "do-the-work",
               "card": 0,
+              "rule": "ATTN-answer",
               "what": "Book the hall",
               "unblocks": 1,
               "group": 0
@@ -285,6 +286,7 @@ expression: turns
             {
               "kind": "do-the-work",
               "card": 0,
+              "rule": "ATTN-answer",
               "what": "Book the hall",
               "unblocks": 1,
               "group": 0
@@ -411,6 +413,7 @@ expression: turns
             {
               "kind": "do-the-work",
               "card": 0,
+              "rule": "ATTN-answer",
               "what": "Book the hall",
               "unblocks": 1,
               "group": 0

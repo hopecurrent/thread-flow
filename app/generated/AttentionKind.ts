@@ -4,4 +4,4 @@
 /**
  * What kind of thing wants the person.
  */
-export type AttentionKind = "failed" | "question" | "yes-to-action" | "yes-to-work" | "yes-to-terms" | "do-the-work" | "wait";
+export type AttentionKind = "failed" | "question" | "yes-to-action" | "yes-to-work" | "yes-to-terms" | "do-the-work" | "wait" | "blocked" | "stuck";

@@ -23,7 +23,7 @@ use crate::runs::{self, CHARACTERS_MOST, HostState, Lasting, PROPOSALS_MOST, Pen
 use crate::search::{self, LINES_MOST};
 use crate::sessions::{self, Audit, Decided};
 use base64::Engine as _;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -44,7 +44,7 @@ use thread_flow_ports::host::{
 };
 use thread_flow_ports::{
     Banty, Clock, DoerInfo, DoerSource, Draft, Files, Forge, Landed, Mail, MailAccount, ModelHost,
-    PartDraft, Runner, Slots, Source, Store,
+    NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store,
 };
 use thread_flow_protocol::{
     Action, ActionKind, AdviceView, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault,
@@ -235,6 +235,8 @@ pub struct Ports {
     pub probe: Box<dyn ProviderProbe + Send>,
     /// Reads the person's connected mailboxes.
     pub mail: Box<dyn Mail + Send>,
+    /// Tells the wrapper when what wants the person changes.
+    pub notify: Box<dyn Notify + Send>,
 }
 
 /// thread-flow's core.
@@ -250,7 +252,12 @@ pub struct Core {
     doers: Vec<Box<dyn DoerSource + Send>>,
     probe: Box<dyn ProviderProbe + Send>,
     mail: Box<dyn Mail + Send>,
+    notify: Box<dyn Notify + Send>,
     settings: Settings,
+    /// What wanted the person at the last wake, and every notice already
+    /// shown, so a restart and a flapping card do not make a stream.
+    attention_seen: Option<BTreeSet<NoticeKey>>,
+    attention_notified: BTreeSet<NoticeKey>,
     /// Whether the model host is up.
     host_state: HostState,
     /// The state of each card, the slice a card's strand owns (section 8.7).
@@ -313,6 +320,15 @@ struct CardState {
     /// The gate this core started for the card's place, until the runner
     /// answers with its end.
     gate: Option<GateRun>,
+}
+
+/// The identity of one thing that wants the person: the card, the rule, and
+/// the version of the entry that put it there.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct NoticeKey {
+    card: u64,
+    rule: String,
+    version: crate::attention::Version,
 }
 
 /// One gate the runner is running for a card's head.
@@ -425,6 +441,7 @@ impl Core {
             doers,
             probe,
             mail,
+            notify,
         } = ports;
         Core {
             store,
@@ -438,7 +455,10 @@ impl Core {
             doers,
             probe,
             mail,
+            notify,
             settings,
+            attention_seen: None,
+            attention_notified: BTreeSet::new(),
             host_state: HostState::Down,
             cards: BTreeMap::new(),
             requests: VecDeque::new(),
@@ -1079,13 +1099,76 @@ impl Core {
     /// answer goes to the screen that sent it; [`View::Changed`] goes to
     /// every screen.
     pub fn handle(&mut self, event: Event) -> Vec<View> {
+        self.seed_attention(&event);
+        let asked = matches!(&event, Event::Host(FromHost::Ask { .. }));
         let told = self.untold.len();
         let mut views = self.handled(event);
+        // A question and a proposal live in the run, not in the store, so the
+        // board is read after one to see what now wants the person.
+        if asked {
+            self.notice_now();
+        }
         // A new fault changes what the screens show.
         if self.untold.len() > told && !views.contains(&View::Changed) {
             views.push(View::Changed);
         }
         views
+    }
+
+    /// Reads the board after an in-memory change and shows the transition.
+    fn notice_now(&mut self) {
+        if let Ok(board) = cards::load(self.store.as_ref()) {
+            let entries = self.attention_entries(&board);
+            self.notice_transition(&entries);
+        }
+    }
+
+    /// Whether this event can change what wants the person. A view that
+    /// carries attention builds its own baseline, and a record that changes
+    /// no card is quiet, so neither needs a read before the event.
+    fn changes_attention(event: &Event) -> bool {
+        match event {
+            Event::Intent(intent) => !matches!(
+                intent,
+                Intent::Show { .. } | Intent::Advise | Intent::Settings { .. }
+            ),
+            Event::Host(
+                FromHost::Ask { .. } | FromHost::Settled { .. } | FromHost::Fault { .. },
+            ) => true,
+            Event::Host(
+                FromHost::Entry { .. } | FromHost::Used { .. } | FromHost::Ready { .. },
+            ) => false,
+            Event::Due { .. } => false,
+            Event::Ran { .. } => true,
+            Event::Outside(_) | Event::Poll => true,
+        }
+    }
+
+    /// Establishes what wanted the person before the first event that can
+    /// change it. A core that starts over a store emits nothing for what was
+    /// already true (`NOTIFY-restart`).
+    fn seed_attention(&mut self, event: &Event) {
+        if self.attention_seen.is_some() || !Self::changes_attention(event) {
+            return;
+        }
+        if let Ok(board) = cards::load(self.store.as_ref()) {
+            let entries = self.attention_entries(&board);
+            let keys = Self::keys(&entries);
+            self.attention_notified.extend(keys.iter().cloned());
+            self.attention_seen = Some(keys);
+        }
+    }
+
+    /// The identity of every entry in an attention set.
+    fn keys(entries: &[crate::attention::Entry]) -> BTreeSet<NoticeKey> {
+        entries
+            .iter()
+            .map(|entry| NoticeKey {
+                card: entry.card.number(),
+                rule: entry.rule.to_owned(),
+                version: entry.version,
+            })
+            .collect()
     }
 
     fn handled(&mut self, event: Event) -> Vec<View> {
@@ -1246,6 +1329,8 @@ impl Core {
         {
             self.fault(Part::Run, Some(id.number()), &broken.text);
         }
+        let entries = self.attention_entries(&board);
+        self.notice_transition(&entries);
         vec![View::Changed]
     }
 
@@ -1541,6 +1626,10 @@ impl Core {
                         number
                     }
                 };
+                if let Ok(board) = cards::load(self.store.as_ref()) {
+                    let entries = self.attention_entries(&board);
+                    self.notice_transition(&entries);
+                }
                 Ok(View::Go {
                     view: ViewRef::Card { number },
                 })
@@ -1735,6 +1824,10 @@ impl Core {
             if self.has_room() && Self::is_a_characters_card(&board, tried) {
                 drop(self.start(&mut board, tried));
             }
+        }
+        if let Ok(board) = cards::load(self.store.as_ref()) {
+            let entries = self.attention_entries(&board);
+            self.notice_transition(&entries);
         }
         Ok(View::Go {
             view: ViewRef::Card { number },
@@ -2421,7 +2514,7 @@ impl Core {
     }
 
     /// Every provider, template, character, and role, with the rail's rows.
-    fn settings_view(&self, board: &cards::Board) -> SettingsView {
+    fn settings_view(&mut self, board: &cards::Board) -> SettingsView {
         let attention = self.attention(board);
         let registry = self
             .settings
@@ -2524,11 +2617,10 @@ impl Core {
         vec![View::Changed]
     }
 
-    /// What wants the person now, for the rail every screen carries.
-    /// Nothing here is stored; the rows come from the graph and from what each
-    /// run has asked.
-    fn attention(&self, board: &cards::Board) -> AttentionView {
-        cards::attention(
+    /// The attention set, before it is cut to a view.
+    fn attention_entries(&self, board: &cards::Board) -> Vec<crate::attention::Entry> {
+        let now = self.board_now(board);
+        crate::attention::entries(
             board,
             &|id| self.run_state(board, id),
             &|card| {
@@ -2543,8 +2635,74 @@ impl Core {
                     .find(|fault| fault.card == Some(card) && fault.part == Part::Run)
                     .map(|fault| fault.text.clone())
             },
-            self.board_now(board),
+            now,
+            &|id| self.folder_for(board, id).map(|folder| folder.patience),
         )
+    }
+
+    /// What wants the person now, for the rail every screen carries.
+    /// Nothing here is stored; the rows come from the graph and from what each
+    /// run has asked. A change from the last set is shown to the wrapper
+    /// (`NOTIFY-transition`).
+    fn attention(&mut self, board: &cards::Board) -> AttentionView {
+        let entries = self.attention_entries(board);
+        let asks = |card: u64| {
+            self.run(card)
+                .map(|run| run.pending.iter().map(Pending::proposal).collect())
+                .unwrap_or_default()
+        };
+        let view = cards::attention_of(
+            board,
+            entries.clone(),
+            &|id| self.run_state(board, id),
+            &asks,
+        );
+        self.notice_transition(&entries);
+        view
+    }
+
+    /// Tells the wrapper what entered and left the set since the last wake.
+    fn notice_transition(&mut self, entries: &[crate::attention::Entry]) {
+        let after = Self::keys(entries);
+        let Some(before) = self.attention_seen.replace(after.clone()) else {
+            self.attention_notified.extend(after);
+            return;
+        };
+        let mut new_cards: BTreeSet<u64> = BTreeSet::new();
+        for entry in entries {
+            let key = NoticeKey {
+                card: entry.card.number(),
+                rule: entry.rule.to_owned(),
+                version: entry.version,
+            };
+            if !before.contains(&key) && !self.attention_notified.contains(&key) {
+                new_cards.insert(key.card);
+            }
+        }
+        let mut shown: BTreeSet<u64> = BTreeSet::new();
+        for entry in entries {
+            let card = entry.card.number();
+            if !new_cards.contains(&card) || !shown.insert(card) {
+                continue;
+            }
+            let notice = Notice::raised(card, entry.rule, entry.version.at);
+            self.notify.show(&notice);
+            self.attention_notified.insert(NoticeKey {
+                card,
+                rule: entry.rule.to_owned(),
+                version: entry.version,
+            });
+            if shown.len() >= NOTICES_MOST {
+                break;
+            }
+        }
+        let before_cards: BTreeSet<u64> = before.iter().map(|key| key.card).collect();
+        let after_cards: BTreeSet<u64> = after.iter().map(|key| key.card).collect();
+        for card in before_cards.difference(&after_cards) {
+            self.notify
+                .show_free(&thread_flow_ports::Free { card: *card });
+        }
+        self.attention_notified.extend(after);
     }
 
     /// The time a board is read at. A board with no wait needs no clock, so
@@ -3721,6 +3879,8 @@ impl Core {
                 assignments::end(self.store.as_mut(), &mut board, writer, now, id, finished)?;
             }
         }
+        let entries = self.attention_entries(&board);
+        self.notice_transition(&entries);
         wrote
     }
 
@@ -3925,14 +4085,19 @@ impl Core {
                     outcome,
                     log_tail: log.to_owned(),
                 },
-            )
+            )?;
+            Ok(board)
         });
-        if let Err(broken) = written {
-            self.fault(
+        match written {
+            Ok(board) => {
+                let entries = self.attention_entries(&board);
+                self.notice_transition(&entries);
+            }
+            Err(broken) => self.fault(
                 Part::Store,
                 Some(card),
                 &format!("the gate's result could not be written: {}", broken.text),
-            );
+            ),
         }
     }
 

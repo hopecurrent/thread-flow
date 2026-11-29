@@ -55,6 +55,7 @@
       {
         "kind": "failed",
         "card": 20,
+        "rule": "ATTN-failed",
         "what": "Write the routing model",
         "summary": "the model host is gone",
         "unblocks": 0,

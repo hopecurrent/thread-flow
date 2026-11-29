@@ -16,6 +16,10 @@ kind: AttentionKind,
  */
 card: number, 
 /**
+ * The rule id that put the card in the set, one of the `ATTN-*` ids.
+ */
+rule: string, 
+/**
  * The work, so the rail names the card without fetching it.
  */
 what: string, 

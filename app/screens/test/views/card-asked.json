@@ -54,6 +54,7 @@
       {
         "kind": "question",
         "card": 16,
+        "rule": "ATTN-question",
         "what": "Book the room",
         "summary": "Which day is the gathering, and should I hold the room for the morning?",
         "unblocks": 0,

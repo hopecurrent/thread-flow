@@ -11,6 +11,7 @@ const asked = (card: number, summary = "which day?"): AttentionView => ({
     {
       kind: "question",
       card,
+      rule: "ATTN-question",
       what: "book the room",
       summary,
       unblocks: 0,

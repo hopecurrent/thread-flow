@@ -14,7 +14,7 @@ use thread_flow_domain::derived::by_priority;
 use thread_flow_domain::graph::TaskId;
 use thread_flow_domain::needs::{Need, need, needs, shown};
 pub use thread_flow_protocol::{
-    ATTN_ACCEPT, ATTN_ANSWER, ATTN_BLOCKED, ATTN_COUNTER, ATTN_WAIT_EXPIRED,
+    ATTN_ACCEPT, ATTN_ANSWER, ATTN_BLOCKED, ATTN_COUNTER, ATTN_WAIT_ENDED, ATTN_WAIT_EXPIRED,
 };
 use thread_flow_protocol::{Action, AdviceRow, AdviceTie, AdviceView, AdviceWait, WaitName};
 
@@ -37,6 +37,18 @@ fn wait_name(kind: WaitKind) -> WaitName {
         WaitKind::Person => WaitName::Person,
         WaitKind::World => WaitName::World,
     }
+}
+
+/// The rule a wait names: a wait that woke into a person's attention, or one
+/// that ran past its deadline with nothing left to poll.
+fn wait_rule(board: &Board, id: TaskId, now: SystemTime) -> &'static str {
+    let Some(wait) = board.assignments.wait(id) else {
+        return ATTN_WAIT_EXPIRED;
+    };
+    if wait.next_check().is_none() && wait.overdue(now) {
+        return ATTN_WAIT_EXPIRED;
+    }
+    ATTN_WAIT_ENDED
 }
 
 /// The wait a card holds, as the advice shows it.
@@ -158,7 +170,12 @@ pub fn advice(board: &Board, now: SystemTime) -> AdviceView {
             } else {
                 None
             };
-            (rule_of(need), action, wait)
+            let rule = if need == Need::Wait {
+                wait_rule(board, id, now)
+            } else {
+                rule_of(need)
+            };
+            (rule, action, wait)
         } else if let Some(assignment) = blocked {
             let wait = AdviceWait {
                 on: WaitName::Work,
