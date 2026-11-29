@@ -1,5 +1,5 @@
 ---
-source: crates/program/tests/texts.rs
+source: crates/server/tests/texts.rs
 expression: HELP
 ---
 thread-flow-hub: thread-flow's hub.
@@ -28,6 +28,9 @@ Options:
   --allow-origin URL An origin, besides the program's own and the shell's,
                      whose pages may use the core protocol: a developer's server
                      for the screens. May be given more than once.
+  --poll SECONDS     How often the folders outside are polled for what
+                     happened to a card's work. Default: 60. Zero turns the
+                     poll off.
   --log LEVEL        How much the log says, on standard error and in a file
                      a day in DATA/logs: error, warn, info or verbose. Each
                      level shows the levels before it. Default: warn. Each

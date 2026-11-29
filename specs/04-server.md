@@ -90,6 +90,9 @@ Options:
   --allow-origin URL An origin, besides the program's own and the shell's,
                      whose pages may use the core protocol: a developer's server
                      for the screens. May be given more than once.
+  --poll SECONDS     How often the folders outside are polled for what
+                     happened to a card's work. Default: 60. Zero turns the
+                     poll off.
   --log LEVEL        How much the log says, on standard error and in a file
                      a day in DATA/logs: error, warn, info or verbose. Each
                      level shows the levels before it. Default: warn. Each
@@ -136,6 +139,7 @@ from the next argument, and MUST accept an option anywhere in the command line.
 | `--model NAME` | `PROVIDER/MODEL` | `$THREAD_FLOW_MODEL`, or none, and then no character runs |
 | `--character NAME` | the person's character, 1 to 64 bytes | `character` |
 | `--allow-origin URL` | an origin that may use the core protocol, given at most 8 times | the program's own origin and the shell's |
+| `--poll SECONDS` | how often the outside is polled, in whole seconds; zero turns it off | 60 |
 | `--log LEVEL` | `error`, `warn`, `info`, or `verbose` | `warn` |
 | `--network` | none | the log holds no network access |
 
@@ -303,6 +307,8 @@ whoever changes one MUST change this doc in the same commit.
 | `run.settled` | info | the host ended a run: the ending, the model time in `spent_ms`, the whole time in `ms` |
 | `run.stop.sent` | info | the core told the host to stop a run |
 | `alarm.taken` | verbose | a run's alarm went off, with its card and trace id; the core then looks at its own clock |
+| `outside.taken` | info | an outside fact reached the core: its `folder`, its kind in `fact`, its id in `fact.id`, and the sha in `fact.sha` |
+| `outside.polled` | verbose | the poller asked each folder for what happened outside |
 | `host.ready` | info | the model host is ready, with the versions it named |
 | `host.record` | verbose | each other record from the host, by kind |
 | `question.asked`, `question.answered` | verbose | each question of a run by kind, and its answer with the outcome and the time |

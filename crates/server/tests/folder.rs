@@ -18,7 +18,7 @@ use std::time::SystemTime;
 use thread_flow_domain::resource::Source;
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Folder;
-use thread_flow_ports::folder::{Committed, Merge};
+use thread_flow_ports::folder::{Committed, Merge, OutsideKind};
 use thread_flow_ports::host::{Ending, FromHost, Model, Outcome, Tool};
 use thread_flow_protocol::{
     Action, ActionKind, DoerChoice, Intent, Permission, View, ViewRef, WaitName,
@@ -54,6 +54,14 @@ fn adapter(test: &str, place: &str) -> (Scratch, PathBuf, GitFolders) {
         .register(&body("repo", &root, Some(&scratch.join(place))))
         .expect("the folder registers");
     (scratch, root, folders)
+}
+
+/// Commits one change outside the card's place and answers its sha.
+fn outside_commit(root: &Path) -> String {
+    put(&root.join("outside.txt"), "outside\n");
+    git(root, &["add", "outside.txt"]);
+    git(root, &["commit", "--quiet", "-m", "outside"]);
+    git(root, &["rev-parse", "HEAD"])
 }
 
 fn committed(folders: &mut GitFolders) -> (thread_flow_ports::folder::Place, String) {
@@ -164,12 +172,23 @@ fn fold_calls_forget_removes_the_place_and_keeps_the_branch() {
 fn fold_calls_observe_answers_what_happened_outside() {
     let (_scratch, root, mut folders) = adapter("fold-observe", "places");
     let (_, cursor) = folders.observe("repo", 0).expect("observe");
-    put(&root.join("outside.txt"), "outside\n");
-    git(&root, &["add", "outside.txt"]);
-    git(&root, &["commit", "--quiet", "-m", "outside"]);
+    let sha = outside_commit(&root);
     let (facts, next) = folders.observe("repo", cursor).expect("observe again");
     assert_eq!(facts.len(), 1);
-    assert_eq!(facts[0].sha, git(&root, &["rev-parse", "HEAD"]));
+    assert_eq!(facts[0].sha, sha);
+    assert!(next > cursor);
+}
+
+#[test]
+fn fold_calls_observe_events_maps_a_default_branch_fact_to_a_merge() {
+    let (_scratch, root, mut folders) = adapter("fold-observe-events", "places");
+    let (_, cursor) = folders.observe("repo", 0).expect("observe");
+    let _sha = outside_commit(&root);
+    let (events, next) = folders
+        .observe_events("repo", cursor)
+        .expect("observe events");
+    assert_eq!(events.len(), 1);
+    assert!(matches!(events[0].kind, OutsideKind::Merged { .. }));
     assert!(next > cursor);
 }
 

@@ -9,6 +9,7 @@ import type { GateView } from "./GateView.ts";
 import type { HistoryLine } from "./HistoryLine.ts";
 import type { LogLine } from "./LogLine.ts";
 import type { MergeView } from "./MergeView.ts";
+import type { OutsideView } from "./OutsideView.ts";
 import type { Owed } from "./Owed.ts";
 import type { Proposal } from "./Proposal.ts";
 import type { Readiness } from "./Readiness.ts";
@@ -149,6 +150,14 @@ merge?: MergeView,
  * The one wait the card is in, when it waits (`ASG-wait`).
  */
 wait?: WaitView, 
+/**
+ * The last outside fact the card saw (`OUT-view`).
+ */
+last_event?: OutsideView, 
+/**
+ * The same fact under the shorter name a reader may use.
+ */
+event?: OutsideView, 
 /**
  * The pointer the card carries for what its author said about it, when
  * it carries one (`TASK-evidence`).

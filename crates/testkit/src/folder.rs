@@ -8,8 +8,31 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use thread_flow_ports::folder::{Committed, Cursor, Fact, Folder, Head, Location, Merge, Place};
+use thread_flow_ports::folder::{
+    Committed, Cursor, Fact, Folder, Head, Location, Merge, OutsideEvent, Place,
+};
 use thread_flow_service::resources::Folder as FolderBody;
+
+/// What a test hands the fake as something that happened outside.
+#[derive(Clone, Debug)]
+pub enum Outside {
+    /// A commit fact, as the folder's history reports it.
+    Fact(Fact),
+    /// A fact the core applies once.
+    Event(OutsideEvent),
+}
+
+impl From<Fact> for Outside {
+    fn from(fact: Fact) -> Outside {
+        Outside::Fact(fact)
+    }
+}
+
+impl From<OutsideEvent> for Outside {
+    fn from(event: OutsideEvent) -> Outside {
+        Outside::Event(event)
+    }
+}
 
 /// A trouble the fake answers every call with, so a test can show what the
 /// service does when the device says no.
@@ -64,6 +87,8 @@ pub struct FakeState {
     conflicts: Vec<PathBuf>,
     /// What happened outside, by folder.
     facts: BTreeMap<String, Vec<Fact>>,
+    /// The outside events, by folder, for the core's event seam.
+    events: BTreeMap<String, Vec<OutsideEvent>>,
     /// The pushes the fake accepted.
     pushed: Vec<(String, u64, String, String)>,
     trouble: Option<Trouble>,
@@ -216,15 +241,50 @@ impl FakeFolders {
             .conflicts = paths;
     }
 
-    /// Adds a fact that happened outside.
-    pub fn outside(&self, folder: &str, fact: Fact) {
+    /// Adds something that happened outside: a commit fact, or an outside
+    /// event the core applies once.
+    pub fn outside(&self, folder: &str, outside: impl Into<Outside>) {
+        match outside.into() {
+            Outside::Fact(fact) => {
+                self.state
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .facts
+                    .entry(folder.to_owned())
+                    .or_default()
+                    .push(fact);
+            }
+            Outside::Event(event) => self.outside_in(folder, event),
+        }
+    }
+
+    /// Adds an outside event the core applies once.
+    pub fn outside_event(&self, event: OutsideEvent) {
+        self.outside_in(&event.folder.clone(), event);
+    }
+
+    /// Adds an outside event to one folder.
+    pub fn outside_in(&self, folder: &str, mut event: OutsideEvent) {
+        event.folder = folder.to_owned();
         self.state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .facts
+            .events
             .entry(folder.to_owned())
             .or_default()
-            .push(fact);
+            .push(event);
+    }
+
+    /// Adds outside events to one folder, in order.
+    pub fn outside_events(&self, folder: &str, events: impl IntoIterator<Item = OutsideEvent>) {
+        for event in events {
+            self.outside_in(folder, event);
+        }
+    }
+
+    /// The same under the shorter name a test may use.
+    pub fn event(&self, folder: &str, event: OutsideEvent) {
+        self.outside_in(folder, event);
     }
 
     /// Every push the fake accepted, as `(folder, card, branch, sha)`.
@@ -284,6 +344,14 @@ impl FakeFolders {
                 Trouble::Missing.error(&format!("the card {card} has no place in {folder}"))
             })
     }
+}
+
+/// The facts or events after `after`, and the cursor the next observation
+/// starts at.
+fn from_cursor<T: Clone>(all: &[T], after: Cursor) -> (Vec<T>, Cursor) {
+    let total = u64::try_from(all.len()).unwrap_or(u64::MAX);
+    let start = usize::try_from(after).unwrap_or(usize::MAX).min(all.len());
+    (all.get(start..).unwrap_or(&[]).to_vec(), total)
 }
 
 impl Folder for FakeFolders {
@@ -397,8 +465,29 @@ impl Folder for FakeFolders {
         let _body = self.folder(folder)?;
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let all = state.facts.get(folder).cloned().unwrap_or_default();
-        let total = u64::try_from(all.len()).unwrap_or(u64::MAX);
-        let start = usize::try_from(after).unwrap_or(usize::MAX).min(all.len());
-        Ok((all.get(start..).unwrap_or(&[]).to_vec(), total))
+        Ok(from_cursor(&all, after))
+    }
+
+    fn observe_events(
+        &mut self,
+        folder: &str,
+        after: Cursor,
+    ) -> io::Result<(Vec<OutsideEvent>, Cursor)> {
+        let _body = self.folder(folder)?;
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let all = state.events.get(folder).cloned().unwrap_or_default();
+        if all.is_empty() {
+            let facts = state.facts.get(folder).cloned().unwrap_or_default();
+            let (facts, next) = from_cursor(&facts, after);
+            let events = facts
+                .into_iter()
+                .map(|fact| {
+                    let sha = fact.sha.clone();
+                    OutsideEvent::new(folder, sha, fact.into())
+                })
+                .collect();
+            return Ok((events, next));
+        }
+        Ok(from_cursor(&all, after))
     }
 }

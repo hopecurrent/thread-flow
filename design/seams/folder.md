@@ -51,6 +51,7 @@ branch; a failed or stopped run leaves both for the next try.
 | `merge(folder, branch, sha)` | `Done`, `Already`, or `Conflict(paths)` |
 | `forget(folder, card)` | removes the place, keeps the branch |
 | `observe(folder, after)` | `(Vec<Fact>, Cursor)` for what happened outside |
+| `observe_events(folder, after)` | `(Vec<OutsideEvent>, Cursor)`, the same facts as the core applies once |
 
 `Already` is the idempotency key: one `(folder, branch, sha)` lands once. There is no `fetch`,
 `diff`, or `changed` call. `open` resolves the revision and fetches when it must; the place is a
@@ -62,6 +63,15 @@ outside the folder, with the sha it ran on and the end of its output. The person
 that entry and calls `merge(folder, branch, sha)`; the merge key lands once, and a conflict leaves
 the folder and the place as they were (`GATE-run`, `GATE-fresh`, `MERGE-once`, `MERGE-conflict`,
 `MERGE-after` in [`specs/03-service.md`](../../specs/03-service.md)).
+
+## The outside's facts
+
+An adapter may know more than a commit: a gate's result, a review, a merge, or a close. It reports
+one `OutsideEvent` with its folder, its kind, an external id at the source, and the sha the fact is
+about. The core applies the fact once by `(folder, kind, external id, sha)` and keeps the applied
+keys and each folder's cursor in the store. The wake table belongs to the card's routine, not to
+this seam: the adapter says what happened, and the core says what that means for the card
+(`OUT-*` in [`specs/03-service.md`](../../specs/03-service.md)).
 
 ## One card, one folder
 

@@ -194,6 +194,8 @@ impl Tracer {
             Event::Host(record) => (word(record, "t"), Self::run_of(record)),
             Event::Ran { card, .. } => (String::from("ran"), Some(run_id(*card))),
             Event::Due { card } => (String::from("due"), Some(run_id(*card))),
+            Event::Outside(event) => (event.kind.word().to_owned(), None),
+            Event::Poll => (String::from("poll"), None),
         };
         let parent = run
             .as_deref()
@@ -212,6 +214,19 @@ impl Tracer {
                 // A run's alarm went off; the core looks at its own clock.
                 let trace = state.trace(&run_id(*card));
                 wrote!(debug, target: CORE, event = "alarm.taken", card, trace);
+            }
+            Event::Outside(event) => {
+                wrote!(info,
+                    target: CORE,
+                    event = "outside.taken",
+                    folder = event.folder.as_str(),
+                    fact = event.kind.word(),
+                    fact.id = event.external_id.as_str(),
+                    fact.sha = event.sha(),
+                );
+            }
+            Event::Poll => {
+                wrote!(debug, target: CORE, event = "outside.polled");
             }
             Event::Ran { card, id, outcome } => {
                 let ms = state.scripts.remove(&(*card, *id)).map(millis);

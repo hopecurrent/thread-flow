@@ -257,6 +257,9 @@ git worktree of the folder's own repository. It MUST NOT be a cache or a virtual
   `(folder, branch, sha)` that already landed.
 - `forget` MUST remove the place and keep the branch.
 - `observe` MUST answer what happened outside since a cursor, and the next cursor.
+- `observe_events` MUST answer the same observation as the core's outside events, and MUST leave
+  a fact that names no event to the adapter. The default MUST map a default-branch fact to
+  `Merged` and another branch's fact to `Pushed`.
 
 There MUST NOT be a `fetch`, a `diff`, or a `changed` call: `open` resolves the revision, the place
 is a real directory, and `commit` answering `Nothing` is the answer to "did anything change". The

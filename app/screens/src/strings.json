@@ -208,6 +208,9 @@
     "head": "At",
     "gate": "Gate",
     "merge": "Merged",
+    "outsideEvent": "Last outside",
+    "eventApplied": "{kind} at {sha}",
+    "eventIgnored": "{kind} at {sha} ({reason})",
     "gateOutcome": {
       "green": "passed",
       "red": "failed"

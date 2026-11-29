@@ -14,6 +14,7 @@ use crate::dispatch;
 use crate::doers::{Strategy, Weights};
 use crate::drafts::SentRef;
 use crate::drafts::{self, Fields, Notes};
+use crate::outside;
 use crate::permissions::{self, Lines, Permissions};
 use crate::probe::ProviderProbe;
 use crate::resources::{CharacterSpec, Registry};
@@ -36,6 +37,7 @@ use thread_flow_domain::graph::TaskId;
 use thread_flow_domain::scripts::{Script, ScriptKind};
 use thread_flow_domain::task::Doer;
 use thread_flow_domain::usage::ModelUse;
+pub use thread_flow_ports::folder::{OutsideEvent, OutsideKind};
 use thread_flow_ports::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
     Tool,
@@ -132,6 +134,11 @@ pub enum Event {
         /// How it ended.
         outcome: Outcome,
     },
+    /// What the outside reported about a card's work (`OUT-once`).
+    Outside(OutsideEvent),
+    /// A poller's turn: read each folder from its cursor and apply what it
+    /// reports (`OUT-cursor`).
+    Poll,
 }
 
 impl Event {
@@ -141,6 +148,7 @@ impl Event {
     pub fn card(&self) -> Option<u64> {
         match self {
             Event::Due { card } | Event::Ran { card, .. } => Some(*card),
+            Event::Outside(_) | Event::Poll => None,
             Event::Intent(intent) => match intent {
                 Intent::Show {
                     view: ViewRef::Card { number },
@@ -262,6 +270,11 @@ pub struct Core {
     /// The card whose advice sentence a model is writing now, and the advice
     /// key it was asked about.
     advising: Option<(u64, String)>,
+    /// The keys applied from the outside, each folder's cursor, and the last
+    /// fact each card saw (`OUT-once`).
+    outside: outside::Ledger,
+    /// Whether the outside ledger was read from the store.
+    outside_ready: bool,
 }
 
 /// One card maker at work.
@@ -436,7 +449,19 @@ impl Core {
             weights: None,
             advice: None,
             advising: None,
+            outside: outside::Ledger::default(),
+            outside_ready: false,
         }
+    }
+
+    /// Reads the outside ledger from the store once. A core that never sees
+    /// an outside fact, or asks for no card, reads nothing.
+    fn ensure_outside(&mut self) {
+        if self.outside_ready {
+            return;
+        }
+        self.outside = outside::Ledger::load(self.store.as_ref()).unwrap_or_default();
+        self.outside_ready = true;
     }
 
     /// One card's state, when the core holds any.
@@ -1077,6 +1102,16 @@ impl Core {
                 views
             }
             Event::Due { card } => self.due(card),
+            Event::Outside(event) => self.outside(event),
+            Event::Poll => {
+                let events = self.poll_outside();
+                let mut views = Vec::new();
+                for event in events {
+                    views.extend(self.outside(event));
+                }
+                views.extend(self.schedule());
+                views
+            }
             Event::Ran { card, id, outcome } => {
                 // A gate is not a model run: its end is the result the
                 // person's accept reads (`GATE-run`).
@@ -1094,6 +1129,372 @@ impl Core {
                 Vec::new()
             }
         }
+    }
+
+    /// The card an outside fact is about: the one its branch names, else the
+    /// one in its folder whose place stands on its sha, else a card waiting
+    /// in that folder. A fact about no card is still kept (`OUT-stale`).
+    fn event_card(&self, board: &Board, event: &OutsideEvent) -> Option<TaskId> {
+        if let OutsideKind::Pushed { branch, .. } = &event.kind
+            && let Some(number) = branch.strip_prefix("card-")
+            && let Ok(number) = number.parse::<u64>()
+            && board.graph.task(TaskId::numbered(number)).is_some()
+        {
+            return Some(TaskId::numbered(number));
+        }
+        let in_folder = |id: &TaskId| {
+            self.folder_for(board, *id)
+                .is_none_or(|folder| folder.id == event.folder)
+        };
+        let sha = event.sha();
+        if !sha.is_empty() {
+            for id in board.graph.ids().into_iter().filter(in_folder) {
+                let head = self
+                    .run(id.number())
+                    .and_then(|run| run.at.as_ref())
+                    .map(|at| at.place.head.clone())
+                    .or_else(|| {
+                        self.forge
+                            .head(&event.folder, id.number())
+                            .ok()
+                            .map(|head| head.sha)
+                    });
+                if head.as_deref() == Some(sha) {
+                    return Some(id);
+                }
+            }
+        }
+        board
+            .graph
+            .ids()
+            .into_iter()
+            .filter(in_folder)
+            .find(|id| board.assignments.wait(*id).is_some())
+            .or_else(|| board.graph.ids().into_iter().find(in_folder))
+    }
+
+    /// Why an outside fact does not change its card, when it does not. A
+    /// fact for another sha is ignored with the sha it names (`OUT-stale`).
+    fn outside_ignored(&self, board: &Board, id: TaskId, event: &OutsideEvent) -> Option<String> {
+        let card = id.number();
+        let Some(folder) = self.folder_for(board, id) else {
+            return Some(format!("card {card} names no folder"));
+        };
+        if folder.id != event.folder {
+            return Some(format!(
+                "the fact is for folder {}, and card {card} is in {}",
+                event.folder, folder.id
+            ));
+        }
+        if matches!(
+            event.kind,
+            OutsideKind::Merged { .. } | OutsideKind::Closed { .. }
+        ) {
+            return None;
+        }
+        let sha = event.sha();
+        if sha.is_empty() {
+            return None;
+        }
+        let head = self
+            .run(card)
+            .and_then(|run| run.at.as_ref())
+            .map(|at| at.place.head.clone())
+            .or_else(|| {
+                self.forge
+                    .head(&event.folder, card)
+                    .ok()
+                    .map(|head| head.sha)
+            });
+        match head {
+            Some(head) if head != sha => Some(format!(
+                "the fact is for sha {sha}, and card {card} is at {head}"
+            )),
+            _ => None,
+        }
+    }
+
+    /// Applies what the outside reported once (`OUT-once`). A duplicate key
+    /// changes nothing. A fact for another sha is recorded with its reason
+    /// and ignored (`OUT-stale`).
+    fn outside(&mut self, event: OutsideEvent) -> Vec<View> {
+        self.ensure_outside();
+        let key = event.key();
+        if self.outside.has(&key) {
+            return Vec::new();
+        }
+        let Ok(mut board) = cards::load(self.store.as_ref()) else {
+            return vec![View::Failed(failed(
+                ErrorKind::BrokenStore,
+                "the outside fact could not be read against the cards",
+            ))];
+        };
+        let card = self.event_card(&board, &event);
+        let reason = card.and_then(|id| self.outside_ignored(&board, id, &event));
+        let applied = reason.is_none() && card.is_some();
+        let view = outside::view(&event, applied, reason.clone());
+        self.outside.record(key, card, view);
+        if let Err(err) = self.outside.keep(self.store.as_mut()) {
+            self.fault(
+                Part::Store,
+                card.map(TaskId::number),
+                &format!("the outside fact was not kept: {err}"),
+            );
+        }
+        if let (true, Some(id)) = (applied, card)
+            && let Err(broken) = self.apply_outside(&mut board, id, &event)
+        {
+            self.fault(Part::Run, Some(id.number()), &broken.text);
+        }
+        vec![View::Changed]
+    }
+
+    /// Reads every folder from the cursor the last poll reached, and answers
+    /// the outside events it found. A poll that finds nothing writes nothing
+    /// (`OUT-cursor`); a cursor never goes backwards.
+    pub fn poll_outside(&mut self) -> Vec<OutsideEvent> {
+        self.ensure_outside();
+        let folders = {
+            let registry = self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            registry
+                .folders()
+                .iter()
+                .map(|folder| (folder.id.clone(), folder.branch.clone()))
+                .collect::<Vec<_>>()
+        };
+        let mut found = Vec::new();
+        let mut moved = false;
+        for (id, branch) in folders {
+            let after = self.outside.cursor(&id);
+            let observed = self.forge.observe(&id, after);
+            let Ok((facts, next)) = observed else {
+                continue;
+            };
+            if facts.is_empty() {
+                continue;
+            }
+            self.outside.advance(&id, next);
+            moved = true;
+            for fact in facts {
+                let sha = fact.sha.clone();
+                let kind = if fact.branch == branch {
+                    OutsideKind::Merged { sha }
+                } else {
+                    OutsideKind::Pushed {
+                        branch: fact.branch,
+                        sha,
+                    }
+                };
+                found.push(OutsideEvent::new(&id, fact.sha, kind));
+            }
+        }
+        if moved && let Err(err) = self.outside.keep(self.store.as_mut()) {
+            self.fault(
+                Part::Store,
+                None,
+                &format!("the outside cursor was not kept: {err}"),
+            );
+        }
+        found
+    }
+
+    /// The wake table and the record each outside fact makes (`OUT-wake`).
+    /// The routine names which wake follows which; a fact for another sha
+    /// never reaches here.
+    fn apply_outside(
+        &mut self,
+        board: &mut Board,
+        id: TaskId,
+        event: &OutsideEvent,
+    ) -> Result<(), Failed> {
+        let card = id.number();
+        let now = self.clock.now();
+        let writer = assignments::writer_for(board, id);
+        let waiting = board.assignments.wait(id).is_some();
+        let fail = |text: &str| failed(ErrorKind::Refused, &cut(text, LIMITS.text_bytes));
+        match &event.kind {
+            OutsideKind::Pushed { .. } => {
+                if !waiting {
+                    assignments::ensure_running(
+                        self.store.as_mut(),
+                        board,
+                        writer.clone(),
+                        now,
+                        id,
+                    )?;
+                    let gate = board
+                        .graph
+                        .task(id)
+                        .and_then(|_| self.folder_for(board, id))
+                        .map_or_else(|| String::from("gate"), |folder| folder.gate.join(" "));
+                    assignments::wait(
+                        self.store.as_mut(),
+                        board,
+                        writer,
+                        now,
+                        id,
+                        WaitOn::Work { run: gate },
+                        None,
+                        Some(assignments::CHECK_AGAIN),
+                    )?;
+                }
+            }
+            OutsideKind::GatePassed { sha, entry } => {
+                let log = if entry.trim().is_empty() {
+                    String::from("the gate passed")
+                } else {
+                    gate_log(entry)
+                };
+                self.write_gate(card, &event.folder, sha, GateOutcome::Green, &log);
+                if outside::reviewed(board, id) {
+                    if waiting {
+                        assignments::wake(
+                            self.store.as_mut(),
+                            board,
+                            writer.clone(),
+                            now,
+                            id,
+                            WakeTo::Running,
+                        )?;
+                    }
+                    assignments::ensure_running(
+                        self.store.as_mut(),
+                        board,
+                        writer.clone(),
+                        now,
+                        id,
+                    )?;
+                    let who = outside::reviewer(board, id);
+                    assignments::wait(
+                        self.store.as_mut(),
+                        board,
+                        writer,
+                        now,
+                        id,
+                        WaitOn::Person { who },
+                        None,
+                        Some(assignments::CHECK_AGAIN),
+                    )?;
+                } else {
+                    if waiting {
+                        assignments::wake(
+                            self.store.as_mut(),
+                            board,
+                            writer,
+                            now,
+                            id,
+                            WakeTo::Running,
+                        )?;
+                    }
+                    self.report_gate(id, sha)?;
+                }
+            }
+            OutsideKind::GateFailed { sha, log_tail } => {
+                self.write_gate(
+                    card,
+                    &event.folder,
+                    sha,
+                    GateOutcome::Red,
+                    &gate_log(log_tail),
+                );
+                if waiting {
+                    assignments::wake(
+                        self.store.as_mut(),
+                        board,
+                        writer,
+                        now,
+                        id,
+                        WakeTo::Running,
+                    )?;
+                } else {
+                    assignments::ensure_running(self.store.as_mut(), board, writer, now, id)?;
+                }
+            }
+            OutsideKind::ReviewAsked { who } => {
+                if waiting {
+                    assignments::wake(
+                        self.store.as_mut(),
+                        board,
+                        writer.clone(),
+                        now,
+                        id,
+                        WakeTo::Running,
+                    )?;
+                }
+                assignments::ensure_running(self.store.as_mut(), board, writer.clone(), now, id)?;
+                assignments::wait(
+                    self.store.as_mut(),
+                    board,
+                    writer,
+                    now,
+                    id,
+                    WaitOn::Person { who: who.clone() },
+                    None,
+                    Some(assignments::CHECK_AGAIN),
+                )?;
+            }
+            OutsideKind::ReviewApproved { .. } => {
+                if waiting {
+                    assignments::wake(
+                        self.store.as_mut(),
+                        board,
+                        writer,
+                        now,
+                        id,
+                        WakeTo::Running,
+                    )?;
+                } else {
+                    assignments::ensure_running(self.store.as_mut(), board, writer, now, id)?;
+                }
+            }
+            OutsideKind::Merged { sha } => {
+                let branch = runs::branch(card);
+                let already = board.entries.iter().any(|entry| {
+                    matches!(
+                        &entry.change,
+                        Change::Merge {
+                            card: about,
+                            folder,
+                            branch: on,
+                            sha: at,
+                        } if about == &id && folder == &event.folder && on == &branch && at == sha
+                    )
+                });
+                if !already {
+                    cards::write(
+                        self.store.as_mut(),
+                        &mut board.graph,
+                        Writer::Person,
+                        now,
+                        Change::Merge {
+                            card: id,
+                            folder: event.folder.clone(),
+                            branch,
+                            sha: sha.clone(),
+                        },
+                    )?;
+                }
+            }
+            OutsideKind::Closed { why } => {
+                let why = cut(why, LIMITS.text_bytes);
+                if waiting {
+                    assignments::wake(self.store.as_mut(), board, writer, now, id, WakeTo::Failed)?;
+                } else if board.assignments.assignment(id).is_some_and(|assignment| {
+                    matches!(
+                        assignment.state(),
+                        AssignmentState::Claimed | AssignmentState::Running
+                    )
+                }) {
+                    assignments::end(self.store.as_mut(), board, writer, now, id, false)?;
+                }
+                let _ = fail(&why);
+            }
+        }
+        Ok(())
     }
 
     fn intent(&mut self, intent: Intent) -> Result<View, Failed> {
@@ -1752,6 +2153,7 @@ impl Core {
                 View::List(list)
             }
             ViewRef::Card { number } => {
+                self.ensure_outside();
                 let id = TaskId::numbered(*number);
                 let entries = sessions::entries(self.files.as_ref(), &self.settings.data, *number)
                     .map_err(|err| failed(ErrorKind::BrokenStore, &err.to_string()))?;
@@ -1770,6 +2172,12 @@ impl Core {
                         .card(*number)
                         .is_some_and(|state| state.explaining.is_some()),
                     waiting: board.assignments.wait(id).is_some(),
+                    last_event: self.outside.last(
+                        *number,
+                        self.folder_for(&board, id)
+                            .map(|folder| folder.id)
+                            .as_deref(),
+                    ),
                     draft: board
                         .graph
                         .task(id)

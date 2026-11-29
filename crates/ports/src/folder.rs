@@ -279,6 +279,155 @@ pub struct Fact {
     pub message: String,
 }
 
+/// What happened outside, as the core applies it (`OUT-*`).
+///
+/// The kind names the fact and carries the sha the fact is about. The
+/// external id is the fact's own name at its source, so a poller, a webhook,
+/// and a retry that deliver the same fact once more meet the same key.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutsideEvent {
+    /// The folder the fact is about.
+    pub folder: String,
+    /// The fact's id at its source.
+    pub external_id: String,
+    /// The fact itself.
+    pub kind: OutsideKind,
+}
+
+impl OutsideEvent {
+    /// A fact about `folder`, named `external_id` at its source.
+    #[must_use]
+    pub fn new(
+        folder: impl Into<String>,
+        external_id: impl Into<String>,
+        kind: OutsideKind,
+    ) -> Self {
+        OutsideEvent {
+            folder: folder.into(),
+            external_id: external_id.into(),
+            kind,
+        }
+    }
+
+    /// The fact's id at its source, under the shorter name.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.external_id
+    }
+
+    /// The sha the fact is about, empty when it names none.
+    #[must_use]
+    pub fn sha(&self) -> &str {
+        self.kind.sha()
+    }
+
+    /// The key the core applies a fact once by: `(folder, kind, external id,
+    /// sha)` (`OUT-once`).
+    #[must_use]
+    pub fn key(&self) -> String {
+        format!(
+            "{}\u{1f}{}\u{1f}{}\u{1f}{}",
+            self.folder,
+            self.kind.word(),
+            self.external_id,
+            self.sha()
+        )
+    }
+}
+
+/// What happened to a card's work outside, in the words the core applies.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum OutsideKind {
+    /// The branch exists.
+    Pushed {
+        /// The branch that moved.
+        branch: String,
+        /// The sha the branch holds.
+        sha: Sha,
+    },
+    /// The gate for that sha passed.
+    GatePassed {
+        /// The sha the gate ran on.
+        sha: Sha,
+        /// The gate entry's own name or words.
+        entry: String,
+    },
+    /// The gate for that sha failed.
+    GateFailed {
+        /// The sha the gate ran on.
+        sha: Sha,
+        /// The end of the gate's output.
+        log_tail: String,
+    },
+    /// A person was asked to review.
+    ReviewAsked {
+        /// Who was asked.
+        who: String,
+    },
+    /// A person approved that sha.
+    ReviewApproved {
+        /// Who approved it.
+        who: String,
+        /// The sha they approved.
+        sha: Sha,
+    },
+    /// The default branch moved.
+    Merged {
+        /// The sha the default branch holds.
+        sha: Sha,
+    },
+    /// The work was dropped.
+    Closed {
+        /// Why it was dropped.
+        why: String,
+    },
+}
+
+impl OutsideKind {
+    /// The kind's stable word, part of the applied key.
+    #[must_use]
+    pub fn word(&self) -> &'static str {
+        match self {
+            OutsideKind::Pushed { .. } => "pushed",
+            OutsideKind::GatePassed { .. } => "gate-passed",
+            OutsideKind::GateFailed { .. } => "gate-failed",
+            OutsideKind::ReviewAsked { .. } => "review-asked",
+            OutsideKind::ReviewApproved { .. } => "review-approved",
+            OutsideKind::Merged { .. } => "merged",
+            OutsideKind::Closed { .. } => "closed",
+        }
+    }
+
+    /// The sha the kind carries, empty when it carries none.
+    #[must_use]
+    pub fn sha(&self) -> &str {
+        match self {
+            OutsideKind::Pushed { sha, .. }
+            | OutsideKind::GatePassed { sha, .. }
+            | OutsideKind::GateFailed { sha, .. }
+            | OutsideKind::ReviewApproved { sha, .. }
+            | OutsideKind::Merged { sha } => sha,
+            OutsideKind::ReviewAsked { .. } | OutsideKind::Closed { .. } => "",
+        }
+    }
+}
+
+impl From<Fact> for OutsideKind {
+    /// A fact from a folder's history as the event the core applies. A fact
+    /// on the default branch is a merge; any other is a push.
+    fn from(fact: Fact) -> OutsideKind {
+        if fact.branch == "main" || fact.branch == "master" {
+            OutsideKind::Merged { sha: fact.sha }
+        } else {
+            OutsideKind::Pushed {
+                branch: fact.branch,
+                sha: fact.sha,
+            }
+        }
+    }
+}
+
 /// The seven git calls one folder answers (`FOLD-place`).
 ///
 /// The call names are the contract's words; the port has one trait for the
@@ -342,6 +491,30 @@ pub trait Folder {
     ///
     /// When the folder is gone or git refuses.
     fn observe(&mut self, folder: &str, after: Cursor) -> io::Result<(Vec<Fact>, Cursor)>;
+
+    /// The same observation as the core's outside events. An adapter that
+    /// knows more than a commit, such as a gate's result, overrides this;
+    /// the default reads [`Folder::observe`] and maps each fact by its
+    /// branch.
+    ///
+    /// # Errors
+    ///
+    /// As [`Folder::observe`].
+    fn observe_events(
+        &mut self,
+        folder: &str,
+        after: Cursor,
+    ) -> io::Result<(Vec<OutsideEvent>, Cursor)> {
+        let (facts, next) = self.observe(folder, after)?;
+        let events = facts
+            .into_iter()
+            .map(|fact| {
+                let sha = fact.sha.clone();
+                OutsideEvent::new(folder, sha, fact.into())
+            })
+            .collect();
+        Ok((events, next))
+    }
 }
 
 /// The same seam under its plural name, as a port that answers folders.

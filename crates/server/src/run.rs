@@ -22,6 +22,7 @@ use crate::tapes::Recorder;
 use crate::trace::{TracedHost, TracedRunner, TracedSource, Tracer, wrote};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::SystemTime;
@@ -237,6 +238,8 @@ struct Running {
     host: InProcessHost,
     /// Routes each event to the strand of its card and hands it the core.
     dispatcher: thread::JoinHandle<()>,
+    /// The outside's poller: the flag that stops it and its thread.
+    poll: Option<(Arc<AtomicBool>, thread::JoinHandle<()>)>,
     token: String,
 }
 
@@ -249,6 +252,8 @@ pub struct Door {
     views: broadcast::Sender<Sent>,
     host: InProcessHost,
     dispatcher: Mutex<Option<thread::JoinHandle<()>>>,
+    /// Stops the outside's poller when the door closes.
+    poll: Option<(Arc<AtomicBool>, thread::JoinHandle<()>)>,
     token: String,
     handle: tokio::runtime::Handle,
     runtime: Mutex<Option<tokio::runtime::Runtime>>,
@@ -293,6 +298,10 @@ impl Door {
         else {
             return;
         };
+        if let Some((stop, poll)) = &self.poll {
+            stop.store(true, Ordering::Relaxed);
+            poll.thread().unpark();
+        }
         self.host.close();
         if self.events.send(Message::Stop).is_err() {
             note(Level::Warn, "the core had stopped before the program did");
@@ -334,6 +343,7 @@ pub fn open(options: &Options, file: &FileSlot) -> Result<Door, String> {
         views,
         host: running.host,
         dispatcher: Mutex::new(Some(running.dispatcher)),
+        poll: running.poll,
         token: running.token,
         handle,
         runtime: Mutex::new(Some(runtime)),
@@ -752,10 +762,34 @@ fn compose(
             })
             .map_err(|err| made("the core's dispatcher", err))?
     };
+    let poll = if options.poll.is_zero() {
+        None
+    } else {
+        let stop = Arc::new(AtomicBool::new(false));
+        let told = Arc::clone(&stop);
+        let events = events.clone();
+        let every = options.poll;
+        let handle = thread::Builder::new()
+            .name(String::from("outside-poll"))
+            .spawn(move || {
+                while !told.load(Ordering::Relaxed) {
+                    thread::park_timeout(every);
+                    if told.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    if events.send(Message::Event(Event::Poll, None)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .map_err(|err| made("the outside's poller", err))?;
+        Some((stop, handle))
+    };
     Ok(Running {
         events,
         host,
         dispatcher,
+        poll,
         token,
     })
 }

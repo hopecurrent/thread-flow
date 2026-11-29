@@ -21,8 +21,8 @@ use thread_flow_protocol::{
     Action, AttentionKind, AttentionRow, AttentionView, CardLink, CardRow, CardView,
     CharacterSpend, CostView, DoerChoice, DraftView, ErrorKind, Failed, Fault, GateOutcome,
     GateView, HistoryKind, HistoryLine, KeySpend, LIMITS, ListView, LogLine, MergeView, NewView,
-    Owed, Proposal, Readiness, Reporting, RunState, ScriptKindName, ScriptView, SpendView,
-    StateName, Status, StatusRow, StatusView, WaitName, WaitView, Who, failed,
+    OutsideView, Owed, Proposal, Readiness, Reporting, RunState, ScriptKindName, ScriptView,
+    SpendView, StateName, Status, StatusRow, StatusView, WaitName, WaitView, Who, failed,
 };
 
 /// The tasks as they stand, built from every entry the store holds now.
@@ -403,6 +403,8 @@ pub struct Session {
     pub asked: Option<String>,
     /// Whether the card waits for a reply from outside.
     pub waiting: bool,
+    /// The last outside fact the card saw (`OUT-view`).
+    pub last_event: Option<OutsideView>,
 }
 
 /// The doer events: what the doer did, or what happened to the doer.
@@ -702,6 +704,8 @@ pub fn card(
         gate: gate_of(&board.entries, number),
         merge: merge_of(&board.entries, number),
         wait: status_wait(board, id),
+        last_event: session.last_event.clone(),
+        event: session.last_event,
         evidence: task.evidence().map(|one| one.as_str().to_owned()),
         draft: session.draft.filter(|_| state == State::Draft),
         cost: Some(cost(graph, id))

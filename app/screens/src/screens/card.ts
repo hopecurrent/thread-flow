@@ -54,6 +54,17 @@ function facts(view: CardView): VNode {
       fact(S.card.gate, `${S.card.gateOutcome[view.gate.outcome]} ${view.gate.sha}`),
     view.merge !== undefined &&
       fact(S.card.merge, `${view.merge.branch} ${S.card.head} ${view.merge.sha}`),
+    view.last_event !== undefined &&
+      fact(
+        S.card.outsideEvent,
+        view.last_event.applied
+          ? fill(S.card.eventApplied, { kind: view.last_event.kind, sha: view.last_event.sha })
+          : fill(S.card.eventIgnored, {
+              kind: view.last_event.kind,
+              sha: view.last_event.sha,
+              reason: view.last_event.reason ?? "",
+            }),
+      ),
   );
 }
 
