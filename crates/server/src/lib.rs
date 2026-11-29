@@ -20,6 +20,7 @@ pub mod disk;
 pub mod doers;
 pub mod dump;
 pub mod folder;
+mod git;
 /// The folder adapter under its plural name.
 pub mod folders {
     pub use crate::folder::*;
@@ -27,6 +28,7 @@ pub mod folders {
 pub mod http;
 pub mod inference;
 pub mod inner;
+pub mod knowledge;
 pub mod log;
 pub mod model_host;
 pub mod models;

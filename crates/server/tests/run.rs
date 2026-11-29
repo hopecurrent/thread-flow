@@ -779,7 +779,7 @@ fn a_start_on_an_older_store_brings_it_forward_keeps_its_copy_and_says_so() {
         ),
         (
             &Value::from(3),
-            &Value::from(5),
+            &Value::from(thread_flow_persistence::shape::SHAPE),
             &Value::from("thread-flow.sqlite.shape-3"),
             true
         )
@@ -794,8 +794,10 @@ fn migrate_brings_an_older_store_forward_and_keeps_its_copy() {
     let ran = run_program(&["--data", &text, "--migrate"]);
     assert_eq!(ran.status, Some(0), "{}", ran.err);
     assert!(
-        ran.out.contains("came forward from shape 3 to shape 5")
-            && data.join("thread-flow.sqlite.shape-3").exists(),
+        ran.out.contains(&format!(
+            "came forward from shape 3 to shape {}",
+            thread_flow_persistence::shape::SHAPE
+        )) && data.join("thread-flow.sqlite.shape-3").exists(),
         "{}",
         ran.out
     );
@@ -809,7 +811,10 @@ fn migrate_twice_says_the_store_is_at_the_newest_shape() {
     run_program(&["--data", &text, "--migrate"]);
     let again = run_program(&["--data", &text, "--migrate"]);
     assert!(
-        again.out.contains("holds shape 5, the newest"),
+        again.out.contains(&format!(
+            "holds shape {}, the newest",
+            thread_flow_persistence::shape::SHAPE
+        )),
         "{}",
         again.out
     );

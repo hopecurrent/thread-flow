@@ -368,7 +368,7 @@ fn store_at(f: &TempFile, shape: u32) {
 }
 
 #[rstest::rstest]
-fn each_older_shape_comes_forward_and_keeps_a_copy(#[values(1, 2, 3, 4)] shape: u32) {
+fn each_older_shape_comes_forward_and_keeps_a_copy(#[values(1, 2, 3, 4, 5)] shape: u32) {
     let f = TempFile::new(&format!("shape-from-{shape}"));
     store_at(&f, shape);
     let kept = SqliteStore::migrate(&f.0).expect("it comes forward");
@@ -420,7 +420,7 @@ fn a_store_at_the_newest_shape_keeps_no_copy() {
 }
 
 #[rstest::rstest]
-fn an_older_store_opens_and_comes_forward_by_itself(#[values(1, 2, 3, 4)] shape: u32) {
+fn an_older_store_opens_and_comes_forward_by_itself(#[values(1, 2, 3, 4, 5)] shape: u32) {
     let f = TempFile::new(&format!("shape-opens-{shape}"));
     store_at(&f, shape);
     let s = open(&f);
@@ -558,10 +558,11 @@ fn a_failed_migration_says_what_failed_that_the_store_is_as_it_was_and_where_its
         .into_owned();
     remove_copies(&f);
     assert!(
-        words.starts_with("the store could not come forward from shape 3 to shape 5: step 4: ")
-            && words.ends_with(&format!(
-                "it is as it was, and a copy of it is {name}, and the next start tries again"
-            )),
+        words.starts_with(&format!(
+            "the store could not come forward from shape 3 to shape {SHAPE}: step 4: "
+        )) && words.ends_with(&format!(
+            "it is as it was, and a copy of it is {name}, and the next start tries again"
+        )),
         "{words}"
     );
 }

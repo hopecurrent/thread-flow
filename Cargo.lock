@@ -4418,6 +4418,7 @@ dependencies = [
  "base64 0.23.1",
  "futures",
  "getrandom 0.4.3",
+ "globset",
  "humantime",
  "insta",
  "proptest",
@@ -4486,6 +4487,7 @@ dependencies = [
 name = "thread-flow-testkit"
 version = "0.0.3"
 dependencies = [
+ "globset",
  "serde",
  "serde_json",
  "thread-flow-domain",

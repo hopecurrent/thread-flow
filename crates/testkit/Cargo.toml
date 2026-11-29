@@ -26,3 +26,4 @@ thread-flow-ports.workspace = true
 thread-flow-persistence.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+globset.workspace = true

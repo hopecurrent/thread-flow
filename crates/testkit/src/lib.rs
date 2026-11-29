@@ -13,6 +13,11 @@
 )]
 
 pub mod folder;
+pub mod knowledge;
+/// The knowledge seam's fake under its plural name.
+pub mod knowledge_bases {
+    pub use crate::knowledge::*;
+}
 /// The fake folder seam under its plural name.
 pub mod folders {
     pub use crate::folder::*;
@@ -20,3 +25,4 @@ pub mod folders {
 pub mod scenario;
 
 pub use folder::{FakeFolder, FakeFolders, FakeForge, FakePlaces, Trouble};
+pub use knowledge::{FakeBases, FakeIndex, FakeKnowledge};

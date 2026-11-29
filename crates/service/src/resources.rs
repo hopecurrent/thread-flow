@@ -17,6 +17,7 @@ use thread_flow_domain::resource::{Kind, Resource, Source, check_id, check_name}
 use thread_flow_domain::scripts::{Script, ScriptKind};
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Tool;
+use thread_flow_ports::knowledge::{FolderRev, IndexKind};
 use thread_flow_ports::{DoerId, DoerInfo, Location, MailAccount, Slots};
 
 /// The setting that keeps the role assignments.
@@ -39,6 +40,41 @@ pub const CAPABILITIES_MOST: usize = 32;
 
 /// The longest capability.
 pub const CAPABILITY_BYTES: usize = 200;
+
+/// The most folders one knowledge base may cover.
+pub const KNOWLEDGE_FOLDERS_MOST: usize = 64;
+
+/// The default number of lines one indexed chunk may hold.
+pub const CHUNK_LINES: usize = 80;
+
+/// The default number of bytes one indexed chunk may hold.
+pub const CHUNK_BYTES: usize = 8_000;
+
+/// The most lines one indexed chunk may hold.
+pub const CHUNK_LINES_MOST: usize = 10_000;
+
+/// The most bytes one indexed chunk may hold.
+pub const CHUNK_BYTES_MOST: usize = 1_000_000;
+
+/// The longest ignore or denial pattern.
+pub const PATTERN_BYTES: usize = 1_000;
+
+/// The most ignore or denial patterns one knowledge base may hold.
+pub const PATTERNS_MOST: usize = 256;
+
+/// The names a knowledge base always leaves out, beside its own denial list.
+/// The list is data, and a base starts with these names so keys and environment
+/// files stay out of a new base.
+pub const DEFAULT_DENY: [&str; 8] = [
+    ".env",
+    "*.env",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "id_rsa",
+    "id_ed25519",
+];
 
 /// One model host as the person allows it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -695,6 +731,289 @@ impl Folder {
     }
 }
 
+/// One folder a knowledge base covers, with the revision its index stands on
+/// when the base was last built.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct KnowledgeFolder {
+    /// The folder resource's id.
+    pub folder: String,
+    /// The revision the folder's index was built from, or empty when it has
+    /// not been indexed yet.
+    #[serde(default)]
+    pub rev: String,
+}
+
+impl<'de> Deserialize<'de> for KnowledgeFolder {
+    fn deserialize<D>(deserializer: D) -> Result<KnowledgeFolder, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum One {
+            Name(String),
+            Row {
+                #[serde(alias = "id", alias = "name")]
+                folder: String,
+                #[serde(default)]
+                rev: String,
+            },
+        }
+        Ok(match One::deserialize(deserializer)? {
+            One::Name(folder) => KnowledgeFolder {
+                folder,
+                rev: String::new(),
+            },
+            One::Row { folder, rev } => KnowledgeFolder { folder, rev },
+        })
+    }
+}
+
+impl From<&str> for KnowledgeFolder {
+    fn from(folder: &str) -> KnowledgeFolder {
+        KnowledgeFolder {
+            folder: folder.to_owned(),
+            rev: String::new(),
+        }
+    }
+}
+
+impl From<String> for KnowledgeFolder {
+    fn from(folder: String) -> KnowledgeFolder {
+        KnowledgeFolder {
+            folder,
+            rev: String::new(),
+        }
+    }
+}
+
+fn default_chunk_lines() -> usize {
+    CHUNK_LINES
+}
+
+fn default_chunk_bytes() -> usize {
+    CHUNK_BYTES
+}
+
+fn default_deny() -> Vec<String> {
+    DEFAULT_DENY.iter().map(|one| (*one).to_owned()).collect()
+}
+
+/// A knowledge base: an indexed, rebuildable view over a folder or several
+/// (`specs/10-knowledge.md`, `KB-body`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Knowledge {
+    /// Its stable id.
+    pub id: String,
+    /// The name a person reads.
+    pub name: String,
+    /// The folders it covers.
+    #[serde(default)]
+    pub folders: Vec<KnowledgeFolder>,
+    /// How the index finds a query.
+    #[serde(default, alias = "index_kind", alias = "kind")]
+    pub index: IndexKind,
+    /// Patterns of files the base leaves out; a folder's own ignore rules
+    /// still apply.
+    #[serde(default, alias = "ignored")]
+    pub ignore: Vec<String>,
+    /// Patterns of files the base may never index.
+    #[serde(default = "default_deny", alias = "deny_list", alias = "denied")]
+    pub deny: Vec<String>,
+    /// The most lines one indexed chunk may hold.
+    #[serde(default = "default_chunk_lines")]
+    pub chunk_lines: usize,
+    /// The most bytes one indexed chunk may hold.
+    #[serde(default = "default_chunk_bytes")]
+    pub chunk_bytes: usize,
+    /// Where the base came from.
+    #[serde(default = "user_source")]
+    pub source: Source,
+}
+
+impl Default for Knowledge {
+    fn default() -> Knowledge {
+        Knowledge {
+            id: String::new(),
+            name: String::new(),
+            folders: Vec::new(),
+            index: IndexKind::Lexical,
+            ignore: Vec::new(),
+            deny: default_deny(),
+            chunk_lines: default_chunk_lines(),
+            chunk_bytes: default_chunk_bytes(),
+            source: Source::User,
+        }
+    }
+}
+
+impl Knowledge {
+    /// A lexical knowledge base over `folders`, with the default denial list
+    /// and chunk bounds.
+    ///
+    /// # Errors
+    ///
+    /// [`Knowledge::check`]'s words for the first part that does not fit.
+    pub fn lexical(
+        id: &str,
+        name: &str,
+        folders: impl IntoIterator<Item = impl Into<KnowledgeFolder>>,
+    ) -> Result<Knowledge, String> {
+        let knowledge = Knowledge {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            folders: folders.into_iter().map(Into::into).collect(),
+            ..Knowledge::default()
+        };
+        knowledge.check()?;
+        Ok(knowledge)
+    }
+
+    /// A knowledge base with every field named.
+    ///
+    /// # Errors
+    ///
+    /// [`Knowledge::check`]'s words for the first part that does not fit.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a knowledge base's body is the set of fields a person sets; naming them once is clearer than a builder for nine values"
+    )]
+    pub fn new(
+        id: &str,
+        name: &str,
+        folders: Vec<KnowledgeFolder>,
+        index: IndexKind,
+        ignore: Vec<String>,
+        deny: Vec<String>,
+        chunk_lines: usize,
+        chunk_bytes: usize,
+        source: Source,
+    ) -> Result<Knowledge, String> {
+        let knowledge = Knowledge {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            folders,
+            index,
+            ignore,
+            deny,
+            chunk_lines,
+            chunk_bytes,
+            source,
+        };
+        knowledge.check()?;
+        Ok(knowledge)
+    }
+
+    /// The base as JSON for the store.
+    ///
+    /// # Errors
+    ///
+    /// Words for a base the JSON writer refuses.
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|err| format!("a knowledge base as JSON: {err}"))
+    }
+
+    /// The base a store kept.
+    ///
+    /// # Errors
+    ///
+    /// Words for text that is not a knowledge base, or one that does not fit.
+    pub fn from_json(text: &str) -> Result<Knowledge, String> {
+        let knowledge: Knowledge =
+            serde_json::from_str(text).map_err(|err| format!("a knowledge base's JSON: {err}"))?;
+        knowledge.check()?;
+        Ok(knowledge)
+    }
+
+    /// Whether the base fits `KB-body`.
+    ///
+    /// # Errors
+    ///
+    /// One sentence for the first part that does not.
+    pub fn check(&self) -> Result<(), String> {
+        check_id(&self.id).map_err(|err| err.to_string())?;
+        check_name(&self.name).map_err(|err| err.to_string())?;
+        if self.folders.is_empty() {
+            return Err(String::from("a knowledge base covers no folder"));
+        }
+        if self.folders.len() > KNOWLEDGE_FOLDERS_MOST {
+            return Err(format!(
+                "a knowledge base covers more than {KNOWLEDGE_FOLDERS_MOST} folders"
+            ));
+        }
+        let mut seen = Vec::new();
+        for folder in &self.folders {
+            check_id(&folder.folder).map_err(|err| format!("the folder: {err}"))?;
+            if seen.contains(&folder.folder) {
+                return Err(format!(
+                    "the knowledge base covers the folder {} twice",
+                    folder.folder
+                ));
+            }
+            if folder.rev.chars().any(char::is_control) {
+                return Err(format!(
+                    "the revision for the folder {} holds a control character",
+                    folder.folder
+                ));
+            }
+            seen.push(folder.folder.clone());
+        }
+        check_patterns("ignore", &self.ignore)?;
+        check_patterns("deny", &self.deny)?;
+        if self.chunk_lines == 0 || self.chunk_lines > CHUNK_LINES_MOST {
+            return Err(format!(
+                "a knowledge base's chunk holds 0 or more than {CHUNK_LINES_MOST} lines"
+            ));
+        }
+        if self.chunk_bytes == 0 || self.chunk_bytes > CHUNK_BYTES_MOST {
+            return Err(format!(
+                "a knowledge base's chunk holds 0 or more than {CHUNK_BYTES_MOST} bytes"
+            ));
+        }
+        Ok(())
+    }
+
+    /// The folders the base covers, by id.
+    #[must_use]
+    pub fn covers(&self, folder: &str) -> bool {
+        self.folders.iter().any(|one| one.folder == folder)
+    }
+
+    /// The indexed revision the body holds for `folder`, when it holds one.
+    #[must_use]
+    pub fn indexed_rev(&self, folder: &str) -> Option<&str> {
+        self.folders
+            .iter()
+            .find(|one| one.folder == folder)
+            .map(|one| one.rev.as_str())
+            .filter(|rev| !rev.is_empty())
+    }
+}
+
+fn check_patterns(which: &str, patterns: &[String]) -> Result<(), String> {
+    if patterns.len() > PATTERNS_MOST {
+        return Err(format!(
+            "a knowledge base's {which} list holds more than {PATTERNS_MOST} patterns"
+        ));
+    }
+    if let Some(pattern) = patterns.iter().find(|one| {
+        one.trim().is_empty() || one.len() > PATTERN_BYTES || one.chars().any(char::is_control)
+    }) {
+        return Err(format!(
+            "the {which} pattern {pattern:?} is empty, too long, or holds a control character"
+        ));
+    }
+    for pattern in patterns {
+        crate::search::glob(pattern).map_err(|err| format!("the {which} pattern: {err}"))?;
+    }
+    Ok(())
+}
+
+/// A knowledge base under the name a reading surface uses.
+pub type KnowledgeBase = Knowledge;
+/// One folder a knowledge base covers under the port's name.
+pub type CoveredFolder = FolderRev;
+
 /// The one registry the core and the program share.
 #[derive(Clone, Debug, Default)]
 pub struct Registry {
@@ -703,6 +1022,7 @@ pub struct Registry {
     templates: Vec<CharacterTemplate>,
     mailboxes: Vec<MailAccount>,
     folders: Vec<Folder>,
+    knowledge: Vec<Knowledge>,
     roles: RoleAssignments,
 }
 
@@ -726,6 +1046,7 @@ impl Registry {
             templates,
             mailboxes: Vec::new(),
             folders: Vec::new(),
+            knowledge: Vec::new(),
             roles: RoleAssignments::default(),
         }
     }
@@ -877,6 +1198,37 @@ impl Registry {
             folders.push(folder);
         }
         folders.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut knowledge = Vec::new();
+        for resource in store
+            .resources(Kind::Knowledge)
+            .map_err(|err| format!("the knowledge bases: {err}"))?
+        {
+            if resource.source != Source::User {
+                return Err(format!(
+                    "the store holds a {} knowledge base, and only the person's belong there",
+                    resource.source.word()
+                ));
+            }
+            let text = String::from_utf8(resource.body.clone())
+                .map_err(|err| format!("the knowledge base {}: {err}", resource.id))?;
+            let base = Knowledge::from_json(&text)?;
+            if base.id != resource.id {
+                return Err(format!(
+                    "the knowledge base row {} holds the base {}",
+                    resource.id, base.id
+                ));
+            }
+            for covered in &base.folders {
+                if !folders.iter().any(|folder| folder.id == covered.folder) {
+                    return Err(format!(
+                        "the knowledge base {} covers the folder {}, which is not registered",
+                        base.id, covered.folder
+                    ));
+                }
+            }
+            knowledge.push(base);
+        }
+        knowledge.sort_by(|a, b| a.name.cmp(&b.name));
         let roles = match store
             .setting(ROLES)
             .map_err(|err| format!("the roles: {err}"))?
@@ -893,6 +1245,7 @@ impl Registry {
             templates,
             mailboxes,
             folders,
+            knowledge,
             roles,
         })
     }
@@ -1083,6 +1436,12 @@ impl Registry {
         if self.folder(id).is_none() {
             return Err(format!("there is no folder {id}"));
         }
+        if let Some(base) = self.knowledge.iter().find(|one| one.covers(id)) {
+            return Err(format!(
+                "the knowledge base {} covers the folder {id} and it cannot be removed",
+                base.id
+            ));
+        }
         store
             .remove_resource(Kind::Folder, id)
             .map_err(|err| format!("the folder: {err}"))?;
@@ -1121,6 +1480,159 @@ impl Registry {
     /// Words for a missing folder or a store that refuses the write.
     pub fn remove_unused_folder(&mut self, store: &mut dyn Store, id: &str) -> Result<(), String> {
         self.remove_folder(store, id)
+    }
+
+    /// Every knowledge base the person registered, in name order.
+    #[must_use]
+    pub fn knowledge(&self) -> &[Knowledge] {
+        &self.knowledge
+    }
+
+    /// One knowledge base by id.
+    #[must_use]
+    pub fn knowledge_base(&self, id: &str) -> Option<&Knowledge> {
+        self.knowledge.iter().find(|one| one.id == id)
+    }
+
+    /// One knowledge base by id, under the shorter accessor name.
+    #[must_use]
+    pub fn base(&self, id: &str) -> Option<&Knowledge> {
+        self.knowledge_base(id)
+    }
+
+    /// One knowledge base by the name a person reads.
+    #[must_use]
+    pub fn knowledge_named(&self, name: &str) -> Option<&Knowledge> {
+        self.knowledge.iter().find(|one| one.name == name)
+    }
+
+    /// Registers one of the person's knowledge bases.
+    ///
+    /// # Errors
+    ///
+    /// Words for a base that does not fit, a covered folder that is not
+    /// registered, an id or name already taken, or a store that refuses the
+    /// write.
+    pub fn add_knowledge(
+        &mut self,
+        store: &mut dyn Store,
+        knowledge: Knowledge,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        knowledge.check()?;
+        self.check_covers(&knowledge)?;
+        if self.knowledge_base(&knowledge.id).is_some() {
+            return Err(format!(
+                "the knowledge base {} is already known",
+                knowledge.id
+            ));
+        }
+        if self.knowledge_named(&knowledge.name).is_some() {
+            return Err(format!(
+                "the knowledge base name {:?} is already taken",
+                knowledge.name
+            ));
+        }
+        let body = knowledge.to_json()?.into_bytes();
+        let resource = Resource::new(
+            Kind::Knowledge,
+            &knowledge.id,
+            &knowledge.name,
+            Source::User,
+            body,
+            now,
+        )
+        .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the knowledge base: {err}"))?;
+        self.knowledge.push(knowledge);
+        self.knowledge.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(())
+    }
+
+    /// Replaces one of the person's knowledge bases.
+    ///
+    /// # Errors
+    ///
+    /// Words for a base that does not fit, a covered folder that is not
+    /// registered, a missing base, a name already taken, or a store that
+    /// refuses the write.
+    pub fn update_knowledge(
+        &mut self,
+        store: &mut dyn Store,
+        knowledge: Knowledge,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        knowledge.check()?;
+        self.check_covers(&knowledge)?;
+        if self.knowledge_base(&knowledge.id).is_none() {
+            return Err(format!("there is no knowledge base {}", knowledge.id));
+        }
+        if self
+            .knowledge
+            .iter()
+            .any(|one| one.id != knowledge.id && one.name == knowledge.name)
+        {
+            return Err(format!(
+                "the knowledge base name {:?} is already taken",
+                knowledge.name
+            ));
+        }
+        let mut resource = store
+            .resource(Kind::Knowledge, &knowledge.id)
+            .map_err(|err| format!("the knowledge base: {err}"))?
+            .ok_or_else(|| format!("the knowledge base {} is not in the store", knowledge.id))?;
+        let body = knowledge.to_json()?.into_bytes();
+        resource
+            .update(&knowledge.name, body, now)
+            .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the knowledge base: {err}"))?;
+        if let Some(one) = self.knowledge.iter_mut().find(|one| one.id == knowledge.id) {
+            *one = knowledge;
+        }
+        self.knowledge.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(())
+    }
+
+    /// Removes one of the person's knowledge bases. Removing an index loses
+    /// no work; a later rebuild gives the same hits at the same revisions.
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing base or a store that refuses the write.
+    pub fn remove_knowledge(&mut self, store: &mut dyn Store, id: &str) -> Result<(), String> {
+        if self.knowledge_base(id).is_none() {
+            return Err(format!("there is no knowledge base {id}"));
+        }
+        store
+            .remove_resource(Kind::Knowledge, id)
+            .map_err(|err| format!("the knowledge base: {err}"))?;
+        self.knowledge.retain(|one| one.id != id);
+        Ok(())
+    }
+
+    /// Removes one of the person's knowledge bases under the shorter name.
+    ///
+    /// # Errors
+    ///
+    /// As [`Registry::remove_knowledge`].
+    pub fn remove_base(&mut self, store: &mut dyn Store, id: &str) -> Result<(), String> {
+        self.remove_knowledge(store, id)
+    }
+
+    fn check_covers(&self, knowledge: &Knowledge) -> Result<(), String> {
+        for covered in &knowledge.folders {
+            if self.folder(&covered.folder).is_none() {
+                return Err(format!(
+                    "the knowledge base {} covers the folder {}, which is not registered",
+                    knowledge.id, covered.folder
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Adds one of the person's mailboxes.

@@ -11,44 +11,15 @@
 //! Folders as resources (`specs/06-resources.md`, `FOLD-*`): the body, its
 //! validation, the registry, and removal while a card still names one.
 
+mod common;
+
+use common::{Scratch, at};
 use std::fs;
-use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow_domain::resource::{Kind, Source};
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Location;
 use thread_flow_ports::Store;
 use thread_flow_service::resources::{Folder, MergePolicy, Registry};
-
-fn at() -> SystemTime {
-    UNIX_EPOCH + Duration::from_secs(1_795_262_400)
-}
-
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new(test: &str) -> Scratch {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.subsec_nanos());
-        let root = std::env::temp_dir().join(format!(
-            "thread-flow-folder-{test}-{}-{nanos}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&root).expect("the scratch folder");
-        Scratch(root)
-    }
-
-    fn join(&self, rest: &str) -> PathBuf {
-        self.0.join(rest)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn body(test: &str) -> (Scratch, Folder) {
     let scratch = Scratch::new(test);

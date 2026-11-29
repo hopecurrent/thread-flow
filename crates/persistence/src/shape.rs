@@ -48,7 +48,11 @@ pub const SHAPE: u32 = MIGRATIONS.len() as u32;
 /// Shape 5 adds the resources table: provider profiles and characters, each
 /// with its kind, id, name, source, body, and two times. Settings stay for
 /// settings; resources are records.
-pub const MIGRATIONS: [&str; 5] = [
+///
+/// Shape 6 indexes the resources by kind. A knowledge base is a resource kind
+/// beside the folders it covers, and listing one kind must not walk every
+/// record as bases and folders grow.
+pub const MIGRATIONS: [&str; 6] = [
     "CREATE TABLE IF NOT EXISTS entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kind TEXT NOT NULL, writer TEXT, at_s INTEGER NOT NULL, at_n INTEGER NOT NULL,
@@ -61,6 +65,7 @@ pub const MIGRATIONS: [&str; 5] = [
         kind TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL,
         body BLOB NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
         PRIMARY KEY (kind, id), UNIQUE (kind, name))",
+    "CREATE INDEX IF NOT EXISTS resources_kind ON resources (kind)",
 ];
 
 /// The first copy a migration keeps of the store at `path` while it holds
