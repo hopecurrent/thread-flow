@@ -1,0 +1,109 @@
+# The shipped forge practice: a way of working for a change, as data.
+# It is builtin and read-only; a workspace clones it to make it its own.
+id = "forge"
+name = "Forge"
+version = 1
+goal = "Take a change from a request to a reported result, with the plan reviewed and the gate deciding the code."
+source = "builtin"
+workspace = "forge"
+
+[[roles]]
+name = "card maker"
+capabilities = ["draft", "ask", "ready"]
+
+[[roles]]
+name = "doer"
+capabilities = ["read", "edit", "write", "run"]
+
+[[roles]]
+name = "explainer"
+capabilities = ["read"]
+
+[[roles]]
+name = "dealer"
+capabilities = ["dispatch", "delegate"]
+
+[[templates]]
+id = "auditor"
+version = 1
+
+[[templates]]
+id = "coder"
+version = 1
+
+[[resources]]
+kind = "folder"
+gate = true
+
+[[policy]]
+id = "merge-is-the-persons"
+text = "A merge is the person's unless the folder says otherwise."
+
+[[routines]]
+id = "intake"
+name = "Intake"
+
+[[routines.steps]]
+name = "read the request"
+outcome = { what = "the request is understood and shaped into a card" }
+doer = { role = "card maker" }
+needs = ["the request"]
+approval = "none"
+
+[[routines]]
+id = "design"
+name = "Design"
+
+[[routines.steps]]
+name = "write the design"
+outcome = { what = "the design is written and the plan is reviewed" }
+doer = { character = "auditor" }
+needs = ["the request", "the folder"]
+evidence = ["the design", "the spec"]
+approval = "person"
+
+[[routines]]
+id = "implement"
+name = "Implement"
+
+[[routines.steps]]
+name = "make the change"
+outcome = { what = "the change is made on the folder" }
+doer = { character = "coder" }
+needs = ["the design", "the folder"]
+approval = "none"
+
+[[routines]]
+id = "gate"
+name = "Gate"
+
+[[routines.steps]]
+name = "run the gate"
+outcome = { what = "the folder's gate has run on the change" }
+doer = { character = "auditor" }
+needs = ["the folder"]
+evidence = ["the gate's output"]
+approval = "gate"
+
+[[routines]]
+id = "merge"
+name = "Merge"
+
+[[routines.steps]]
+name = "merge the branch"
+outcome = { what = "the branch is merged, or the person decides" }
+doer = { role = "dealer" }
+needs = ["the gate's output"]
+evidence = ["the merge policy"]
+approval = "person"
+
+[[routines]]
+id = "report"
+name = "Report"
+
+[[routines.steps]]
+name = "report the result"
+outcome = { what = "the result is reported to the person" }
+doer = { role = "explainer" }
+needs = ["the merge"]
+approval = "none"

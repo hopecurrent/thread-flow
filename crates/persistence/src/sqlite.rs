@@ -7,11 +7,13 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::shape::{Migrated, migrate};
+use rusqlite::types::{Type, Value};
 use rusqlite::{Connection, params};
 
 use thread_flow_domain::commitment::{Move, Party, Terms, What};
 use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::{Edge, TaskId};
+use thread_flow_domain::practice::{Practice, PracticeRef};
 use thread_flow_domain::resource::{Kind, Resource, Source};
 use thread_flow_domain::scripts::Scripts;
 use thread_flow_domain::task::{Doer, DoneWhen, Needs, Sort};
@@ -264,6 +266,10 @@ fn encode(e: &Entry) -> io::Result<Row> {
             (r.task, r.text) = (id(task)?, Some(scripts.to_text()));
             "scripts"
         }
+        Change::Practice { task, practice } => {
+            (r.task, r.sub) = (id(task)?, Some(practice_to(practice)?));
+            "practice"
+        }
     };
     r.kind = kind.to_owned();
     Ok(r)
@@ -397,6 +403,10 @@ fn decode(r: Row) -> io::Result<Entry> {
             about: need(r.sub.clone())?,
             note: need(r.text.clone())?,
         },
+        "practice" => Change::Practice {
+            task: task()?,
+            practice: practice_from(&need(r.sub.clone())?)?,
+        },
         _ => return corrupt("an unknown kind"),
     };
     let writer = r.writer.clone().map_or(Writer::Person, Writer::Character);
@@ -405,6 +415,125 @@ fn decode(r: Row) -> io::Result<Entry> {
         at: time_from(r.at)?,
         change,
     })
+}
+
+/// A practice and routine version as the `sub` column holds it.
+fn practice_to(practice: &PracticeRef) -> io::Result<String> {
+    serde_json::to_string(practice)
+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err.to_string()))
+}
+
+/// A practice and routine version as the store read it.
+fn practice_from(text: &str) -> io::Result<PracticeRef> {
+    serde_json::from_str(text)
+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err.to_string()))
+}
+
+/// The columns of one row, read as values so a decoder can name the column
+/// that does not fit.
+fn row_values(row: &rusqlite::Row<'_>, count: usize) -> rusqlite::Result<Vec<Value>> {
+    let mut values = Vec::with_capacity(count);
+    for at in 0..count {
+        values.push(row.get(at)?);
+    }
+    Ok(values)
+}
+
+fn text(value: Value, what: &str) -> io::Result<String> {
+    match value {
+        Value::Text(text) => Ok(text),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{what} is not text"),
+        )),
+    }
+}
+
+fn integer(value: Value, what: &str) -> io::Result<i64> {
+    match value {
+        Value::Integer(number) => Ok(number),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{what} is not an integer"),
+        )),
+    }
+}
+
+fn blob(value: Value, what: &str) -> io::Result<Vec<u8>> {
+    match value {
+        Value::Blob(bytes) => Ok(bytes),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{what} is not bytes"),
+        )),
+    }
+}
+
+fn conversion(err: io::Error) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(0, Type::Blob, Box::new(err))
+}
+
+/// A practice as one row holds it, refused when a column does not fit.
+fn decode_practice_row(row: &rusqlite::Row<'_>) -> io::Result<Practice> {
+    let values: [Value; 8] = row_values(row, 8).map_err(other)?.try_into().map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "a practice row has the wrong number of columns",
+        )
+    })?;
+    let [
+        workspace,
+        id,
+        name,
+        version,
+        source,
+        body,
+        created_at,
+        updated_at,
+    ] = values;
+    let bad = |err: String| io::Error::new(io::ErrorKind::InvalidData, err);
+    let workspace = text(workspace, "a practice workspace")?;
+    let id = text(id, "a practice id")?;
+    let name = text(name, "a practice name")?;
+    let version = u32::try_from(integer(version, "a practice version")?)
+        .map_err(|_| bad(String::from("a bad practice version")))?;
+    let source =
+        Source::named(&text(source, "a practice source")?).map_err(|err| bad(err.to_string()))?;
+    let body = String::from_utf8(blob(body, "a practice body")?)
+        .map_err(|_| bad(String::from("a practice body is not text")))?;
+    let mut practice = Practice::from_json(&body).map_err(|err| bad(err.to_string()))?;
+    if practice.workspace != workspace
+        || practice.id != id
+        || practice.name != name
+        || practice.version != version
+        || practice.source != source
+    {
+        return Err(bad(String::from("a practice row does not match its body")));
+    }
+    practice.created_at = secs_from(integer(created_at, "a practice creation time")?)?;
+    practice.updated_at = secs_from(integer(updated_at, "a practice update time")?)?;
+    practice.check().map_err(|err| bad(err.to_string()))?;
+    Ok(practice)
+}
+
+/// A resource as one row holds it, refused when a column does not fit.
+fn decode_resource_row(row: &rusqlite::Row<'_>) -> io::Result<Resource> {
+    let values: [Value; 7] = row_values(row, 7).map_err(other)?.try_into().map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "a resource row has the wrong number of columns",
+        )
+    })?;
+    let [kind, id, name, source, body, created_at, updated_at] = values;
+    decode_resource(
+        text(kind, "a resource kind")?,
+        text(id, "a resource id")?,
+        text(name, "a resource name")?,
+        text(source, "a resource source")?,
+        blob(body, "a resource body")?,
+        integer(created_at, "a resource creation time")?,
+        integer(updated_at, "a resource update time")?,
+    )
 }
 
 /// A resource as the store read it, refused when a column does not fit.
@@ -574,16 +703,7 @@ impl Store for SqliteStore {
         let Some(row) = rows.next().map_err(other)? else {
             return Ok(None);
         };
-        decode_resource(
-            row.get(0).map_err(other)?,
-            row.get(1).map_err(other)?,
-            row.get(2).map_err(other)?,
-            row.get(3).map_err(other)?,
-            row.get(4).map_err(other)?,
-            row.get(5).map_err(other)?,
-            row.get(6).map_err(other)?,
-        )
-        .map(Some)
+        decode_resource_row(row).map(Some)
     }
 
     /// As [`Store::resources`].
@@ -597,23 +717,12 @@ impl Store for SqliteStore {
             .map_err(other)?;
         let rows = ask
             .query_map(params![kind.word()], |row| {
-                Ok((
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                    row.get(5)?,
-                    row.get(6)?,
-                ))
+                decode_resource_row(row).map_err(conversion)
             })
             .map_err(other)?;
         let mut all = Vec::new();
         for row in rows {
-            let (kind, id, name, source, body, created_at, updated_at) = row.map_err(other)?;
-            all.push(decode_resource(
-                kind, id, name, source, body, created_at, updated_at,
-            )?);
+            all.push(row.map_err(other)?);
         }
         Ok(all)
     }
@@ -624,6 +733,113 @@ impl Store for SqliteStore {
             .execute(
                 "DELETE FROM resources WHERE kind = ?1 AND id = ?2",
                 params![kind.word(), id],
+            )
+            .map_err(other)?;
+        Ok(())
+    }
+
+    /// As [`Store::keep_practice`]. A practice this adapter cannot keep is
+    /// refused with [`io::ErrorKind::InvalidInput`], and a name another
+    /// practice in the workspace holds is refused.
+    fn keep_practice(&mut self, practice: &Practice) -> io::Result<()> {
+        practice.check()?;
+        let mut kept = practice.clone();
+        if let Some((created_at, _)) = self
+            .db
+            .query_row(
+                "SELECT created_at, updated_at FROM practices WHERE workspace = ?1 AND id = ?2",
+                params![practice.workspace, practice.id],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .map(Some)
+            .or_else(|err| match err {
+                rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                other => Err(other),
+            })
+            .map_err(other)?
+        {
+            kept.created_at = secs_from(created_at)?;
+        }
+        let taken: bool = self
+            .db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM practices WHERE workspace = ?1 AND name = ?2 AND id <> ?3)",
+                params![kept.workspace, kept.name, kept.id],
+                |row| row.get(0),
+            )
+            .map_err(other)?;
+        if taken {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "a practice in this workspace already has that name",
+            ));
+        }
+        let body = kept.to_json()?;
+        self.db
+            .execute(
+                "INSERT INTO practices (workspace, id, name, version, source, body, created_at, updated_at) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8) \
+                 ON CONFLICT(workspace, id) DO UPDATE SET name = excluded.name, \
+                 version = excluded.version, source = excluded.source, body = excluded.body, \
+                 updated_at = excluded.updated_at",
+                params![
+                    kept.workspace,
+                    kept.id,
+                    kept.name,
+                    kept.version,
+                    kept.source.word(),
+                    body.into_bytes(),
+                    secs_to(kept.created_at)?,
+                    secs_to(kept.updated_at)?,
+                ],
+            )
+            .map_err(other)?;
+        Ok(())
+    }
+
+    /// As [`Store::practice`].
+    fn practice(&self, workspace: &str, id: &str) -> io::Result<Option<Practice>> {
+        let mut ask = self
+            .db
+            .prepare(
+                "SELECT workspace, id, name, version, source, body, created_at, updated_at \
+                 FROM practices WHERE workspace = ?1 AND id = ?2",
+            )
+            .map_err(other)?;
+        let mut rows = ask.query(params![workspace, id]).map_err(other)?;
+        let Some(row) = rows.next().map_err(other)? else {
+            return Ok(None);
+        };
+        decode_practice_row(row).map(Some)
+    }
+
+    /// As [`Store::practices`].
+    fn practices(&self, workspace: &str) -> io::Result<Vec<Practice>> {
+        let mut ask = self
+            .db
+            .prepare(
+                "SELECT workspace, id, name, version, source, body, created_at, updated_at \
+                 FROM practices WHERE workspace = ?1 ORDER BY name, id",
+            )
+            .map_err(other)?;
+        let rows = ask
+            .query_map(params![workspace], |row| {
+                decode_practice_row(row).map_err(conversion)
+            })
+            .map_err(other)?;
+        let mut all = Vec::new();
+        for row in rows {
+            all.push(row.map_err(other)?);
+        }
+        Ok(all)
+    }
+
+    /// As [`Store::remove_practice`].
+    fn remove_practice(&mut self, workspace: &str, id: &str) -> io::Result<()> {
+        self.db
+            .execute(
+                "DELETE FROM practices WHERE workspace = ?1 AND id = ?2",
+                params![workspace, id],
             )
             .map_err(other)?;
         Ok(())

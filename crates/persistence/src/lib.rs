@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::io;
 
 use thread_flow_domain::entry::Entry;
+use thread_flow_domain::practice::Practice;
 use thread_flow_domain::resource::{Kind, Resource};
 
 pub mod shape;
@@ -39,6 +40,14 @@ pub enum Request {
     Resources(Kind),
     /// [`Store::remove_resource`], with its kind and id.
     RemoveResource(Kind, String),
+    /// [`Store::keep_practice`], with the practice.
+    KeepPractice(Practice),
+    /// [`Store::practice`], with its workspace and id.
+    Practice(String, String),
+    /// [`Store::practices`], with its workspace.
+    Practices(String),
+    /// [`Store::remove_practice`], with its workspace and id.
+    RemovePractice(String, String),
 }
 
 /// The fake store: it keeps entries in memory, never fails, and logs every
@@ -48,6 +57,7 @@ pub struct MemoryStore {
     kept: Vec<Entry>,
     settings: RefCell<BTreeMap<String, Vec<u8>>>,
     resources: BTreeMap<(Kind, String), Resource>,
+    practices: BTreeMap<(String, String), Practice>,
     log: RefCell<Vec<Request>>,
 }
 
@@ -143,6 +153,71 @@ impl thread_flow_ports::Store for MemoryStore {
         self.log
             .get_mut()
             .push(Request::RemoveResource(kind, id.to_owned()));
+        Ok(())
+    }
+
+    fn keep_practice(&mut self, practice: &Practice) -> io::Result<()> {
+        practice.check()?;
+        let taken = self.practices.values().any(|kept| {
+            kept.workspace == practice.workspace
+                && kept.name == practice.name
+                && kept.id != practice.id
+        });
+        if taken {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "a practice in this workspace already has that name",
+            ));
+        }
+        let mut kept = practice.clone();
+        if let Some(before) = self
+            .practices
+            .get(&(practice.workspace.clone(), practice.id.clone()))
+        {
+            kept.created_at = before.created_at;
+        }
+        self.practices.insert(
+            (practice.workspace.clone(), practice.id.clone()),
+            kept.clone(),
+        );
+        self.log.get_mut().push(Request::KeepPractice(kept));
+        Ok(())
+    }
+
+    fn practice(&self, workspace: &str, id: &str) -> io::Result<Option<Practice>> {
+        self.log
+            .borrow_mut()
+            .push(Request::Practice(workspace.to_owned(), id.to_owned()));
+        Ok(self
+            .practices
+            .get(&(workspace.to_owned(), id.to_owned()))
+            .cloned())
+    }
+
+    fn practices(&self, workspace: &str) -> io::Result<Vec<Practice>> {
+        self.log
+            .borrow_mut()
+            .push(Request::Practices(workspace.to_owned()));
+        let mut all: Vec<Practice> = self
+            .practices
+            .values()
+            .filter(|practice| practice.workspace == workspace)
+            .cloned()
+            .collect();
+        all.sort_by(|left, right| {
+            left.name
+                .cmp(&right.name)
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        Ok(all)
+    }
+
+    fn remove_practice(&mut self, workspace: &str, id: &str) -> io::Result<()> {
+        self.practices
+            .remove(&(workspace.to_owned(), id.to_owned()));
+        self.log
+            .get_mut()
+            .push(Request::RemovePractice(workspace.to_owned(), id.to_owned()));
         Ok(())
     }
 }

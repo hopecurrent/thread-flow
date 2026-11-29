@@ -9,6 +9,7 @@ pub mod derived;
 pub mod entry;
 pub mod graph;
 pub mod needs;
+pub mod practice;
 pub mod resource;
 pub mod scripts;
 pub mod spend;

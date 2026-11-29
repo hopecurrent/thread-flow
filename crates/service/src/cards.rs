@@ -477,6 +477,9 @@ fn kind_of(change: &Change, state: Option<State>) -> Option<(Vec<u64>, HistoryKi
         Change::Drop { task } => one(task, HistoryKind::Dropped),
         Change::Scripts { task, .. } => one(task, HistoryKind::Scripts),
         Change::Retitle { task, .. } => one(task, HistoryKind::Retitled),
+        // The practice and routine version a card records is metadata about
+        // the card, not a change the person reads in its history.
+        Change::Practice { .. } => None,
     }
 }
 

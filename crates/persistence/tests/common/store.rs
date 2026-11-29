@@ -10,6 +10,7 @@ use std::time::UNIX_EPOCH;
 use thread_flow_domain::commitment::{Move, Party, Terms, What};
 use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::{Edge, TaskId};
+use thread_flow_domain::practice::{Practice, PracticeRef};
 use thread_flow_domain::resource::{BODY_BYTES, Kind, Resource, Source};
 use thread_flow_domain::task::{Doer, DoneWhen, Sort};
 use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced, Usage};
@@ -287,7 +288,101 @@ fn sample() -> Vec<Entry> {
                 offer: terms("tiny", Some(at(5, 999_999_999))),
             },
         },
+        entry(
+            p(),
+            23,
+            Change::Practice {
+                task: id(0),
+                practice: PracticeRef {
+                    practice: "practice".to_owned(),
+                    version: 1,
+                    routine: "routine".to_owned(),
+                },
+            },
+        ),
     ]
+}
+
+/// Every store keeps the practice contract. `store` must be empty.
+pub fn practice_contract(store: &mut dyn Store) {
+    assert!(store.practices("workspace").expect("practices").is_empty());
+    assert!(
+        store
+            .practice("workspace", "practice")
+            .expect("practice")
+            .is_none()
+    );
+    let first = practice("practice", "Practice", "workspace", at(1_800_000_000, 0));
+    store.keep_practice(&first).expect("keep practice");
+    assert_eq!(
+        store.practice("workspace", "practice").expect("practice"),
+        Some(first.clone())
+    );
+    assert_eq!(
+        store.practices("workspace").expect("practices"),
+        vec![first.clone()]
+    );
+
+    let second = practice("other", "Other", "workspace", at(1_800_000_001, 0));
+    store.keep_practice(&second).expect("keep second");
+    let mut all = store.practices("workspace").expect("practices");
+    all.sort_by(|left, right| left.name.cmp(&right.name));
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].name, "Other");
+    assert_eq!(all[1].name, "Practice");
+
+    let same_name = practice("third", "Practice", "workspace", at(1_800_000_002, 0));
+    assert!(
+        store.keep_practice(&same_name).is_err(),
+        "a second practice took a name another holds"
+    );
+
+    let renamed = practice("practice", "Renamed", "workspace", at(1_800_000_003, 0));
+    store.keep_practice(&renamed).expect("rename");
+    let read = store
+        .practice("workspace", "practice")
+        .expect("practice")
+        .expect("one");
+    assert_eq!(read.name, "Renamed");
+    assert_eq!(
+        read.created_at, first.created_at,
+        "the creation time changed"
+    );
+    assert_eq!(read.updated_at, renamed.updated_at);
+
+    store.remove_practice("workspace", "other").expect("remove");
+    assert!(
+        store
+            .practice("workspace", "other")
+            .expect("practice")
+            .is_none()
+    );
+    store
+        .remove_practice("workspace", "other")
+        .expect("remove again");
+    assert_eq!(store.practices("workspace").expect("practices").len(), 1);
+}
+
+fn practice(id: &str, name: &str, workspace: &str, at: SystemTime) -> Practice {
+    Practice::new(
+        Practice {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            version: 1,
+            goal: "a practice for the contract".to_owned(),
+            source: Source::User,
+            workspace: workspace.to_owned(),
+            roles: Vec::new(),
+            templates: Vec::new(),
+            resources: Vec::new(),
+            policy: Vec::new(),
+            routines: Vec::new(),
+            created_at: at,
+            updated_at: at,
+        },
+        at,
+    )
+    .expect("a practice")
 }
 
 /// Panics, with a message that says what broke, when `store` breaks the
@@ -486,4 +581,5 @@ pub fn contract(store: &mut dyn Store) {
         store.remove_resource(Kind::Provider, "no-such").is_ok(),
         "removing a missing resource failed"
     );
+    practice_contract(store);
 }

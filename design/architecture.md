@@ -38,6 +38,7 @@ Inside Thread Flow:
 - the service and its dispatcher
 - the task ledger
 - the resource registry and assignments
+- the practices and their routines
 - channels and their adapters
 - the agent runtime and its tools
 - provider profiles
@@ -51,6 +52,7 @@ and per-channel spend limits.
 | part | job | current state |
 |---|---|---|
 | task ledger | tasks, commitments, moves, links, readiness, priority, usage, persistence | built |
+| practices | a shareable way of working: roles, routines, policy, required resources, and templates | built |
 | service and dispatcher | rules, views, runs, attention, scheduling | built; a card names its character, and resource ranking waits |
 | resource registry | provider profiles, character specs, templates, roles, availability | built |
 | character templates and cast | built-in templates, user clones, role assignments | built |

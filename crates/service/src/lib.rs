@@ -40,6 +40,7 @@ pub mod knowledge_bases {
 pub mod mail;
 pub mod model_table;
 pub mod permissions;
+pub mod practice;
 pub mod probe;
 pub mod resources;
 pub mod roles;

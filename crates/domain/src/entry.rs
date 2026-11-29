@@ -7,6 +7,7 @@ use std::time::SystemTime;
 
 use crate::commitment::{Move, NotAllowed, NotDraft, Party, Terms, What};
 use crate::graph::{BadEdge, Edge, Graph, TaskId};
+use crate::practice::PracticeRef;
 use crate::scripts::Scripts;
 use crate::task::{Doer, DoneWhen, Needs, NotFree, Sort, Task};
 use crate::usage::ModelUse;
@@ -160,6 +161,13 @@ pub enum Change {
         /// The new title, in place of the one it had.
         what: What,
     },
+    /// The practice and routine version that made the task: `Task::set_practice`.
+    Practice {
+        /// The task.
+        task: TaskId,
+        /// The practice and routine version.
+        practice: PracticeRef,
+    },
 }
 
 /// One entry in a writer's log.
@@ -231,7 +239,8 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
         | Change::Brief { task, .. }
         | Change::Needs { task, .. }
         | Change::Drop { task }
-        | Change::Retitle { task, .. } => *task,
+        | Change::Retitle { task, .. }
+        | Change::Practice { task, .. } => *task,
     };
     let task = graph.task_mut(id).ok_or(Refused::Unknown(id))?;
     match change {
@@ -286,6 +295,10 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
             Ok(())
         }
         Change::Retitle { what, .. } => task.retitle(what.clone()).map_err(Refused::NotDraft),
+        Change::Practice { practice, .. } => {
+            task.set_practice(practice.clone());
+            Ok(())
+        }
         Change::Add { .. } | Change::Draft { .. } | Change::Link { .. } => Ok(()),
     }
 }

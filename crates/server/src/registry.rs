@@ -21,6 +21,7 @@ use thread_flow_service::roles::Role;
 /// The templates that ship with the program.
 const ASSISTANT: &str = include_str!("../../../templates/characters/assistant.toml");
 const CODER: &str = include_str!("../../../templates/characters/coder.toml");
+const AUDITOR: &str = include_str!("../../../templates/characters/auditor.toml");
 
 /// The built-in character templates, checked as they load.
 ///
@@ -28,7 +29,7 @@ const CODER: &str = include_str!("../../../templates/characters/coder.toml");
 ///
 /// Words for a template that does not read or does not fit.
 pub fn templates() -> Result<Vec<CharacterTemplate>, String> {
-    [ASSISTANT, CODER]
+    [ASSISTANT, AUDITOR, CODER]
         .into_iter()
         .map(|text| {
             let template: CharacterTemplate =
