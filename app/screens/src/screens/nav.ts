@@ -7,7 +7,7 @@ import { h, type VNode } from "../h.ts";
 import { toFragment } from "../route.ts";
 import { S } from "../strings.ts";
 
-const TO = ["home", "inbox", "list", "status", "new", "settings", "help"] as const;
+const TO = ["home", "inbox", "list", "status", "new", "roster", "settings", "help"] as const;
 
 export function nav(at: ViewRef): VNode {
   return h(

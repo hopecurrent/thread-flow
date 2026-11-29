@@ -35,6 +35,7 @@
     "new": "New card",
     "help": "Help",
     "settings": "Settings",
+    "roster": "Roster",
     "inbox": "Inbox"
   },
   "state": {
@@ -369,6 +370,25 @@
     "down": "Thread Flow could not start.",
     "again": "Put right what the reason below names, then open Thread Flow again.",
     "why": "Why"
+  },
+  "roster": {
+    "heading": "Roster",
+    "doers": "Who exists",
+    "cards": "Assignments",
+    "blocked": "Nothing can do these",
+    "last": "Why the last choice was made",
+    "free": "free now",
+    "busy": "busy now",
+    "running": "running {cards}",
+    "none": "No doer is known yet.",
+    "noCards": "No card has an assignment yet.",
+    "noBlocked": "Every card has a doer that can do it.",
+    "reason": "Why: {reason}",
+    "cost": "costs {cost}",
+    "unpriced": "no price",
+    "missed": "{doer} misses {need}",
+    "state": "{state}",
+    "card": "Card {n}"
   },
   "nobody": "nobody",
   "cost": {

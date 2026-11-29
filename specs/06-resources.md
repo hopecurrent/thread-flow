@@ -158,6 +158,33 @@ a missing or disabled character MUST be refused and MUST change nothing.
 **`CAST-doer`.** A doer run MUST use the character its task names. The core MUST NOT choose a
 different character because the named one is busy, missing, or disabled.
 
+**`DSP-invariants`.** Dispatch MUST fill only a card whose doer is `Nobody`, and only while its
+commitment is `draft`, `requested`, `declined`, `released`, or `lapsed`. Dispatch MUST NOT
+replace a doer a card names, for any reason. A dispatch round MUST be a pure function of the
+entries and the cast: it MUST NOT call a model and MUST NOT read the clock beyond the
+assignment's `since`. A choice MUST offer a claim, not take one: the card's doer and the
+assignment's doer MUST agree, and a disagreement MUST void the dispatch. A dispatch with no
+reason MUST be a refused write.
+
+**`DSP-strategy`.** Dispatch MUST choose through a strategy that is data or a small trait on the
+dispatcher, never a branch through the core. The built-in presets MUST be `capability-first`,
+`cheapest`, `fastest`, and `balanced`. `capability-first` MUST rank by capability and
+availability only. `balanced` MUST weigh money, time, and social standing with the person's
+settings, and a missing weight MUST be a refusal, not a default of zero. A strategy that cannot
+separate two candidates MUST say so in its reason, and MUST NOT break the tie silently.
+
+**`DSP-reason`.** A dispatch reason MUST be a readable rule id of 1 to 2,000 bytes of UTF-8 with
+no control character, and the assignment's `rule` MUST hold it. The roster view MUST show the
+reason, not only the choice.
+
+**`DSP-roster`.** The core MUST send a `Roster` view that holds every doer the cast knows, what
+each can do, the cards each runs now, every card with an assignment and its reason, the last
+choice and its reason, and every blocked card once.
+
+**`DSP-blocked`.** A card no candidate can do MUST get a `blocked` assignment whose rule names
+the first need no candidate met. A blocked card MUST appear once in the roster, with that need
+named, so the person can read what cannot be funneled away automatically.
+
 ### 2.5 The Settings screen
 
 **`SET-view`.** The core MUST send a `Settings` view that holds every built-in and user provider
@@ -272,6 +299,10 @@ fake probe, and never the network.
 
 **`CHAR-tests`.** The character tests MUST cover every id of sections 2.3, 2.4, 2.5, and 2.6, with
 one test for each refusal.
+
+**`DSP-tests`.** The dispatch tests MUST cover every `DSP-` requirement, with one test for each
+preset, one for a missing `balanced` weight, one for a tie, one for a blocked card, and a
+property that a card naming a doer is unchanged by a dispatch round.
 
 **`SET-tests`.** The Settings view and intent tests MUST cover every operation, a refused
 operation, and a restart that keeps the person's profiles, characters, roles, and mailboxes.

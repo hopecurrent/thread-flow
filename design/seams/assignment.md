@@ -92,16 +92,14 @@ one and hand out copies.
 
 ## Non-goals
 
-- **Dispatch strategy.** Who should get an offered card, and how the dispatcher ranks doers, is
-  `design/decisions/0012` and the roster item. This seam records the choice once something makes
-  it.
-- **A roster or an assignment view.** The status row shows the wait; a screen of who owns what is
-  the next item.
+- **Dispatch strategy.** Dispatch ranks doers through `design/decisions/0012`; this seam records
+  the choice and its reason, and its blocked state, without owning the ranking.
+- **A roster or an assignment view.** The roster reads this ledger; it adds no second record.
 - **Artifacts.** A commit, a draft, and a decision are separate records.
 - **The forge port, branches, merge, and notification.** A practice wait names a run or a person
   through this seam; the calls that produce them are another seam.
-- **`Doer::Nobody`'s blocked state.** A card with no doer is a task fact, and the notification that
-  asks the person to pick one is `wait-notify`'s.
+- **`Doer::Nobody`'s blocked state.** The ledger records a blocked assignment and its reason; the
+  notification that asks the person to pick one is `wait-notify`'s.
 
 ## Checks
 

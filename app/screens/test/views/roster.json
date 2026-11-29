@@ -1,0 +1,40 @@
+{
+  "kind": "roster",
+  "doers": [
+    {
+      "who": { "kind": "character", "name": "helper" },
+      "capabilities": ["write text", "read and change files"],
+      "freeNow": true,
+      "cost": "1.00",
+      "running": [0]
+    }
+  ],
+  "cards": [
+    {
+      "number": 0,
+      "what": "book the hall",
+      "doer": { "kind": "character", "name": "helper" },
+      "state": "offered",
+      "reason": "capability-first: the only one who can"
+    }
+  ],
+  "blocked": [
+    {
+      "number": 1,
+      "what": "climb the hill",
+      "reason": "capability-first: none of the 1 doers meets every need; helper misses is at the hill",
+      "filtered": [
+        {
+          "doer": { "kind": "character", "name": "helper" },
+          "missed": "is at the hill"
+        }
+      ]
+    }
+  ],
+  "last": {
+    "card": 0,
+    "doer": { "kind": "character", "name": "helper" },
+    "reason": "capability-first: the only one who can"
+  },
+  "attention": { "rows": [], "working": 1, "more": 0 }
+}

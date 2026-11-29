@@ -8,6 +8,8 @@
 use crate::assignments;
 use crate::cards::{self, Board, Session};
 use crate::context;
+use crate::dispatch;
+use crate::doers::{Strategy, Weights};
 use crate::drafts::SentRef;
 use crate::drafts::{self, Fields, Notes};
 use crate::permissions::{self, Lines, Permissions};
@@ -242,6 +244,9 @@ pub struct Core {
     untold: Vec<Fault>,
     /// The alarms nobody has taken yet, for the program to arm.
     alarms: Vec<Alarm>,
+    /// The strategy dispatch works to, and `balanced`'s weights (`DSP-strategy`).
+    strategy: Strategy,
+    weights: Option<Weights>,
 }
 
 /// One card maker at work.
@@ -364,6 +369,8 @@ impl Core {
             faults: VecDeque::new(),
             untold: Vec::new(),
             alarms: Vec::new(),
+            strategy: Strategy::CapabilityFirst,
+            weights: None,
         }
     }
 
@@ -700,6 +707,54 @@ impl Core {
                 false
             }
         }
+    }
+
+    /// The strategy dispatch works to.
+    #[must_use]
+    pub fn dispatch_strategy(&self) -> Strategy {
+        self.strategy
+    }
+
+    /// Chooses the strategy dispatch works to, and `balanced`'s weights. A
+    /// balanced strategy with no weights is refused (`DSP-balanced`).
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::Refused`] when `balanced` is named without all three
+    /// weights.
+    pub fn set_dispatch_strategy(
+        &mut self,
+        strategy: Strategy,
+        weights: Option<Weights>,
+    ) -> Result<(), Failed> {
+        if strategy == Strategy::Balanced && weights.is_none() {
+            return Err(failed(
+                ErrorKind::Refused,
+                "balanced needs its money, time, and social weights",
+            ));
+        }
+        self.strategy = strategy;
+        self.weights = weights;
+        Ok(())
+    }
+
+    /// One dispatch round over a board already read, for cards no longer
+    /// being drafted. A card that names a doer is never touched
+    /// (`DSP-invariants`). Says whether anything changed.
+    fn dispatch_over(&mut self, board: &mut Board) -> Result<bool, Failed> {
+        if !dispatch::pending(board, false) {
+            return Ok(false);
+        }
+        let cast = self.doers();
+        let decisions = dispatch::run_settled(
+            self.store.as_mut(),
+            board,
+            &cast,
+            self.strategy,
+            self.weights,
+            self.clock.now(),
+        )?;
+        Ok(!decisions.is_empty())
     }
 
     /// Every doer the sources know now, source by source.
@@ -1414,6 +1469,13 @@ impl Core {
             return Ok(self.help());
         }
         let mut board = cards::load(self.store.as_ref())?;
+        if *view == ViewRef::Roster {
+            // The roster shows the round it is looking at, so dispatch runs
+            // before the snapshot is built.
+            if let Err(broken) = self.dispatch_over(&mut board) {
+                self.fault(Part::Run, None, &broken.text);
+            }
+        }
         // What each card waits on comes back from its session before any view
         // reads the card's state.
         self.resume_asks(&board);
@@ -1474,6 +1536,16 @@ impl Core {
                 View::New(form)
             }
             ViewRef::Settings => View::Settings(self.settings_view(&board)),
+            ViewRef::Roster => {
+                let running: Vec<TaskId> = self
+                    .cards
+                    .iter()
+                    .filter(|(_, state)| state.run.is_some())
+                    .map(|(card, _)| TaskId::numbered(*card))
+                    .collect();
+                let attention = self.attention(&board);
+                View::Roster(dispatch::roster(&board, &self.doers(), &running, attention))
+            }
             ViewRef::Inbox => View::Inbox(self.inbox(&mut board)?),
             ViewRef::Thread { account, id } => View::Thread(Box::new(self.thread(account, id)?)),
             ViewRef::Status => {
@@ -1815,10 +1887,19 @@ impl Core {
                 return vec![View::Failed(broken)];
             }
         };
+        // Dispatch fills a card nobody owns before the scheduler reads the
+        // board (ADR 0012, `DSP-invariants`).
+        let mut views = match self.dispatch_over(&mut board) {
+            Ok(true) => vec![View::Changed],
+            Ok(false) => Vec::new(),
+            Err(broken) => {
+                self.fault(Part::Run, None, &broken.text);
+                vec![View::Failed(broken)]
+            }
+        };
         // A card whose question no answer follows waits for the person, and
         // the scheduler must not start it again after a restart.
         self.resume_asks(&board);
-        let mut views = Vec::new();
         for id in by_priority(&board.graph) {
             if !self.has_room() || self.host_state == HostState::Down {
                 break;

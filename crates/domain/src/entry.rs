@@ -181,6 +181,14 @@ pub enum Change {
         /// The rule that chose it.
         rule: Rule,
     },
+    /// No doer could take the card, and the rule names the need nobody met
+    /// (`DSP-blocked`).
+    Block {
+        /// The card.
+        card: TaskId,
+        /// Why no doer could take it.
+        rule: Rule,
+    },
     /// One step of a claim: offered to claimed, or claimed to running
     /// (`ASG-claim`).
     Claim {
@@ -232,6 +240,7 @@ impl Change {
         matches!(
             self,
             Change::Assign { .. }
+                | Change::Block { .. }
                 | Change::Claim { .. }
                 | Change::Wait { .. }
                 | Change::Wake { .. }
@@ -380,16 +389,9 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
             task.set_practice(practice.clone());
             Ok(())
         }
-        Change::Add { .. }
-        | Change::Draft { .. }
-        | Change::Link { .. }
-        | Change::Assign { .. }
-        | Change::Claim { .. }
-        | Change::Wait { .. }
-        | Change::Wake { .. }
-        | Change::Finish { .. }
-        | Change::Fail { .. }
-        | Change::Release { .. } => Ok(()),
+        // Every assignment change returned above, and every other kind of
+        // task change returned before the task was looked up.
+        _ => Ok(()),
     }
 }
 /// The graph that the entries build: each change applied in order, starting

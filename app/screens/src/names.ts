@@ -41,6 +41,7 @@ export const INBOX_FRAGMENT = "#inbox";
 export const THREAD_FRAGMENT = "#thread/";
 export const STATUS_FRAGMENT = "#status";
 export const SETTINGS_FRAGMENT = "#settings";
+export const ROSTER_FRAGMENT = "#roster";
 export const CARD_FRAGMENT = "#card/";
 
 /**

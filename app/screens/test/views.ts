@@ -9,6 +9,7 @@ import type { Action } from "../../generated/Action.ts";
 import type { AttentionKind } from "../../generated/AttentionKind.ts";
 import type { AttentionRow } from "../../generated/AttentionRow.ts";
 import type { AttentionView } from "../../generated/AttentionView.ts";
+import type { BlockedCard } from "../../generated/BlockedCard.ts";
 import type { ActionKind } from "../../generated/ActionKind.ts";
 import type { CardLink } from "../../generated/CardLink.ts";
 import type { CardRow } from "../../generated/CardRow.ts";
@@ -57,6 +58,10 @@ import type { StatusView } from "../../generated/StatusView.ts";
 import type { WaitName } from "../../generated/WaitName.ts";
 import type { WaitView } from "../../generated/WaitView.ts";
 import type { Readiness } from "../../generated/Readiness.ts";
+import type { RosterCard } from "../../generated/RosterCard.ts";
+import type { RosterChoice } from "../../generated/RosterChoice.ts";
+import type { RosterDoer } from "../../generated/RosterDoer.ts";
+import type { RosterView } from "../../generated/RosterView.ts";
 import type { Reporting } from "../../generated/Reporting.ts";
 import type { RunState } from "../../generated/RunState.ts";
 import type { StateName } from "../../generated/StateName.ts";
@@ -541,6 +546,35 @@ const statusView = shape<Kinded<"status", StatusView>>({
   spend: spendView,
   attention: attentionView,
 });
+const rosterDoer = shape<RosterDoer>({
+  who,
+  capabilities: many(text),
+  freeNow: flag,
+  cost: text,
+  running: many(number),
+});
+const rosterCard = shape<RosterCard>({
+  number,
+  what: text,
+  doer: who,
+  state: text,
+  reason: text,
+});
+const blockedCard = shape<BlockedCard>({
+  number,
+  what: text,
+  reason: text,
+  filtered: many(shape<FilteredDoer>({ doer: who, missed: text })),
+});
+const rosterChoice = shape<RosterChoice>({ card: number, doer: who, reason: text });
+const rosterView = shape<Kinded<"roster", RosterView>>({
+  kind: oneOf({ roster: true }),
+  doers: many(rosterDoer),
+  cards: many(rosterCard),
+  blocked: many(blockedCard),
+  last: maybe(rosterChoice),
+  attention: attentionView,
+});
 
 function read<T>(name: string, check: Check<T>): T {
   const file = new URL(`./views/${name}.json`, import.meta.url);
@@ -568,6 +602,7 @@ export const helpNoModel = read("help-no-model", helpView);
 export const statusEmpty = read("status-empty", statusView);
 export const statusAll = read("status-all", statusView);
 export const statusFaults = read("status-faults", statusView);
+export const rosterFixture = read("roster", rosterView);
 export const settingsViewFixture = read("settings", settingsView);
 export const inboxViewFixture = read("inbox", inboxView);
 export const threadViewFixture = read("thread", threadView);
@@ -595,6 +630,7 @@ export const ALL: Readonly<Record<string, Screen>> = {
   "status-empty": statusEmpty,
   "status-all": statusAll,
   "status-faults": statusFaults,
+  roster: rosterFixture,
   settings: settingsViewFixture,
   inbox: inboxViewFixture,
   thread: threadViewFixture,
@@ -607,6 +643,7 @@ export function checkScreen(value: unknown): Screen {
   if (kind === "card") return cardView(value, "card");
   if (kind === "new") return newView(value, "new");
   if (kind === "status") return statusView(value, "status");
+  if (kind === "roster") return rosterView(value, "roster");
   if (kind === "settings") return settingsView(value, "settings");
   if (kind === "inbox") return inboxView(value, "inbox");
   if (kind === "thread") return threadView(value, "thread");

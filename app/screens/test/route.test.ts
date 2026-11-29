@@ -10,6 +10,7 @@ const REFS: ViewRef[] = [
   { kind: "list" },
   { kind: "new" },
   { kind: "help" },
+  { kind: "roster" },
   { kind: "card", number: 0 },
   { kind: "card", number: 5 },
   { kind: "card", number: Number.MAX_SAFE_INTEGER },
@@ -27,6 +28,7 @@ test("the fragments name each screen again", () => {
     "#cards",
     "#new",
     "#help",
+    "#roster",
     "#card/0",
     "#card/5",
     "#card/9007199254740991",
@@ -70,6 +72,7 @@ test("a view shows on the screen of its own kind", () => {
   assert.ok(shows({ kind: "list" }, listEmpty));
   assert.ok(shows({ kind: "new" }, newModel));
   assert.ok(shows({ kind: "help" }, helpModel));
+  assert.ok(shows({ kind: "roster" }, ALL.roster!));
   const inbox = ALL.inbox!;
   const thread = ALL.thread!;
   assert.ok(shows({ kind: "inbox" }, inbox));
