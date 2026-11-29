@@ -1,6 +1,6 @@
 # The specification of Thread Flow's practices
 
-The reader is the person who changes the practice model, the store's practice table, the practice's
+The reader is the person who changes the practice model, persistence's practice table, the practice's
 import, or the expansion of a routine into cards. After reading this, the reader knows what a
 practice is, what a routine is, what a routine's step becomes, and what a practice may never carry.
 
@@ -19,7 +19,7 @@ its doer from the step's doer, its mark from the step's approval, and its order 
 routine names. A routine that cannot be expressed this way is refused, and the refusal names the
 step. A routine never introduces a state machine.
 
-The program ships `forge`, version 1, as data. Its six routines are intake, design, implement, gate,
+The server ships `forge`, version 1, as data. Its six routines are intake, design, implement, gate,
 merge, and report. A workspace may clone it and add a routine; that is the proof that a practice is a
 way of working and not a fixed workflow.
 
@@ -64,7 +64,7 @@ character must have. A capability MUST be 1 to 200 bytes of UTF-8. A role's capa
 unique within the role.
 
 **`PRAC-template`.** A practice's character templates MUST have unique ids and a version of at least
-1. A template MUST name a template the program or the workspace can resolve.
+1. A template MUST name a template the server or the workspace can resolve.
 
 **`PRAC-resource`.** A practice's required resources MUST name one kind each: a folder, a mailbox, or
 a budget. A folder MAY require a gate. A mailbox or a budget MUST NOT require a gate.
@@ -91,7 +91,7 @@ it.
 evidence MUST be refused.
 
 **`PRAC-expand`.** Expanding a routine MUST be pure and total. Every step MUST become exactly one
-card. The function MUST NOT read the store, the clock, or a device. A practice or routine that does
+card. The function MUST NOT read persistence, the clock, or a device. A practice or routine that does
 not fit MUST be refused; a refused step MUST be named in the refusal.
 
 **`PRAC-doer`.** A step's doer MUST become the card's doer. A role MUST become no doer for dispatch
@@ -121,24 +121,24 @@ clone MUST keep the version of the practice it came from. A builtin practice MUS
 made under the practice. A card's practice and routine version MUST stay readable after the practice
 is removed.
 
-### 2.3 The store
+### 2.3 Persistence
 
-**`PRAC-store`.** The store MUST keep practices in a table whose columns are the practice's
+**`PRAC-store`.** Persistence MUST keep practices in a table whose columns are the practice's
 workspace, id, name, version, source, body, and two times. The table MUST have the pair of workspace
 and id as its primary key and the pair of workspace and name as unique. The table MUST NOT have a
 task, session, artifact, or entry column. The body MUST be the practice as JSON and MUST be refused
 when it carries a field a practice does not have.
 
-**`PRAC-migration`.** A store older than shape 7 MUST come forward to shape 7 after a copy. The
+**`PRAC-migration`.** Persistence older than shape 7 MUST come forward to shape 7 after a copy. The
 migration at shape 7 MUST add the practices table and its unique pair. A migration MUST NOT edit an
-earlier step. A store that cannot migrate MUST stay as it was and keep its copy.
+earlier step. Persistence that cannot migrate MUST stay as it was and keep its copy.
 
-**`PRAC-remove-store`.** Removing a practice MUST remove its row and MUST NOT remove any entry. A
-store without the practice MUST remove nothing.
+**`PRAC-remove-store`.** Removing a practice MUST remove its row and MUST NOT remove any entry.
+Persistence without the practice MUST remove nothing.
 
 ### 2.4 The shipped practice
 
-**`PRAC-forge`.** The program MUST ship `forge`, version 1, as data, with source `builtin`, and it
+**`PRAC-forge`.** The server MUST ship `forge`, version 1, as data, with source `builtin`, and it
 MUST be read-only and cloneable. Its routines MUST be `intake`, `design`, `implement`, `gate`,
 `merge`, and `report`. It MUST require one folder with a gate, one `auditor` character template, and
 one `coder` character template. It MUST import the policy rule that a merge is the person's unless
@@ -155,7 +155,7 @@ brief carries from a step's evidence is not protected.
 
 ## 4. Tests
 
-The practice suite MUST run against the memory store and the SQLite store. The suite MUST import a
+The practice suite MUST run against the in-memory and SQLite persistence implementations. The suite MUST import a
 practice, read it back equal, list it, and remove it while its cards stay. The suite MUST refuse a
 practice that carries a data field. The suite MUST refuse a step that needs a state the ledger does
 not have, and the refusal MUST name the step. The suite MUST refuse a step with an approval and no
