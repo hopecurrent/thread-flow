@@ -52,9 +52,9 @@ fn every_role_names_its_work_its_rules_and_its_needs() {
 }
 
 #[test]
-fn the_roles_are_the_three_the_owner_kept() {
+fn the_roles_are_the_four_the_owner_kept() {
     let names: Vec<&str> = Role::ALL.iter().map(|role| role.name()).collect();
-    assert_eq!(names, ["card maker", "doer", "explainer"]);
+    assert_eq!(names, ["card maker", "doer", "explainer", "dealer"]);
 }
 
 #[test]
@@ -63,6 +63,7 @@ fn every_role_says_its_work_its_rules_and_its_needs() {
         "shapes a task with the person by conversation",
         "does a task's work",
         "answers the question on a task",
+        "says what matters now, the legal move, and what waits",
     ];
     for (role, work) in Role::ALL.into_iter().zip(works) {
         assert_eq!(role.work(), work);
@@ -79,9 +80,14 @@ fn every_role_says_its_work_its_rules_and_its_needs() {
         Role::Explainer.rules()[0],
         "read only; explain, and change nothing"
     );
+    assert_eq!(
+        Role::Dealer.rules()[0],
+        "read only; advise, and never move, merge, or accept"
+    );
     assert_eq!(Role::CardMaker.needs(), &["draft", "ask", "ready"]);
     assert_eq!(Role::Doer.needs(), &["read", "edit", "write", "run"]);
     assert_eq!(Role::Explainer.needs(), &["read"]);
+    assert_eq!(Role::Dealer.needs(), &["dispatch", "delegate"]);
 }
 
 #[test]
@@ -112,7 +118,9 @@ fn a_character_fits_a_role_when_it_has_every_need() {
 fn a_character_fits_every_role_its_capabilities_cover() {
     let all = character(
         "all",
-        &["draft", "ask", "ready", "read", "edit", "write", "run"],
+        &[
+            "draft", "ask", "ready", "read", "edit", "write", "run", "dispatch", "delegate",
+        ],
         1.0,
     );
     assert_eq!(all.roles(), Role::ALL);

@@ -8,7 +8,8 @@ use std::time::SystemTime;
 
 use crate::assignment::AssignmentLedger;
 use crate::commitment::State;
-use crate::derived::{by_priority, ready, waiting};
+pub use crate::derived::by_priority;
+use crate::derived::{ready, waiting};
 use crate::entry::{Change, Entry, Writer};
 use crate::graph::{Graph, TaskId};
 use crate::task::{Doer, DoneWhen};

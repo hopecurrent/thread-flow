@@ -196,6 +196,9 @@ pub enum Intent {
         #[ts(type = "number")]
         card: u64,
     },
+    /// Ask the dealer what matters now, which move is legal, and what waits.
+    /// It reads the board and writes nothing.
+    Advise,
     /// Say something to the card maker. With no card, a new card is made as
     /// a draft and the answer goes to it; with a card in draft, the words
     /// continue that card's conversation. Either way the card maker answers.
@@ -381,6 +384,8 @@ pub enum RoleName {
     Doer,
     /// Explains a card.
     Explainer,
+    /// Says what matters now and what waits.
+    Dealer,
 }
 
 /// A provider profile as the person adds or edits it.
@@ -833,6 +838,114 @@ pub struct CardRow {
     pub queued_ahead: Option<u64>,
 }
 
+/// The rule that put a card in the dealer's advice (`DEAL-rules`).
+pub const ATTN_ANSWER: &str = "ATTN-answer";
+/// The person's yes checks the work the card reports.
+pub const ATTN_ACCEPT: &str = "ATTN-accept";
+/// The card's doer offered other terms the person answers.
+pub const ATTN_COUNTER: &str = "ATTN-counter";
+/// The card waits on a person, or past its deadline.
+pub const ATTN_WAIT_EXPIRED: &str = "ATTN-wait-expired";
+/// No doer in the cast can take the card.
+pub const ATTN_BLOCKED: &str = "ATTN-blocked";
+
+/// What a card waits on, when the dealer offers no move for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AdviceWait {
+    /// Which of the three cases it is.
+    pub on: WaitName,
+    /// Who or what it waits on.
+    pub what: String,
+    /// When the wait is due, RFC 3339 in UTC, when it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub until: Option<String>,
+}
+
+impl AdviceWait {
+    /// When the wait is due, RFC 3339 in UTC, when it is.
+    #[must_use]
+    pub fn deadline(&self) -> Option<&str> {
+        self.until.as_deref()
+    }
+}
+
+/// The places that are equally important with an advice row's, as
+/// `needs::shown` gives them: a half-open range of places in the order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AdviceTie {
+    /// The first place in the group.
+    #[ts(type = "number")]
+    pub start: u64,
+    /// One past the last place in the group.
+    #[ts(type = "number")]
+    pub end: u64,
+}
+
+impl AdviceTie {
+    /// Whether the group holds no place.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.start >= self.end
+    }
+}
+
+/// One card the dealer advises on, in the order the person should deal with
+/// it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AdviceRow {
+    /// The card's place in `by_priority`, counted from 0.
+    #[ts(type = "number")]
+    pub order: u64,
+    /// The card's number.
+    #[ts(type = "number")]
+    pub card: u64,
+    /// The work.
+    pub what: String,
+    /// The one move the person may make now, from `cards::actions`; none when
+    /// the card waits or needs nothing yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub action: Option<Action>,
+    /// The rule that put the card here, one of the `ATTN-*` ids.
+    pub rule: String,
+    /// What it waits on, when it offers no move.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub wait: Option<AdviceWait>,
+    /// The places that are equally important with this one.
+    pub tie: AdviceTie,
+}
+
+impl AdviceRow {
+    /// The card's place in `by_priority`, counted from 0.
+    #[must_use]
+    pub fn place(&self) -> u64 {
+        self.order
+    }
+}
+
+/// What the dealer says about the board: the order, each card's legal move or
+/// wait, and, when a model is allowed, one sentence beside it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AdviceView {
+    /// The cards, the one to deal with first first.
+    pub rows: Vec<AdviceRow>,
+    /// One sentence about the top card, when the model supplied it. It never
+    /// changes the order, a move, or a rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sentence: Option<String>,
+}
+
+impl AdviceView {
+    /// The card to deal with first, when the advice names one.
+    #[must_use]
+    pub fn top(&self) -> Option<&AdviceRow> {
+        self.rows.first()
+    }
+}
+
 /// The list of cards: what needs the person first, then the rest that is not
 /// finished, in the core's order (`TASK-order`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -845,6 +958,9 @@ pub struct ListView {
     /// How many cards have ended, which the list never shows.
     #[ts(type = "number")]
     pub ended: u64,
+    /// What the dealer says about this board (`DEAL-order`).
+    #[serde(default)]
+    pub advice: AdviceView,
     /// What wants the person now, which the rail shows. A view
     /// written before the rail existed reads with no rows, so a kept tape or a
     /// recorded view never has to be thrown away for a field the core added.
@@ -1629,6 +1745,8 @@ pub enum View {
     Thread(Box<ThreadView>),
     /// Every card and where it stands.
     Status(StatusView),
+    /// What the dealer says about the board.
+    Advice(AdviceView),
     /// Go to another screen: the answer to an intent that moved the person.
     Go {
         /// Where to.
@@ -1710,6 +1828,7 @@ pub fn parse_intent(bytes: &[u8]) -> Result<Intent, Failed> {
         | Intent::Move { .. }
         | Intent::Stop { .. }
         | Intent::Explain { .. }
+        | Intent::Advise
         | Intent::PickDoer { .. }
         | Intent::AddDraft { .. }
         | Intent::Later { .. }

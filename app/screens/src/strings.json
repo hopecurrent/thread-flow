@@ -13,6 +13,13 @@
       "one": "{n} thing needs you",
       "other": "{n} things need you"
     },
+    "advice": {
+      "heading": "What to do next",
+      "order": "{n}.",
+      "equal": "equally important with {n} others",
+      "waits": "waits on {what}",
+      "waitsUntil": "waits on {what} until {when}"
+    },
     "kind": {
       "failed": "failed",
       "question": "asks you",
@@ -49,6 +56,15 @@
     "withdrawn": "withdrawn",
     "released": "released",
     "lapsed": "lapsed"
+  },
+  "advice": {
+    "heading": "What to do next",
+    "order": "{n}.",
+    "equal": "equally important with {n} others",
+    "move": "{move}",
+    "waits": "waits on {what}",
+    "waitsUntil": "waits on {what} until {when}",
+    "rule": "{rule}"
   },
   "owed": {
     "answer": "Yours to answer or to do",
@@ -437,7 +453,8 @@
     "role": {
       "card-maker": "Card maker",
       "doer": "Doer",
-      "explainer": "Explainer"
+      "explainer": "Explainer",
+      "dealer": "Dealer"
     },
     "assign": "Assign",
     "testing": "Testing the provider\u2026",

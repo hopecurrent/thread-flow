@@ -100,7 +100,7 @@ fn the_settings_view_lists_builtin_providers_and_templates() {
     );
     assert_eq!(view.templates.len(), 1);
     assert_eq!(view.templates[0].id, "assistant");
-    assert_eq!(view.roles.len(), 3);
+    assert_eq!(view.roles.len(), 4);
 }
 
 #[test]

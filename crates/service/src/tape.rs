@@ -124,6 +124,7 @@ impl From<&Settings> for TapedSettings {
 impl From<&TapedSettings> for Settings {
     fn from(taped: &TapedSettings) -> Settings {
         Settings {
+            dealer_speaks: false,
             character: taped.character.clone(),
             model: taped.model.clone(),
             tools: taped.tools.clone(),

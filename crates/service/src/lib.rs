@@ -21,6 +21,7 @@ pub mod cards;
 pub mod characters;
 pub mod context;
 pub mod core;
+pub mod dealer;
 pub mod dispatch;
 pub mod doer_sources;
 pub mod doers;

@@ -86,6 +86,10 @@ export function start(world: World): Protocol {
       case "status":
         if (shows(here(), view)) world.draw(view);
         break;
+      case "advice":
+        // The advice is drawn on the board, and the rail reads the board's
+        // copy. Asking for it alone changes no screen.
+        break;
       case "go": {
         const fragment = toFragment(view.view);
         // The page tells us when its fragment changes; when it would not

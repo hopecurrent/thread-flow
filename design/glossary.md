@@ -26,7 +26,7 @@ the code gets a different word.
 | template | a built-in character definition that a person may clone. |
 | clone | a user-owned character made from a template, with its own settings and empty session. |
 | cast | the enabled characters of one workspace, with personal characters allowed. |
-| role | a named part in the orchestration: card maker, doer, or explainer. |
+| role | a named part in the orchestration: card maker, doer, explainer, or dealer. |
 | role assignment | the character a role names. |
 | settings operation | one provider, character, mailbox, or role change asked from the Settings screen. |
 | bootstrap | the first seed of one provider and character from the command line. |

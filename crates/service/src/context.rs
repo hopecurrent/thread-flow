@@ -11,7 +11,7 @@ use thread_flow_domain::derived::level;
 use thread_flow_domain::graph::{Graph, TaskId};
 use thread_flow_domain::task::{Doer, Task};
 use thread_flow_ports::{DoerId, DoerInfo};
-use thread_flow_protocol::{LIMITS, LineWriter, LogLine};
+use thread_flow_protocol::{AdviceView, LIMITS, LineWriter, LogLine};
 
 /// The most bytes of context a request carries before old tool results are
 /// left out.
@@ -220,6 +220,68 @@ pub fn explain_prompt(graph: &Graph, id: TaskId, log: &[LogLine]) -> String {
             text.push_str(&format!("\n- {}: {}", writer_word(line.writer), line.text));
         }
     }
+    text
+}
+
+/// The rules the dealer's one sentence follows. It has no tools, and it may
+/// only speak beside the advice the ledger gave, never change it.
+pub const ADVICE_RULES: &str = "\
+You put one piece of advice into words for the person who owns the board, and nothing else.
+You have no tools and change nothing. The order, the legal moves, the rules, and the waits in the
+request are the ledger's; you may not reorder, add, or remove a card, and you may not name a move
+that is not there. Write one short, plain sentence about the card first in the advice: what to do
+now, or what it waits on. Use only what the request says. When it does not say, say you do not
+know.";
+
+/// The system prompt for the dealer's sentence. It names no place on the
+/// device.
+#[must_use]
+pub fn advice_system() -> String {
+    String::from(ADVICE_RULES)
+}
+
+/// The request that asks the dealer to put its advice into one sentence. It
+/// names the top card, every card's place, rule, move, and wait, and nothing a
+/// model may change.
+#[must_use]
+pub fn advice_prompt(graph: &Graph, id: TaskId, advice: &AdviceView) -> String {
+    let Some(top) = graph.task(id) else {
+        return String::new();
+    };
+    let mut text = format!(
+        "Put this advice into one sentence.\nThe card first: {}\nState: {}\nDone by: {}",
+        top.what().as_str(),
+        state_word(top.commitment().state()),
+        match top.doer() {
+            Doer::Person => "the person",
+            Doer::Character { .. } => "the person's character",
+            Doer::Nobody => "nobody yet",
+        }
+    );
+    push_brief_and_needs(&mut text, top);
+    text.push_str("\nThe advice, in the ledger's order:");
+    for row in &advice.rows {
+        let action = row.action.map_or(String::from("no move"), |action| {
+            serde_json::to_value(action)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_owned))
+                .unwrap_or_else(|| String::from("a move"))
+        });
+        let wait = row.wait.as_ref().map_or_else(String::new, |wait| {
+            let until = wait
+                .until
+                .as_ref()
+                .map_or(String::new(), |at| format!(" until {at}"));
+            format!("; waits on {}{until}", wait.what)
+        });
+        text.push_str(&format!(
+            "\n{}. card {}: {}; rule {}; {}{wait}",
+            row.order, row.card, row.what, row.rule, action
+        ));
+    }
+    text.push_str(
+        "\nWrite the sentence. Do not restate the list, and do not name a move the list does not give.",
+    );
     text
 }
 

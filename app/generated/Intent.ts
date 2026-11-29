@@ -75,7 +75,7 @@ scripts: Array<ScriptView>, } | { "kind": "explain",
 /**
  * The card.
  */
-card: number, } | { "kind": "say", 
+card: number, } | { "kind": "advise" } | { "kind": "say", 
 /**
  * The draft the words continue, or none to make a new card.
  */

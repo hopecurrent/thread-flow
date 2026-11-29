@@ -4,4 +4,4 @@
 /**
  * One role in the orchestration.
  */
-export type RoleName = "card-maker" | "doer" | "explainer";
+export type RoleName = "card-maker" | "doer" | "explainer" | "dealer";

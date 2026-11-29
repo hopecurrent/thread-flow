@@ -1,5 +1,5 @@
 ---
-source: crates/core/tests/baselines.rs
+source: crates/service/tests/baselines.rs
 expression: turns
 ---
 [
@@ -28,6 +28,9 @@ expression: turns
         "cards": [],
         "more": 0,
         "ended": 0,
+        "advice": {
+          "rows": []
+        },
         "attention": {
           "rows": [],
           "working": 0,
@@ -544,6 +547,9 @@ expression: turns
         "cards": [],
         "more": 0,
         "ended": 1,
+        "advice": {
+          "rows": []
+        },
         "attention": {
           "rows": [],
           "working": 0,

@@ -57,6 +57,7 @@ impl Scenario {
     #[must_use]
     pub fn settings(&self) -> Settings {
         Settings {
+            dealer_speaks: false,
             character: String::from("helper"),
             model: self.model.then(|| Model {
                 provider: String::from("test"),

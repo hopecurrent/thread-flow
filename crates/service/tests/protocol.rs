@@ -586,6 +586,7 @@ fn c_generated_types_the_list_view_keeps_its_value_and_its_tag() {
         cards: vec![row],
         more: 1,
         ended: 3,
+        advice: thread_flow_protocol::AdviceView::default(),
         attention: AttentionView::default(),
     });
     round_trip(
@@ -598,6 +599,7 @@ fn c_generated_types_the_list_view_keeps_its_value_and_its_tag() {
             }],
             "more": 1,
             "ended": 3,
+            "advice": { "rows": [] },
             "attention": { "rows": [], "working": 0, "more": 0 },
         }),
     );

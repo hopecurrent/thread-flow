@@ -17,7 +17,8 @@ built-in character template ship with the program and are not resource rows. A c
 account are the person's resources.
 
 A character owns its model, prompt, capabilities, tools, and permissions. The cast is the set of
-enabled characters. Three roles name the characters that make cards, do cards, and explain cards.
+enabled characters. Four roles name the characters that make cards, do cards, explain cards, and
+deal the board.
 A run uses its character's model and rules, never one global model.
 
 The Settings screen lists providers, characters, templates, roles, and mailboxes, and sends
@@ -38,7 +39,7 @@ define keeps its meaning here. This spec's own words follow.
 | character spec | one character: its model, prompt, capabilities, tools, and permissions |
 | clone | a user character made from a template, with its own settings and empty session |
 | cast | the enabled characters of one person |
-| role | a named part in the orchestration: card maker, doer, or explainer |
+| role | a named part in the orchestration: card maker, doer, explainer, or dealer |
 | role assignment | the character a role names |
 | settings operation | one change or test asked from the Settings screen |
 | bootstrap | the first seed of one character from the command line |
@@ -147,7 +148,7 @@ view that names the character, and MUST NOT fall back to another character.
 
 ### 2.4 The cast and its roles
 
-**`CAST-roles`.** The core MUST know three roles: card maker, doer, and explainer.
+**`CAST-roles`.** The core MUST know four roles: card maker, doer, explainer, and dealer.
 
 **`CAST-default`.** The first seeded character MUST fill every role until the person assigns
 another. The default character MUST be the first enabled character in name order.

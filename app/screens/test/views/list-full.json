@@ -88,6 +88,7 @@
     }
   ],
   "more": 3,
+  "advice": { "rows": [] },
   "ended": 12,
   "attention": { "rows": [], "working": 0, "more": 0 }
 }

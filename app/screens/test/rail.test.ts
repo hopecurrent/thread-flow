@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { AttentionKind } from "../../generated/AttentionKind.ts";
 import type { AttentionRow } from "../../generated/AttentionRow.ts";
+import type { AdviceView } from "../../generated/AdviceView.ts";
 import type { AttentionView } from "../../generated/AttentionView.ts";
 import { rail } from "../src/screens/rail.ts";
 import { S, fill } from "../src/strings.ts";
@@ -61,6 +62,43 @@ test("the rail is announced without taking the keyboard", () => {
   const node = rail(view([row("yes-to-action", 4, 4)]));
   assert.equal(node.attrs["aria-live"], "polite");
   assert.equal(node.attrs.tabIndex, undefined);
+});
+
+test("the dealer's line names the top card and its one move", () => {
+  const advice: AdviceView = {
+    rows: [
+      {
+        order: 0,
+        card: 7,
+        what: "call the venue",
+        action: "promise",
+        rule: "ATTN-answer",
+        tie: { start: 0, end: 1 },
+      },
+    ],
+  };
+  const line = textOf(rail(view([], 0), advice));
+  assert.ok(line.includes("call the venue"), line);
+  assert.ok(line.includes(S.card.move.promise), line);
+  assert.equal(byTag(rail(view([], 0), advice), "a").length, 0);
+});
+
+test("the dealer's line says what a card with no move waits on", () => {
+  const advice: AdviceView = {
+    rows: [
+      {
+        order: 1,
+        card: 8,
+        what: "book the room",
+        rule: "ATTN-wait-expired",
+        wait: { on: "person", what: "ada@example.invalid", until: "2027-01-02T03:04:05Z" },
+        tie: { start: 1, end: 2 },
+      },
+    ],
+  };
+  const line = textOf(rail(view([], 0), advice));
+  assert.ok(line.includes("book the room"), line);
+  assert.ok(line.includes("ada@example.invalid"), line);
 });
 
 test("the kind of thing is always one of the catalog's words", () => {
