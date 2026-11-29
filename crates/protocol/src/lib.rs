@@ -1365,6 +1365,36 @@ pub struct GateView {
     pub log_tail: String,
 }
 
+/// The last outside fact a card saw, and whether the core applied it
+/// (`OUT-once`, `OUT-stale`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct OutsideView {
+    /// The fact's id at its source.
+    pub id: String,
+    /// The same id under the name the seam uses.
+    pub external_id: String,
+    /// The folder the fact is about.
+    pub folder: String,
+    /// The kind's stable word.
+    pub kind: String,
+    /// The sha the fact names, empty when it names none.
+    pub sha: String,
+    /// Whether the fact changed the card.
+    pub applied: bool,
+    /// Why the fact was ignored, when the core ignored it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reason: Option<String>,
+    /// The end of a failed gate's output, bounded by `GATE_LOG_BYTES`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub log_tail: Option<String>,
+    /// The person a review named, when the fact names one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub who: Option<String>,
+}
+
 /// The one merge that landed a card's sha (`MERGE-once`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct MergeView {
@@ -1464,6 +1494,14 @@ pub struct CardView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub wait: Option<WaitView>,
+    /// The last outside fact the card saw (`OUT-view`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub last_event: Option<OutsideView>,
+    /// The same fact under the shorter name a reader may use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub event: Option<OutsideView>,
     /// The pointer the card carries for what its author said about it, when
     /// it carries one (`TASK-evidence`).
     #[serde(skip_serializing_if = "Option::is_none")]

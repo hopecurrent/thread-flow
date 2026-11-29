@@ -4,6 +4,7 @@
 
 use crate::log::Level;
 use std::path::PathBuf;
+use std::time::Duration;
 use thread_flow_ports::host::Model;
 
 /// The port the protocol listens on unless told otherwise.
@@ -11,6 +12,9 @@ pub const DEFAULT_PORT: u16 = 1421;
 
 /// The name of the person's character unless told otherwise.
 pub const DEFAULT_CHARACTER: &str = "character";
+
+/// How often the outside is polled unless told otherwise.
+pub const DEFAULT_POLL: Duration = Duration::from_secs(60);
 
 /// What `--help` prints.
 pub const HELP: &str = "\
@@ -40,6 +44,9 @@ Options:
   --allow-origin URL An origin, besides the program's own and the shell's,
                      whose pages may use the core protocol: a developer's server
                      for the screens. May be given more than once.
+  --poll SECONDS     How often the folders outside are polled for what
+                     happened to a card's work. Default: 60. Zero turns the
+                     poll off.
   --log LEVEL        How much the log says, on standard error and in a file
                      a day in DATA/logs: error, warn, info or verbose. Each
                      level shows the levels before it. Default: warn. Each
@@ -98,6 +105,8 @@ pub struct Options {
     /// The protocol's token, when the shell that started the program chose
     /// it; else the program makes its own.
     pub token: Option<String>,
+    /// How often the outside is polled.
+    pub poll: Duration,
     /// How much the log says.
     pub log: Level,
     /// Whether the log holds every network access.
@@ -124,6 +133,7 @@ impl Options {
             character: String::from(DEFAULT_CHARACTER),
             origins: Vec::new(),
             token: None,
+            poll: DEFAULT_POLL,
             log: Level::Warn,
             network: false,
             tape: false,
@@ -206,6 +216,7 @@ pub fn read(
     let mut model_name = env("THREAD_FLOW_MODEL").filter(|name| !name.is_empty());
     let mut character = String::from(DEFAULT_CHARACTER);
     let mut origins = Vec::new();
+    let mut poll = DEFAULT_POLL;
     let mut log = Level::Warn;
     let mut network = false;
     let mut tape = false;
@@ -242,6 +253,13 @@ pub fn read(
                 origins.push(origin);
             }
             "--model" => model_name = Some(value()?),
+            "--poll" => {
+                let text = value()?;
+                let seconds = text
+                    .parse::<u64>()
+                    .map_err(|_| format!("--poll {text:?} is not a number of seconds"))?;
+                poll = Duration::from_secs(seconds);
+            }
             "--network" => network = true,
             "--tape" => tape = true,
             "--migrate" => migrate = true,
@@ -297,6 +315,7 @@ pub fn read(
         character,
         origins,
         token,
+        poll,
         log,
         network,
         tape,

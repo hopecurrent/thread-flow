@@ -172,6 +172,17 @@ impl SharedStore {
     pub fn changes(&self) -> Vec<Change> {
         self.appended().into_iter().map(|e| e.change).collect()
     }
+
+    /// Every setting the store was told to keep, in order.
+    pub fn kept_settings(&self) -> Vec<(String, Vec<u8>)> {
+        self.requests()
+            .into_iter()
+            .filter_map(|r| match r {
+                Request::KeepSetting(name, body) => Some((name, body)),
+                _ => None,
+            })
+            .collect()
+    }
 }
 
 impl Store for SharedStore {
@@ -472,7 +483,14 @@ pub fn kit_over(settings: Settings, entries: &[Entry]) -> Kit {
 /// same sessions, which is what a restart is. A card's account, a question and
 /// an answer outlive it; what the core held only in memory does not.
 pub fn reopened(settings: Settings, kit: &Kit) -> Kit {
-    let again = kit_over(settings, &kit.store.appended());
+    let source = InPlace::new(settings.folder.clone());
+    let again = kit_from_doers_with(
+        settings,
+        &kit.store.appended(),
+        Box::new(source),
+        Vec::new(),
+        &kit.store.kept_settings(),
+    );
     for (path, bytes) in kit.files.all() {
         again.files.put(&path.display().to_string(), &bytes);
     }
@@ -561,7 +579,20 @@ fn kit_from_doers(
     source: Box<dyn Source + Send>,
     doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>,
 ) -> Kit {
-    let store = SharedStore::holding(entries);
+    kit_from_doers_with(settings, entries, source, doers, &[])
+}
+
+fn kit_from_doers_with(
+    settings: Settings,
+    entries: &[Entry],
+    source: Box<dyn Source + Send>,
+    doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>,
+    kept: &[(String, Vec<u8>)],
+) -> Kit {
+    let mut store = SharedStore::holding(entries);
+    for (name, body) in kept {
+        Store::keep_setting(&mut store, name, body).expect("the fake store keeps a setting");
+    }
     let clock = Arc::new(FixedClock::at_the_first_build());
     let files = MemoryFiles::new();
     let device = PickyFiles::over(files.clone());

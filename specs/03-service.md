@@ -309,6 +309,40 @@ A run whose character may change a file works in its card's place, not in the pe
 
 **`MERGE-after`.** A merge that lands MUST advance the folder's default branch, MUST discard the card's place, and MUST keep the merge as an entry. The card's result MUST name the branch, the sha, and the gate entry. Whether the gate is green after the merge MUST be left to the folder's observation, never assumed here.
 
+### 2.9 The outside's facts
+
+The outside reports what happened to a card's work as an event the core applies once. The old
+mailbox poller reads and the core takes an `Event`; an outside fact also carries an id at its
+source, because a poller, a webhook, and a retry may all deliver the same fact.
+
+**`OUT-event`.** The core MUST take `Event::Outside(OutsideEvent)`. The event MUST name its folder,
+its kind, an external id, and the sha it is about. Its kinds MUST be `Pushed { branch, sha }`,
+`GatePassed { sha, entry }`, `GateFailed { sha, log_tail }`, `ReviewAsked { who }`,
+`ReviewApproved { who, sha }`, `Merged { sha }`, and `Closed { why }`.
+
+**`OUT-once`.** The core MUST apply an event once by the key `(folder, kind, external id, sha)`.
+The applied-key set MUST live in the store, so a restart keeps it. A duplicate MUST change no
+card, no wait, and no entry, and MUST add no history.
+
+**`OUT-stale`.** An event whose sha is not the card's place head MUST NOT wake the card. The core
+MUST record it and MUST ignore it with a reason that names the sha it read.
+
+**`OUT-wake`.** The wake table MUST be the routine's, and the core MUST apply it by name. A
+`Pushed` MUST keep the card waiting on its gate. A `GatePassed` MUST make the wait `Person` with
+the reviewer a `review` routine names, or `running` when the routine has no review. A
+`GateFailed` MUST record the gate red, keep the end of its output bounded by `GATE_LOG_BYTES`,
+and make the card `running`. A `ReviewAsked` MUST wait on the person named. A `ReviewApproved`
+MUST make the card `running`. A `Merged` MUST be a fact: it MUST NOT report the card done and
+MUST NOT accept it. A `Closed` MUST end the wait `failed` with the reason. An event MUST NOT move
+a card to `accepted`; only the person's accept does (`TASK-moves`).
+
+**`OUT-cursor`.** A poll MUST read each folder from the last cursor the store kept and MUST keep
+the next one. A pull that delivers nothing MUST write nothing. A poller restart MUST re-read from
+that cursor and apply no duplicate.
+
+**`OUT-view`.** A card's view MUST show the last outside event it saw, whether the core applied
+it, and the reason when it ignored it.
+
 ## 3. What is not protected
 
 This doc makes no security claim, so it names no attacker.
@@ -328,7 +362,7 @@ store.
 
 ## 4. Tests
 
-**`CORE-tests-cover`.** The core's tests MUST cover every id of section 2 but `CORE-contract`.
+**`CORE-tests-cover`.** The core's tests MUST cover every id of section 2 but `CORE-contract`, including every `OUT-` requirement and one test for each outside kind.
 Each test's name or its doc comment MUST hold the id it covers, and its name MUST say what it
 checks.
 

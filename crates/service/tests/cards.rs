@@ -510,6 +510,8 @@ fn card_shows_a_new_card_of_the_persons_own() {
             gate: None,
             merge: None,
             wait: None,
+            last_event: None,
+            event: None,
             evidence: None,
             draft: None,
             cost: None,
@@ -668,6 +670,7 @@ fn card_shows_what_the_session_says_about_the_character() {
         explaining: false,
         draft: None,
         waiting: false,
+        last_event: None,
     };
     let view = card(
         &board(&[added("a", character()), promised(0)]),

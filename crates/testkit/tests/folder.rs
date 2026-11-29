@@ -10,7 +10,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use thread_flow_domain::resource::Source;
-use thread_flow_ports::folder::{Committed, Fact, Folder, Location, Merge};
+use thread_flow_ports::folder::{
+    Committed, Fact, Folder, Location, Merge, OutsideEvent, OutsideKind,
+};
 use thread_flow_service::resources::{Folder as FolderBody, MergePolicy};
 use thread_flow_testkit::folder::{FakeFolders, Trouble};
 
@@ -238,4 +240,27 @@ fn the_fake_answers_each_trouble_by_its_own_kind() {
         folders.open("repo", "main", 1).expect_err("refused").kind(),
         std::io::ErrorKind::PermissionDenied
     );
+}
+
+#[test]
+fn outside_events_observe_from_their_own_cursor() {
+    let mut folders = fake();
+    let (none, cursor) = folders.observe_events("repo", 0).expect("observe");
+    assert!(none.is_empty());
+    folders.outside_event(OutsideEvent::new(
+        "repo",
+        "gate-1",
+        OutsideKind::GatePassed {
+            sha: String::from("abc"),
+            entry: String::from("ok"),
+        },
+    ));
+    let (events, next) = folders.observe_events("repo", cursor).expect("observe");
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].external_id, "gate-1");
+    assert_eq!(events[0].kind.word(), "gate-passed");
+    assert_eq!(events[0].key(), events[0].key());
+    assert_eq!(next, 1);
+    let (again, _) = folders.observe_events("repo", next).expect("observe again");
+    assert!(again.is_empty());
 }

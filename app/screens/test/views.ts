@@ -42,6 +42,7 @@ import type { FilteredDoer } from "../../generated/FilteredDoer.ts";
 import type { GateOutcome } from "../../generated/GateOutcome.ts";
 import type { GateView } from "../../generated/GateView.ts";
 import type { MergeView } from "../../generated/MergeView.ts";
+import type { OutsideView } from "../../generated/OutsideView.ts";
 import type { HelpView } from "../../generated/HelpView.ts";
 import type { HistoryKind } from "../../generated/HistoryKind.ts";
 import type { HistoryLine } from "../../generated/HistoryLine.ts";
@@ -503,6 +504,17 @@ const mergeView = shape<MergeView>({
   branch: text,
   sha: text,
 });
+const outsideView = shape<OutsideView>({
+  id: text,
+  external_id: text,
+  folder: text,
+  kind: text,
+  sha: text,
+  applied: bool,
+  reason: maybe(text),
+  log_tail: maybe(text),
+  who: maybe(text),
+});
 
 const cardView = shape<Kinded<"card", CardView>>({
   kind: oneOf({ card: true }),
@@ -536,6 +548,8 @@ const cardView = shape<Kinded<"card", CardView>>({
   gate: maybe(gateView),
   merge: maybe(mergeView),
   wait: maybe(waitView),
+  last_event: maybe(outsideView),
+  event: maybe(outsideView),
   evidence: maybe(text),
   draft: maybe(draftView),
   cost: maybe(costView),

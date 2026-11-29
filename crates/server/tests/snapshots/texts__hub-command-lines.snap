@@ -1,5 +1,5 @@
 ---
-source: crates/program/tests/texts.rs
+source: crates/server/tests/texts.rs
 expression: said
 ---
 $ thread-flow-hub  (on macos, with {})
@@ -15,6 +15,7 @@ Options {
     character: "character",
     origins: [],
     token: None,
+    poll: 60s,
     log: Warn,
     network: false,
     tape: false,
@@ -34,6 +35,7 @@ Options {
     character: "character",
     origins: [],
     token: None,
+    poll: 60s,
     log: Warn,
     network: false,
     tape: false,
@@ -53,6 +55,7 @@ Options {
     character: "character",
     origins: [],
     token: None,
+    poll: 60s,
     log: Warn,
     network: false,
     tape: false,
@@ -77,6 +80,7 @@ Options {
     character: "character",
     origins: [],
     token: None,
+    poll: 60s,
     log: Warn,
     network: false,
     tape: false,
@@ -98,6 +102,7 @@ Options {
     character: "character",
     origins: [],
     token: None,
+    poll: 60s,
     log: Verbose,
     network: true,
     tape: false,
@@ -122,6 +127,7 @@ Options {
     character: "wren",
     origins: [],
     token: None,
+    poll: 60s,
     log: Warn,
     network: false,
     tape: false,
@@ -145,6 +151,7 @@ Options {
     character: "character",
     origins: [],
     token: None,
+    poll: 60s,
     log: Warn,
     network: false,
     tape: false,
@@ -166,6 +173,7 @@ Options {
         "http://localhost:1420",
     ],
     token: None,
+    poll: 60s,
     log: Warn,
     network: false,
     tape: false,
