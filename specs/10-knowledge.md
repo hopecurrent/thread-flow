@@ -45,13 +45,13 @@ follow.
 | lexical index | a deterministic word index over the covered folders' text |
 | embedding index | an index over model embeddings; it answers the same hit shape |
 | state | where a base stands: `fresh`, `stale`, `rebuilding`, or `failed` |
-| data folder | the folder the program keeps its records and derived data in |
+| data folder | the folder the server keeps its records and derived data in |
 
 ## 2. Requirements
 
 ### 2.1 The knowledge base
 
-**`KB-kind`.** `knowledge` MUST be a resource kind. It MUST be the word the store keeps for it. A
+**`KB-kind`.** `knowledge` MUST be a resource kind. It MUST be the word persistence keeps for it. A
 knowledge base MUST keep its id, its name, its source, the folders it covers, its index kind, its
 ignore list, its denial list, and its chunk bounds as its body.
 
@@ -67,18 +67,18 @@ ignore list, its denial list, and its chunk bounds as its body.
 The body's folder list MUST NOT be empty, MUST NOT name one folder twice, and MUST NOT hold more
 than 64 folders.
 
-**`KB-validate`.** The core MUST refuse a knowledge base whose id or name is not a resource id or
+**`KB-validate`.** The service MUST refuse a knowledge base whose id or name is not a resource id or
 name, whose folder list is empty or names a folder twice, whose folder entry is not a folder id,
 whose ignore or denial pattern is empty, over 1,000 bytes, holds a control character, or is not a
 glob, whose ignore or denial list holds more than 256 patterns, or whose chunk bounds are zero or
 above the implementation's largest. A refused base MUST change nothing.
 
-**`KB-cover`.** A knowledge base MUST cover only a folder resource that exists. The core MUST
-refuse to register or change a base that names a folder it does not hold. The core MUST refuse to
+**`KB-cover`.** A knowledge base MUST cover only a folder resource that exists. The service MUST
+refuse to register or change a base that names a folder it does not hold. The service MUST refuse to
 remove a folder while a knowledge base covers it. Changing a base MUST NOT change a folder.
 
-**`KB-store`.** The store MUST keep a knowledge base as a resource row of the kind `knowledge`.
-The store shape's newest step MUST keep resources listable by kind without walking every resource
+**`KB-store`.** Persistence MUST keep a knowledge base as a resource row of the kind `knowledge`.
+The newest step in persistence's shape MUST keep resources listable by kind without walking every resource
 of every kind, and MUST NOT rewrite a released step.
 
 ### 2.2 The index
@@ -99,7 +99,7 @@ no index at all, and MUST NOT leave a half-written answer. The state after a fai
 
 **`KB-state`.** `state(knowledge)` MUST answer `fresh`, `stale`, `rebuilding`, or `failed`, with
 the revision each covered folder was last indexed at. Staleness MUST be computed, not guessed: for
-each covered folder the core MUST compare the indexed revision with the folder's current head. A
+each covered folder the service MUST compare the indexed revision with the folder's current head. A
 folder with a place contract MUST give its exact git head. A document set MUST give the digest of
 its file set. A base that was never indexed MUST answer `stale` with no revision.
 
@@ -118,7 +118,7 @@ list holds, and a base SHOULD start with a denial list that states those names.
 
 **`KB-index-kind`.** A lexical index MUST be deterministic, MUST use no model call, and MUST spend
 nothing. An embedding index, when one exists, MUST answer the same three calls and the same hit
-shape. A model request for an embedding index MUST name a call in the core's call table and record
+shape. A model request for an embedding index MUST name a call in the service's call table and record
 its usage like any other model request.
 
 ### 2.3 The reading surface
@@ -155,7 +155,7 @@ This spec makes no security claim, so it names no attacker.
   embeds, under that character's provider and permissions.
 - **A changed folder.** A hit is exact at its revision. A reader that opens the working tree after
   the folder moved must use the revision, not the working tree, to see the indexed text.
-- **Two writers at once.** The store's own specification already states this gap. The index write
+- **Two writers at once.** Persistence's own specification already states this gap. The index write
   is atomic per folder, not across two runs of two processes.
 
 ## 4. Tests
