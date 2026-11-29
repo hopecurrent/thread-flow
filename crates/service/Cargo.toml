@@ -28,5 +28,6 @@ toml.workspace = true
 insta.workspace = true
 thread-flow-persistence.workspace = true
 proptest.workspace = true
+stateright.workspace = true
 rstest.workspace = true
 thread-flow-testkit.workspace = true
