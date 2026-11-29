@@ -290,6 +290,10 @@ fn encode(e: &Entry) -> io::Result<Row> {
             (r.sub, r.text) = (s(role.as_str()), s(rule.as_str()));
             "assign"
         }
+        Change::Block { card, rule } => {
+            (r.task, r.text) = (id(card)?, s(rule.as_str()));
+            "block"
+        }
         Change::Claim { card, to } => {
             (r.task, r.sub) = (id(card)?, s(to.as_str()));
             "claim"
@@ -471,6 +475,12 @@ fn decode(r: Row) -> io::Result<Entry> {
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "an unknown role"))?,
             rule: Rule::new(need(r.text.clone())?)
                 .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err.to_string()))?,
+        },
+        "block" => Change::Block {
+            card: task()?,
+            rule: need(r.text.clone()).and_then(|text| {
+                Rule::new(text).map_err(|_| io::Error::other("a bad blocked rule"))
+            })?,
         },
         "claim" => Change::Claim {
             card: task()?,

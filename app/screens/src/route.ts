@@ -10,6 +10,7 @@ import {
   HOME_FRAGMENT,
   INBOX_FRAGMENT,
   NEW_FRAGMENT,
+  ROSTER_FRAGMENT,
   SETTINGS_FRAGMENT,
   STATUS_FRAGMENT,
   THREAD_FRAGMENT,
@@ -24,6 +25,7 @@ export function toRef(fragment: string): ViewRef {
   if (fragment === HELP_FRAGMENT) return { kind: "help" };
   if (fragment === STATUS_FRAGMENT) return { kind: "status" };
   if (fragment === SETTINGS_FRAGMENT) return { kind: "settings" };
+  if (fragment === ROSTER_FRAGMENT) return { kind: "roster" };
   if (fragment === INBOX_FRAGMENT) return { kind: "inbox" };
   if (fragment.startsWith(THREAD_FRAGMENT)) {
     const [account, ...rest] = fragment.slice(THREAD_FRAGMENT.length).split("/");
@@ -53,6 +55,8 @@ export function toFragment(ref: ViewRef): string {
       return STATUS_FRAGMENT;
     case "settings":
       return SETTINGS_FRAGMENT;
+    case "roster":
+      return ROSTER_FRAGMENT;
     case "inbox":
       return INBOX_FRAGMENT;
     case "thread":

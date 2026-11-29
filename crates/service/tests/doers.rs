@@ -7,7 +7,9 @@
 //! Choosing a doer: filter, score, bind.
 
 use thread_flow_ports::{DoerId, DoerInfo};
-use thread_flow_service::doers::{Record, Strategy, choose};
+use thread_flow_service::doers::{
+    BadWeights, PRESETS, Record, Strategy, Weights, choose, choose_with,
+};
 
 fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(|w| (*w).to_owned()).collect()
@@ -310,4 +312,97 @@ fn random_with_one_who_passed_picks_it_and_keeps_the_others_in_score_order() {
         let costs: Vec<f64> = s.others.iter().map(|d| d.cost).collect();
         assert!(costs.windows(2).all(|w| w[0] <= w[1]));
     });
+}
+
+#[test]
+fn capability_first_prefers_a_free_doer_and_never_reads_cost() {
+    let doers = [
+        character("cheap-but-busy", &["x"], false, 0.1),
+        character("dear-but-free", &["x"], true, 9.0),
+    ];
+    let s = choose(
+        &strings(&["x"]),
+        &doers,
+        &Record::new(),
+        Strategy::CapabilityFirst,
+    );
+    assert_eq!(chosen(&s), "dear-but-free");
+    assert!(s.reason.starts_with("capability-first"));
+}
+
+#[test]
+fn cheapest_prefers_the_lowest_cost_even_when_it_is_busy() {
+    let doers = [
+        character("dear-free", &["x"], true, 3.0),
+        character("cheap-busy", &["x"], false, 1.0),
+    ];
+    let s = choose(&strings(&["x"]), &doers, &Record::new(), Strategy::Cheapest);
+    assert_eq!(chosen(&s), "cheap-busy");
+    assert!(s.reason.starts_with("cheapest"));
+}
+
+#[test]
+fn fastest_prefers_the_free_doer_with_the_least_load() {
+    let a = character("a", &["x"], true, 1.0);
+    let b = character("b", &["x"], true, 100.0);
+    let record = record_of(&[(&a, true, false), (&b, false, false)]);
+    let s = choose(&strings(&["x"]), &[a, b], &record, Strategy::Fastest);
+    assert_eq!(chosen(&s), "b");
+    assert!(s.reason.starts_with("fastest"));
+}
+
+#[test]
+fn balanced_uses_the_persons_weights_and_refuses_a_missing_one() {
+    let doers = [
+        character("cheap", &["x"], true, 1.0),
+        character("dear", &["x"], true, 9.0),
+    ];
+    let weights = Weights::new(Some(1.0), Some(0.0), Some(0.0)).expect("three weights");
+    let s = choose_with(
+        &strings(&["x"]),
+        &doers,
+        &Record::new(),
+        Strategy::Balanced,
+        Some(weights),
+    )
+    .expect("a balanced choice");
+    assert_eq!(chosen(&s), "cheap");
+    assert!(s.reason.starts_with("balanced"));
+    let refused = choose_with(
+        &strings(&["x"]),
+        &doers,
+        &Record::new(),
+        Strategy::Balanced,
+        None,
+    );
+    assert_eq!(refused, Err(BadWeights::Missing("balanced")));
+    let missing = Weights::new(Some(1.0), None, Some(1.0));
+    assert_eq!(missing, Err(BadWeights::Missing("time")));
+}
+
+#[test]
+fn two_candidates_no_input_can_separate_are_named_as_a_tie() {
+    let doers = [
+        character("a", &["x"], true, 1.0),
+        character("b", &["x"], true, 1.0),
+    ];
+    let s = choose(
+        &strings(&["x"]),
+        &doers,
+        &Record::new(),
+        Strategy::CapabilityFirst,
+    );
+    assert_eq!(chosen(&s), "a");
+    assert!(s.reason.contains("tie between a and b"), "{}", s.reason);
+}
+
+#[test]
+fn the_four_presets_have_names_and_a_name_finds_them() {
+    let names: Vec<&str> = PRESETS.iter().map(|strategy| strategy.name()).collect();
+    assert_eq!(
+        names,
+        ["capability-first", "cheapest", "fastest", "balanced"]
+    );
+    assert_eq!(Strategy::named("FASTEST"), Some(Strategy::Fastest));
+    assert_eq!(Strategy::named("best"), None);
 }

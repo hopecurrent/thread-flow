@@ -10,6 +10,7 @@ import { inbox } from "../src/screens/inbox.ts";
 import { thread } from "../src/screens/thread.ts";
 import { list } from "../src/screens/list.ts";
 import { newCard } from "../src/screens/new.ts";
+import { roster } from "../src/screens/roster.ts";
 import { settings } from "../src/screens/settings.ts";
 import { status } from "../src/screens/status.ts";
 import type { Send } from "../src/screens/send.ts";
@@ -134,6 +135,8 @@ export function draw(view: Screen, send: Send = () => {}): VNode {
       return help(view);
     case "settings":
       return settings(view, send);
+    case "roster":
+      return roster(view);
     case "inbox":
       return inbox(view);
     case "thread":

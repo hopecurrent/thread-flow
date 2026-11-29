@@ -2151,7 +2151,7 @@ fn a_draft_with_parts_writes_no_card_when_the_parts_are_none() {
 }
 
 #[test]
-fn a_part_naming_no_known_doer_waits_without_one() {
+fn dispatch_fills_a_part_whose_named_doer_is_not_in_the_cast() {
     let mut m = maker();
     let card = m.begin("port the server");
     m.tool(
@@ -2174,7 +2174,7 @@ fn a_part_naming_no_known_doer_waits_without_one() {
     assert_eq!(view.parts.len(), 1);
     let part = view.parts[0].number;
     let shown = m.card(part);
-    assert_eq!(shown.doer, Who::Nobody);
+    assert_eq!(shown.doer, Who::Person);
 }
 
 #[test]

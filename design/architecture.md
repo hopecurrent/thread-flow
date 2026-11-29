@@ -53,17 +53,17 @@ and per-channel spend limits.
 |---|---|---|
 | task ledger | tasks, commitments, moves, links, readiness, priority, usage, persistence | built |
 | practices | a shareable way of working: roles, routines, policy, required resources, and templates | built |
-| service and dispatcher | rules, views, runs, attention, scheduling | built; a card names its character, and resource ranking waits |
+| service and dispatcher | rules, views, runs, attention, scheduling | built; dispatch fills a card nobody owns through a strategy, and never replaces a name |
 | resource registry | provider profiles, character specs, templates, roles, availability | built |
 | character templates and cast | built-in templates, user clones, role assignments | built |
-| assignment ledger | task-to-resource assignments, states, the one wait, reasons | built as a record derived from entries; a roster and strategy wait |
+| assignment ledger | task-to-resource assignments, states, the one wait, reasons | built as a record derived from entries, with a blocked reason and a roster |
 | channel port | normalized threads, messages, drafts, sends, watches | reading, thread-to-card, drafts, sends, and reply matching built; watches wait |
 | email adapter | IMAP and SMTP; maildir for tests | IMAP and maildir reading built; maildir sending built; SMTP waits |
 | agent runtime | run loop, tools, permissions, sessions, context, cost | built |
 | provider profiles | model endpoint, key reference, models, quirks, preferences | built-ins and user profiles |
 | settings screen | providers, characters, templates, roles, and mailboxes | built |
 | knowledge base | a derived index over one or more folders, answering only pointers with revisions | planned |
-| screens and shell | home, inbox, thread, cards, card, new card, settings, status, help, rail | built |
+| screens and shell | home, inbox, thread, cards, card, new card, roster, settings, status, help, rail | built |
 | hub | HTTP and SSE for the screens | built |
 
 The task ledger and run loop are the strongest existing foundations. The new work sits above and
@@ -83,8 +83,9 @@ The first vertical path:
 3. The card maker proposes one or more tasks with a title, brief, needs, dependencies, and a
    suggested character.
 4. The person edits and adds the tasks.
-5. The dispatcher filters resources by capability, channel permission, availability, budget, and
-   trust, then ranks them by cost and the person's preference.
+5. The dispatcher fills a card whose doer is nobody: it filters the cast by capability, then ranks
+   the rest through the person's strategy and writes the reason (`DSP-strategy`). It never replaces
+   a doer a card names.
 6. An assignment is written: task, resource, role, thread, channel, budget, deadline, state, and
    the reason the resource was chosen.
 7. The character runs with its tool kit and session. It may read the thread, use files, and draft a
@@ -165,7 +166,8 @@ forget that a reply is outstanding.
 - **Template versions drift.** A clone pins a version; reapply is explicit, never silent.
 - **Auto-triage will produce false positives.** Manual intake first; suggestions later; automatic
   actions only with rules.
-- **Dispatch ranking is not settled.** Capability and availability are required; price and quality
-  are policy. Do not hide that choice in code.
+- **Dispatch ranking is the person's.** Capability and availability are the floor; price, time, and
+  social standing are the strategy's weights, and the choice names its reason (ADR 0012). Do not
+  hide that choice in code.
 - **External agents will pressure the model.** Keep their contract separate from chat completions
   so Thread Flow's permissions and audit do not disappear.

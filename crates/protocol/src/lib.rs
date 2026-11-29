@@ -75,6 +75,8 @@ pub enum ViewRef {
     Help,
     /// Providers, characters, templates, roles, and mailboxes.
     Settings,
+    /// Who exists, what each can do, what is running, and why dispatch chose.
+    Roster,
     /// Every thread in the connected mailboxes.
     Inbox,
     /// One email thread, opened.
@@ -621,6 +623,88 @@ pub struct SettingsView {
     pub mailboxes: Vec<MailboxRow>,
     /// What wants the person now, which the rail shows.
     pub attention: AttentionView,
+}
+
+/// The roster: who exists, what each can do, what is running, and why the
+/// last choice was made (`DSP-roster`, ADR 0012).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterView {
+    /// Every doer the cast knows now.
+    pub doers: Vec<RosterDoer>,
+    /// Every card that has an assignment which is not blocked.
+    pub cards: Vec<RosterCard>,
+    /// Every card no candidate can do, each once, with the unmet need named.
+    pub blocked: Vec<BlockedCard>,
+    /// The last choice dispatch made, with its reason.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub last: Option<RosterChoice>,
+    /// What wants the person now, which the rail shows.
+    pub attention: AttentionView,
+}
+
+/// One doer in the roster: who, what it can do, and what it runs now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterDoer {
+    /// Who it is.
+    pub who: Who,
+    /// What it says it can do.
+    pub capabilities: Vec<String>,
+    /// Whether it is free now.
+    pub free_now: bool,
+    /// What it costs, as the person reads it. Empty when the price is unknown.
+    pub cost: String,
+    /// The cards it runs now, by number.
+    #[ts(type = "Array<number>")]
+    pub running: Vec<u64>,
+}
+
+/// One card with an assignment, as the roster shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterCard {
+    /// The card's number.
+    #[ts(type = "number")]
+    pub number: u64,
+    /// Its work.
+    pub what: String,
+    /// Who owns it.
+    pub doer: Who,
+    /// Where its assignment stands: offered, claimed, running, waiting,
+    /// finished, failed, or released.
+    pub state: String,
+    /// The rule that chose it.
+    pub reason: String,
+}
+
+/// A card no candidate can do, with the need nobody met.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockedCard {
+    /// The card's number.
+    #[ts(type = "number")]
+    pub number: u64,
+    /// Its work.
+    pub what: String,
+    /// The reason dispatch could not fill it (`DSP-blocked`).
+    pub reason: String,
+    /// The doers that did not meet the needs, each with the first it missed.
+    pub filtered: Vec<FilteredDoer>,
+}
+
+/// The last choice dispatch made, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterChoice {
+    /// The card it chose for.
+    #[ts(type = "number")]
+    pub card: u64,
+    /// Who it chose.
+    pub doer: Who,
+    /// The rule that chose it.
+    pub reason: String,
 }
 
 /// A doer the person picks for a draft.
@@ -1537,6 +1621,8 @@ pub enum View {
     Help(HelpView),
     /// Providers, characters, templates, and roles.
     Settings(SettingsView),
+    /// Who exists, what each can do, what is running, and why.
+    Roster(RosterView),
     /// The connected mailboxes and their threads.
     Inbox(InboxView),
     /// One email thread.

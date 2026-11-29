@@ -19,7 +19,7 @@ The core's door is intents down and views up. A wrapper sends an intent and read
 that come back. A wrapper carries the door over whatever transport fits: a Rust call, Tauri's
 commands, or HTTP. The core does not know which one.
 
-The core knows twelve intents and nine views. It checks an intent's shape and sizes at the
+The core knows sixteen intents and twelve views. It checks an intent's shape and sizes at the
 door. A view is a whole snapshot of one screen. The core checks every action before it
 happens, writes an entry for every move the person makes, and runs each card's character.
 
@@ -94,7 +94,7 @@ reach the core through the door alone.
 | `FromThread` | make a draft card from one email thread |
 | `Settings` | add, edit, remove, or test a provider; clone, edit, or remove a character; add, edit, remove, or test a mailbox; assign a role |
 
-**`CORE-views`.** The core MUST send these eleven views.
+**`CORE-views`.** The core MUST send these twelve views.
 
 | view | what it holds |
 |---|---|
@@ -103,6 +103,7 @@ reach the core through the door alone.
 | `New` | the new-card form |
 | `Help` | the help |
 | `Settings` | every provider, character, template, mailbox, and role assignment |
+| `Roster` | who exists, what each can do, what is running, and why dispatch chose |
 | `Inbox` | the connected mailboxes and their threads |
 | `Thread` | one email thread and its messages |
 | `Status` | every card and where it stands, and what the models cost |
@@ -152,9 +153,10 @@ wrapper runs, such as a run's grants, MUST stay in memory.
 
 **`ASG-one`.** A card MUST have at most one assignment in `claimed`, `running`, or `waiting`. An
 assignment MUST stand in exactly one of `offered`, `claimed`, `running`, `waiting`, `finished`,
-`failed`, or `released`. An offer to a card whose assignment is live MUST be refused, and a
-refused offer MUST change nothing. An offer to a card whose assignment has ended MUST make a new
-`offered` assignment for that card.
+`failed`, `released`, or `blocked`. An offer to a card whose assignment is live MUST be refused,
+and a refused offer MUST change nothing. An offer to a card whose assignment has ended, or is
+blocked, MUST make a new `offered` assignment for that card. A blocked assignment MUST name no
+doer and MUST carry the reason no doer could take the card (`DSP-blocked`).
 
 **`ASG-wait`.** A wait MUST be entered only from `running`, and MUST name a `WaitOn` and a
 deadline or a next check. A `WaitOn` MUST be exactly one of three cases: `Work`, which names a
@@ -183,6 +185,27 @@ as it stood, and the view that shows it MUST say it waits. This generalises the 
 an assignment or a wait in a table of its own, and a restart MUST give the same assignment and the
 same wait for the same entries. Replay MUST stop at the first assignment entry that breaks an
 `ASG-` requirement and MUST treat the store as broken.
+
+### 2.5 The dispatch round
+
+**`DSP-invariants`.** Dispatch MUST fill only a card whose doer is `Nobody`, and only in the
+states `TASK-hand-over` allows. It MUST NOT replace a doer a card names, and a card that names
+one MUST be unchanged by a dispatch round. It MUST be a pure function of the entries and the
+cast, with no model call and no clock read beyond the assignment's `since`. A dispatch MUST
+offer a claim, not take one, and the card and its assignment MUST agree or the dispatch MUST be
+void. A choice with no reason MUST be refused.
+
+**`DSP-strategy`.** Dispatch MUST take one of the presets `capability-first`, `cheapest`,
+`fastest`, and `balanced`, or another strategy declared as data on the dispatcher. `balanced`'s
+weights MUST be the person's; a missing weight MUST be refused. A strategy that cannot separate
+two candidates MUST name the tie in its reason.
+
+**`DSP-reason`.** The assignment's `rule` MUST hold the readable reason dispatch chose, and a
+reason MUST be 1 to 2,000 bytes of UTF-8 with no control character.
+
+**`DSP-roster`.** The `Roster` view MUST hold every doer, what each can do, what each runs now,
+every assignment's reason, the last choice and its reason, and each blocked card once with the
+unmet need named.
 
 **`CORE-contract`.** From thread-flow's first release, whoever changes the core MUST keep every
 intent, view, port, and guarantee that this doc gives. Before that release, whoever changes one

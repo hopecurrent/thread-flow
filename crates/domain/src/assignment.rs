@@ -21,6 +21,10 @@ pub const NAME_BYTES: usize = 200;
 /// The largest rule text, in bytes of UTF-8 (`PRAC-rule`).
 pub const RULE_BYTES: usize = 2_000;
 
+/// Why dispatch chose an assignment, or why it could not. A reason is a
+/// [`Rule`]: a person can read it and the ledger keeps it (`DSP-reason`).
+pub type Reason = Rule;
+
 /// A role in the orchestration: what part the assignment plays for a card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
@@ -275,6 +279,8 @@ pub enum AssignmentState {
     Failed,
     /// The doer gave it back.
     Released,
+    /// No doer in the cast could take it (`DSP-blocked`).
+    Blocked,
 }
 
 impl AssignmentState {
@@ -289,6 +295,7 @@ impl AssignmentState {
             AssignmentState::Finished => "finished",
             AssignmentState::Failed => "failed",
             AssignmentState::Released => "released",
+            AssignmentState::Blocked => "blocked",
         }
     }
 
@@ -303,6 +310,7 @@ impl AssignmentState {
             "finished" => AssignmentState::Finished,
             "failed" => AssignmentState::Failed,
             "released" => AssignmentState::Released,
+            "blocked" => AssignmentState::Blocked,
             _ => return None,
         })
     }
@@ -323,6 +331,14 @@ impl AssignmentState {
             self,
             AssignmentState::Finished | AssignmentState::Failed | AssignmentState::Released
         )
+    }
+
+    /// Whether no doer in the cast could take the card. A blocked assignment
+    /// is replaced when a doer can take it, or by another blocked reason when
+    /// the unmet need changes (`DSP-blocked`).
+    #[must_use]
+    pub fn is_blocked(self) -> bool {
+        self == AssignmentState::Blocked
     }
 }
 
@@ -648,11 +664,7 @@ impl AssignmentLedger {
                 rule,
             } => {
                 self.require_card(*card, cards)?;
-                if let Some(before) = self.assignments.get(&card.number())
-                    && !before.state.is_ended()
-                {
-                    return Err(Refused::AlreadyLive(*card));
-                }
+                self.replaceable(*card)?;
                 self.assignments.insert(
                     card.number(),
                     Assignment {
@@ -660,6 +672,23 @@ impl AssignmentLedger {
                         doer: doer.clone(),
                         role: *role,
                         state: AssignmentState::Offered,
+                        since: at,
+                        rule: rule.clone(),
+                        wait: None,
+                    },
+                );
+                Ok(())
+            }
+            Change::Block { card, rule } => {
+                self.require_card(*card, cards)?;
+                self.replaceable(*card)?;
+                self.assignments.insert(
+                    card.number(),
+                    Assignment {
+                        card: *card,
+                        doer: Doer::Nobody,
+                        role: Role::Doer,
+                        state: AssignmentState::Blocked,
                         since: at,
                         rule: rule.clone(),
                         wait: None,
@@ -739,6 +768,7 @@ impl AssignmentLedger {
                     AssignmentState::Finished
                     | AssignmentState::Failed
                     | AssignmentState::Released => return Err(Refused::Ended(*card)),
+                    AssignmentState::Blocked => return Err(Refused::Ended(*card)),
                 }
                 assignment.state = AssignmentState::Released;
                 assignment.since = at;
@@ -765,13 +795,28 @@ impl AssignmentLedger {
             AssignmentState::Claimed | AssignmentState::Running => {}
             AssignmentState::Waiting => return Err(Refused::Waiting(card)),
             AssignmentState::Offered => return Err(Refused::NotRunning(card)),
-            AssignmentState::Finished | AssignmentState::Failed | AssignmentState::Released => {
+            AssignmentState::Finished
+            | AssignmentState::Failed
+            | AssignmentState::Released
+            | AssignmentState::Blocked => {
                 return Err(Refused::Ended(card));
             }
         }
         assignment.state = state;
         assignment.since = at;
         assignment.wait = None;
+        Ok(())
+    }
+
+    /// Whether a new offer or block may replace what the card holds: nothing,
+    /// an ended assignment, or a blocked one.
+    fn replaceable(&self, card: TaskId) -> Result<(), Refused> {
+        if let Some(before) = self.assignments.get(&card.number())
+            && !before.state.is_ended()
+            && !before.state.is_blocked()
+        {
+            return Err(Refused::AlreadyLive(card));
+        }
         Ok(())
     }
 

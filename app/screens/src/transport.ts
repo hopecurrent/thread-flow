@@ -12,7 +12,7 @@ import { shows, toFragment, toRef } from "./route.ts";
 /** A view that is a screen. */
 export type Screen = Extract<
   View,
-  { kind: "list" | "card" | "new" | "help" | "settings" | "inbox" | "thread" | "status" }
+  { kind: "list" | "card" | "new" | "help" | "settings" | "roster" | "inbox" | "thread" | "status" }
 >;
 
 /** What a stream of views tells the protocol. */
@@ -80,6 +80,7 @@ export function start(world: World): Protocol {
       case "new":
       case "help":
       case "settings":
+      case "roster":
       case "inbox":
       case "thread":
       case "status":

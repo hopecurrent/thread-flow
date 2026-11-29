@@ -86,7 +86,12 @@ pub fn ensure_running(
             start_claim(store, board, writer, at, card)
         }
         Some(AssignmentState::Waiting) => Err(refused(&Refused::Waiting(card))),
-        Some(AssignmentState::Finished | AssignmentState::Failed | AssignmentState::Released)
+        Some(
+            AssignmentState::Finished
+            | AssignmentState::Failed
+            | AssignmentState::Released
+            | AssignmentState::Blocked,
+        )
         | None => {
             let doer = board
                 .graph

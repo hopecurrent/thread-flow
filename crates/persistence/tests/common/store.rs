@@ -344,6 +344,14 @@ fn sample() -> Vec<Entry> {
         entry(p(), 28, Change::Finish { card: id(0) }),
         entry(p(), 29, Change::Fail { card: id(0) }),
         entry(p(), 30, Change::Release { card: id(0) }),
+        entry(
+            p(),
+            31,
+            Change::Block {
+                card: id(0),
+                rule: Rule::new(format!("DSP-blocked: no doer meets {odd}")).expect("a short rule"),
+            },
+        ),
     ]
 }
 

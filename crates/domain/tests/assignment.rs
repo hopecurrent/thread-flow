@@ -419,6 +419,38 @@ fn a_release_while_waiting_is_refused() {
     );
 }
 
+fn block() -> Change {
+    Change::Block {
+        card: card(),
+        rule: Rule::new(String::from("DSP-blocked: helper misses edit")).expect("a short rule"),
+    }
+}
+
+#[test]
+fn a_block_names_nobody_and_the_unmet_need() {
+    let ledger = applying(&[block()]);
+    let assignment = ledger.assignment(card()).expect("the card has one");
+    assert_eq!(assignment.state(), AssignmentState::Blocked);
+    assert_eq!(assignment.doer(), &Doer::Nobody);
+    assert!(assignment.rule().as_str().contains("misses edit"));
+}
+
+#[test]
+fn an_assign_after_a_block_offers_the_card_again() {
+    let mut ledger = applying(&[block()]);
+    ledger.apply(&assign(), at(7)).expect("a new offer applies");
+    assert_eq!(
+        ledger.assignment(card()).map(|a| a.state()),
+        Some(AssignmentState::Offered)
+    );
+}
+
+#[test]
+fn a_block_on_a_live_card_is_refused() {
+    let mut ledger = running();
+    assert_eq!(refused(&mut ledger, &block()), Refused::AlreadyLive(card()));
+}
+
 #[test]
 fn an_assign_to_a_live_card_is_refused() {
     let mut ledger = running();
