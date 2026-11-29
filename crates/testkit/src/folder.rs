@@ -134,13 +134,17 @@ impl FakeFolders {
     }
 
     /// Registers one folder by its parts.
+    ///
+    /// # Errors
+    ///
+    /// Never; the fake looks at no device.
     pub fn add_folder(
         &mut self,
         id: &str,
         location: impl Into<Location>,
         branch: &str,
         place_root: impl Into<Option<PathBuf>>,
-    ) {
+    ) -> io::Result<()> {
         self.state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -154,17 +158,22 @@ impl FakeFolders {
                     place_root: place_root.into(),
                 },
             );
+        Ok(())
     }
 
     /// Registers one folder that can host a place under `root`.
+    ///
+    /// # Errors
+    ///
+    /// Never.
     pub fn register_folder(
         &mut self,
         id: &str,
         location: impl Into<Location>,
         branch: &str,
         root: impl Into<PathBuf>,
-    ) {
-        self.add_folder(id, location, branch, Some(root.into()));
+    ) -> io::Result<()> {
+        self.add_folder(id, location, branch, Some(root.into()))
     }
 
     /// Makes every call answer `trouble`.

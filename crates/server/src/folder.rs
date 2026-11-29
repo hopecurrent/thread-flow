@@ -15,7 +15,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use thread_flow_ports::Sha;
 use thread_flow_ports::folder::{Committed, Cursor, Fact, Folder, Head, Location, Merge, Place};
 
 /// One registered folder, as the adapter reaches it.
@@ -220,7 +219,6 @@ impl GitFolders {
         let name = location
             .file_name()
             .and_then(|name| name.to_str())
-            .filter(|name| !name.is_empty())
             .unwrap_or("folder");
         let root = self.places.join(name);
         let branch = default_branch(&location)?;
@@ -323,10 +321,8 @@ impl Folder for GitFolders {
             rev.to_owned()
         };
         let place_text = place.to_string_lossy().into_owned();
-        if !resolves(&setting.location, &rev) {
-            let fetched = git(&setting.location, &["fetch", "--all", "--prune"]);
-            drop(fetched);
-        }
+        let fetched = git(&setting.location, &["fetch", "--all", "--prune"]);
+        drop(fetched);
         git(
             &setting.location,
             &["worktree", "add", "--detach", &place_text, &rev],
@@ -554,14 +550,6 @@ fn is_git(folder: &Path) -> bool {
     run(folder, &["rev-parse", "--is-inside-work-tree"]).is_ok_and(|out| out.status.success())
 }
 
-fn resolves(folder: &Path, rev: &str) -> bool {
-    run(
-        folder,
-        &["rev-parse", "--verify", &format!("{rev}^{{commit}}")],
-    )
-    .is_ok_and(|out| out.status.success())
-}
-
 fn is_ancestor(folder: &Path, older: &str, newer: &str) -> io::Result<bool> {
     let out = run(folder, &["merge-base", "--is-ancestor", older, newer])?;
     Ok(out.status.success())
@@ -600,16 +588,4 @@ fn branch_at(folder: &Path, rev: &str) -> Option<String> {
     } else {
         Some(branch)
     }
-}
-
-/// The place's root as a string, for a caller that only needs its path.
-#[must_use]
-pub fn root_text(place: &Place) -> String {
-    place.root.to_string()
-}
-
-/// The sha a place holds, for a caller that does not want the whole head.
-#[must_use]
-pub fn sha_of(place: &Place) -> &Sha {
-    &place.head
 }

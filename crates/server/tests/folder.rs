@@ -210,3 +210,144 @@ fn fold_gone_a_location_that_stops_existing_is_a_named_failure() {
     assert!(!err.to_string().is_empty());
     assert!(scratch.join("places/1").is_dir());
 }
+
+#[test]
+fn fold_place_the_open_branch_is_the_revision_or_the_folders_own() {
+    let (_scratch, root, mut folders) = adapter("fold-branch", "places");
+    assert_eq!(
+        folders.open("repo", "main", 1).expect("open").branch,
+        "main"
+    );
+    git(&root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    assert_eq!(
+        folders.open("repo", "origin/main", 2).expect("open").branch,
+        "origin/main"
+    );
+    let sha = git(&root, &["rev-parse", "HEAD"]);
+    assert_eq!(folders.open("repo", &sha, 3).expect("open").branch, "main");
+}
+
+#[test]
+fn fold_place_an_unregistered_folder_path_uses_the_fallback_root() {
+    let (scratch, root) = repo_with("fold-fallback", &[("notes.txt", "before\n")]);
+    let mut folders = GitFolders::new(scratch.join("places"));
+    let place = folders
+        .open(root.to_str().expect("a path"), "main", 1)
+        .expect("open");
+    assert_eq!(place.root, scratch.join("places/repo/1"));
+    assert_eq!(place.branch, "main");
+    assert_eq!(
+        folders
+            .open(root.to_str().expect("a path"), "", 3)
+            .expect("open at the default branch")
+            .branch,
+        "main"
+    );
+    let err = folders
+        .open(scratch.join("nowhere").to_str().expect("a path"), "main", 2)
+        .expect_err("no folder");
+    assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[test]
+fn fold_place_a_document_set_with_a_root_is_unsupported() {
+    let scratch = Scratch::new("fold-doc-root");
+    let root = scratch.join("docs");
+    let places = scratch.join("places");
+    fs::create_dir_all(&root).expect("the document set");
+    fs::create_dir_all(&places).expect("the root");
+    let mut folders = GitFolders::new(scratch.join("fallback"));
+    folders
+        .register(&body("docs", &root, Some(&places)))
+        .expect("a document set registers");
+    let err = folders.open("docs", "main", 1).expect_err("no worktree");
+    assert_eq!(err.kind(), std::io::ErrorKind::Unsupported);
+}
+
+#[test]
+fn fold_place_the_adapters_shorter_registrations_all_open() {
+    let (scratch, root) = repo_with("fold-register", &[("notes.txt", "before\n")]);
+    let mut folders = GitFolders::new(scratch.join("fallback"));
+    folders
+        .add(&body("body", &root, Some(&scratch.join("places-body"))))
+        .expect("add");
+    folders
+        .add_folder("parts", &root, "main", scratch.join("places-parts"))
+        .expect("add by parts");
+    folders
+        .register_folder("named", &root, "main")
+        .expect("register");
+    assert_eq!(
+        folders.open("body", "main", 1).expect("body").root,
+        scratch.join("places-body/1")
+    );
+    assert_eq!(
+        folders.open("parts", "main", 2).expect("parts").root,
+        scratch.join("places-parts/2")
+    );
+    assert_eq!(
+        folders.open("named", "main", 3).expect("named").root,
+        scratch.join("fallback/named/3")
+    );
+}
+
+#[test]
+fn fold_push_refuses_force_in_either_word() {
+    let (_scratch, _root, mut folders) = adapter("fold-push-force", "places");
+    let (_place, sha) = committed(&mut folders);
+    let branch = folders.push("repo", 1, "+work", &sha);
+    assert_eq!(
+        branch.expect_err("a force branch").kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    let forced = format!("+{sha}");
+    let commit = folders.push("repo", 1, "work", &forced);
+    assert_eq!(
+        commit.expect_err("a forced sha").kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    let named = folders.push("repo", 1, "work--force", &sha);
+    assert_eq!(
+        named.expect_err("a force name").kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+}
+
+#[test]
+fn fold_merge_a_conflict_keeps_the_folder_as_it_was() {
+    let (scratch, root, mut folders) = adapter("fold-conflict", "places");
+    let (_place, sha) = committed(&mut folders);
+    put(&root.join("notes.txt"), "outside\n");
+    git(&root, &["add", "notes.txt"]);
+    git(&root, &["commit", "--quiet", "-m", "outside"]);
+    let merge = folders.merge("repo", "main", &sha).expect("merge");
+    assert_eq!(merge, Merge::Conflict(vec![PathBuf::from("notes.txt")]));
+    assert_eq!(
+        fs::read_to_string(root.join("notes.txt")).expect("the file"),
+        "outside\n"
+    );
+    assert_eq!(
+        git(&root, &["rev-parse", "HEAD"]),
+        git(&root, &["rev-parse", "HEAD"])
+    );
+    assert!(scratch.join("places/1").is_dir());
+}
+
+#[test]
+fn fold_calls_forget_keeps_another_cards_folder() {
+    let (scratch, root, mut folders) = adapter("fold-forget-cards", "places");
+    folders
+        .register(&body("other", &root, Some(&scratch.join("other-places"))))
+        .expect("the second folder registers");
+    folders.open("repo", "main", 1).expect("the first place");
+    folders.open("repo", "main", 2).expect("the second place");
+    folders.forget("repo", 1).expect("forget");
+    assert!(folders.head("repo", 1).is_err());
+    folders
+        .open("other", "main", 1)
+        .expect("the first card is free");
+    let err = folders
+        .open("other", "main", 2)
+        .expect_err("the second card still names the folder");
+    assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+}

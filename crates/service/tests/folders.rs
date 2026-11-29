@@ -109,6 +109,15 @@ fn fold_validate_refuses_a_location_that_is_not_there() {
     assert!(folder.check().is_err());
 }
 
+fn two(test: &str) -> (Scratch, Folder, MemoryStore, Registry) {
+    let (scratch, first) = body(test);
+    let second = second(&scratch, &first);
+    let mut store = store_with(&first);
+    let mut registry = Registry::load(&store, Vec::new(), Vec::new()).expect("load");
+    registry.add_folder(&mut store, second, at()).expect("add");
+    (scratch, first, store, registry)
+}
+
 #[test]
 fn fold_validate_refuses_a_bad_default_branch() {
     let (_scratch, mut folder) = body("validate-branch");
@@ -254,11 +263,7 @@ fn fold_update_puts_the_new_body_in_place() {
 
 #[test]
 fn fold_update_refuses_a_name_another_folder_holds() {
-    let (scratch, first) = body("update-name");
-    let second = second(&scratch, &first);
-    let mut store = store_with(&first);
-    let mut registry = Registry::load(&store, Vec::new(), Vec::new()).expect("load");
-    registry.add_folder(&mut store, second, at()).expect("add");
+    let (_scratch, first, mut store, mut registry) = two("update-name");
     let mut changed = first.clone();
     changed.name = String::from("Repo Two");
     assert!(registry.update_folder(&mut store, changed, at()).is_err());
@@ -266,16 +271,25 @@ fn fold_update_refuses_a_name_another_folder_holds() {
 
 #[test]
 fn fold_remove_refuses_a_folder_a_card_still_names() {
-    let (scratch, first) = body("remove-open");
-    let second = second(&scratch, &first);
-    let mut store = store_with(&first);
-    let mut registry = Registry::load(&store, Vec::new(), Vec::new()).expect("load");
-    registry.add_folder(&mut store, second, at()).expect("add");
+    let (_scratch, first, mut store, mut registry) = two("remove-open");
     let err = registry
         .remove_folder_when_unused(&mut store, "repo", &[7])
         .expect_err("a card still names it");
     assert!(err.contains('7'));
     assert!(registry.folder("repo").is_some());
+    let err = registry
+        .update_folder(
+            &mut store,
+            {
+                let mut named = first.clone();
+                named.name = String::from("Repo Two");
+                named
+            },
+            at(),
+        )
+        .expect_err("another folder has the name");
+    assert!(err.contains("already taken"));
+    assert_eq!(registry.folder("repo").expect("folder").name, "Repo");
 }
 
 #[test]

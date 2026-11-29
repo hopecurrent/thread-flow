@@ -163,9 +163,9 @@ impl PartialEq<PathBuf> for Location {
     }
 }
 
-impl PartialEq<str> for Location {
-    fn eq(&self, other: &str) -> bool {
-        self.path() == Some(Path::new(other))
+impl PartialEq<&Path> for Location {
+    fn eq(&self, other: &&Path) -> bool {
+        self.path() == Some(*other)
     }
 }
 
