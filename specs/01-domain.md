@@ -61,7 +61,7 @@ That costs a rebuild of every task for each answer and each check.
 | model time | the time AI models have spent on a task, in milliseconds |
 | use | what one model request for a task used: the model, the serving provider, the usage, and the cost |
 | usage | what some model requests used: their counts of tokens and of requests, their cost in millionths of a dollar (USD), the part of the cost that is a list price, and the requests whose cost nobody knows |
-| change | one thing that happens to the tasks: a new task, a link, a move, a use, and nine more kinds |
+| change | one thing that happens to the tasks: a new task, a link, a move, a use, and twenty-four more kinds |
 | evidence | a pointer a person can open: a file at a revision and lines, a requirement or decision id present in a folder, or a command and the digest of its output |
 | entry | one change, which records its writer and its time |
 | writer | who made an entry: the person, or a character by name |
@@ -123,17 +123,23 @@ hold its writer, its time in UTC, and exactly one change, of one of these kinds.
 | drop | a task | the task's doer leaves it (`TASK-drop`) |
 | retitle | a task, and a text | puts the text in place of a draft's title (`TASK-retitle`) |
 | scripts | a task, and a list of scripts | puts the list in place of the task's scripts (`TASK-scripts`) |
+| practice | a task, and the practice's id, the practice's version, and the routine's id | records the practice and routine version that made the task (`PRAC-card`) |
 | assign | a card, a doer, a role, and a rule | offers the card to the doer (`ASG-one`) |
+| block | a card, and the rule that names the need nobody met | records that no doer could take the card (`ASG-one`, `DSP-blocked`) |
 | claim | a card, and the step it takes | moves an offered assignment to claimed, or a claimed one to running (`ASG-claim`) |
 | wait | a card, what it waits on, a deadline, and a next check | puts the card in its one wait (`ASG-wait`) |
 | wake | a card, and where it goes | takes a waiting card to running, finished, or failed (`ASG-wake`) |
 | finish | a card | ends its assignment with the work |
 | fail | a card | ends its assignment without the work |
 | release | a card | its doer gives the assignment back |
+| gate | a card, a folder, a head sha, an outcome, and the end of the gate's output | records the folder's gate as green or red (`GATE-run`) |
+| merge | a card, a folder, a branch, and a sha | records a merge on the folder's default branch (`MERGE-once`) |
 
-The last seven change an assignment, not a task; [`specs/03-service.md`](03-service.md) says what
-`ASG-one`, `ASG-claim`, `ASG-wait`, and `ASG-wake` require of them. They change no task and no
-link, so `TASK-replay` applies them to the graph and changes nothing in it.
+The eight changes from assign to release change an assignment, not a task;
+[`specs/03-service.md`](03-service.md) says what `ASG-one`, `ASG-claim`, `ASG-wait`, and
+`ASG-wake` require of them. They change no task and no link, so `TASK-replay` applies them to the
+graph and changes nothing in it. A gate and a merge change no task either: they are records the
+core keeps about the card.
 
 **`TASK-holds`.** thread-flow MUST keep these sixteen things for every task, with its links,
 and nothing else. When an add makes the task, thread-flow MUST give each of the sixteen the
