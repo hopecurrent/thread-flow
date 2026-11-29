@@ -30,7 +30,7 @@ follow.
 | word | meaning here |
 |---|---|
 | mailbox account | one address and how Thread Flow reaches it |
-| mail port | the core's read-only port over mailbox accounts |
+| mail port | the service's read-only port over mailbox accounts |
 | thread | one conversation, with a stable id and its messages |
 | message | one email, normalized to text and attachment names |
 | thread id | the external key that groups a thread's messages |
@@ -40,7 +40,7 @@ follow.
 | draft | one reply a character wrote: its recipients, subject, body, and the message it answers |
 | send | the mail port's one write: it hands one draft to the account |
 | sent folder | the Maildir folder a Maildir account's sent messages go to |
-| sent message | one message a send wrote, named by the message id the core generated |
+| sent message | one message a send wrote, named by the message id the service generated |
 | waiting on external | a card whose send no reply has answered yet |
 | reply | a message whose references name a sent message |
 
@@ -55,13 +55,13 @@ enabled, and the fields its kind needs:
 - an IMAP account MUST hold a host, a port from 1 to 65535, a user, and a folder, which defaults
   to `INBOX`
 
-**`MAIL-validate`.** The core MUST refuse a mailbox account whose id is not a resource id, whose
+**`MAIL-validate`.** The service MUST refuse a mailbox account whose id is not a resource id, whose
 label is not a resource name, whose address is empty, over 320 bytes, or holds a control character,
 or whose kind's fields are missing or do not fit. It MUST refuse an IMAP key variable that is not
 1 to 128 bytes of uppercase ASCII letters, digits, and `_`.
 
 **`MAIL-key`.** An IMAP password MUST come from the environment variable the account names. The
-account MUST NOT hold the password, and the core MUST NOT write it to a view, an entry, or a log.
+account MUST NOT hold the password, and the service MUST NOT write it to a view, an entry, or a log.
 A missing or empty key MUST fail as a mailbox that cannot be read.
 
 **`MAIL-resource`.** A mailbox account MUST be a resource whose kind is `mailbox` and whose source
@@ -69,7 +69,7 @@ is `user`. It MUST NOT be a built-in resource.
 
 ### 2.2 The read port
 
-**`MAIL-port`.** The core MUST read every mailbox through one mail port with three operations:
+**`MAIL-port`.** The service MUST read every mailbox through one mail port with three operations:
 list an account's threads, open one thread, and test an account. The port MUST NOT change a
 mailbox.
 
@@ -99,11 +99,11 @@ message count. A test MUST NOT send mail.
 
 ### 2.3 The Inbox and one thread
 
-**`MAIL-inbox`.** The core MUST send an `Inbox` view holding every mailbox account and the threads
+**`MAIL-inbox`.** The service MUST send an `Inbox` view holding every mailbox account and the threads
 of every enabled account, newest first across accounts. An account that cannot be read MUST fail
 the view with `ErrorKind::MailFailed`. A disabled account MUST NOT be read.
 
-**`MAIL-open`.** The core MUST send a `Thread` view for one account and thread id. A missing or
+**`MAIL-open`.** The service MUST send a `Thread` view for one account and thread id. A missing or
 disabled account MUST fail with `ErrorKind::MailFailed`. A thread the adapter cannot find MUST fail
 the same way. A thread view's messages MUST be oldest first.
 
@@ -113,7 +113,7 @@ MUST read the mailbox and MUST NOT keep a test result.
 
 ### 2.4 A thread into a card
 
-**`MAIL-to-task`.** The core MUST take a `FromThread` intent naming one enabled account and one
+**`MAIL-to-task`.** The service MUST take a `FromThread` intent naming one enabled account and one
 thread id, and MUST make a draft card from that thread. The card's work MUST be the thread's
 subject, or a fixed title when the subject is empty. The card MUST stand as a draft the person can
 edit and add, so the action MUST NOT add the card on the person's behalf.
@@ -129,7 +129,7 @@ MUST fail with `ErrorKind::MailFailed` and MUST make no card.
 
 ### 2.5 The write path
 
-**`MAIL-draft`.** A draft MUST hold its recipients, its subject, its body, the message id the core
+**`MAIL-draft`.** A draft MUST hold its recipients, its subject, its body, the message id the service
 generated for it, and the message id it answers with the thread's references. A draft MUST name at
 least one recipient. A recipient MUST be an address of at most 320 bytes with no control character.
 
@@ -140,12 +140,12 @@ it is not there. An IMAP adapter MUST send the draft over SMTP when it sends; un
 MUST answer with words that say so and MUST NOT write anything.
 
 **`MAIL-email`.** A character whose card came from a thread MUST have an `email` tool: one call
-names the recipients, the subject, and the body. The core MUST treat the call as a send action, so
-the person's permission decides. The core MUST send only when the person allows the call. A card
+names the recipients, the subject, and the body. The service MUST treat the call as a send action, so
+the person's permission decides. The service MUST send only when the person allows the call. A card
 that did not come from a thread MUST refuse the call and send nothing.
 
-**`MAIL-sent`.** The core MUST keep each send in the card's session: the message id, the account,
-the thread, and the time. A send MUST be kept before the card goes on. The core MUST NOT keep a
+**`MAIL-sent`.** The service MUST keep each send in the card's session: the message id, the account,
+the thread, and the time. A send MUST be kept before the card goes on. The service MUST NOT keep a
 draft or a message body in the send's record.
 
 **`MAIL-wait`.** A card MUST stand as waiting on external while it holds a send no reply answers.
@@ -156,7 +156,7 @@ card whose every send is answered MUST NOT stand as waiting.
 
 **`MAIL-match`.** Reading the Inbox MUST look for a reply to each send the cards keep. A reply
 MUST be a message whose `References` or `In-Reply-To` names the sent message id. A reply MUST
-answer its send once. When a reply answers a send, the core MUST keep the reply in the card's
+answer its send once. When a reply answers a send, the service MUST keep the reply in the card's
 session and MUST start the character's run on the card again, so the character reads the reply and
 reports the work done.
 
