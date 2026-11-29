@@ -23,7 +23,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
-use thread_flow_domain::assignment::{WaitOn, WakeTo};
+use thread_flow_domain::assignment::{AssignmentState, WaitOn, WakeTo};
 use thread_flow_domain::commitment::{Move, Party, State, What};
 use thread_flow_domain::derived::{by_priority, ready};
 use thread_flow_domain::entry::{Change, Writer};
@@ -2571,7 +2571,40 @@ impl Core {
         };
         if wrote.is_ok() {
             let finished = matches!(ending, Ending::Done { .. });
-            assignments::end(self.store.as_mut(), &mut board, writer, now, id, finished)?;
+            let unanswered = self.card(card).and_then(|state| {
+                state
+                    .notes
+                    .sent
+                    .iter()
+                    .find(|sent| sent.replied.is_none())
+                    .cloned()
+            });
+            let running = board
+                .assignments
+                .assignment(id)
+                .map(|assignment| assignment.state())
+                == Some(AssignmentState::Running);
+            if let (true, true, Some(sent)) = (finished, running, unanswered) {
+                // A send no reply answers keeps the card waiting, though this
+                // run woke it to go on (`MAIL-wait`).
+                let who = cut(
+                    &format!("{}/{}", sent.account, sent.thread),
+                    thread_flow_domain::assignment::NAME_BYTES,
+                )
+                .to_owned();
+                assignments::wait(
+                    self.store.as_mut(),
+                    &mut board,
+                    writer,
+                    now,
+                    id,
+                    WaitOn::Person { who },
+                    None,
+                    Some(assignments::REPLY_CHECK),
+                )?;
+            } else {
+                assignments::end(self.store.as_mut(), &mut board, writer, now, id, finished)?;
+            }
         }
         wrote
     }
@@ -2755,25 +2788,31 @@ impl Core {
                 let writer = assignments::writer_for(&board, id);
                 let who =
                     cut(&to.join(", "), thread_flow_domain::assignment::NAME_BYTES).to_owned();
-                let waited = assignments::ensure_running(
-                    self.store.as_mut(),
-                    &mut board,
-                    writer.clone(),
-                    now,
-                    id,
-                )
-                .and_then(|()| {
-                    assignments::wait(
+                // A second send while the card waits keeps the wait it has; the
+                // match of a reply reads every send, not only this one.
+                let waited = if board.assignments.wait(id).is_some() {
+                    Ok(())
+                } else {
+                    assignments::ensure_running(
                         self.store.as_mut(),
                         &mut board,
-                        writer,
+                        writer.clone(),
                         now,
                         id,
-                        WaitOn::Person { who },
-                        None,
-                        Some(assignments::REPLY_CHECK),
                     )
-                });
+                    .and_then(|()| {
+                        assignments::wait(
+                            self.store.as_mut(),
+                            &mut board,
+                            writer,
+                            now,
+                            id,
+                            WaitOn::Person { who },
+                            None,
+                            Some(assignments::REPLY_CHECK),
+                        )
+                    })
+                };
                 match waited {
                     Ok(()) => Outcome::Done,
                     Err(failed) => refused(HostError::Device, &failed.text),
