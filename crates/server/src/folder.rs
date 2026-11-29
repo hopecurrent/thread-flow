@@ -1,0 +1,591 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! The folder seam's git adapter: one folder's own repository, and a real
+//! worktree under a configured root for each card that works on it
+//! (`specs/06-resources.md`, `FOLD-*`; `design/seams/folder.md`).
+//!
+//! The adapter is in the server, behind [`thread_flow_ports::Folder`]. The
+//! service depends on the port and never on git. A place is made with
+//! `git worktree add`, committed and pushed from the place, and merged into
+//! the folder itself. Nothing here writes a folder's own checkout except a
+//! merge, and a merge is the caller's accept.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use thread_flow_ports::folder::{Committed, Cursor, Fact, Folder, Head, Location, Merge, Place};
+
+/// One registered folder, as the adapter reaches it.
+#[derive(Clone, Debug)]
+struct Configured {
+    location: PathBuf,
+    remote: Option<String>,
+    branch: String,
+    /// The root this folder's card places use. A place is `root/<card>`.
+    place_root: Option<PathBuf>,
+}
+
+/// One git folder and the places it hands out.
+#[derive(Clone, Debug)]
+pub struct GitFolders {
+    places: PathBuf,
+    folders: BTreeMap<String, Configured>,
+    /// The folder a card already names, so one card has one folder.
+    cards: BTreeMap<u64, String>,
+    /// The branch each place was opened on.
+    branches: BTreeMap<(String, u64), String>,
+}
+
+/// The adapter under its singular name.
+pub type GitFolder = GitFolders;
+/// The adapter named for the places it hands out.
+pub type FolderPlaces = GitFolders;
+/// The adapter under the undertaking's word for the practice.
+pub type ForgeFolders = GitFolders;
+/// The adapter named for the places it hands out, in the singular.
+pub type GitPlace = GitFolders;
+/// The adapter under the port's plural name.
+pub type Places = GitFolders;
+/// The adapter by the word the service uses for its own source adapter's
+/// sibling.
+pub type FolderPort = GitFolders;
+
+impl GitFolders {
+    /// The adapter whose fallback place root is `places`. A folder registered
+    /// with its own root uses that root; an unregistered folder path uses
+    /// `places/<folder>/<card>`.
+    #[must_use]
+    pub fn new(places: impl Into<PathBuf>) -> GitFolders {
+        GitFolders {
+            places: places.into(),
+            folders: BTreeMap::new(),
+            cards: BTreeMap::new(),
+            branches: BTreeMap::new(),
+        }
+    }
+
+    /// The same, with a [`Location`] root.
+    #[must_use]
+    pub fn at(places: impl Into<Location>) -> GitFolders {
+        match places.into() {
+            Location::Local(path) | Location::Path(path) => GitFolders::new(path),
+            Location::Remote(name) => GitFolders::new(PathBuf::from(name)),
+        }
+    }
+
+    /// Registers a folder resource's body at this adapter.
+    ///
+    /// # Errors
+    ///
+    /// Words for a folder body with no local location, no place root, or a
+    /// place root inside the folder.
+    pub fn register(&mut self, folder: &thread_flow_service::resources::Folder) -> io::Result<()> {
+        folder
+            .check()
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
+        let location = folder.location.path().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!("the folder {} has no path on this device", folder.id),
+            )
+        })?;
+        let place_root = folder
+            .place_root
+            .as_ref()
+            .and_then(Location::path)
+            .map(Path::to_path_buf);
+        self.put(
+            folder.id.clone(),
+            location.to_path_buf(),
+            folder.remote.clone(),
+            &folder.branch,
+            place_root,
+        )
+    }
+
+    /// Registers a folder resource under its shorter name.
+    ///
+    /// # Errors
+    ///
+    /// As [`GitFolders::register`].
+    pub fn add(&mut self, folder: &thread_flow_service::resources::Folder) -> io::Result<()> {
+        self.register(folder)
+    }
+
+    /// Registers one folder by its parts, without a resource body.
+    ///
+    /// # Errors
+    ///
+    /// When the place root is inside the folder.
+    pub fn add_folder(
+        &mut self,
+        id: &str,
+        location: impl Into<PathBuf>,
+        branch: &str,
+        place_root: impl Into<PathBuf>,
+    ) -> io::Result<()> {
+        self.put(
+            id.to_owned(),
+            location.into(),
+            None,
+            branch,
+            Some(place_root.into()),
+        )
+    }
+
+    /// Registers one folder by its id, location, and branch, using the
+    /// adapter's fallback root and the folder's id under it.
+    ///
+    /// # Errors
+    ///
+    /// When the place root is inside the folder.
+    pub fn register_folder(
+        &mut self,
+        id: &str,
+        location: impl Into<PathBuf>,
+        branch: &str,
+    ) -> io::Result<()> {
+        let root = self.places.join(id);
+        self.add_folder(id, location, branch, root)
+    }
+
+    fn put(
+        &mut self,
+        id: String,
+        location: PathBuf,
+        remote: Option<String>,
+        branch: &str,
+        place_root: Option<PathBuf>,
+    ) -> io::Result<()> {
+        if !location.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("the folder {} is not at {}", id, location.display()),
+            ));
+        }
+        let real = fs::canonicalize(&location).map_err(|err| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("the folder {} cannot be read: {err}", location.display()),
+            )
+        })?;
+        let root = match place_root {
+            Some(root) => {
+                let root = fs::canonicalize(&root).or_else(|_| {
+                    fs::create_dir_all(&root)?;
+                    fs::canonicalize(&root)
+                })?;
+                if root.starts_with(&real) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!(
+                            "the place root {} is inside the folder {}",
+                            root.display(),
+                            real.display()
+                        ),
+                    ));
+                }
+                Some(root)
+            }
+            None => None,
+        };
+        self.folders.insert(
+            id,
+            Configured {
+                location: real,
+                remote,
+                branch: branch.to_owned(),
+                place_root: root,
+            },
+        );
+        Ok(())
+    }
+
+    /// The setting for `folder`, or an unregistered folder path as its own
+    /// folder, rooted at the adapter's fallback root.
+    fn configure(&mut self, folder: &str) -> io::Result<Configured> {
+        if let Some(found) = self.folders.get(folder) {
+            return Ok(found.clone());
+        }
+        let location = PathBuf::from(folder);
+        if !location.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("there is no folder {folder}"),
+            ));
+        }
+        let name = location
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("folder");
+        let root = self.places.join(name);
+        let branch = default_branch(&location)?;
+        self.put(folder.to_owned(), location, None, &branch, Some(root))?;
+        self.folders
+            .get(folder)
+            .cloned()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "the folder is gone"))
+    }
+
+    fn place_path(&self, folder: &str, card: u64) -> io::Result<PathBuf> {
+        let setting = self.folders.get(folder).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("there is no folder {folder}"),
+            )
+        })?;
+        let root = setting.place_root.as_ref().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!("the folder {folder} has no place root"),
+            )
+        })?;
+        Ok(root.join(card.to_string()))
+    }
+
+    fn remember_card(&mut self, folder: &str, card: u64) -> io::Result<()> {
+        if let Some(other) = self.cards.get(&card)
+            && other != folder
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("the card {card} already names the folder {other}"),
+            ));
+        }
+        self.cards.insert(card, folder.to_owned());
+        Ok(())
+    }
+}
+
+impl Folder for GitFolders {
+    fn open(&mut self, folder: &str, rev: &str, card: u64) -> io::Result<Place> {
+        let setting = self.configure(folder)?;
+        if !setting.location.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("the folder {} is gone", setting.location.display()),
+            ));
+        }
+        if !is_git(&setting.location) {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!(
+                    "the folder {} cannot hold a worktree",
+                    setting.location.display()
+                ),
+            ));
+        }
+        let place_root = setting.place_root.as_ref().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!("the folder {folder} has no place root"),
+            )
+        })?;
+        self.remember_card(folder, card)?;
+        fs::create_dir_all(place_root)?;
+        let place = place_root.join(card.to_string());
+        if place.exists() {
+            if is_git(&place) {
+                let head = git(&place, &["rev-parse", "HEAD"])?;
+                let branch = self
+                    .branches
+                    .get(&(folder.to_owned(), card))
+                    .cloned()
+                    .unwrap_or_else(|| setting.branch.clone());
+                return Ok(Place {
+                    root: Location::Local(place),
+                    head,
+                    branch,
+                });
+            }
+            if fs::read_dir(&place)?.next().is_some() {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!(
+                        "the place {} is not empty and is no worktree",
+                        place.display()
+                    ),
+                ));
+            }
+            fs::remove_dir(&place)?;
+        }
+        let rev = if rev.trim().is_empty() {
+            if setting.branch.trim().is_empty() {
+                default_branch(&setting.location)?
+            } else {
+                setting.branch.clone()
+            }
+        } else {
+            rev.to_owned()
+        };
+        let place_text = place.to_string_lossy().into_owned();
+        let fetched = git(&setting.location, &["fetch", "--all", "--prune"]);
+        drop(fetched);
+        git(
+            &setting.location,
+            &["worktree", "add", "--detach", &place_text, &rev],
+        )?;
+        let head = git(&place, &["rev-parse", "HEAD"])?;
+        let branch = branch_at(&setting.location, &rev).unwrap_or_else(|| setting.branch.clone());
+        self.branches
+            .insert((folder.to_owned(), card), branch.clone());
+        Ok(Place {
+            root: Location::Local(place),
+            head,
+            branch,
+        })
+    }
+
+    fn head(&self, folder: &str, card: u64) -> io::Result<Head> {
+        let place = self.place_path(folder, card)?;
+        if !place.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("the card {card} has no place in {folder}"),
+            ));
+        }
+        let sha = git(&place, &["rev-parse", "HEAD"])?;
+        let branch = self
+            .branches
+            .get(&(folder.to_owned(), card))
+            .cloned()
+            .or_else(|| {
+                self.folders
+                    .get(folder)
+                    .map(|setting| setting.branch.clone())
+            })
+            .unwrap_or_default();
+        Ok(Head { sha, branch })
+    }
+
+    fn commit(&mut self, folder: &str, card: u64, message: &str) -> io::Result<Committed> {
+        let place = self.place_path(folder, card)?;
+        if !place.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("the card {card} has no place in {folder}"),
+            ));
+        }
+        git(&place, &["add", "--all"])?;
+        let status = git(&place, &["status", "--porcelain"])?;
+        if status.is_empty() {
+            return Ok(Committed::Nothing);
+        }
+        git(&place, &["commit", "--quiet", "-m", message])?;
+        let sha = git(&place, &["rev-parse", "HEAD"])?;
+        Ok(Committed::Sha(sha))
+    }
+
+    fn push(&mut self, folder: &str, card: u64, branch: &str, sha: &str) -> io::Result<()> {
+        let setting = self.configure(folder)?;
+        if branch.trim().is_empty() || branch == setting.branch {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "a folder's default branch {} is not pushed by a card",
+                    setting.branch
+                ),
+            ));
+        }
+        if branch.starts_with('+') || sha.starts_with('+') || branch.contains("--force") {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "a force push is refused",
+            ));
+        }
+        let place = self.place_path(folder, card)?;
+        if !place.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("the card {card} has no place in {folder}"),
+            ));
+        }
+        git(&place, &["cat-file", "-e", &format!("{sha}^{{commit}}")])?;
+        let remote = setting
+            .remote
+            .clone()
+            .unwrap_or_else(|| setting.location.to_string_lossy().into_owned());
+        let refspec = format!("{sha}:refs/heads/{branch}");
+        git(&place, &["push", &remote, &refspec])?;
+        Ok(())
+    }
+
+    fn merge(&mut self, folder: &str, branch: &str, sha: &str) -> io::Result<Merge> {
+        let setting = self.configure(folder)?;
+        let _ = branch;
+        if !is_git(&setting.location) {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!(
+                    "the folder {} cannot land a merge",
+                    setting.location.display()
+                ),
+            ));
+        }
+        git(
+            &setting.location,
+            &["cat-file", "-e", &format!("{sha}^{{commit}}")],
+        )?;
+        if is_ancestor(&setting.location, sha, "HEAD")? {
+            return Ok(Merge::Already);
+        }
+        if is_ancestor(&setting.location, "HEAD", sha)? {
+            git(&setting.location, &["merge", "--ff-only", sha])?;
+            return Ok(Merge::Done);
+        }
+        let merged = git(&setting.location, &["merge", "--no-edit", sha]);
+        if merged.is_err() {
+            let conflicts = git(
+                &setting.location,
+                &["diff", "--name-only", "--diff-filter=U"],
+            )
+            .unwrap_or_default();
+            let aborted = git(&setting.location, &["merge", "--abort"]);
+            drop(aborted);
+            if !conflicts.is_empty() {
+                return Ok(Merge::Conflict(
+                    conflicts.lines().map(PathBuf::from).collect(),
+                ));
+            }
+            merged?;
+        }
+        Ok(Merge::Done)
+    }
+
+    fn forget(&mut self, folder: &str, card: u64) -> io::Result<()> {
+        let setting = self.configure(folder)?;
+        let Some(place_root) = setting.place_root.as_ref() else {
+            return Ok(());
+        };
+        let place = place_root.join(card.to_string());
+        self.branches.remove(&(folder.to_owned(), card));
+        self.cards
+            .retain(|named, other| *named != card || other != folder);
+        if !place.exists() {
+            return Ok(());
+        }
+        let place_text = place.to_string_lossy().into_owned();
+        let removed = git(
+            &setting.location,
+            &["worktree", "remove", "--force", &place_text],
+        );
+        if removed.is_err() {
+            fs::remove_dir_all(&place)?;
+            let pruned = git(&setting.location, &["worktree", "prune"]);
+            drop(pruned);
+        }
+        Ok(())
+    }
+
+    fn observe(&mut self, folder: &str, after: Cursor) -> io::Result<(Vec<Fact>, Cursor)> {
+        let setting = self.configure(folder)?;
+        if !is_git(&setting.location) {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!(
+                    "the folder {} has no history to observe",
+                    setting.location.display()
+                ),
+            ));
+        }
+        let total: u64 = git(&setting.location, &["rev-list", "--all", "--count"])?
+            .parse()
+            .map_err(|err| {
+                io::Error::new(io::ErrorKind::InvalidData, format!("a git count: {err}"))
+            })?;
+        let new = total.saturating_sub(after);
+        if new == 0 {
+            return Ok((Vec::new(), total));
+        }
+        let limit = new.to_string();
+        let log = git(
+            &setting.location,
+            &["log", "--all", "--max-count", &limit, "--format=%H%x09%s"],
+        )?;
+        let branch = git(&setting.location, &["rev-parse", "--abbrev-ref", "HEAD"])
+            .unwrap_or_else(|_| String::from("HEAD"));
+        let mut facts = Vec::new();
+        for line in log.lines() {
+            let mut parts = line.splitn(2, '\t');
+            let sha = parts.next().unwrap_or("");
+            let message = parts.next().unwrap_or("");
+            if !sha.is_empty() {
+                facts.push(Fact {
+                    sha: sha.to_owned(),
+                    branch: branch.clone(),
+                    message: message.to_owned(),
+                });
+            }
+        }
+        Ok((facts, total))
+    }
+}
+
+/// The output of git in `folder`, or the error git printed.
+fn git(folder: &Path, args: &[&str]) -> io::Result<String> {
+    let out = run(folder, args)?;
+    if !out.status.success() {
+        return Err(io::Error::other(format!(
+            "git {} in {}: {}",
+            args.join(" "),
+            folder.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+fn run(folder: &Path, args: &[&str]) -> io::Result<Output> {
+    Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(args)
+        .output()
+        .map_err(|err| io::Error::new(io::ErrorKind::NotFound, format!("git: {err}")))
+}
+
+fn is_git(folder: &Path) -> bool {
+    run(folder, &["rev-parse", "--is-inside-work-tree"]).is_ok_and(|out| out.status.success())
+}
+
+fn is_ancestor(folder: &Path, older: &str, newer: &str) -> io::Result<bool> {
+    let out = run(folder, &["merge-base", "--is-ancestor", older, newer])?;
+    Ok(out.status.success())
+}
+
+fn default_branch(folder: &Path) -> io::Result<String> {
+    let branch = git(folder, &["symbolic-ref", "--short", "HEAD"])?;
+    if branch.is_empty() {
+        Ok(String::from("main"))
+    } else {
+        Ok(branch)
+    }
+}
+
+fn branch_at(folder: &Path, rev: &str) -> Option<String> {
+    let check = run(
+        folder,
+        &[
+            "show-ref",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{rev}"),
+        ],
+    )
+    .ok()?;
+    if check.status.success() {
+        return Some(rev.to_owned());
+    }
+    let out = run(folder, &["rev-parse", "--abbrev-ref", rev]).ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let branch = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if branch == "HEAD" || branch.is_empty() {
+        None
+    } else {
+        Some(branch)
+    }
+}

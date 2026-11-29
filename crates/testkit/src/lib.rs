@@ -12,4 +12,11 @@
     reason = "testkit is test support and a dev-dependency, never in the shipped binary; its fakes fail loudly (ADR 0016)"
 )]
 
+pub mod folder;
+/// The fake folder seam under its plural name.
+pub mod folders {
+    pub use crate::folder::*;
+}
 pub mod scenario;
+
+pub use folder::{FakeFolder, FakeFolders, FakeForge, FakePlaces, Trouble};

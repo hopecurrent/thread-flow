@@ -23,6 +23,14 @@ pub mod core;
 pub mod doer_sources;
 pub mod doers;
 pub mod drafts;
+/// Folders as resources under the seam's name.
+pub mod folder {
+    pub use crate::resources::{Folder, Merge, MergePolicy, place_root_of};
+}
+/// Folders as resources under their plural name.
+pub mod folders {
+    pub use crate::resources::{Folder, Merge, MergePolicy, place_root_of};
+}
 pub mod fakes;
 pub mod mail;
 pub mod model_table;

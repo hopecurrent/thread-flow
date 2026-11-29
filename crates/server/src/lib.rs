@@ -19,6 +19,11 @@ pub mod args;
 pub mod disk;
 pub mod doers;
 pub mod dump;
+pub mod folder;
+/// The folder adapter under its plural name.
+pub mod folders {
+    pub use crate::folder::*;
+}
 pub mod http;
 pub mod inference;
 pub mod inner;

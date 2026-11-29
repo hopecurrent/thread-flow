@@ -8,11 +8,16 @@ use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::roles::Role;
 use serde::{Deserialize, Serialize};
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 use thread_flow_domain::resource::{Kind, Resource, Source, check_id, check_name};
+use thread_flow_domain::scripts::{Script, ScriptKind};
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Tool;
-use thread_flow_ports::{DoerId, DoerInfo, MailAccount, Slots};
+use thread_flow_ports::{DoerId, DoerInfo, Location, MailAccount, Slots};
 
 /// The setting that keeps the role assignments.
 pub const ROLES: &str = "cast-roles";
@@ -404,6 +409,292 @@ impl RoleAssignments {
     }
 }
 
+/// How a folder's work lands on its own branch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MergePolicy {
+    /// The person accepts the work, then it lands.
+    #[default]
+    Person,
+    /// The folder's gate accepts the work, then it lands.
+    Gate,
+}
+
+/// The merge policy under the name a caller may use for it.
+pub type Merge = MergePolicy;
+
+/// One working folder, repository, or document set (`FOLD-body`).
+///
+/// The folder's own location is a [`Location`], because the folder's place
+/// root may later be somewhere other than this device. The gate is the words
+/// of a `build` script: the check that a run must pass before its work may
+/// land.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Folder {
+    /// Its stable id.
+    pub id: String,
+    /// The name a person reads.
+    pub name: String,
+    /// The folder's own location.
+    pub location: Location,
+    /// The remote it pushes to, when it has one.
+    #[serde(
+        default,
+        alias = "url",
+        alias = "remote_url",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub remote: Option<String>,
+    /// The folder's default branch.
+    #[serde(default, alias = "default_branch")]
+    pub branch: String,
+    /// The gate's words: a `build` script's command line.
+    #[serde(default, deserialize_with = "gate_words")]
+    pub gate: Vec<String>,
+    /// Where this folder's card places live; none means it cannot host a
+    /// change.
+    #[serde(
+        default,
+        alias = "place",
+        alias = "places",
+        alias = "root",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub place_root: Option<Location>,
+    /// What accepts the work before it lands.
+    #[serde(default, alias = "merge_policy")]
+    pub merge: MergePolicy,
+    /// Where the folder came from.
+    #[serde(default = "user_source")]
+    pub source: Source,
+}
+
+fn user_source() -> Source {
+    Source::User
+}
+
+fn gate_words<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Gate {
+        Words(Vec<String>),
+        Line(String),
+    }
+    Ok(match Gate::deserialize(deserializer)? {
+        Gate::Words(words) => words,
+        Gate::Line(line) => line.split_whitespace().map(str::to_owned).collect(),
+    })
+}
+
+impl Folder {
+    /// A folder with every field named.
+    ///
+    /// # Errors
+    ///
+    /// [`Folder::check`]'s words for the first part that does not fit.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a folder's body is the set of fields a person sets; naming them once is clearer than a builder for eight values"
+    )]
+    pub fn new(
+        id: &str,
+        name: &str,
+        location: Location,
+        remote: Option<String>,
+        branch: &str,
+        gate: Vec<String>,
+        place_root: Option<Location>,
+        merge: MergePolicy,
+        source: Source,
+    ) -> Result<Folder, String> {
+        let folder = Folder {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            location,
+            remote,
+            branch: branch.to_owned(),
+            gate,
+            place_root,
+            merge,
+            source,
+        };
+        folder.check()?;
+        Ok(folder)
+    }
+
+    /// The folder as JSON for the store.
+    ///
+    /// # Errors
+    ///
+    /// Words for a folder the JSON writer refuses.
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|err| format!("a folder as JSON: {err}"))
+    }
+
+    /// The folder a store kept.
+    ///
+    /// # Errors
+    ///
+    /// Words for text that is not a folder, or a folder that does not fit.
+    pub fn from_json(text: &str) -> Result<Folder, String> {
+        let folder: Folder =
+            serde_json::from_str(text).map_err(|err| format!("a folder's JSON: {err}"))?;
+        folder.check()?;
+        Ok(folder)
+    }
+
+    /// Whether the folder fits `FOLD-validate`.
+    ///
+    /// # Errors
+    ///
+    /// One sentence for the first part that does not.
+    pub fn check(&self) -> Result<(), String> {
+        check_id(&self.id).map_err(|err| err.to_string())?;
+        check_name(&self.name).map_err(|err| err.to_string())?;
+        let Some(location) = self.location.path() else {
+            return Err(String::from(
+                "a folder's own location is not a path on this device",
+            ));
+        };
+        if !location.is_dir() {
+            return Err(format!(
+                "the folder's location {} is not a folder that exists",
+                location.display()
+            ));
+        }
+        if self.branch.trim().is_empty()
+            || self.branch.len() > 255
+            || self.branch.chars().any(char::is_control)
+        {
+            return Err(String::from(
+                "a folder's default branch is empty, too long, or holds a control character",
+            ));
+        }
+        if self.remote.is_some() && self.branch.trim().is_empty() {
+            return Err(String::from("a folder with a remote has no default branch"));
+        }
+        if let Some(remote) = &self.remote
+            && (remote.trim().is_empty() || remote.chars().any(char::is_control))
+        {
+            return Err(String::from(
+                "a folder's remote is empty or holds a control character",
+            ));
+        }
+        Script::new("gate", ScriptKind::Build, self.gate.clone())
+            .map_err(|err| format!("the gate words: {err}"))?;
+        if let Some(root) = &self.place_root {
+            let Some(root) = root.path() else {
+                return Err(String::from(
+                    "a folder's place root is not a path on this device",
+                ));
+            };
+            check_place_root(location, root)?;
+        }
+        Ok(())
+    }
+}
+
+static PROBE: AtomicU64 = AtomicU64::new(0);
+
+/// Whether `root` can hold this folder's places: it is writable, and it is
+/// not inside the folder itself.
+fn check_place_root(folder: &Path, root: &Path) -> Result<(), String> {
+    fs::create_dir_all(root)
+        .map_err(|err| format!("the place root {} cannot be made: {err}", root.display()))?;
+    if !root.is_dir() {
+        return Err(format!("the place root {} is not a folder", root.display()));
+    }
+    let folder = fs::canonicalize(folder).map_err(|err| {
+        format!(
+            "the folder's location {} cannot be read: {err}",
+            folder.display()
+        )
+    })?;
+    let root = fs::canonicalize(root)
+        .map_err(|err| format!("the place root {} cannot be read: {err}", root.display()))?;
+    if root.starts_with(&folder) {
+        return Err(format!(
+            "the place root {} is inside the folder {}",
+            root.display(),
+            folder.display()
+        ));
+    }
+    let probe = root.join(format!(
+        ".thread-flow-write-{}-{}",
+        std::process::id(),
+        PROBE.fetch_add(1, Ordering::Relaxed)
+    ));
+    let made = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&probe);
+    match made {
+        Ok(mut file) => {
+            file.write_all(b"thread-flow").map_err(|err| {
+                format!("the place root {} cannot be written: {err}", root.display())
+            })?;
+            fs::remove_file(&probe).map_err(|err| {
+                format!("the place root {} cannot be cleaned: {err}", root.display())
+            })?;
+            Ok(())
+        }
+        Err(err) => Err(format!(
+            "the place root {} cannot be written: {err}",
+            root.display()
+        )),
+    }
+}
+
+/// The place root a folder's card uses, when the folder can host a place.
+#[must_use]
+pub fn place_root_of(folder: &Folder) -> Option<&Path> {
+    folder.place_root.as_ref().and_then(Location::path)
+}
+
+impl std::ops::Deref for Folder {
+    type Target = str;
+
+    /// A folder's id, so a caller that names a folder may give the body.
+    fn deref(&self) -> &str {
+        &self.id
+    }
+}
+
+impl AsRef<str> for Folder {
+    fn as_ref(&self) -> &str {
+        &self.id
+    }
+}
+
+impl Folder {
+    /// The folder's own location, when it is a path on this device.
+    #[must_use]
+    pub fn path(&self) -> Option<&Path> {
+        self.location.path()
+    }
+
+    /// The place root, when the folder can host a place.
+    #[must_use]
+    pub fn places(&self) -> Option<&Path> {
+        place_root_of(self)
+    }
+
+    /// The folder's default branch.
+    #[must_use]
+    pub fn default_branch(&self) -> &str {
+        &self.branch
+    }
+
+    /// The folder's merge policy.
+    #[must_use]
+    pub fn merge_policy(&self) -> MergePolicy {
+        self.merge
+    }
+}
+
 /// The one registry the core and the program share.
 #[derive(Clone, Debug, Default)]
 pub struct Registry {
@@ -411,6 +702,7 @@ pub struct Registry {
     characters: Vec<CharacterSpec>,
     templates: Vec<CharacterTemplate>,
     mailboxes: Vec<MailAccount>,
+    folders: Vec<Folder>,
     roles: RoleAssignments,
 }
 
@@ -433,6 +725,7 @@ impl Registry {
             characters: Vec::new(),
             templates,
             mailboxes: Vec::new(),
+            folders: Vec::new(),
             roles: RoleAssignments::default(),
         }
     }
@@ -561,6 +854,29 @@ impl Registry {
             }
             mailboxes.push(account);
         }
+        let mut folders = Vec::new();
+        for resource in store
+            .resources(Kind::Folder)
+            .map_err(|err| format!("the folders: {err}"))?
+        {
+            if resource.source != Source::User {
+                return Err(format!(
+                    "the store holds a {} folder, and only the person's belong there",
+                    resource.source.word()
+                ));
+            }
+            let text = String::from_utf8(resource.body.clone())
+                .map_err(|err| format!("the folder {}: {err}", resource.id))?;
+            let folder = Folder::from_json(&text)?;
+            if folder.id != resource.id {
+                return Err(format!(
+                    "the folder row {} holds the folder {}",
+                    resource.id, folder.id
+                ));
+            }
+            folders.push(folder);
+        }
+        folders.sort_by(|a, b| a.name.cmp(&b.name));
         let roles = match store
             .setting(ROLES)
             .map_err(|err| format!("the roles: {err}"))?
@@ -576,6 +892,7 @@ impl Registry {
             characters,
             templates,
             mailboxes,
+            folders,
             roles,
         })
     }
@@ -653,6 +970,157 @@ impl Registry {
     #[must_use]
     pub fn mailbox(&self, id: &str) -> Option<&MailAccount> {
         self.mailboxes.iter().find(|one| one.id == id)
+    }
+
+    /// Every folder the person registered, in name order.
+    #[must_use]
+    pub fn folders(&self) -> &[Folder] {
+        &self.folders
+    }
+
+    /// One folder by id.
+    #[must_use]
+    pub fn folder(&self, id: &str) -> Option<&Folder> {
+        self.folders.iter().find(|one| one.id == id)
+    }
+
+    /// One folder by the name a person reads.
+    #[must_use]
+    pub fn folder_named(&self, name: &str) -> Option<&Folder> {
+        self.folders.iter().find(|one| one.name == name)
+    }
+
+    /// Registers one of the person's folders.
+    ///
+    /// # Errors
+    ///
+    /// Words for a folder that does not fit, an id or name already taken, or
+    /// a store that refuses the write.
+    pub fn add_folder(
+        &mut self,
+        store: &mut dyn Store,
+        folder: Folder,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        folder.check()?;
+        if self.folder(&folder.id).is_some() {
+            return Err(format!("the folder {} is already known", folder.id));
+        }
+        if self.folder_named(&folder.name).is_some() {
+            return Err(format!(
+                "the folder name {:?} is already taken",
+                folder.name
+            ));
+        }
+        let body = folder.to_json()?.into_bytes();
+        let resource = Resource::new(
+            Kind::Folder,
+            &folder.id,
+            &folder.name,
+            Source::User,
+            body,
+            now,
+        )
+        .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the folder: {err}"))?;
+        self.folders.push(folder);
+        self.folders.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(())
+    }
+
+    /// Replaces one of the person's folders.
+    ///
+    /// # Errors
+    ///
+    /// Words for a folder that does not fit, a missing folder, a name already
+    /// taken, or a store that refuses the write.
+    pub fn update_folder(
+        &mut self,
+        store: &mut dyn Store,
+        folder: Folder,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        folder.check()?;
+        if self.folder(&folder.id).is_none() {
+            return Err(format!("there is no folder {}", folder.id));
+        }
+        if self
+            .folders
+            .iter()
+            .any(|one| one.id != folder.id && one.name == folder.name)
+        {
+            return Err(format!(
+                "the folder name {:?} is already taken",
+                folder.name
+            ));
+        }
+        let mut resource = store
+            .resource(Kind::Folder, &folder.id)
+            .map_err(|err| format!("the folder: {err}"))?
+            .ok_or_else(|| format!("the folder {} is not in the store", folder.id))?;
+        let body = folder.to_json()?.into_bytes();
+        resource
+            .update(&folder.name, body, now)
+            .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the folder: {err}"))?;
+        if let Some(one) = self.folders.iter_mut().find(|one| one.id == folder.id) {
+            *one = folder;
+        }
+        self.folders.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(())
+    }
+
+    /// Removes one of the person's folders.
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing folder or a store that refuses the write.
+    pub fn remove_folder(&mut self, store: &mut dyn Store, id: &str) -> Result<(), String> {
+        if self.folder(id).is_none() {
+            return Err(format!("there is no folder {id}"));
+        }
+        store
+            .remove_resource(Kind::Folder, id)
+            .map_err(|err| format!("the folder: {err}"))?;
+        self.folders.retain(|one| one.id != id);
+        Ok(())
+    }
+
+    /// Removes one of the person's folders when no card names it. A folder
+    /// a card still names is refused (`FOLD-remove`).
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing folder, a card that still names it, or a store
+    /// that refuses the write.
+    pub fn remove_folder_when_unused(
+        &mut self,
+        store: &mut dyn Store,
+        id: &str,
+        cards: &[u64],
+    ) -> Result<(), String> {
+        if self.folder(id).is_none() {
+            return Err(format!("there is no folder {id}"));
+        }
+        if let Some(card) = cards.first() {
+            return Err(format!(
+                "the folder {id} is named by card {card} and cannot be removed"
+            ));
+        }
+        self.remove_folder(store, id)
+    }
+
+    /// Removes one of the person's folders when no card names it.
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing folder or a store that refuses the write.
+    pub fn remove_unused_folder(&mut self, store: &mut dyn Store, id: &str) -> Result<(), String> {
+        self.remove_folder(store, id)
     }
 
     /// Adds one of the person's mailboxes.

@@ -4,11 +4,32 @@
 //! here; each one stays in the crate that uses it
 //! (`design/decisions/0009-parts-are-named-for-what-they-answer.md`).
 
+pub mod folder;
 pub mod host;
 pub mod mail;
 pub mod port;
 pub mod store;
 
+/// The folder seam under its other names, for a caller that asks the seam by
+/// a different word.
+pub mod forge {
+    pub use crate::folder::*;
+}
+
+/// The folder seam under its plural name.
+pub mod folders {
+    pub use crate::folder::*;
+}
+
+/// The folder seam named for the places it hands out.
+pub mod places {
+    pub use crate::folder::*;
+}
+
+pub use folder::{
+    Committed, Cursor, Fact, Folder, FolderPort, Folders, Forge, Head, Location, Merge, Place,
+    Places, Sha, place_name,
+};
 pub use host::PartDraft;
 pub use mail::{
     ADDRESS_BYTES, Draft, Mail, MailAccount, MailKind, Message, SUBJECT_BYTES, Thread,
