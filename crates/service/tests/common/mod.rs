@@ -15,6 +15,7 @@ use std::fmt::Debug;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 use thread_flow_domain::commitment::{Move, Party, Terms, What};
@@ -55,14 +56,18 @@ pub fn at() -> SystemTime {
 /// A folder of a test's own, removed when the value is dropped.
 pub struct Scratch(PathBuf);
 
+/// The number of the next scratch folder, so two tests never share one.
+static NEXT_SCRATCH: AtomicU64 = AtomicU64::new(0);
+
 impl Scratch {
     /// A new, empty folder whose name holds `test`.
     pub fn new(test: &str) -> Scratch {
         let nanos = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |since| since.subsec_nanos());
+        let seq = NEXT_SCRATCH.fetch_add(1, Ordering::Relaxed);
         let root = std::env::temp_dir().join(format!(
-            "thread-flow-service-{test}-{}-{nanos}",
+            "thread-flow-service-{test}-{}-{nanos}-{seq}",
             std::process::id()
         ));
         fs::create_dir_all(&root).expect("the scratch folder");

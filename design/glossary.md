@@ -16,8 +16,8 @@ the code gets a different word.
 | email adapter | the channel adapter for IMAP and SMTP, with maildir for tests. |
 | workspace | the container of a body of work: its tasks, practices, resources, sessions, policy, and artifacts. Many people may share one. Isolation is between workspaces. |
 | workspace registry | the record of workspaces: each workspace's id, name, people, and limits. |
-| practice | a shareable way of working: a goal, roles, routines, policy, required resources, and character templates. A collection or sequence of routines, generalised so it transfers to another workspace. |
-| routine | a reusable sequence inside a practice: outcomes, approvals, escalations, and handoffs. |
+| practice | a shareable way of working: a goal, roles, routines, policy, required resources, and character templates. A collection or sequence of routines, generalised so it transfers to another workspace. Its requirements are `PRAC-model`, `PRAC-import`, and `PRAC-expand` in `specs/09-practice.md`. |
+| routine | a reusable sequence inside a practice: outcomes, approvals, escalations, and handoffs. Its requirements are `PRAC-routine`, `PRAC-step`, and `PRAC-expand` in `specs/09-practice.md`. |
 | person | the one human whose work a workspace keeps. A person may belong to many workspaces. |
 | resource | a provider profile, character, mailbox, folder, knowledge base, or budget stored as a record: one kind, one id, one name, one source. |
 | resource registry | persistence's resources, and the server's and service's one shared view of them. |

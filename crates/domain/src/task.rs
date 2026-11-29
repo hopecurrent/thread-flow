@@ -4,6 +4,7 @@
 //! from whoever does it.
 
 use crate::commitment::{Commitment, Move, NotAllowed, NotDraft, Party, State, Terms, What};
+use crate::practice::PracticeRef;
 use crate::scripts::Scripts;
 use crate::usage::Usage;
 
@@ -103,6 +104,7 @@ pub struct Task {
     scripts: Scripts,
     brief: String,
     needs: Vec<String>,
+    practice: Option<PracticeRef>,
 }
 
 impl Task {
@@ -128,6 +130,7 @@ impl Task {
             scripts: Scripts::default(),
             brief: String::new(),
             needs: Vec::new(),
+            practice: None,
         }
     }
 
@@ -327,6 +330,17 @@ impl Task {
     /// Puts `needs` in place of the needs it had.
     pub fn set_needs(&mut self, needs: Needs) {
         self.needs = needs.0;
+    }
+
+    /// The practice and routine version that made it, when one did.
+    #[must_use]
+    pub fn practice(&self) -> Option<&PracticeRef> {
+        self.practice.as_ref()
+    }
+
+    /// Records the practice and routine version that made it.
+    pub fn set_practice(&mut self, practice: PracticeRef) {
+        self.practice = Some(practice);
     }
 
     /// Its doer leaves it: it has no doer from now on, and a

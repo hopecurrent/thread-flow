@@ -52,7 +52,11 @@ pub const SHAPE: u32 = MIGRATIONS.len() as u32;
 /// Shape 6 indexes the resources by kind. A knowledge base is a resource kind
 /// beside the folders it covers, and listing one kind must not walk every
 /// record as bases and folders grow.
-pub const MIGRATIONS: [&str; 6] = [
+///
+/// Shape 7 adds the practices table: a practice's workspace, id, name, version,
+/// source, and JSON body, with the two times. A practice carries definitions,
+/// not data, so the table has no task, session, artifact, or entry column.
+pub const MIGRATIONS: [&str; 7] = [
     "CREATE TABLE IF NOT EXISTS entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kind TEXT NOT NULL, writer TEXT, at_s INTEGER NOT NULL, at_n INTEGER NOT NULL,
@@ -66,6 +70,11 @@ pub const MIGRATIONS: [&str; 6] = [
         body BLOB NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
         PRIMARY KEY (kind, id), UNIQUE (kind, name))",
     "CREATE INDEX IF NOT EXISTS resources_kind ON resources (kind)",
+    "CREATE TABLE IF NOT EXISTS practices (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL,
+        version INTEGER NOT NULL, source TEXT NOT NULL, body BLOB NOT NULL,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        PRIMARY KEY (workspace, id), UNIQUE (workspace, name))",
 ];
 
 /// The first copy a migration keeps of the store at `path` while it holds

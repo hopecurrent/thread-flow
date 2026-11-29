@@ -20,3 +20,9 @@ CREATE TABLE IF NOT EXISTS resources (
         PRIMARY KEY (kind, id), UNIQUE (kind, name))
 ;
 CREATE INDEX IF NOT EXISTS resources_kind ON resources (kind)
+;
+CREATE TABLE IF NOT EXISTS practices (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL,
+        version INTEGER NOT NULL, source TEXT NOT NULL, body BLOB NOT NULL,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        PRIMARY KEY (workspace, id), UNIQUE (workspace, name))

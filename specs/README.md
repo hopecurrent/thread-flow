@@ -35,6 +35,7 @@ requirements, and every question for the owner, go in a report.
 | [05-inference.md](05-inference.md) | the part that calls a model host: the call, the turn, the reason a call failed, and the profile of a host | `INF-` |
 | [06-resources.md](06-resources.md) | resources, provider profiles, character templates and specs, the cast, roles, and the Settings screen | `RES-`, `PROV-`, `CHAR-`, `CAST-`, `SET-`, `BOOT-` |
 | [07-channels.md](07-channels.md) | email as the first channel: mailbox accounts, the mail port, normalized threads and messages, and the Inbox | `MAIL-` |
+| [09-practice.md](09-practice.md) | a practice and its routines: the model, the expansion into cards, import, clone, and the shipped forge | `PRAC-` |
 | [10-knowledge.md](10-knowledge.md) | knowledge bases: an indexed, rebuildable reading surface over one or more folders | `KB-` |
 
 ## Where this departs from the org's rules

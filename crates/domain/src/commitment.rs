@@ -176,7 +176,8 @@ impl fmt::Display for NotAllowed {
 impl Error for NotAllowed {}
 
 /// What is promised: text of 1 to [`WHAT_MAX_BYTES`] bytes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct What(String);
 
 /// Why a text cannot be a [`What`].
@@ -208,6 +209,20 @@ impl What {
     }
 }
 
+impl TryFrom<String> for What {
+    type Error = BadWhat;
+
+    fn try_from(text: String) -> Result<What, BadWhat> {
+        What::new(&text)
+    }
+}
+
+impl From<What> for String {
+    fn from(what: What) -> String {
+        what.0
+    }
+}
+
 impl fmt::Display for BadWhat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -225,7 +240,7 @@ impl fmt::Display for BadWhat {
 impl Error for BadWhat {}
 
 /// A commitment's terms: what, and by when.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Terms {
     /// What is promised.
     pub what: What,

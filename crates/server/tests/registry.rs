@@ -44,7 +44,7 @@ fn the_builtin_templates_load_and_pass_their_checks() {
             .iter()
             .map(|one| one.id.as_str())
             .collect::<Vec<_>>(),
-        vec!["assistant", "coder"]
+        vec!["assistant", "auditor", "coder"]
     );
     assert!(templates.iter().all(|one| one.version == 1));
     assert!(

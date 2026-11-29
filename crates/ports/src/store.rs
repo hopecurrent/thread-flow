@@ -5,6 +5,7 @@
 use std::io;
 
 use thread_flow_domain::entry::Entry;
+use thread_flow_domain::practice::Practice;
 use thread_flow_domain::resource::{Kind, Resource};
 
 /// Where entries are kept. A store only ever adds; it checks nothing about
@@ -52,6 +53,28 @@ pub trait Store {
     /// Removes one resource by kind and id. A store that keeps no resource
     /// keeps this default.
     fn remove_resource(&mut self, _kind: Kind, _id: &str) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// Keeps `practice` in its workspace. A store without practices keeps
+    /// nothing and returns no practice.
+    fn keep_practice(&mut self, _practice: &Practice) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// The practice of this id in this workspace, when the store has one.
+    fn practice(&self, _workspace: &str, _id: &str) -> io::Result<Option<Practice>> {
+        Ok(None)
+    }
+
+    /// Every practice in this workspace, in the order of their names.
+    fn practices(&self, _workspace: &str) -> io::Result<Vec<Practice>> {
+        Ok(Vec::new())
+    }
+
+    /// Removes the practice of this id in this workspace. A store without
+    /// the practice removes nothing.
+    fn remove_practice(&mut self, _workspace: &str, _id: &str) -> io::Result<()> {
         Ok(())
     }
 }
