@@ -148,7 +148,7 @@ pub fn release(args: &[String]) -> Result<(), Failed> {
             "the tree is not clean; commit or stash first",
         )));
     }
-    crate::check::check()?;
+    crate::check::check(&[])?;
     let (_, day) =
         run::capture(&["date", "-u", "+%Y-%m-%d"]).map_err(|err| refuse(format!("date: {err}")))?;
     if let Some(changelog) = &changelog {

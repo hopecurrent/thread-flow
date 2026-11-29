@@ -126,5 +126,5 @@ $ cargo xtask migrate --plan --data /d/one --data /d/two
 [exit 0]
 
 $ cargo xtask fly
-usage: cargo xtask build|test|lint|check|live|app|migrate|keep-dump|keep-tape|release ...
+usage: cargo xtask build|test|lint|check [--fast]|live|app|migrate|keep-dump|keep-tape|release ...
 [exit 2]

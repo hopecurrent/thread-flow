@@ -12,13 +12,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Runs the full check.
-pub fn check() -> Result<(), Failed> {
+/// Runs the check. `--fast` runs lint and tests and skips the coverage report
+/// and the mutation check: the per-branch loop. The full check runs once on
+/// the integration branch.
+pub fn check(args: &[String]) -> Result<(), Failed> {
+    let fast = args.iter().any(|arg| arg == "--fast");
     let facts = facts();
     let scratch = scratch();
     let mut state = State {
         facts,
         scratch,
+        fast,
         cases: Vec::new(),
         passed: 0,
         failed: 0,
@@ -36,6 +40,7 @@ pub fn check() -> Result<(), Failed> {
 struct State {
     facts: Facts,
     scratch: PathBuf,
+    fast: bool,
     cases: Vec<Case>,
     passed: u64,
     failed: u64,
@@ -61,6 +66,13 @@ impl State {
                 self.passed, self.failed
             ));
             return Err(Failed::new("", 1));
+        }
+        if self.fast {
+            self.record(&format!(
+                "passed: {} tests; --fast: coverage and mutation skipped",
+                self.passed
+            ));
+            return Ok(());
         }
         self.coverage();
         if !self.mutation() {

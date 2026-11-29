@@ -19,8 +19,7 @@ mod run;
 use std::process::ExitCode;
 
 /// The usage printed when no command is named.
-const USAGE: &str =
-    "usage: cargo xtask build|test|lint|check|live|app|migrate|keep-dump|keep-tape|release ...";
+const USAGE: &str = "usage: cargo xtask build|test|lint|check [--fast]|live|app|migrate|keep-dump|keep-tape|release ...";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -28,7 +27,7 @@ fn main() -> ExitCode {
         Some("build") => build::build(&args[1..]),
         Some("test") => build::test(&args[1..]),
         Some("lint") => lint::lint(&args[1..]),
-        Some("check") => check::check(),
+        Some("check") => check::check(&args[1..]),
         Some("live") => live::live(&args[1..]),
         Some("app") => live::app(&args[1..]),
         Some("keep-dump") => keep::keep(&args[1..]),
