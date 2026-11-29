@@ -1,4 +1,4 @@
-# The specification of thread-flow's tasks
+# The specification of thread-flow's domain
 
 **Reader.** Anyone who builds or tests a component of thread-flow that reads or changes tasks,
 with no earlier knowledge of thread-flow. After reading, they can write such a component, or
@@ -24,7 +24,7 @@ thread-flow stores no task as such. It stores every change in the order made, an
 records its writer and its time. Before a component answers a question about tasks, and before it checks a
 new change, it builds the tasks from every stored change. This doc states the rules
 that every component of thread-flow keeps when it reads or makes such a change. A component,
-such as the [command-line program](02-cli.md), has its own specification.
+such as the [cli](02-cli.md), has its own specification.
 
 The stored changes, and nothing else, are the record: thread-flow works
 out a task's level, its readiness, and its place in the order, and never stores them.
@@ -65,7 +65,7 @@ That costs a rebuild of every task for each answer and each check.
 | evidence | a pointer a person can open: a file at a revision and lines, a requirement or decision id present in a folder, or a command and the digest of its output |
 | entry | one change, which records its writer and its time |
 | writer | who made an entry: the person, or a character by name |
-| store | what keeps every entry, in order |
+| persistence | what keeps every entry, in order |
 | graph | the tasks and their links, as the entries build them |
 
 ## 2. Requirements
@@ -75,30 +75,30 @@ changes tasks.
 
 ### 2.1 How the changes make the tasks
 
-*Informative.* The store holds entries and no task. This section says how thread-flow gets
+*Informative.* Persistence holds entries and no task. This section says how thread-flow gets
 the tasks from the entries, which the field calls event sourcing. The sections after it give
 the rules that each kind of change follows.
 
-**`TASK-replay`.** thread-flow MUST work the tasks out from the store's entries by these
+**`TASK-replay`.** thread-flow MUST work the tasks out from persistence's entries by these
 steps, and in no other way.
 
 1. Start with no task and no link.
-2. Take the store's entries in the order the store keeps them.
+2. Take persistence's entries in the order it keeps them.
 3. Apply each entry's change to the tasks and links so far. `TASK-entry` says what each kind
    of change does, and `TASK-holds` says what a task then holds.
-4. Stop at an entry whose change `TASK-applies` refuses, treat the store as broken, and go
+4. Stop at an entry whose change `TASK-applies` refuses, treat persistence as broken, and go
    no further.
 
 The tasks and links that stand after the last entry MUST be thread-flow's tasks; this doc
-calls them the graph. A store with no entry MUST give a graph with no task.
+calls them the graph. Persistence with no entry MUST give a graph with no task.
 
 **`TASK-when`.** thread-flow MUST build the graph, as `TASK-replay` says, at two moments:
 before it answers a question about tasks, and before it checks a change under `TASK-refused`.
-It MUST build from every entry the store holds at that moment. It MUST NOT answer or check
+It MUST build from every entry persistence holds at that moment. It MUST NOT answer or check
 from a graph that it built for an earlier answer or an earlier check.
 
 *Informative.* A component that runs once for one answer or one change, such as the
-command-line program, builds the graph once in each run. A component that keeps running
+cli, builds the graph once in each run. A component that keeps running
 builds the graph again for each answer and each check.
 
 **`TASK-entry`.** thread-flow MUST make every change to the tasks as one entry. An entry MUST
@@ -188,7 +188,7 @@ name. thread-flow MUST refuse a scripts change that breaks any of these, and kee
 
 A task's links MUST be the links that changes of the kind link added, and no other.
 
-*Informative.* An example, with a store that holds three entries.
+*Informative.* An example, with persistence holding three entries.
 
 | the entry | its change | task 0 after it |
 |---|---|---|
@@ -196,7 +196,7 @@ A task's links MUST be the links that changes of the kind link added, and no oth
 | 1 | move, where the doer promises | state `promised` |
 | 2 | report done, with the result `the help has 46 lines` | state `reported-done`, result `the help has 46 lines` |
 
-The store holds those three entries and no task. Reading task 0 means applying the three in
+Persistence holds those three entries and no task. Reading task 0 means applying the three in
 order, which gives a task that `haiku` reported done.
 
 **`TASK-applies`.** thread-flow MUST refuse a change, and change nothing, for the first of these
@@ -320,22 +320,22 @@ smaller. Between equals, the task
 with the larger count of `TASK-waiting` comes first. Between equals again, the lower number
 comes first.
 
-### 2.6 The store
+### 2.6 Persistence
 
 **`TASK-refused`.** thread-flow MUST check a change against the graph before it adds the entry,
 and MUST NOT add an entry for a change that `TASK-applies` refuses.
 
-**`TASK-store`.** The store MUST only add entries, MUST keep them in the order added, and MUST
-give each back equal to the entry a writer added. When the store cannot keep an entry, it MUST
-refuse the whole entry and stay unchanged. A store MUST keep an entry's time to the
+**`TASK-store`.** Persistence MUST only add entries, MUST keep them in the order added, and MUST
+give each back equal to the entry a writer added. When persistence cannot keep an entry, it MUST
+refuse the whole entry and stay unchanged. Persistence MUST keep an entry's time to the
 nanosecond.
 
-**`TASK-store-shape`.** A store MUST record the shape of what it holds. When a store opens, it
-MUST bring an older shape forward by running each migration after that shape in order, MUST keep
-every entry it already holds, and MUST refuse a shape newer than the program knows.
+**`TASK-store-shape`.** Persistence MUST record the shape of what it holds. When persistence
+opens, it MUST bring an older shape forward by running each migration after that shape in order,
+MUST keep every entry it already holds, and MUST refuse a shape newer than this build knows.
 
-*Informative.* The store's file format belongs to the store's own
-specification. The store in a file cannot keep a time before 1970, or a number over
+*Informative.* Persistence's file format belongs to persistence's own
+specification. Persistence in a file cannot keep a time before 1970, or a number over
 9,223,372,036,854,775,807, and refuses an entry that holds one. A migration is one step from one
 shape to the next. A new shape adds one step to the end of the list, and an old step never
 changes.
@@ -352,7 +352,7 @@ writer goes through `TASK-refused`. They do not protect these.
   to the writer of its entry.
 - **Two writers at the same moment.** `TASK-refused` checks a change against the graph, and
   then adds the entry. None of the requirements asks for a lock across those steps, so two
-  writers at one moment can both pass the check, and the second entry then breaks the store
+  writers at one moment can both pass the check, and the second entry then breaks persistence
   under `TASK-replay`.
 - **The mark.** thread-flow records who judges a result, and nothing here holds a move to it.
 
@@ -362,8 +362,8 @@ writer goes through `TASK-refused`. They do not protect these.
 table in `TASK-moves`, each reason of `TASK-links-refused`, and each kind of change in
 `TASK-entry`. Each test's name or its doc comment MUST hold the id it covers.
 
-**`TASK-tests-every-store`.** One set of tests for `TASK-store` MUST run against every store:
-the one in memory, and the one in a file.
+**`TASK-tests-every-store`.** One set of tests for `TASK-store` MUST run against every persistence
+implementation: the one in memory, and the one in a file.
 
 **`TASK-tests-mutation`.** The repo's full run, `cargo xtask check`, MUST pass. It includes a mutation
 test: a tool changes each line of the code in turn, and at least one test MUST fail for each
