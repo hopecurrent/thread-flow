@@ -1,5 +1,5 @@
 ---
-source: crates/core/tests/baselines.rs
+source: crates/service/tests/baselines.rs
 expression: turns
 ---
 [
@@ -565,6 +565,7 @@ expression: turns
             {
               "kind": "yes-to-action",
               "card": 0,
+              "rule": "ATTN-action",
               "what": "Tidy the shopping notes",
               "ask": "6",
               "tool": "tell",
@@ -969,6 +970,7 @@ expression: turns
             {
               "kind": "yes-to-work",
               "card": 0,
+              "rule": "ATTN-accept",
               "what": "Tidy the shopping notes",
               "unblocks": 0,
               "group": 0

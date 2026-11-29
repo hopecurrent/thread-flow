@@ -8,15 +8,15 @@ place is a real location, not a cache and not a virtual path. The port is
 `thread_flow_ports::Folder`; the git adapter is in `thread_flow_server::folder`; the fake is in
 `thread_flow_testkit::folder`.
 
-The requirements are `FOLD-kind`, `FOLD-body`, `FOLD-validate`, `FOLD-place`, `FOLD-calls`,
-`FOLD-one-card`, `FOLD-write`, `FOLD-remove`, and `FOLD-gone` in
+The requirements are `FOLD-kind`, `FOLD-body`, `FOLD-patience`, `FOLD-validate`, `FOLD-place`,
+`FOLD-calls`, `FOLD-one-card`, `FOLD-write`, `FOLD-remove`, and `FOLD-gone` in
 [`specs/06-resources.md`](../../specs/06-resources.md).
 
 ## The two sides
 
 | side | what it knows |
 |---|---|
-| `service` | the folder is a resource; its body says its location, branch, gate, place root, merge policy, and source; it depends on `ports`, never on git |
+| `service` | the folder is a resource; its body says its location, branch, gate, place root, merge policy, patience, and source; it depends on `ports`, never on git |
 | `ports` | the seven calls and their answers: `Place`, `Head`, `Committed`, `Merge`, `Fact`, `Cursor`, and `Location` |
 | `server` | the git adapter: `worktree add`, staging and commit, push without force, a merge that answers `Already`, `forget`, and `observe` |
 | `testkit` | the fake, with one trouble class for each refusal |

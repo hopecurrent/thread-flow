@@ -25,6 +25,7 @@
 
 pub mod local;
 pub mod locate;
+pub mod notify;
 pub mod waiting;
 
 use std::collections::HashMap;
@@ -183,7 +184,7 @@ pub fn run() -> ExitCode {
         if tracing::subscriber::set_global_default(lines).is_err() {
             tracing::debug!("the log was set up already");
         }
-        let door = run::open(&options, &file)?;
+        let door = run::open_with(&options, &file, Box::new(crate::notify::ShellNotify::new()))?;
         let dumps = if dumping_on(std::env::var("THREAD_FLOW_DUMP").ok().as_deref()) {
             Some(Dumps::open(&options.data).map_err(|err| format!("the dumps' folder: {err}"))?)
         } else {

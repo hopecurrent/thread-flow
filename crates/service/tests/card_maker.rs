@@ -1658,6 +1658,7 @@ fn a_session_the_device_will_not_write_tells_the_person() {
         doers: Vec::new(),
         probe: Box::new(thread_flow_service::fakes::FakeProbe::new()),
         mail: Box::new(thread_flow_service::fakes::FakeMail::new()),
+        notify: Box::new(thread_flow_service::fakes::FakeNotify::new()),
     };
     let mut core = Core::new(ports, common::settings());
     core.handle(Event::Host(ready()));

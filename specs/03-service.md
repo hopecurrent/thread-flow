@@ -223,9 +223,9 @@ and the explainer. It never disposes: it writes no entry, artifact, or assignmen
 [`thread_flow_domain::derived::by_priority`], counted from 0, with the card first in that order
 first. The rows MUST follow that order. A model answer MUST NOT reorder, filter, or add a row.
 
-**`DEAL-rules`.** Each row MUST name the rule that put it there: `ATTN-answer`, `ATTN-accept`,
-`ATTN-counter`, `ATTN-wait-expired`, or `ATTN-blocked`. A card that needs nothing from the person
-MUST NOT carry a move, and MAY be left out of the advice.
+**`DEAL-rules`.** Each row MUST name the rule that put it there: one of the `ATTN-*` ids in
+section 2.10. A card that needs nothing from the person MUST NOT carry a move, and MAY be left out
+of the advice.
 
 **`DEAL-moves`.** A row MUST offer either no move or one `Action` from
 [`thread_flow_core::cards::actions`] for that card and the person. The core MUST drop a row whose
@@ -342,6 +342,60 @@ that cursor and apply no duplicate.
 
 **`OUT-view`.** A card's view MUST show the last outside event it saw, whether the core applied
 it, and the reason when it ignored it.
+
+### 2.10 The attention set and the notice
+
+Attention is what wants the person now. It is derived from states, never from a model, and each
+entry names the rule that put it there.
+
+**`ATTN-derived`.** The attention set MUST be a pure function of the entries, the assignment
+ledger, the clock, and the repository's patience. It MUST NOT depend on the order in which the
+same entries are read, on a model, or on a value the core stores beside the entries.
+
+**`ATTN-rules`.** Each entry MUST name one of these rule ids, and the rule MUST name the state
+that produced it.
+
+| rule | the state that produces it |
+|---|---|
+| `ATTN-answer` | a card whose doer is the person, at `requested` or `promised` (`needs::need`, `Need::Answer`) |
+| `ATTN-accept` | `reported-done`, `DoneWhen::Person`, doer not the person (`Need::Accept`) |
+| `ATTN-counter` | `countered` on the person's own card (`Need::Counter`) |
+| `ATTN-wait-ended` | a wait that woke into attention, including a wait on a person |
+| `ATTN-wait-expired` | a wait past its deadline with no next check |
+| `ATTN-blocked` | a card no cast member can do (`DSP-blocked`), or a gate failure a person must decide |
+| `ATTN-stuck` | a card in `waiting` for longer than its repository's patience |
+| `ATTN-question` | the card's character stopped on a question |
+| `ATTN-action` | the card's character proposed an action for the person |
+| `ATTN-failed` | the card's last run failed |
+
+**`ATTN-silent-work`.** A wait on work that still has a next check MUST NOT put the card in the
+attention set. A build passing is not the person's turn.
+
+**`ATTN-own-list`.** The `Status` view MUST show the attention set as one section titled as the
+person's own work, so `ATTN-blocked` and `ATTN-wait-expired` read as what cannot be funneled away
+automatically, not as a queue of the machine's.
+
+**`ATTN-patience`.** A folder MUST carry its patience as seconds, defaulting to one day. A card
+whose wait has sat longer than the patience of the folder it belongs to MUST be in the set under
+`ATTN-stuck`; a card in no folder MUST use the default.
+
+**`NOTIFY-transition`.** The core MUST tell the wrapper when the set changes, and MUST NOT wait
+for a timer. For each entry that entered the set it MUST emit a `Notice { card, rule, at }`, where
+`at` is the version of the entry that put it there. When an entry leaves and no entry for that card
+remains, it MUST emit one `Free { card }`.
+
+**`NOTIFY-port`.** The core MUST reach the wrapper through the `Notify` port's
+`show(&mut self, notice: &Notice)`. The shell's adapter MUST show an operating-system notification
+grouped by card. The hub's adapter MUST write the notice to its own log. The testkit's adapter MUST
+record it.
+
+**`NOTIFY-dedupe`.** A notice's identity MUST be `(card, rule, the entry's version)`. One identity
+MUST be shown once. A restart MUST re-derive the set and emit nothing for an entry that was already
+true before it. A card that flaps within one version MUST NOT make a stream.
+
+**`NOTIFY-bounds`.** One wake MUST show at most one notice for one card and at most
+`NOTICES_MOST` notices. A notice MUST carry the card, the rule, and the version, and MUST NOT carry
+a card's body, a model's text, or a key.
 
 ## 3. What is not protected
 

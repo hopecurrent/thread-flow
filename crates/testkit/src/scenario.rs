@@ -98,6 +98,7 @@ impl Scenario {
             doers: Vec::new(),
             probe: Box::new(FakeProbe::new()),
             mail: Box::new(FakeMail::new()),
+            notify: Box::new(thread_flow_service::fakes::FakeNotify::new()),
         }
     }
 }

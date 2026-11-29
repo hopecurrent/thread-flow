@@ -32,6 +32,7 @@ pub mod knowledge;
 pub mod log;
 pub mod model_host;
 pub mod models;
+pub mod notify;
 pub mod page;
 pub mod places;
 pub mod registry;

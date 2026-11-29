@@ -833,6 +833,7 @@ impl TapeDeck {
             forge: Box::new(TapedForge::new(self.clone(), Some(ports.forge))),
             probe: Box::new(crate::fakes::FakeProbe::new()),
             mail: Box::new(crate::fakes::FakeMail::new()),
+            notify: Box::new(crate::fakes::FakeNotify::new()),
             doers: ports
                 .doers
                 .into_iter()
@@ -860,6 +861,7 @@ impl TapeDeck {
             forge: Box::new(TapedForge::new(self.clone(), None)),
             probe: Box::new(crate::fakes::FakeProbe::new()),
             mail: Box::new(crate::fakes::FakeMail::new()),
+            notify: Box::new(crate::fakes::FakeNotify::new()),
             doers: (0..doers)
                 .map(|index| {
                     Box::new(TapedDoers::new(self.clone(), index, None))

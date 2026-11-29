@@ -844,10 +844,34 @@ pub const ATTN_ANSWER: &str = "ATTN-answer";
 pub const ATTN_ACCEPT: &str = "ATTN-accept";
 /// The card's doer offered other terms the person answers.
 pub const ATTN_COUNTER: &str = "ATTN-counter";
-/// The card waits on a person, or past its deadline.
+/// A wait ended and woke the card into attention.
+pub const ATTN_WAIT_ENDED: &str = "ATTN-wait-ended";
+/// The card waits past its deadline with no next check.
 pub const ATTN_WAIT_EXPIRED: &str = "ATTN-wait-expired";
-/// No doer in the cast can take the card.
+/// No doer in the cast can take the card, or its gate ended red.
 pub const ATTN_BLOCKED: &str = "ATTN-blocked";
+/// The card has waited longer than its repository's patience.
+pub const ATTN_STUCK: &str = "ATTN-stuck";
+/// The card's character stopped on a question.
+pub const ATTN_QUESTION: &str = "ATTN-question";
+/// The card's character proposed an action for the person to answer.
+pub const ATTN_ACTION: &str = "ATTN-action";
+/// The card's last run failed, and the person decides what happens next.
+pub const ATTN_FAILED: &str = "ATTN-failed";
+
+/// Every rule id a notice may name, so a wrapper can check one it reads.
+pub const ATTENTION_RULES: [&str; 10] = [
+    ATTN_ANSWER,
+    ATTN_ACCEPT,
+    ATTN_COUNTER,
+    ATTN_WAIT_ENDED,
+    ATTN_WAIT_EXPIRED,
+    ATTN_BLOCKED,
+    ATTN_STUCK,
+    ATTN_QUESTION,
+    ATTN_ACTION,
+    ATTN_FAILED,
+];
 
 /// What a card waits on, when the dealer offers no move for it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -986,6 +1010,10 @@ pub enum AttentionKind {
     DoTheWork,
     /// The card waits in a way the person should hear about.
     Wait,
+    /// No doer can take the card, or its gate ended red.
+    Blocked,
+    /// The card has waited longer than the repository's patience.
+    Stuck,
 }
 
 /// One thing that wants the person: which card asked, what it asks, and what
@@ -997,6 +1025,9 @@ pub struct AttentionRow {
     /// The card it belongs to.
     #[ts(type = "number")]
     pub card: u64,
+    /// The rule id that put the card in the set, one of the `ATTN-*` ids.
+    #[serde(default)]
+    pub rule: String,
     /// The work, so the rail names the card without fetching it.
     pub what: String,
     /// The question's id, which [`Intent::Decide`] names; none for any other

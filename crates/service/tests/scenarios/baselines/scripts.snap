@@ -1,5 +1,5 @@
 ---
-source: crates/core/tests/baselines.rs
+source: crates/service/tests/baselines.rs
 expression: turns
 ---
 [
@@ -173,6 +173,7 @@ expression: turns
             {
               "kind": "do-the-work",
               "card": 0,
+              "rule": "ATTN-answer",
               "what": "Keep the build green",
               "unblocks": 0,
               "group": 0
@@ -831,6 +832,7 @@ expression: turns
             {
               "kind": "do-the-work",
               "card": 0,
+              "rule": "ATTN-answer",
               "what": "Keep the build green",
               "unblocks": 0,
               "group": 0

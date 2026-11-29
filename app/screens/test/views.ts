@@ -308,10 +308,13 @@ const attentionKind = oneOf<AttentionKind>({
   "yes-to-terms": true,
   "do-the-work": true,
   wait: true,
+  blocked: true,
+  stuck: true,
 });
 const attentionRow = shape<AttentionRow>({
   kind: attentionKind,
   card: number,
+  rule: text,
   what: text,
   ask: maybe(text),
   tool: maybe(text),

@@ -19,7 +19,7 @@ use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::TaskId;
 use thread_flow_domain::task::Doer;
 use thread_flow_protocol::{
-    ATTN_ACCEPT, ATTN_ANSWER, ATTN_BLOCKED, ATTN_COUNTER, ATTN_WAIT_EXPIRED, Action, AdviceRow,
+    ATTN_ACCEPT, ATTN_ANSWER, ATTN_BLOCKED, ATTN_COUNTER, ATTN_WAIT_ENDED, Action, AdviceRow,
     AdviceTie, AdviceView, Intent, View,
 };
 use thread_flow_service::cards::{self, actions};
@@ -125,7 +125,7 @@ fn the_advice_names_the_one_move_and_what_the_other_two_wait_on() {
     assert_eq!(row_of(&view, 0).rule, ATTN_ANSWER);
     let waiting = row_of(&view, 1);
     assert_eq!(waiting.action, None);
-    assert_eq!(waiting.rule, ATTN_WAIT_EXPIRED);
+    assert_eq!(waiting.rule, ATTN_WAIT_ENDED);
     assert_eq!(
         waiting.wait.as_ref().map(|wait| wait.what.as_str()),
         Some("ada@example.invalid")

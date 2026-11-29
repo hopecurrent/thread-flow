@@ -229,10 +229,14 @@ program MUST NOT invent a separate `repository` kind: a git repository is a fold
 three repositories is a goal over three folders.
 
 **`FOLD-body`.** A folder's body MUST hold its id, its name, its own location, an optional remote
-URL, its default branch, the gate's words, an optional place root, its merge policy, and its
-source. The merge policy MUST be `person` or `gate`. A folder with no place root MUST answer
-`Unsupported` when a card asks for a place; it MUST NOT copy itself so that a change looks
-possible.
+URL, its default branch, the gate's words, an optional place root, its merge policy, its patience
+in seconds, and its source. The merge policy MUST be `person` or `gate`. A folder with no place
+root MUST answer `Unsupported` when a card asks for a place; it MUST NOT copy itself so that a
+change looks possible.
+
+**`FOLD-patience`.** A folder's patience MUST be the time a card in it may wait before
+`ATTN-stuck` puts it in the person's attention. It MUST default to one day when the folder names
+none, and it MUST be read from the folder the card belongs to.
 
 **`FOLD-policy`.** A folder's merge policy MUST be read by one rule, named `MERGE-once`, and that rule MUST require the person's accept unless a recorded rule id says the gate alone may merge. The `gate` policy MUST NOT merge without that recorded rule.
 

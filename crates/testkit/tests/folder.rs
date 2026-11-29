@@ -26,6 +26,7 @@ fn body(id: &str, name: &str) -> FolderBody {
         gate: vec![String::from("true")],
         place_root: Some(Location::local("/places")),
         merge: MergePolicy::Person,
+        patience: std::time::Duration::from_secs(86_400),
         source: Source::User,
     }
 }

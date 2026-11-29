@@ -14,6 +14,7 @@
 
 pub mod folder;
 pub mod knowledge;
+pub mod notify;
 /// The knowledge seam's fake under its plural name.
 pub mod knowledge_bases {
     pub use crate::knowledge::*;
@@ -26,3 +27,4 @@ pub mod scenario;
 
 pub use folder::{FakeFolder, FakeFolders, FakeForge, FakePlaces, Trouble};
 pub use knowledge::{FakeBases, FakeIndex, FakeKnowledge};
+pub use notify::FakeNotify;

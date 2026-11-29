@@ -8,6 +8,7 @@ pub mod folder;
 pub mod host;
 pub mod knowledge;
 pub mod mail;
+pub mod notify;
 pub mod port;
 pub mod store;
 
@@ -40,6 +41,7 @@ pub use mail::{
     ADDRESS_BYTES, Draft, Mail, MailAccount, MailKind, Message, SUBJECT_BYTES, Thread,
     ThreadSummary,
 };
+pub use notify::{FREE_RULE, Free, NOTICES_MOST, Notice, Notify};
 pub use port::{
     Banty, Clock, DoerId, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
 };

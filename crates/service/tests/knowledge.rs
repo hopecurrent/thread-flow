@@ -36,6 +36,7 @@ fn folder(scratch: &Scratch, id: &str) -> Folder {
         branch: String::from("main"),
         gate: vec![String::from("true")],
         place_root: Some(Location::local(&places)),
+        patience: std::time::Duration::from_secs(86_400),
         merge: MergePolicy::Person,
         source: Source::User,
     }
