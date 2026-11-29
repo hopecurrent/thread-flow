@@ -12,6 +12,7 @@ use thread_flow_ports::{DoerSource, ModelHost};
 use thread_flow_protocol::{CardView, Intent, View, ViewRef};
 use thread_flow_service::core::{Core, Event, Ports};
 use thread_flow_service::fakes::{FakeBanty, FakeRunner, FixedClock, InPlace, MemoryFiles};
+use thread_flow_testkit::folder::FakeFolders;
 
 /// Ports over the fakes, with this store, device, host and doer sources.
 pub fn ports(
@@ -28,6 +29,7 @@ pub fn ports(
         host,
         source: Box::new(InPlace::new(PathBuf::from(FOLDER))),
         runner: Box::new(FakeRunner::new()),
+        forge: Box::new(FakeFolders::new()),
         doers,
         probe: Box::new(thread_flow_service::fakes::FakeProbe::new()),
         mail: Box::new(thread_flow_service::fakes::FakeMail::new()),

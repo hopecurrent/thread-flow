@@ -1276,6 +1276,8 @@ pub enum ActionKind {
     ReadSource,
     /// Opening or changing a file in the working folder.
     ChangeFile,
+    /// Publishing a card's branch, which a run does once, at its end.
+    Publish,
     /// Setting something to happen later.
     Schedule,
     /// Touching an account, or money.
@@ -1392,6 +1394,19 @@ pub struct CardView {
     pub brief: String,
     /// What it asks of its doer, in order.
     pub needs: Vec<String>,
+    /// The branch the card's work is pushed to, when the card has a place
+    /// (`RUN-branch`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub branch: Option<String>,
+    /// The head sha of the card's place, when it has one (`RUN-branch`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub head: Option<String>,
+    /// The one wait the card is in, when it waits (`ASG-wait`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub wait: Option<WaitView>,
     /// The pointer the card carries for what its author said about it, when
     /// it carries one (`TASK-evidence`).
     #[serde(skip_serializing_if = "Option::is_none")]

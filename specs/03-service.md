@@ -291,6 +291,14 @@ nothing.
 asked it MUST offer the requester's moves from the resulting state. The auditor MUST NOT be able to
 take a move, merge, publish, or accept.
 
+### 2.8 The forge flow
+
+A run whose character may change a file works in its card's place, not in the person's folder. The place comes from the folder seam (`FOLD-place`); the person's folder is untouched until an accept.
+
+**`RUN-forge-flow`.** A run that may change a file MUST open its card's place for the card's folder and revision, and MUST make that place its working folder. The tools MUST be the existing file tools, `read`, `edit`, `write`, `ls`, `find`, `grep`, and `run`; a tool argument MUST name a path inside the place and MUST NOT name a folder id. The card's `local` scripts MAY run in the place. A `build` script MUST NOT be the character's to run: it is the gate, and the run MUST refuse it by name. A run that ends `done` MUST, in this order, commit with a message built from the card's number and brief and never from the model's text, push to the card's branch, and enter `waiting(WaitOn::Work)` naming the gate. It MUST NOT report the card done (`ASG-wait-done`). A run that ends `failed` or `stopped` MUST NOT commit or push, and MUST leave the place for the next run.
+
+**`RUN-branch`.** A card MUST have one branch, named from its number alone, and the branch name MUST come from one function. A run MUST make one commit per run and MUST push that commit's sha to the branch. The commit trailer MUST name the card's number and the run's idempotency key, so a retry of the same run finds the same place and branch and makes no second branch. `ActionKind::Publish` MUST carry the permission for a push; a coder character's permission MUST be `propose`, so a run's push is allowed once and is not a grant for the rest of the run. A model that asks for a merge, a push to the folder's default branch, or a force push MUST be refused with a `Failed` naming the missing tool or the refused ref. No tool variant may reach the folder's contract.
+
 ## 3. What is not protected
 
 This doc makes no security claim, so it names no attacker.

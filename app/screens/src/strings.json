@@ -313,6 +313,7 @@
     "erase": "Erasing",
     "read-source": "Reading a source you have not shown it",
     "change-file": "Opening or changing a file in the working folder",
+    "publish": "Publishing the card's branch",
     "schedule": "Setting something to happen later",
     "account-or-money": "Touching an account, or money"
   },

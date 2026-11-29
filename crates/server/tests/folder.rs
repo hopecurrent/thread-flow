@@ -13,11 +13,23 @@ mod common;
 use common::{Scratch, git, put, repo_with};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 use thread_flow_domain::resource::Source;
+use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Folder;
 use thread_flow_ports::folder::{Committed, Merge};
+use thread_flow_ports::host::{Ending, FromHost, Model, Tool};
+use thread_flow_protocol::{ActionKind, DoerChoice, Intent, Permission, View, ViewRef, WaitName};
 use thread_flow_server::folder::GitFolders;
-use thread_flow_service::resources::{Folder as FolderBody, MergePolicy};
+use thread_flow_server::source::FolderSource;
+use thread_flow_service::core::{Core, Event, Ports, Settings};
+use thread_flow_service::fakes::{
+    FakeBanty, FakeMail, FakeProbe, FakeRunner, FixedClock, MemoryFiles, RecordingHost,
+};
+use thread_flow_service::permissions::Permissions;
+use thread_flow_service::resources::{Folder as FolderBody, MergePolicy, Registry};
+use thread_flow_service::runs;
 
 fn body(id: &str, root: &Path, place_root: Option<&Path>) -> FolderBody {
     FolderBody {
@@ -350,4 +362,97 @@ fn fold_calls_forget_keeps_another_cards_folder() {
         .open("other", "main", 2)
         .expect_err("the second card still names the folder");
     assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+}
+#[test]
+fn run_forge_flow_a_real_run_commits_and_pushes_one_branch_and_waits() {
+    let (scratch, root) = repo_with("forge-run", &[("notes.txt", "before\n")]);
+    let before = git(&root, &["rev-parse", "main"]);
+    let place_root = scratch.join("places");
+    let folder = body("repo", &root, Some(&place_root));
+    let mut registry_store = MemoryStore::new();
+    let mut registry = Registry::load(&registry_store, Vec::new(), Vec::new()).expect("a registry");
+    registry
+        .add_folder(&mut registry_store, folder.clone(), SystemTime::UNIX_EPOCH)
+        .expect("the folder registers");
+    let mut folders = GitFolders::new(scratch.join("fallback"));
+    folders.register(&folder).expect("the adapter registers");
+    let settings = Settings {
+        dealer_speaks: false,
+        character: String::from("coder"),
+        model: Some(Model {
+            provider: String::from("test"),
+            model: String::from("model"),
+        }),
+        tools: vec![Tool::Read, Tool::Edit, Tool::Write, Tool::Run],
+        folder: root.clone(),
+        data: scratch.join("data"),
+        permissions: Permissions::none()
+            .with(ActionKind::ChangeFile, Permission::Alone)
+            .with(ActionKind::Publish, Permission::Propose),
+        registry: Arc::new(Mutex::new(registry)),
+        version: String::from("test"),
+    };
+    let ports = Ports {
+        source: Box::new(FolderSource::new(root.clone())),
+        forge: Box::new(folders),
+        store: Box::new(MemoryStore::new()),
+        clock: Box::new(FixedClock::at_the_first_build()),
+        files: Box::new(MemoryFiles::new()),
+        banty: Box::new(FakeBanty::new()),
+        host: Box::new(RecordingHost::new()),
+        runner: Box::new(FakeRunner::new()),
+        doers: Vec::new(),
+        probe: Box::new(FakeProbe::new()),
+        mail: Box::new(FakeMail::new()),
+    };
+    let mut core = Core::new(ports, settings);
+    core.handle(Event::Host(FromHost::Ready {
+        versions: String::from("test"),
+    }));
+    let views = core.handle(Event::Intent(Intent::NewCard {
+        what: String::from("make the change"),
+        doer: DoerChoice::Character,
+        waits_on: Vec::new(),
+        request: String::from("forge-real"),
+    }));
+    let card = views
+        .iter()
+        .find_map(|view| match view {
+            View::Go {
+                view: ViewRef::Card { number },
+            } => Some(*number),
+            _ => None,
+        })
+        .expect("a new card");
+    put(
+        &scratch.join(&format!("places/{card}/notes.txt")),
+        "after\n",
+    );
+    core.handle(Event::Host(FromHost::Settled {
+        run: runs::run_id(card),
+        ending: Ending::Done {
+            text: String::from("done"),
+        },
+        spent_ms: 0,
+    }));
+    let branch = runs::branch(card);
+    let sha = git(&root, &["rev-parse", &format!("refs/heads/{branch}")]);
+    assert_ne!(sha, before);
+    assert_eq!(git(&root, &["rev-parse", "main"]), before);
+    let message = git(&root, &["log", "-1", "--format=%B", &branch]);
+    assert!(
+        message.contains(&format!("Thread-Flow-Card: {card}")),
+        "{message}"
+    );
+    assert!(message.contains("card 0"), "{message}");
+    let views = core.handle(Event::Intent(Intent::Show {
+        view: ViewRef::Card { number: card },
+    }));
+    let View::Card(view) = &views[0] else {
+        panic!("a card, not {:?}", views[0]);
+    };
+    let wait = view.wait.as_ref().expect("the card waits");
+    assert_eq!(wait.on, WaitName::Work);
+    assert_eq!(view.branch.as_deref(), Some(branch.as_str()));
+    assert_eq!(view.head.as_deref(), Some(sha.as_str()));
 }

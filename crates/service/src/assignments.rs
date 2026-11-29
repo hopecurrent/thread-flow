@@ -31,6 +31,10 @@ fn refused(why: &Refused) -> Failed {
 /// to answer, and the dispatcher looks again a minute later (`MAIL-wait`).
 pub const REPLY_CHECK: Duration = Duration::from_secs(60);
 
+/// How often the dispatcher looks again at work it waits on, such as the
+/// gate a code run leaves for (`RUN-forge-flow`).
+pub const CHECK_AGAIN: Duration = Duration::from_secs(60);
+
 /// Writes one assignment change after the ledger accepts it. The ledger is
 /// left as the store now stands.
 ///

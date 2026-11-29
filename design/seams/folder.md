@@ -30,6 +30,16 @@ place root, answers `Unsupported`; it never copies itself so that a change looks
 The folder's own checkout is read to make the worktree and written only by a merge on an explicit
 accept. A card's commit and push happen in the place.
 
+## The run that uses a place
+
+A run whose character may change a file opens its card's place through `open(folder, rev, card)`, and
+that place is the run's working folder (`RUN-forge-flow`). The card's `local` scripts run there; the
+folder's `build` script is the gate and is not a tool the character may run. When the run ends, it
+commits once with a message built from the card's number and brief, pushes the commit to one branch
+named from the card, and enters the assignment's one wait on the gate. It never reports the card
+done (`RUN-branch`, `ASG-wait-done`). A retry opens the same place and branch, so it makes no second
+branch; a failed or stopped run leaves both for the next try.
+
 ## The seven calls
 
 | call | answers |

@@ -207,94 +207,14 @@ fn an_end_after_the_run_settled_answers_no_one() {
 }
 
 #[test]
-fn a_build_script_starts_on_the_runner_and_the_answer_waits() {
+fn a_build_script_is_the_gate_and_not_the_characters_to_run() {
     let (mut kit, card) = working_with_scripts(the_scripts());
-    let (id, _) = kit.ask_and_wait(card, run("all"));
-    assert_eq!(
-        kit.runner.started(),
-        vec![Started {
-            card,
-            id,
-            folder: FakeSource::scratch(card),
-            words: vec![String::from("bash"), String::from("check.sh")],
-        }]
-    );
-}
-
-#[test]
-fn a_builds_end_answers_the_question() {
-    let (mut kit, card) = working_with_scripts(the_scripts());
-    let (id, _) = kit.ask_and_wait(card, run("all"));
-    kit.core.handle(Event::Ran {
-        card,
-        id,
-        outcome: Outcome::Ran {
-            code: Some(1),
-            output: String::from("one test failed"),
-        },
-    });
-    assert!(kit.replies().contains(&(
-        id,
-        Outcome::Ran {
-            code: Some(1),
-            output: String::from("one test failed"),
-        }
-    )));
-}
-
-#[test]
-fn a_passing_build_answers_with_a_clean_status() {
-    let (mut kit, card) = working_with_scripts(the_scripts());
-    let (id, _) = kit.ask_and_wait(card, run("all"));
-    kit.core.handle(Event::Ran {
-        card,
-        id,
-        outcome: Outcome::Ran {
-            code: Some(0),
-            output: String::from("all green"),
-        },
-    });
-    assert!(kit.replies().contains(&(
-        id,
-        Outcome::Ran {
-            code: Some(0),
-            output: String::from("all green"),
-        }
-    )));
-}
-
-#[test]
-fn a_build_end_after_the_run_settled_answers_no_one() {
-    let (mut kit, card) = working_with_scripts(the_scripts());
-    let (id, _) = kit.ask_and_wait(card, run("all"));
-    kit.settle_done(card, "done");
-    let before = kit.replies().len();
-    kit.core.handle(Event::Ran {
-        card,
-        id,
-        outcome: Outcome::Ran {
-            code: Some(0),
-            output: String::from("all green"),
-        },
-    });
-    assert_eq!(kit.replies().len(), before);
-}
-
-#[test]
-fn a_build_that_cannot_start_fails_as_the_device() {
-    let (mut kit, card) = working_with_scripts(the_scripts());
-    kit.runner.refuse();
     let outcome = kit.ask(card, run("all"));
     assert!(
-        matches!(
-            outcome,
-            Outcome::Failed {
-                error: HostError::Device,
-                ..
-            }
-        ),
+        matches!(&outcome, Outcome::Refused { reason } if reason.contains("gate")),
         "{outcome:?}"
     );
+    assert!(kit.runner.started().is_empty());
 }
 
 #[test]

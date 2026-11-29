@@ -87,6 +87,9 @@ fn card_view() -> CardView {
         history_more: 0,
         brief: String::from("the brief"),
         needs: vec![String::from("writes text")],
+        branch: None,
+        head: None,
+        wait: None,
         evidence: Some(String::from("folder/a.rs@abc:1-2")),
         draft: None,
         cost: None,
@@ -803,6 +806,7 @@ fn c_generated_types_every_plain_name_is_kebab_case() {
         (ActionKind::Erase, "erase"),
         (ActionKind::ReadSource, "read-source"),
         (ActionKind::ChangeFile, "change-file"),
+        (ActionKind::Publish, "publish"),
         (ActionKind::Schedule, "schedule"),
         (ActionKind::AccountOrMoney, "account-or-money"),
     ]);

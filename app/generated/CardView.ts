@@ -14,6 +14,7 @@ import type { Reporting } from "./Reporting.ts";
 import type { RunState } from "./RunState.ts";
 import type { ScriptView } from "./ScriptView.ts";
 import type { StateName } from "./StateName.ts";
+import type { WaitView } from "./WaitView.ts";
 import type { Who } from "./Who.ts";
 
 /**
@@ -123,6 +124,19 @@ brief: string,
  * What it asks of its doer, in order.
  */
 needs: Array<string>, 
+/**
+ * The branch the card's work is pushed to, when the card has a place
+ * (`RUN-branch`).
+ */
+branch?: string, 
+/**
+ * The head sha of the card's place, when it has one (`RUN-branch`).
+ */
+head?: string, 
+/**
+ * The one wait the card is in, when it waits (`ASG-wait`).
+ */
+wait?: WaitView, 
 /**
  * The pointer the card carries for what its author said about it, when
  * it carries one (`TASK-evidence`).

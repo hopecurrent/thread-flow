@@ -8,6 +8,7 @@
 use crate::actor::{Message, Timers};
 use crate::args::{self, Asked, Options};
 use crate::disk::DiskFiles;
+use crate::folder::GitFolders;
 use crate::http::{self, Protocol, Seen, Sent};
 use crate::inner::ours::Ours;
 use crate::log::{FileSlot, LOG_FOLDER, Level, NETWORK, PROGRAM, PROTOCOL, Trace, daily};
@@ -645,6 +646,15 @@ fn compose(
     let store = SqliteStore::open(&data.join(STORE)).map_err(|err| made("the store", err))?;
     let writer = crate::writer::Writer::start(Box::new(store))
         .map_err(|err| made("the store's writer", err))?;
+    let mut places = GitFolders::new(data.join("places"));
+    {
+        let registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+        for folder in registry.folders() {
+            places
+                .register(folder)
+                .map_err(|err| made("the folder's place", err))?;
+        }
+    }
     let ports = Ports {
         store: Box::new(writer),
         clock: Box::new(SystemClock),
@@ -653,6 +663,7 @@ fn compose(
         host: Box::new(TracedHost::new(Box::new(link), tracer.clone())),
         source: Box::new(TracedSource::new(cards_source, tracer.clone())),
         runner: Box::new(TracedRunner::new(cards_runner, tracer.clone())),
+        forge: Box::new(places),
         doers,
         probe: Box::new(crate::registry::Probe::new(
             client.clone(),

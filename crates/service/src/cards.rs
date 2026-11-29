@@ -656,6 +656,9 @@ pub fn card(
         history_more,
         brief: task.brief().to_owned(),
         needs: task.needs().to_vec(),
+        branch: None,
+        head: None,
+        wait: status_wait(board, id),
         evidence: task.evidence().map(|one| one.as_str().to_owned()),
         draft: session.draft.filter(|_| state == State::Draft),
         cost: Some(cost(graph, id))
@@ -1104,6 +1107,12 @@ pub fn latest_scripts(board: &Board, number: u64) -> Option<Scripts> {
         let scripts = board.graph.task(TaskId::numbered(n))?.scripts();
         (!scripts.is_empty()).then(|| scripts.clone())
     })
+}
+
+/// The one wait a card is in, as a card or status view shows it.
+#[must_use]
+pub fn wait_view(board: &Board, id: TaskId) -> Option<WaitView> {
+    status_wait(board, id)
 }
 
 /// Where a card stands, in one word. `run` says what the character is doing on

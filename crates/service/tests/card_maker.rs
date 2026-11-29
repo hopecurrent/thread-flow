@@ -1654,6 +1654,7 @@ fn a_session_the_device_will_not_write_tells_the_person() {
         host: Box::new(m.host.clone()),
         source: Box::new(InPlace::new(PathBuf::from(FOLDER))),
         runner: Box::new(FakeRunner::new()),
+        forge: Box::new(thread_flow_testkit::folder::FakeFolders::new()),
         doers: Vec::new(),
         probe: Box::new(thread_flow_service::fakes::FakeProbe::new()),
         mail: Box::new(thread_flow_service::fakes::FakeMail::new()),

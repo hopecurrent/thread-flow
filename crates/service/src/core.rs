@@ -31,8 +31,9 @@ use thread_flow_domain::assignment::{AssignmentState, WaitOn, WakeTo};
 use thread_flow_domain::commitment::{Move, Party, State, What};
 use thread_flow_domain::derived::{by_priority, ready};
 use thread_flow_domain::entry::{Change, Writer};
+use thread_flow_domain::evidence::Pointer;
 use thread_flow_domain::graph::TaskId;
-use thread_flow_domain::scripts::Script;
+use thread_flow_domain::scripts::{Script, ScriptKind};
 use thread_flow_domain::task::Doer;
 use thread_flow_domain::usage::ModelUse;
 use thread_flow_ports::host::{
@@ -40,7 +41,7 @@ use thread_flow_ports::host::{
     Tool,
 };
 use thread_flow_ports::{
-    Banty, Clock, DoerInfo, DoerSource, Draft, Files, Landed, Mail, MailAccount, ModelHost,
+    Banty, Clock, DoerInfo, DoerSource, Draft, Files, Forge, Landed, Mail, MailAccount, ModelHost,
     PartDraft, Runner, Slots, Source, Store,
 };
 use thread_flow_protocol::{
@@ -218,6 +219,8 @@ pub struct Ports {
     pub source: Box<dyn Source + Send>,
     /// The cards' scripts: the commands a card runs.
     pub runner: Box<dyn Runner + Send>,
+    /// The folders' places: where a card's work happens, and its branch.
+    pub forge: Box<dyn Forge + Send>,
     /// The sources of doers: the person, the person's characters.
     pub doers: Vec<Box<dyn DoerSource + Send>>,
     /// Tests a provider profile when Settings asks.
@@ -235,6 +238,7 @@ pub struct Core {
     host: Box<dyn ModelHost + Send>,
     source: Box<dyn Source + Send>,
     runner: Box<dyn Runner + Send>,
+    forge: Box<dyn Forge + Send>,
     doers: Vec<Box<dyn DoerSource + Send>>,
     probe: Box<dyn ProviderProbe + Send>,
     mail: Box<dyn Mail + Send>,
@@ -390,6 +394,7 @@ impl Core {
             host,
             source,
             runner,
+            forge,
             doers,
             probe,
             mail,
@@ -402,6 +407,7 @@ impl Core {
             host,
             source,
             runner,
+            forge,
             doers,
             probe,
             mail,
@@ -1589,6 +1595,10 @@ impl Core {
                 };
                 let mut card = cards::card(&board, *number, session, self.board_now(&board))?;
                 card.attention = self.attention(&board);
+                if let Some((branch, head)) = self.card_place(&board, *number) {
+                    card.branch = Some(branch);
+                    card.head = Some(head);
+                }
                 View::Card(Box::new(card))
             }
             ViewRef::New => {
@@ -2078,6 +2088,120 @@ impl Core {
         views
     }
 
+    /// The folder a card's work belongs to: the folder its evidence names,
+    /// else the registered folder that holds the working folder, else the
+    /// only folder there is. A workspace with no folder works in place.
+    fn folder_for(&self, board: &Board, id: TaskId) -> Option<crate::resources::Folder> {
+        let registry = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let folders = registry.folders();
+        if folders.is_empty() {
+            return None;
+        }
+        if let Some(pointer) = board
+            .graph
+            .task(id)
+            .and_then(|task| task.evidence())
+            .and_then(|evidence| Pointer::parse(evidence.as_str()))
+            && let Some(folder) = folders.iter().find(|folder| folder.id == pointer.folder)
+        {
+            return Some(folder.clone());
+        }
+        let root = &self.settings.folder;
+        let mut fitting: Vec<&crate::resources::Folder> = folders
+            .iter()
+            .filter(|folder| {
+                folder
+                    .location
+                    .path()
+                    .is_some_and(|at| root.starts_with(at) || at.starts_with(root))
+            })
+            .collect();
+        fitting.sort_by_key(|folder| folder.location.as_path().as_os_str().len());
+        if let Some(folder) = fitting.pop() {
+            return Some(folder.clone());
+        }
+        if folders.len() == 1 {
+            folders.first().cloned()
+        } else {
+            None
+        }
+    }
+
+    /// Opens the card's place for its folder and revision, when its folder
+    /// can host one (`RUN-forge-flow`). The revision is the one its evidence
+    /// names, else the folder's default branch.
+    fn open_place(&mut self, board: &Board, id: TaskId) -> Result<Option<runs::At>, Failed> {
+        let card = id.number();
+        let Some(folder) = self.folder_for(board, id) else {
+            return Ok(None);
+        };
+        if folder.places().is_none() {
+            return Err(failed(
+                ErrorKind::Refused,
+                &format!(
+                    "the folder {} cannot host a card's place, so card {card} cannot change it",
+                    folder.id
+                ),
+            ));
+        }
+        let task = board
+            .graph
+            .task(id)
+            .ok_or_else(|| failed(ErrorKind::NoSuchCard, &card.to_string()))?;
+        let rev = task
+            .evidence()
+            .and_then(|evidence| Pointer::parse(evidence.as_str()))
+            .filter(|pointer| pointer.folder.is_empty() || pointer.folder == folder.id)
+            .map_or_else(|| folder.branch.clone(), |pointer| pointer.rev);
+        let place = self.forge.open(&folder.id, &rev, card).map_err(|err| {
+            failed(
+                ErrorKind::Refused,
+                &format!(
+                    "the place of card {card} in the folder {} could not open: {err}",
+                    folder.id
+                ),
+            )
+        })?;
+        if place.root.path().is_none() {
+            return Err(failed(
+                ErrorKind::Refused,
+                &format!("the place of card {card} is not on this device"),
+            ));
+        }
+        Ok(Some(runs::At {
+            gate: folder.gate.join(" "),
+            folder: folder.id,
+            place,
+            rev,
+        }))
+    }
+
+    /// The root a card's file tools work under: its place, or the working
+    /// folder when it has none.
+    fn work_root(&self, card: u64) -> PathBuf {
+        self.run(card)
+            .and_then(|run| run.at.as_ref())
+            .and_then(runs::At::root)
+            .unwrap_or_else(|| self.settings.folder.clone())
+    }
+
+    /// The branch and head sha a card's view shows, when its folder has a
+    /// place for it.
+    fn card_place(&self, board: &Board, number: u64) -> Option<(String, String)> {
+        let branch = runs::branch(number);
+        if let Some(at) = self.run(number).and_then(|run| run.at.as_ref()) {
+            return Some((branch, at.place.head.clone()));
+        }
+        let folder = self.folder_for(board, TaskId::numbered(number))?;
+        folder.places()?;
+        let head = self.forge.head(&folder.id, number).ok()?;
+        Some((branch, head.sha))
+    }
+
     fn start(&mut self, board: &mut Board, id: TaskId) -> Result<(), Failed> {
         self.start_with(board, id, Going::On, None)
     }
@@ -2170,16 +2294,40 @@ impl Core {
                 ));
             }
         };
+        // A run that may change a file works in its card's place, when its
+        // folder can host one (`RUN-forge-flow`). A read-only run keeps the
+        // working folder as it is.
+        let changes_files = tools
+            .iter()
+            .any(|tool| matches!(tool, Tool::Edit | Tool::Write | Tool::Run))
+            || permissions.get(ActionKind::ChangeFile) != Permission::Never;
+        let at = if changes_files {
+            self.open_place(board, id)?
+        } else {
+            None
+        };
         if let Err(err) = self.source.open(card) {
             return Err(failed(
                 ErrorKind::BrokenStore,
                 &format!("the scratch area of card {card}: {err}"),
             ));
         }
+        if let Some(root) = at.as_ref().and_then(runs::At::root)
+            && let Err(err) = self.source.start_in(card, &root)
+        {
+            return Err(failed(
+                ErrorKind::BrokenStore,
+                &format!("the place of card {card}: {err}"),
+            ));
+        }
+        let cwd = at
+            .as_ref()
+            .and_then(runs::At::root)
+            .unwrap_or_else(|| self.settings.folder.clone());
         let proposing = tools.contains(&Tool::Propose);
         let run = ToHost::Run {
             run: runs::run_id(card),
-            cwd: self.settings.folder.display().to_string(),
+            cwd: cwd.display().to_string(),
             system,
             prompt: prompt.to_owned(),
             model,
@@ -2191,6 +2339,11 @@ impl Core {
         }
         // The slot was checked by the caller, so this records the run.
         if self.start_run(card, self.clock.now(), permissions) {
+            if let Some(at) = at
+                && let Some(run) = self.run_mut(card)
+            {
+                run.at = Some(at);
+            }
             if proposing {
                 let pin = self.audit_pin(card);
                 if let Some(run) = self.run_mut(card) {
@@ -2327,12 +2480,12 @@ impl Core {
                     self.stray("the end", &run);
                     return Vec::new();
                 };
-                if self.card_mut(card).run.take().is_none() {
+                let Some(finished) = self.card_mut(card).run.take() else {
                     self.stray("the end", &run);
                     return Vec::new();
-                }
+                };
                 self.alarms.push(Alarm::Disarm { card });
-                match self.settle(card, &ending, spent_ms) {
+                match self.settle(card, &finished, &ending, spent_ms) {
                     Ok(()) => vec![View::Changed],
                     Err(broken) => {
                         // The run's end could not be written. Starting the
@@ -2827,9 +2980,16 @@ impl Core {
         vec![View::Changed]
     }
 
-    /// Writes what a settled run means for its task: the model time, then
-    /// done with the result, or the task given back.
-    fn settle(&mut self, card: u64, ending: &Ending, spent_ms: u64) -> Result<(), Failed> {
+    /// Writes what a settled run means for its task: the model time, then a
+    /// code run's branch and gate wait, or done with the result, or the task
+    /// given back.
+    fn settle(
+        &mut self,
+        card: u64,
+        run: &Run,
+        ending: &Ending,
+        spent_ms: u64,
+    ) -> Result<(), Failed> {
         let mut board = cards::load(self.store.as_ref())?;
         let id = TaskId::numbered(card);
         let Some(Doer::Character { model: name }) =
@@ -2873,6 +3033,13 @@ impl Core {
             if board.assignments.wait(id).is_some() {
                 return Ok(());
             }
+        }
+        if matches!(ending, Ending::Done { .. })
+            && let Some(at) = run.at.clone()
+        {
+            // A code run ends on its branch, not on a report: the gate is
+            // the next thing that speaks (`RUN-forge-flow`).
+            return self.finish_code(card, &mut board, writer, now, &at);
         }
         let change = match ending {
             Ending::Done { text } => {
@@ -2953,10 +3120,90 @@ impl Core {
         wrote
     }
 
+    /// Ends a code run on its branch: one commit built from the card, one
+    /// push to the card's branch, then the card's one wait on the gate
+    /// (`RUN-forge-flow`, `RUN-branch`). It never reports the card done.
+    fn finish_code(
+        &mut self,
+        card: u64,
+        board: &mut Board,
+        writer: Writer,
+        now: SystemTime,
+        at: &runs::At,
+    ) -> Result<(), Failed> {
+        let id = TaskId::numbered(card);
+        let brief = board
+            .graph
+            .task(id)
+            .map_or_else(String::new, |task| task.brief().to_owned());
+        let message = runs::commit_message(card, &brief, &runs::run_id(card));
+        let committed = self
+            .forge
+            .commit(&at.folder, card, &message)
+            .map_err(|err| {
+                failed(
+                    ErrorKind::Refused,
+                    &format!("the work of card {card} could not be committed: {err}"),
+                )
+            })?;
+        let sha = match committed.sha() {
+            Some(sha) => sha.to_owned(),
+            None => {
+                self.forge
+                    .head(&at.folder, card)
+                    .map_err(|err| {
+                        failed(
+                            ErrorKind::Refused,
+                            &format!("the place of card {card} has no head: {err}"),
+                        )
+                    })?
+                    .sha
+            }
+        };
+        let branch = runs::branch(card);
+        let permissions = self.run(card).map_or_else(
+            || self.settings.permissions.clone(),
+            |run| run.permissions.clone(),
+        );
+        if permissions.get(ActionKind::Publish) == Permission::Never {
+            return Err(failed(
+                ErrorKind::Refused,
+                &format!("the permissions never allow card {card} to publish"),
+            ));
+        }
+        self.forge
+            .push(&at.folder, card, &branch, &sha)
+            .map_err(|err| {
+                failed(
+                    ErrorKind::Refused,
+                    &format!("the branch {branch} of card {card} was refused: {err}"),
+                )
+            })?;
+        if board.assignments.wait(id).is_none() {
+            assignments::ensure_running(self.store.as_mut(), board, writer.clone(), now, id)?;
+            let gate = if at.gate.trim().is_empty() {
+                String::from("gate")
+            } else {
+                at.gate.clone()
+            };
+            assignments::wait(
+                self.store.as_mut(),
+                board,
+                writer,
+                now,
+                id,
+                WaitOn::Work { run: gate },
+                None,
+                Some(assignments::CHECK_AGAIN),
+            )?;
+        }
+        Ok(())
+    }
+
     /// Answers one question from a live run. `None` when the answer waits
     /// for the person.
     fn answer(&mut self, card: u64, id: u64, question: Question) -> Option<Outcome> {
-        let folder = self.settings.folder.clone();
+        let folder = self.work_root(card);
         match question {
             Question::Permit { tool, args } => {
                 let permissions = self.run(card).map_or_else(
@@ -2965,7 +3212,7 @@ impl Core {
                 );
                 let checked =
                     permissions::check(&permissions, self.files.as_ref(), &folder, &tool, &args);
-                let bound = self.bound_of(&tool, &args);
+                let bound = self.bound_of(card, &tool, &args);
                 let decided = match checked.permission {
                     Permission::Alone => Decided::Alone,
                     Permission::Never => Decided::Never,
@@ -3293,10 +3540,17 @@ impl Core {
             };
             return Some(Outcome::Refused { reason });
         };
-        // A script runs the command the card wrote, in the folder the card
-        // works in. A build is an ordinary command, too: the undertaking's
-        // own build, run the way a developer runs it. The runner's end
-        // answers the question.
+        // A local script runs the command the card wrote, in the folder the
+        // card works in. A build script is the gate, and the gate is not the
+        // character's to run (`RUN-forge-flow`, `TASK-scripts`).
+        if script.kind() == ScriptKind::Build {
+            return Some(Outcome::Refused {
+                reason: format!(
+                    "the build script {} is the gate, not the character's to run",
+                    script.name()
+                ),
+            });
+        }
         let Some(folder) = self.source.workdir(card) else {
             return Some(Outcome::Refused {
                 reason: String::from("the card's source has no checkout to run a script in"),
@@ -3323,7 +3577,8 @@ impl Core {
             Ok(real) => real,
             Err(outcome) => return outcome,
         };
-        let Ok(rel) = real.strip_prefix(&self.settings.folder) else {
+        let root = self.work_root(card);
+        let Ok(rel) = real.strip_prefix(&root) else {
             return refused(HostError::Outside, "the path is outside the working folder");
         };
         let rel = rel.to_path_buf();
@@ -3334,13 +3589,12 @@ impl Core {
     /// inside the working folder and outside thread-flow's records, and a
     /// grant the run holds for the step.
     fn checked(&mut self, card: u64, step: Step, path: &str) -> Result<PathBuf, Outcome> {
-        let real = match permissions::inside(self.files.as_ref(), &self.settings.folder, path) {
+        let root = self.work_root(card);
+        let real = match permissions::inside(self.files.as_ref(), &root, path) {
             Ok(real) => real,
             Err(why) => return Err(refused(HostError::Outside, &why)),
         };
-        if self.settings.data.starts_with(&self.settings.folder)
-            && real.starts_with(&self.settings.data)
-        {
+        if self.settings.data.starts_with(&root) && real.starts_with(&self.settings.data) {
             return Err(refused(
                 HostError::Outside,
                 "the path is in thread-flow's own records",
@@ -3382,7 +3636,8 @@ impl Core {
             Ok(real) => real,
             Err(outcome) => return outcome,
         };
-        let Ok(rel) = real.strip_prefix(&self.settings.folder) else {
+        let root = self.work_root(card);
+        let Ok(rel) = real.strip_prefix(&root) else {
             return refused(HostError::Outside, "the path is outside the working folder");
         };
         let place = match step {
@@ -3398,7 +3653,7 @@ impl Core {
     /// What a person's yes to a proposed tool call is bound to: the file's
     /// real place, or the name and the message. Empty when the call names
     /// neither, and then the check has refused it already.
-    fn bound_of(&self, tool: &str, args: &serde_json::Value) -> String {
+    fn bound_of(&self, card: u64, tool: &str, args: &serde_json::Value) -> String {
         let text = |key: &str| {
             args.get(key)
                 .and_then(serde_json::Value::as_str)
@@ -3420,7 +3675,8 @@ impl Core {
                 .unwrap_or_default();
             return emailed(&to, text("subject"), text("body"));
         }
-        permissions::inside(self.files.as_ref(), &self.settings.folder, text("path"))
+        let root = self.work_root(card);
+        permissions::inside(self.files.as_ref(), &root, text("path"))
             .map(|real| real.display().to_string())
             .unwrap_or_default()
     }

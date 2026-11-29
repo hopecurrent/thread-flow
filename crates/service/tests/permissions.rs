@@ -24,7 +24,7 @@ use thread_flow_service::permissions::{
     Checked, Lines, NAME_BYTES, Permissions, SUMMARY_BYTES, check, inside, kind_of, showable,
 };
 
-const KINDS: [ActionKind; 9] = [
+const KINDS: [ActionKind; 10] = [
     ActionKind::CallAi,
     ActionKind::Send,
     ActionKind::WriteEntry,
@@ -32,6 +32,7 @@ const KINDS: [ActionKind; 9] = [
     ActionKind::Erase,
     ActionKind::ReadSource,
     ActionKind::ChangeFile,
+    ActionKind::Publish,
     ActionKind::Schedule,
     ActionKind::AccountOrMoney,
 ];
@@ -68,6 +69,7 @@ fn within(files: &MemoryFiles, path: &str) -> Result<PathBuf, String> {
 #[case(ActionKind::Erase)]
 #[case(ActionKind::ReadSource)]
 #[case(ActionKind::ChangeFile)]
+#[case(ActionKind::Publish)]
 #[case(ActionKind::Schedule)]
 #[case(ActionKind::AccountOrMoney)]
 fn permissions_none_says_never_for_each_kind(#[case] kind: ActionKind) {
@@ -83,6 +85,7 @@ fn permissions_none_has_no_row() {
 #[case(ActionKind::CallAi, Permission::Alone)]
 #[case(ActionKind::WriteEntry, Permission::Alone)]
 #[case(ActionKind::ChangeFile, Permission::Alone)]
+#[case(ActionKind::Publish, Permission::Propose)]
 #[case(ActionKind::Send, Permission::Propose)]
 #[case(ActionKind::ReadSource, Permission::Propose)]
 #[case(ActionKind::Schedule, Permission::Propose)]
