@@ -230,18 +230,6 @@ fn sample() -> Vec<Entry> {
             },
         ),
         entry(p(), 20, Change::Spend { task: id(0), ms: 0 }),
-        // A finding keeps the card it is about, the part that failed and its
-        // note apart, so a note that holds the part's words and a colon comes
-        // back as it went in.
-        entry(
-            p(),
-            20,
-            Change::Finding {
-                task: id(1),
-                about: String::from("run"),
-                note: String::from("store: the store could not be read: no such table"),
-            },
-        ),
         entry(
             character("Zoë"),
             20,

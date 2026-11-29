@@ -311,7 +311,7 @@ fn a_run_whose_end_the_store_will_not_take_is_a_fault_of_the_store() {
     assert_eq!(
         faults.len(),
         1,
-        "a finding the store refuses says nothing more"
+        "a fault the store refuses says nothing more"
     );
     assert_eq!((faults[0].part, faults[0].card), (Part::Store, Some(card)));
     assert!(

@@ -297,11 +297,6 @@ fn refused() -> Vec<Entry> {
             task: id(0),
             ms: u64::MAX,
         },
-        Change::Finding {
-            task: id(big()),
-            about: String::from("run"),
-            note: String::from("a finding about no card the store can number"),
-        },
     ];
     let mut all: Vec<Entry> = changes.into_iter().map(|c| entry(1, c)).collect();
     let mut early = entry(1, Change::Lapse { task: id(0) });

@@ -63,7 +63,8 @@ it; no model is involved, and the gate never decides.
    is worth it;
 3. otherwise **decompose** the card into parts joined by `waits on`, each with
    its own needs;
-4. otherwise **block** the card and name the missing capability as a finding.
+4. otherwise **block** the card: the `Block` change carries the rule, naming the
+   missing capability.
 
 **Dead workers are a reliability matter, not a custody fence.** A retry is a new
 attempt on a new branch; that is the default. A fence is added only if evidence

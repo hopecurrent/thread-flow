@@ -222,13 +222,6 @@ fn encode(e: &Entry) -> io::Result<Row> {
         ..Row::default()
     };
     let kind = match &e.change {
-        // A finding is the core's own record about a task: the card it is
-        // about in `task`, the part that failed in `sub`, and the note in
-        // `text`, so the row comes back as it went in.
-        Change::Finding { task, about, note } => {
-            (r.task, r.sub, r.text) = (id(task)?, Some(about.clone()), Some(note.clone()));
-            "finding"
-        }
         Change::Add {
             terms,
             done_when,
@@ -538,11 +531,6 @@ fn decode(r: Row) -> io::Result<Entry> {
             task: task()?,
             scripts: Scripts::from_text(&need(r.text.clone())?)
                 .or_else(|_| corrupt("bad scripts"))?,
-        },
-        "finding" => Change::Finding {
-            task: task()?,
-            about: need(r.sub.clone())?,
-            note: need(r.text.clone())?,
         },
         "practice" => Change::Practice {
             task: task()?,

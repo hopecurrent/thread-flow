@@ -469,7 +469,6 @@ fn other_task(change: &Change) -> Option<TaskId> {
         | Change::Brief { task, .. }
         | Change::Needs { task, .. }
         | Change::Drop { task }
-        | Change::Finding { task, .. }
         | Change::Retitle { task, .. }
         | Change::Practice { task, .. } => Some(*task),
         Change::Add { .. } | Change::Draft { .. } | Change::Link { .. } => None,

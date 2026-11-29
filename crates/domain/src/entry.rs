@@ -149,17 +149,6 @@ pub enum Change {
         /// The priority, or none.
         priority: Option<i64>,
     },
-    /// What the core holds against the work, as its own record: which part
-    /// failed and what went wrong. The undertaking
-    /// decides what a finding means, so this carries no name for a concern.
-    Finding {
-        /// The task it is about.
-        task: TaskId,
-        /// The part of thread-flow that failed, as the core names it.
-        about: String,
-        /// What went wrong.
-        note: String,
-    },
     /// Model time spent: `Task::spend`.
     Spend {
         /// The task.
@@ -422,7 +411,6 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
         | Change::Spend { task, .. }
         | Change::Use { task, .. }
         | Change::Scripts { task, .. }
-        | Change::Finding { task, .. }
         | Change::Brief { task, .. }
         | Change::Needs { task, .. }
         | Change::Drop { task }
@@ -463,9 +451,6 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
             task.spend(*ms);
             Ok(())
         }
-        // A finding is a record the core keeps, not a change to the task: it
-        // applies to nothing and every reader takes it from the log.
-        Change::Finding { .. } => Ok(()),
         Change::Use { used, .. } => {
             task.add_usage(&used.usage);
             Ok(())

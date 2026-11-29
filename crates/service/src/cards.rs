@@ -429,10 +429,6 @@ fn kind_of(change: &Change, state: Option<State>) -> Option<(Vec<u64>, HistoryKi
     }
     match change {
         Change::Add { .. } => Some((Vec::new(), HistoryKind::Added)),
-        // A finding is the core's own record about the card; the card's log
-        // already carries the fault in its own line, so the history says
-        // nothing twice.
-        Change::Finding { .. } => None,
         Change::Draft { .. } => Some((Vec::new(), HistoryKind::Drafted)),
         Change::Link { from, kind, to } => Some((
             vec![from.number(), to.number()],

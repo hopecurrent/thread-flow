@@ -67,7 +67,7 @@ withdraw. The author is recorded on the change, not used as the entry's writer.
 
 ## The dedupe
 
-Before proposing, the run reads the open cards and their evidence. A finding without a pointer is
+Before proposing, the run reads the open cards and their evidence. A proposal without a pointer is
 an opinion; a pointer already on the board is a duplicate. The board may not grow a duplicate, and
 a run on an unchanged folder adds nothing.
 
