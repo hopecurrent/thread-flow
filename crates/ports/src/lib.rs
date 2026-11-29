@@ -6,6 +6,7 @@
 
 pub mod folder;
 pub mod host;
+pub mod knowledge;
 pub mod mail;
 pub mod port;
 pub mod store;
@@ -31,6 +32,10 @@ pub use folder::{
     Places, Sha, place_name,
 };
 pub use host::PartDraft;
+pub use knowledge::{
+    FolderIndex, FolderRev, Hit, IndexCondition, IndexKind, IndexRun, IndexState, IndexedFolder,
+    Knowledge, KnowledgeBases, KnowledgeIndex, KnowledgePort, Lines, Rev, State,
+};
 pub use mail::{
     ADDRESS_BYTES, Draft, Mail, MailAccount, MailKind, Message, SUBJECT_BYTES, Thread,
     ThreadSummary,

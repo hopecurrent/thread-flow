@@ -11,8 +11,8 @@ marked *Informative* is informative too, and so is every example.
 
 ## Summary
 
-A resource is one provider profile, one character, one mailbox account, or one folder the person
-owns or may use. Resources live in the store, not in a compiled-in setting. A built-in provider profile and a
+A resource is one provider profile, one character, one mailbox account, one folder, or one knowledge
+base the person owns or may use. Resources live in the store, not in a compiled-in setting. A built-in provider profile and a
 built-in character template ship with the program and are not resource rows. A clone and a mailbox
 account are the person's resources.
 
@@ -30,8 +30,8 @@ define keeps its meaning here. This spec's own words follow.
 
 | word | meaning here |
 |---|---|
-| resource | one provider profile, character, mailbox account, or folder stored as a record |
-| kind | what a resource is: `provider`, `character`, `mailbox`, or `folder` |
+| resource | one provider profile, character, mailbox account, folder, or knowledge base stored as a record |
+| kind | what a resource is: `provider`, `character`, `mailbox`, `folder`, or `knowledge` |
 | source | where a resource comes from: `builtin` or `user` |
 | provider profile | what one model host states about itself and how to reach it |
 | character template | a built-in definition a person may clone |
@@ -47,10 +47,11 @@ define keeps its meaning here. This spec's own words follow.
 
 ### 2.1 The resource registry
 
-**`RES-store`.** The store MUST keep resources in a table of its shape 5, with columns `kind`,
+**`RES-store`.** The store MUST keep resources in a table of its shape 6, with columns `kind`,
 `id`, `name`, `source`, `body`, `created_at`, and `updated_at`. A resource's kind MUST be
-`provider`, `character`, `mailbox`, or `folder`. The pair `kind` and `id` MUST be the key. The pair `kind` and
-`name` MUST be unique.
+`provider`, `character`, `mailbox`, `folder`, or `knowledge`. The pair `kind` and `id` MUST be the
+key. The pair `kind` and `name` MUST be unique. The newest shape step MUST index resources by
+kind, so one kind is listed without walking every other kind.
 
 **`RES-id`.** A resource id MUST be 1 to 64 bytes of lowercase ASCII letters, digits, and `-`,
 MUST start with a letter, and MUST NOT end with `-`.
@@ -77,9 +78,9 @@ refused write MUST change nothing.
 remove a provider profile while any character names it. The core MUST leave a built-in profile or
 template untouched, since it has no row. A removed mailbox account MUST NOT be read again.
 
-**`RES-migration`.** A store older than shape 5 MUST come forward to shape 5 after a copy, keeping
-every entry and setting it held. The migration MUST add the resources table and MUST NOT rewrite an
-older migration step.
+**`RES-migration`.** A store older than shape 6 MUST come forward to shape 6 after a copy, keeping
+every entry, setting, and resource it held. The migration MUST add the resources table at shape 5
+and index resources by kind at shape 6, and MUST NOT rewrite an older migration step.
 
 ### 2.2 Provider profiles
 

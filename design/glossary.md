@@ -19,7 +19,7 @@ the code gets a different word.
 | practice | a shareable way of working: a goal, roles, routines, policy, required resources, and character templates. A collection or sequence of routines, generalised so it transfers to another workspace. |
 | routine | a reusable sequence inside a practice: outcomes, approvals, escalations, and handoffs. |
 | person | the one human whose work a workspace keeps. A person may belong to many workspaces. |
-| resource | a provider profile, character, mailbox, folder, or budget stored as a record: one kind, one id, one name, one source. |
+| resource | a provider profile, character, mailbox, folder, knowledge base, or budget stored as a record: one kind, one id, one name, one source. |
 | resource registry | persistence's resources, and the server's and service's one shared view of them. |
 | character | a named resource that acts for a person or a workspace, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. |
 | character spec | one character's definition: model, prompt, capabilities, tools, permissions, template and version. |
@@ -48,4 +48,5 @@ the code gets a different word.
 | builtin | a provider profile or character template shipped with Thread Flow, not a resource row. |
 | user | a resource's source when a person created or cloned it. Not a person; see *person*. |
 | folder | a resource kind: a working folder, repository, or document set. Renamed from *workspace* to free the word. |
+| knowledge base | a resource kind: an indexed, rebuildable view over one or more folders. The folders are authoritative; every hit is a pointer with a revision, never a snippet. |
 | external | a resource reached through a contract outside Thread Flow's runtime. |

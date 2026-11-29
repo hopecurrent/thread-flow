@@ -60,6 +60,7 @@ and per-channel spend limits.
 | agent runtime | run loop, tools, permissions, sessions, context, cost | built |
 | provider profiles | model endpoint, key reference, models, quirks, preferences | built-ins and user profiles |
 | settings screen | providers, characters, templates, roles, and mailboxes | built |
+| knowledge base | a derived index over one or more folders, answering only pointers with revisions | planned |
 | screens and shell | home, inbox, thread, cards, card, new card, settings, status, help, rail | built |
 | hub | HTTP and SSE for the screens | built |
 

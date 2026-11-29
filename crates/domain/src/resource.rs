@@ -27,6 +27,8 @@ pub enum Kind {
     Mailbox,
     /// A working folder, repository, or document set.
     Folder,
+    /// An indexed, rebuildable view over one or more folders.
+    Knowledge,
 }
 
 impl Kind {
@@ -38,6 +40,7 @@ impl Kind {
             Kind::Character => "character",
             Kind::Mailbox => "mailbox",
             Kind::Folder => "folder",
+            Kind::Knowledge => "knowledge",
         }
     }
 
@@ -52,6 +55,7 @@ impl Kind {
             "character" => Ok(Kind::Character),
             "mailbox" => Ok(Kind::Mailbox),
             "folder" => Ok(Kind::Folder),
+            "knowledge" => Ok(Kind::Knowledge),
             _ => Err(BadResource::Kind(word.to_owned())),
         }
     }
@@ -132,7 +136,7 @@ impl fmt::Display for BadResource {
         match self {
             BadResource::Kind(word) => write!(
                 f,
-                "the kind {word:?} is not provider, character, mailbox, or folder"
+                "the kind {word:?} is not provider, character, mailbox, folder, or knowledge"
             ),
             BadResource::Id(id) => write!(
                 f,

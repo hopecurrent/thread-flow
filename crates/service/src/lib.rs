@@ -32,6 +32,11 @@ pub mod folders {
     pub use crate::resources::{Folder, Merge, MergePolicy, place_root_of};
 }
 pub mod fakes;
+pub mod knowledge;
+/// Knowledge bases under their plural name.
+pub mod knowledge_bases {
+    pub use crate::knowledge::*;
+}
 pub mod mail;
 pub mod model_table;
 pub mod permissions;

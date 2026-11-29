@@ -31,6 +31,7 @@ thread-flow-persistence.workspace = true
 thread-flow-inference.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+globset.workspace = true
 getrandom.workspace = true
 humantime.workspace = true
 tracing-appender.workspace = true

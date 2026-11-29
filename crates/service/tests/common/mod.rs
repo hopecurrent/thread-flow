@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::fmt::Debug;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -49,6 +50,35 @@ pub const AUDIT_FILE: &str = "/data/audit.jsonl";
 /// The time every built entry carries: 2026-11-21T12:00:00Z.
 pub fn at() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(1_795_262_400)
+}
+
+/// A folder of a test's own, removed when the value is dropped.
+pub struct Scratch(PathBuf);
+
+impl Scratch {
+    /// A new, empty folder whose name holds `test`.
+    pub fn new(test: &str) -> Scratch {
+        let nanos = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |since| since.subsec_nanos());
+        let root = std::env::temp_dir().join(format!(
+            "thread-flow-service-{test}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).expect("the scratch folder");
+        Scratch(root)
+    }
+
+    /// A path inside the folder.
+    pub fn join(&self, rest: &str) -> PathBuf {
+        self.0.join(rest)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.0));
+    }
 }
 
 /// A clock a test keeps a handle to after the core takes it.

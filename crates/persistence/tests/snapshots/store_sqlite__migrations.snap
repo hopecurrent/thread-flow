@@ -1,5 +1,5 @@
 ---
-source: crates/tasks/tests/store_sqlite.rs
+source: crates/persistence/tests/store_sqlite.rs
 expression: "MIGRATIONS.join(\"\\n;\\n\")"
 ---
 CREATE TABLE IF NOT EXISTS entries (
@@ -18,3 +18,5 @@ CREATE TABLE IF NOT EXISTS resources (
         kind TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL,
         body BLOB NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
         PRIMARY KEY (kind, id), UNIQUE (kind, name))
+;
+CREATE INDEX IF NOT EXISTS resources_kind ON resources (kind)

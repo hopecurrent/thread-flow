@@ -24,7 +24,7 @@ pub enum Trouble {
 }
 
 impl Trouble {
-    fn error(self, what: &str) -> io::Error {
+    pub(crate) fn error(self, what: &str) -> io::Error {
         match self {
             Trouble::Missing => io::Error::new(io::ErrorKind::NotFound, what.to_owned()),
             Trouble::Unsupported => io::Error::new(io::ErrorKind::Unsupported, what.to_owned()),

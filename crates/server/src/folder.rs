@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
 
 use thread_flow_ports::folder::{Committed, Cursor, Fact, Folder, Head, Location, Merge, Place};
 
@@ -525,33 +524,15 @@ impl Folder for GitFolders {
 
 /// The output of git in `folder`, or the error git printed.
 fn git(folder: &Path, args: &[&str]) -> io::Result<String> {
-    let out = run(folder, args)?;
-    if !out.status.success() {
-        return Err(io::Error::other(format!(
-            "git {} in {}: {}",
-            args.join(" "),
-            folder.display(),
-            String::from_utf8_lossy(&out.stderr).trim()
-        )));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
-}
-
-fn run(folder: &Path, args: &[&str]) -> io::Result<Output> {
-    Command::new("git")
-        .arg("-C")
-        .arg(folder)
-        .args(args)
-        .output()
-        .map_err(|err| io::Error::new(io::ErrorKind::NotFound, format!("git: {err}")))
+    crate::git::text(folder, args)
 }
 
 fn is_git(folder: &Path) -> bool {
-    run(folder, &["rev-parse", "--is-inside-work-tree"]).is_ok_and(|out| out.status.success())
+    crate::git::is_work_tree(folder)
 }
 
 fn is_ancestor(folder: &Path, older: &str, newer: &str) -> io::Result<bool> {
-    let out = run(folder, &["merge-base", "--is-ancestor", older, newer])?;
+    let out = crate::git::run(folder, &["merge-base", "--is-ancestor", older, newer])?;
     Ok(out.status.success())
 }
 
@@ -565,7 +546,7 @@ fn default_branch(folder: &Path) -> io::Result<String> {
 }
 
 fn branch_at(folder: &Path, rev: &str) -> Option<String> {
-    let check = run(
+    let check = crate::git::run(
         folder,
         &[
             "show-ref",
@@ -578,7 +559,7 @@ fn branch_at(folder: &Path, rev: &str) -> Option<String> {
     if check.status.success() {
         return Some(rev.to_owned());
     }
-    let out = run(folder, &["rev-parse", "--abbrev-ref", rev]).ok()?;
+    let out = crate::git::run(folder, &["rev-parse", "--abbrev-ref", rev]).ok()?;
     if !out.status.success() {
         return None;
     }

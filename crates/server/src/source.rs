@@ -15,6 +15,21 @@ use thread_flow_ports::Source;
 /// The folders a walk never enters, as pi's own `find` leaves them out.
 pub const NEVER_WALKED: [&str; 2] = [".git", "node_modules"];
 
+/// Every file under `folder` that the tree walks, relative to it, in order:
+/// what git tracks or would track in a git work tree, and every file but
+/// [`NEVER_WALKED`] elsewhere. The knowledge index uses the same rule, so a
+/// folder has one answer for what its text is.
+///
+/// # Errors
+///
+/// When the folder or the device refuses.
+pub fn tracked_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    if let Some(found) = git_files(folder, Path::new("")) {
+        return Ok(found);
+    }
+    walk(folder)
+}
+
 /// Every file under `folder`, relative to it, in order.
 fn files_under(folder: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();

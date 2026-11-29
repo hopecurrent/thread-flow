@@ -21,7 +21,14 @@ fn a_folder_is_a_kind_the_store_reads_and_writes() {
 }
 
 #[test]
+fn a_knowledge_base_is_a_kind_the_store_reads_and_writes() {
+    assert_eq!(Kind::named("knowledge"), Ok(Kind::Knowledge));
+    assert_eq!(Kind::Knowledge.word(), "knowledge");
+}
+
+#[test]
 fn a_bad_kind_names_folder_in_its_reason() {
     let text = BadResource::Kind(String::from("nope")).to_string();
     assert!(text.contains("folder"));
+    assert!(text.contains("knowledge"));
 }
