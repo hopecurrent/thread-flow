@@ -81,7 +81,7 @@ fn a_failed_start_exits_with_3() {
 #[test]
 fn the_help_names_every_exit_status() {
     assert!(HELP.contains(&format!("{BAD_COMMAND_LINE} for a bad command line")));
-    assert!(HELP.contains(&format!("{CANNOT_START} when the\nprogram cannot start")));
+    assert!(HELP.contains(&format!("{CANNOT_START} when the\nserver cannot start")));
 }
 
 // log.

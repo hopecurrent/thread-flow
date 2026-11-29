@@ -37,10 +37,10 @@ N and M are task numbers. WHAT and RESULT are one text of 1 to 1000 bytes:
 quote it, or give - to read it from standard input. An option may appear
 anywhere, and -- ends the options.
 
-  --store PATH   the store, a file; or set THREAD_FLOW_STORE
+  --store PATH   the persistence, a file; or set THREAD_FLOW_STORE
   --as WHO       the caller: person, or a character's name; or set THREAD_FLOW_AS
   --help         this help
-  --version      the program's version
+  --version      the cli's version
 
 example, with both variables set:
   thread-flow-cli next --doer haiku
@@ -48,7 +48,7 @@ example, with both variables set:
   thread-flow-cli done 3 "the list draws, and cargo test passes"
 
 exit status: 0 done. 1 the tasks' rules refused the change; change the command.
-2 the command line could not be read; see this help. 3 the store failed; tell
+2 the command line could not be read; see this help. 3 persistence failed; tell
 the person.
 [exit 0]
 
