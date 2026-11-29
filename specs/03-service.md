@@ -19,7 +19,7 @@ The core's door is intents down and views up. A wrapper sends an intent and read
 that come back. A wrapper carries the door over whatever transport fits: a Rust call, Tauri's
 commands, or HTTP. The core does not know which one.
 
-The core knows sixteen intents and twelve views. It checks an intent's shape and sizes at the
+The core knows seventeen intents and thirteen views. It checks an intent's shape and sizes at the
 door. A view is a whole snapshot of one screen. The core checks every action before it
 happens, writes an entry for every move the person makes, and runs each card's character.
 
@@ -73,7 +73,7 @@ holds its capabilities and the person's approval.
 **`CORE-door`.** The core MUST take an intent and give back zero or more views. A wrapper MUST
 reach the core through the door alone.
 
-**`CORE-intents`.** The core MUST know these sixteen intents.
+**`CORE-intents`.** The core MUST know these seventeen intents.
 
 | intent | what it asks |
 |---|---|
@@ -85,6 +85,7 @@ reach the core through the door alone.
 | `Stop` | stop the character on a card |
 | `SetScripts` | put scripts in place of a card's scripts |
 | `Explain` | ask a model to explain a card |
+| `Advise` | ask the dealer what matters now, which move is legal, and what waits |
 | `Say` | say something to the card maker |
 | `PickDoer` | choose the doer of a draft |
 | `Retry` | try a failed card's work again |
@@ -94,7 +95,7 @@ reach the core through the door alone.
 | `FromThread` | make a draft card from one email thread |
 | `Settings` | add, edit, remove, or test a provider; clone, edit, or remove a character; add, edit, remove, or test a mailbox; assign a role |
 
-**`CORE-views`.** The core MUST send these twelve views.
+**`CORE-views`.** The core MUST send these thirteen views.
 
 | view | what it holds |
 |---|---|
@@ -107,6 +108,7 @@ reach the core through the door alone.
 | `Inbox` | the connected mailboxes and their threads |
 | `Thread` | one email thread and its messages |
 | `Status` | every card and where it stands, and what the models cost |
+| `Advice` | the dealer's order, each card's legal move or wait, and one sentence beside it |
 | `Go` | go to another screen, as the answer to an intent that moved the person |
 | `Changed` | something the core holds changed, so a screen asks for its view again |
 | `Failed` | the intent failed, with its reason |
@@ -210,6 +212,43 @@ unmet need named.
 **`CORE-contract`.** From thread-flow's first release, whoever changes the core MUST keep every
 intent, view, port, and guarantee that this doc gives. Before that release, whoever changes one
 MUST change this doc in the same commit.
+
+### 2.6 The dealer
+
+The dealer reads the whole board and answers what the person should do next, which move is legal
+now, and what is not the person's to do yet. It is the fourth role beside the card maker, the doer,
+and the explainer. It never disposes: it writes no entry, artifact, or assignment.
+
+**`DEAL-order`.** An advice row's order MUST be its place in
+[`thread_flow_domain::derived::by_priority`], counted from 0, with the card first in that order
+first. The rows MUST follow that order. A model answer MUST NOT reorder, filter, or add a row.
+
+**`DEAL-rules`.** Each row MUST name the rule that put it there: `ATTN-answer`, `ATTN-accept`,
+`ATTN-counter`, `ATTN-wait-expired`, or `ATTN-blocked`. A card that needs nothing from the person
+MUST NOT carry a move, and MAY be left out of the advice.
+
+**`DEAL-moves`.** A row MUST offer either no move or one `Action` from
+[`thread_flow_core::cards::actions`] for that card and the person. The core MUST drop a row whose
+move is not one of the card's actions now.
+
+**`DEAL-waits`.** A row that offers no move MUST say what the card waits on, and when it has a
+deadline, when that deadline is. A row that says neither what it waits on nor a move MUST be left
+out.
+
+**`DEAL-ties`.** A row's tie group MUST be the group [`thread_flow_domain::needs::shown`] gives its
+place, so two equally important cards share one group. The dealer MUST NOT break a tie the ledger
+keeps.
+
+**`DEAL-write`.** `Advise` MUST be a view. It MUST NOT write an entry, an artifact, or an
+assignment, and the advice type MUST have no field that could carry one.
+
+**`DEAL-one`.** The core MUST compute the advice again when the attention set changes, and MUST
+serve the stored advice between those changes. In one wake it MUST call a model at most once.
+
+**`DEAL-speech`.** A setting that is off by default MAY let the dealer put its advice into words.
+The words MUST come from one Explain-shaped call with no tools, on the top card, and MUST sit
+beside the advice as text. They MUST NOT change an order, a move, or a rule. With the model host
+down the advice MUST still be complete; only the words are absent.
 
 ## 3. What is not protected
 

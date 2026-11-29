@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import type { AdviceView } from "../../generated/AdviceView.ts";
 import type { VNode } from "../src/h.ts";
 import { list } from "../src/screens/list.ts";
 import { S } from "../src/strings.ts";
@@ -107,6 +108,39 @@ test("the list says how many cards are finished, in one line", () => {
 
 test("an empty list says so in one line and nothing else but its heading", () => {
   assert.deepEqual(texts(list(listEmpty)), [S.list.heading, S.list.empty]);
+});
+
+test("the dealer's advice is a section with the order, the move, and the wait", () => {
+  const advice: AdviceView = {
+    rows: [
+      {
+        order: 0,
+        card: 5,
+        what: "call the venue",
+        action: "promise",
+        rule: "ATTN-answer",
+        tie: { start: 0, end: 2 },
+      },
+      {
+        order: 1,
+        card: 9,
+        what: "book the room",
+        rule: "ATTN-wait-expired",
+        wait: { on: "person", what: "ada@example.invalid" },
+        tie: { start: 1, end: 2 },
+      },
+    ],
+    sentence: "Call the venue first.",
+  };
+  const drawn = list({ ...listFull, advice });
+  const section = byTag(drawn, "section").find((one) => one.attrs.class === "advice");
+  assert.ok(section);
+  const rows = byTag(section, "p").filter((one) => one.attrs.class === "advice-row");
+  assert.equal(rows.length, 2);
+  assert.ok(textOf(rows[0]!).includes("call the venue"));
+  assert.ok(textOf(rows[0]!).includes(S.card.move.promise));
+  assert.ok(textOf(rows[1]!).includes("ada@example.invalid"));
+  assert.ok(textOf(section).includes(advice.sentence!));
 });
 
 test("the list has one h1", () => {

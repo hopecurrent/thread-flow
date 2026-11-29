@@ -372,6 +372,7 @@ pub fn a_model() -> Model {
 /// Settings with a model, every tool, and a new character's permissions.
 pub fn settings() -> Settings {
     Settings {
+        dealer_speaks: false,
         character: String::from(CHARACTER),
         model: Some(a_model()),
         tools: vec![Tool::Read, Tool::Edit, Tool::Write, Tool::Tell],

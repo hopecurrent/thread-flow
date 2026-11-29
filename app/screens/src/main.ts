@@ -104,8 +104,13 @@ const protocol = start({
     }
     firstPage = false;
     // The help needs no store, so it carries no attention and no rail.
-    if ("attention" in view) mount(rail(view.attention), railRegion, document);
-    else railRegion.replaceChildren();
+    if ("attention" in view) {
+      mount(
+        rail(view.attention, view.kind === "list" ? view.advice : undefined),
+        railRegion,
+        document,
+      );
+    } else railRegion.replaceChildren();
     heard(view);
     mount(draw(view, send, location.hash), mainRegion, document);
     // A screen the person has just moved to takes the focus, so a screen

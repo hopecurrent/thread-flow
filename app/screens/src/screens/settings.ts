@@ -13,7 +13,7 @@ import { h, type Handler, type VNode } from "../h.ts";
 import { fill, S } from "../strings.ts";
 import type { Send } from "./send.ts";
 
-const ROLES: RoleName[] = ["card-maker", "doer", "explainer"];
+const ROLES: RoleName[] = ["card-maker", "doer", "explainer", "dealer"];
 
 const line = (form: Fields, name: string): string => named(form, name)[0]?.value.trim() ?? "";
 const tick = (form: Fields, name: string): boolean => named(form, name)[0]?.checked ?? false;

@@ -53,7 +53,7 @@ and per-channel spend limits.
 |---|---|---|
 | task ledger | tasks, commitments, moves, links, readiness, priority, usage, persistence | built |
 | practices | a shareable way of working: roles, routines, policy, required resources, and templates | built |
-| service and dispatcher | rules, views, runs, attention, scheduling | built; dispatch fills a card nobody owns through a strategy, and never replaces a name |
+| service and dispatcher | rules, views, runs, attention, scheduling | built; dispatch fills a card nobody owns through a strategy, never replaces a name, and the dealer names the order, the legal move, and the wait |
 | resource registry | provider profiles, character specs, templates, roles, availability | built |
 | character templates and cast | built-in templates, user clones, role assignments | built |
 | assignment ledger | task-to-resource assignments, states, the one wait, reasons | built as a record derived from entries, with a blocked reason and a roster |

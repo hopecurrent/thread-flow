@@ -16,11 +16,13 @@ pub enum Role {
     Doer,
     /// Answers the question on a task.
     Explainer,
+    /// Says what matters now, the legal move, and what waits.
+    Dealer,
 }
 
 impl Role {
     /// Every role thread-flow defines, in a steady order.
-    pub const ALL: [Role; 3] = [Role::CardMaker, Role::Doer, Role::Explainer];
+    pub const ALL: [Role; 4] = [Role::CardMaker, Role::Doer, Role::Explainer, Role::Dealer];
 
     /// The role's name, as the undertaking and the screens say it.
     #[must_use]
@@ -29,6 +31,7 @@ impl Role {
             Role::CardMaker => "card maker",
             Role::Doer => "doer",
             Role::Explainer => "explainer",
+            Role::Dealer => "dealer",
         }
     }
 
@@ -39,6 +42,7 @@ impl Role {
             Role::CardMaker => "shapes a task with the person by conversation",
             Role::Doer => "does a task's work",
             Role::Explainer => "answers the question on a task",
+            Role::Dealer => "says what matters now, the legal move, and what waits",
         }
     }
 
@@ -50,6 +54,7 @@ impl Role {
             Role::CardMaker => &["draft and ask; the person keeps or undoes the task"],
             Role::Doer => &["work only on the task's files, and report the result"],
             Role::Explainer => &["read only; explain, and change nothing"],
+            Role::Dealer => &["read only; advise, and never move, merge, or accept"],
         }
     }
 
@@ -61,6 +66,7 @@ impl Role {
             Role::CardMaker => &["draft", "ask", "ready"],
             Role::Doer => &["read", "edit", "write", "run"],
             Role::Explainer => &["read"],
+            Role::Dealer => &["dispatch", "delegate"],
         }
     }
 }

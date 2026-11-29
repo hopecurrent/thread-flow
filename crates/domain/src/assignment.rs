@@ -34,6 +34,8 @@ pub enum Role {
     CardMaker,
     /// The character that explains a card.
     Explainer,
+    /// The character that says what matters now and what waits.
+    Dealer,
     /// The character that keeps a routine's steps in order.
     Moderator,
     /// The character that only watches a card.
@@ -48,6 +50,7 @@ impl Role {
             Role::Doer => "doer",
             Role::CardMaker => "card-maker",
             Role::Explainer => "explainer",
+            Role::Dealer => "dealer",
             Role::Moderator => "moderator",
             Role::Watcher => "watcher",
         }
@@ -60,6 +63,7 @@ impl Role {
             "doer" => Role::Doer,
             "card-maker" => Role::CardMaker,
             "explainer" => Role::Explainer,
+            "dealer" => Role::Dealer,
             "moderator" => Role::Moderator,
             "watcher" => Role::Watcher,
             _ => return None,

@@ -23,7 +23,8 @@ the waiting-on-external state, which is now the assignment's one wait. The assig
 built; artifacts, SMTP sending, and external agents are not built. The collaboration design,
 drafted in `notes/`, is now decision: ADR 0008
 (workspaces), refined by 0013 (practices import into a workspace) and 0014 (membership and policy
-scope). Dispatch takes a strategy (0012), and the 0.0.0 end-to-end proof is a gated tape (0015).
+scope). Dispatch takes a strategy (0012), the dealer is the fourth role and reads the board without
+writing (0018, and `seams/dealer.md`), and the 0.0.0 end-to-end proof is a gated tape (0015).
 `policies/security.md` and `policies/data.md` are accepted standing constraints.
 
 ## Rules

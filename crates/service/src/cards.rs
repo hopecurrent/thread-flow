@@ -253,6 +253,7 @@ pub fn list(board: &Board, run: &dyn Fn(TaskId) -> RunState, now: SystemTime) ->
         cards,
         more: total.saturating_sub(LIMITS.rows) as u64,
         ended: graph.ids().len().saturating_sub(live.len()) as u64,
+        advice: thread_flow_protocol::AdviceView::default(),
         attention: AttentionView::default(),
     }
 }

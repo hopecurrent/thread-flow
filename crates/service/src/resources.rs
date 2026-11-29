@@ -395,6 +395,9 @@ pub struct RoleAssignments {
     /// The explainer's character, when one is named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub explainer: Option<String>,
+    /// The dealer's character, when one is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dealer: Option<String>,
 }
 
 impl RoleAssignments {
@@ -405,6 +408,7 @@ impl RoleAssignments {
             Role::CardMaker => self.card_maker.as_deref(),
             Role::Doer => self.doer.as_deref(),
             Role::Explainer => self.explainer.as_deref(),
+            Role::Dealer => self.dealer.as_deref(),
         }
     }
 
@@ -414,6 +418,7 @@ impl RoleAssignments {
             Role::CardMaker => self.card_maker = character,
             Role::Doer => self.doer = character,
             Role::Explainer => self.explainer = character,
+            Role::Dealer => self.dealer = character,
         }
     }
 

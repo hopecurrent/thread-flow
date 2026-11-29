@@ -243,15 +243,15 @@ fn role_name(role: Role) -> RoleName {
         Role::CardMaker => RoleName::CardMaker,
         Role::Doer => RoleName::Doer,
         Role::Explainer => RoleName::Explainer,
+        Role::Dealer => RoleName::Dealer,
     }
 }
 
 fn role_of(role: RoleName) -> Role {
-    if role == RoleName::CardMaker {
-        Role::CardMaker
-    } else if role == RoleName::Doer {
-        Role::Doer
-    } else {
-        Role::Explainer
+    match role {
+        RoleName::CardMaker => Role::CardMaker,
+        RoleName::Doer => Role::Doer,
+        RoleName::Explainer => Role::Explainer,
+        RoleName::Dealer => Role::Dealer,
     }
 }

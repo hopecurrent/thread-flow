@@ -2,6 +2,7 @@
   "kind": "list",
   "cards": [],
   "more": 0,
+  "advice": { "rows": [] },
   "ended": 0,
   "attention": { "rows": [], "working": 0, "more": 0 }
 }

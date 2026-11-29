@@ -592,6 +592,7 @@ fn compose(
         }
     };
     let settings = Settings {
+        dealer_speaks: false,
         character,
         model: run_model.clone(),
         tools: vec![

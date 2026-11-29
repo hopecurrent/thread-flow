@@ -8,6 +8,7 @@
 use crate::assignments;
 use crate::cards::{self, Board, Session};
 use crate::context;
+use crate::dealer;
 use crate::dispatch;
 use crate::doers::{Strategy, Weights};
 use crate::drafts::SentRef;
@@ -42,9 +43,9 @@ use thread_flow_ports::{
     PartDraft, Runner, Slots, Source, Store,
 };
 use thread_flow_protocol::{
-    Action, ActionKind, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault, HelpView,
-    InboxRow, InboxView, Intent, LIMITS, Part, Permission, RunState, SettingsOp, SettingsView,
-    ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
+    Action, ActionKind, AdviceView, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault,
+    HelpView, InboxRow, InboxView, Intent, LIMITS, Part, Permission, RunState, SettingsOp,
+    SettingsView, ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
 };
 
 /// The largest file a run reads or writes in one step, in bytes: what fits a
@@ -99,6 +100,9 @@ pub struct Settings {
     pub registry: Arc<Mutex<Registry>>,
     /// The program's version, for the help.
     pub version: String,
+    /// Whether the dealer may put its advice into one sentence. Off by
+    /// default (`DEAL-speech`).
+    pub dealer_speaks: bool,
 }
 
 /// What comes in.
@@ -140,6 +144,7 @@ impl Event {
                     view: ViewRef::Card { number },
                 } => Some(*number),
                 Intent::Show { .. }
+                | Intent::Advise
                 | Intent::NewCard { .. }
                 | Intent::Settings { .. }
                 | Intent::FromThread { .. } => None,
@@ -247,6 +252,11 @@ pub struct Core {
     /// The strategy dispatch works to, and `balanced`'s weights (`DSP-strategy`).
     strategy: Strategy,
     weights: Option<Weights>,
+    /// The advice of the current wake (`DEAL-one`).
+    advice: Option<StoredAdvice>,
+    /// The card whose advice sentence a model is writing now, and the advice
+    /// key it was asked about.
+    advising: Option<(u64, String)>,
 }
 
 /// One card maker at work.
@@ -272,6 +282,9 @@ struct CardState {
     held: bool,
     /// The card's explaining run, with the model requests it has made.
     explaining: Option<u32>,
+    /// The card's advising run, when the dealer is putting the advice into
+    /// words. It uses the explain run id, and writes no session.
+    advising: Option<u32>,
     /// The card maker at work on this draft card.
     drafting: Option<Drafting>,
     /// What the core holds in memory about a draft card.
@@ -279,6 +292,18 @@ struct CardState {
     /// The question the card's character stopped on, until the person
     /// answers it. A restart loses it, as it loses a draft's notes.
     asked: Option<String>,
+}
+
+/// The advice last derived for a wake, and whether its sentence is being
+/// written now. A view between wakes serves this copy, so it costs nothing.
+#[derive(Clone, Debug)]
+struct StoredAdvice {
+    /// What the advice was when it was derived, without the sentence.
+    key: String,
+    /// The advice as it stands.
+    view: AdviceView,
+    /// Whether a model is writing the sentence now.
+    speaking: bool,
 }
 
 /// Why a run starts: on its own, or to go on from an answer the person gave.
@@ -371,6 +396,8 @@ impl Core {
             alarms: Vec::new(),
             strategy: Strategy::CapabilityFirst,
             weights: None,
+            advice: None,
+            advising: None,
         }
     }
 
@@ -576,6 +603,12 @@ impl Core {
             .count()
     }
 
+    /// Lets the dealer put its advice into words, or stops it. The setting is
+    /// off when the core starts (`DEAL-speech`).
+    pub fn set_dealer_speaks(&mut self, speaks: bool) {
+        self.settings.dealer_speaks = speaks;
+    }
+
     /// The alarms asked for since the last call, oldest first, for the
     /// program around the core to arm or take back.
     pub fn take_alarms(&mut self) -> Vec<Alarm> {
@@ -591,7 +624,12 @@ impl Core {
                 ended.push(*card);
             }
             state.explaining = None;
+            state.advising = None;
             state.drafting = None;
+        }
+        self.advising = None;
+        if let Some(advice) = &mut self.advice {
+            advice.speaking = false;
         }
         for card in ended {
             self.alarms.push(Alarm::Disarm { card });
@@ -963,6 +1001,10 @@ impl Core {
             Intent::Explain { card } => {
                 self.explain(card)?;
                 self.view(&ViewRef::Card { number: card })
+            }
+            Intent::Advise => {
+                let board = cards::load(self.store.as_ref())?;
+                Ok(View::Advice(self.advice(&board)))
             }
             Intent::Say {
                 card,
@@ -1407,11 +1449,11 @@ impl Core {
         }
         if self
             .card(card)
-            .is_some_and(|state| state.explaining.is_some())
+            .is_some_and(|state| state.explaining.is_some() || state.advising.is_some())
         {
             return Err(failed(
                 ErrorKind::Refused,
-                "the card is being explained already",
+                "the card is being explained or advised already",
             ));
         }
         if self.explaining_count() >= EXPLAINS_MOST {
@@ -1487,6 +1529,7 @@ impl Core {
                     self.board_now(&board),
                 );
                 list.attention = self.attention(&board);
+                list.advice = self.advice(&board);
                 View::List(list)
             }
             ViewRef::Card { number } => {
@@ -1755,6 +1798,99 @@ impl Core {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         crate::settings::view(&registry, attention)
+    }
+
+    /// The advice of this wake. The order and the moves are derived every
+    /// time; the sentence is kept between wakes, and a model is asked for it
+    /// at most once per wake (`DEAL-one`, `DEAL-speech`).
+    fn advice(&mut self, board: &cards::Board) -> AdviceView {
+        let base = dealer::advice(board, self.board_now(board));
+        // A wake is a change in what wants the person, not only in the rows
+        // the advice happens to name. The attention set is part of the key so
+        // a new wake may ask for a new sentence.
+        let attention = self.attention(board);
+        let key = serde_json::to_string(&(base.clone(), attention)).unwrap_or_default();
+        if let Some(stored) = &self.advice
+            && stored.key == key
+        {
+            return stored.view.clone();
+        }
+        self.advice = Some(StoredAdvice {
+            key,
+            view: base.clone(),
+            speaking: false,
+        });
+        self.speak_advice(board, &base);
+        self.advice
+            .as_ref()
+            .map(|stored| stored.view.clone())
+            .unwrap_or(base)
+    }
+
+    /// Starts the one Explain-shaped call that puts the advice into words, on
+    /// the top card, when the setting is on and the host is up.
+    fn speak_advice(&mut self, board: &cards::Board, advice: &AdviceView) {
+        if !self.settings.dealer_speaks
+            || self.host_state == HostState::Down
+            || self.advising.is_some()
+        {
+            return;
+        }
+        let Some(top) = advice.rows.first() else {
+            return;
+        };
+        let card = top.card;
+        let id = TaskId::numbered(card);
+        if self
+            .card(card)
+            .is_some_and(|state| state.explaining.is_some() || state.advising.is_some())
+        {
+            return;
+        }
+        let Some(model) = self.role_model(Role::Dealer) else {
+            return;
+        };
+        let run = ToHost::Run {
+            run: runs::explain_id(card),
+            cwd: self.settings.folder.display().to_string(),
+            system: context::advice_system(),
+            prompt: context::advice_prompt(&board.graph, id, advice),
+            model,
+            tools: Vec::new(),
+            entries: Vec::new(),
+        };
+        if self.tell_host(Some(card), &run) {
+            self.card_mut(card).advising = Some(0);
+            let key = self
+                .advice
+                .as_ref()
+                .map(|stored| stored.key.clone())
+                .unwrap_or_default();
+            self.advising = Some((card, key));
+            if let Some(stored) = &mut self.advice {
+                stored.speaking = true;
+            }
+        }
+    }
+
+    /// Keeps the sentence a settled advising run wrote beside the advice, and
+    /// never lets it change the order, a move, or a rule (`DEAL-speech`).
+    fn advised(&mut self, card: u64, ending: &Ending) -> Vec<View> {
+        let asked = self.advising.take();
+        if let Some((at, key)) = asked
+            && at == card
+            && let Some(stored) = &mut self.advice
+            && stored.key == key
+        {
+            stored.speaking = false;
+            if let Ending::Done { text } = ending {
+                let text = cut(text.trim(), LIMITS.text_bytes);
+                if !text.is_empty() {
+                    stored.view.sentence = Some(text);
+                }
+            }
+        }
+        vec![View::Changed]
     }
 
     /// What wants the person now, for the rail every screen carries.
@@ -2096,7 +2232,14 @@ impl Core {
                     return vec![View::Changed];
                 }
                 if let Some(card) = runs::explain_of(&run) {
-                    let outcome = self.answer_explain(card, question);
+                    let outcome = if self
+                        .card(card)
+                        .is_some_and(|state| state.advising.is_some())
+                    {
+                        refused(HostError::NoSuchRun, &run)
+                    } else {
+                        self.answer_explain(card, question)
+                    };
                     self.reply(id, outcome);
                     return Vec::new();
                 }
@@ -2160,6 +2303,9 @@ impl Core {
                 let Some(card) = runs::explain_of(&run) else {
                     return Vec::new();
                 };
+                if self.card_mut(card).advising.take().is_some() {
+                    return self.advised(card, &ending);
+                }
                 if self.card_mut(card).explaining.take().is_none() {
                     return Vec::new();
                 }

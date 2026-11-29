@@ -6,6 +6,10 @@
 // here until the checker names it, and a fixture that drifts fails its test.
 import { readdirSync, readFileSync } from "node:fs";
 import type { Action } from "../../generated/Action.ts";
+import type { AdviceRow } from "../../generated/AdviceRow.ts";
+import type { AdviceTie } from "../../generated/AdviceTie.ts";
+import type { AdviceView } from "../../generated/AdviceView.ts";
+import type { AdviceWait } from "../../generated/AdviceWait.ts";
 import type { AttentionKind } from "../../generated/AttentionKind.ts";
 import type { AttentionRow } from "../../generated/AttentionRow.ts";
 import type { AttentionView } from "../../generated/AttentionView.ts";
@@ -314,9 +318,34 @@ const attentionView = shape<AttentionView>({
   working: number,
   more: number,
 });
+const waitName = oneOf<WaitName>({ work: true, person: true, world: true });
+const adviceWait = shape<AdviceWait>({
+  on: waitName,
+  what: text,
+  until: maybe(text),
+});
+const adviceTie = shape<AdviceTie>({ start: number, end: number });
+const adviceRow = shape<AdviceRow>({
+  order: number,
+  card: number,
+  what: text,
+  action: maybe(action),
+  rule: text,
+  wait: maybe(adviceWait),
+  tie: adviceTie,
+});
+const adviceView = shape<AdviceView>({
+  rows: many(adviceRow),
+  sentence: maybe(text),
+});
 
 const sourceName = oneOf<SourceName>({ builtin: true, user: true });
-const roleName = oneOf<RoleName>({ "card-maker": true, doer: true, explainer: true });
+const roleName = oneOf<RoleName>({
+  "card-maker": true,
+  doer: true,
+  explainer: true,
+  dealer: true,
+});
 const providerTest = shape<ProviderTestView>({ ok: flag, text, at: text });
 const providerRow = shape<ProviderRow>({
   id: text,
@@ -411,6 +440,7 @@ const listView = shape<Kinded<"list", ListView>>({
   cards: many(row),
   more: number,
   ended: number,
+  advice: adviceView,
   attention: attentionView,
 });
 const doerSuggestion = shape<DoerSuggestion>({
@@ -500,7 +530,7 @@ const helpView = shape<Kinded<"help", HelpView>>({
 });
 
 const waitView = shape<WaitView>({
-  on: oneOf<WaitName>({ work: true, person: true, world: true }),
+  on: waitName,
   what: text,
   since: text,
   deadline: maybe(text),

@@ -274,6 +274,7 @@ fn list_of_an_empty_board_is_empty() {
             cards: Vec::new(),
             more: 0,
             ended: 0,
+            advice: thread_flow_protocol::AdviceView::default(),
             attention: AttentionView::default(),
         }
     );
