@@ -111,6 +111,9 @@ fn link(from: u64, to: u64) -> Change {
     }
 }
 
+/// The file lists each kind in name order, replaces a body and keeps `created_at`,
+/// refuses an empty or over-large body, and removes a resource
+/// (`RES-list`, `RES-write`, `RES-body`, `RES-remove`).
 #[test]
 fn a_sqlite_store_keeps_the_contract_every_store_keeps() {
     let f = TempFile::new("contract");
@@ -195,6 +198,7 @@ fn opening_a_store_again_runs_the_migrations_no_second_time() {
     assert_eq!(again.entries().expect("entries"), vec![spend(7)]);
 }
 
+/// The migration indexes resources by kind at shape 6 (`RES-migration`).
 #[test]
 fn the_shape_that_holds_uses_indexes_the_kind_of_entry() {
     let f = TempFile::new("shape-kind-index");
@@ -305,6 +309,8 @@ fn refused() -> Vec<Entry> {
     all
 }
 
+/// When the file cannot keep an entry, it refuses the whole entry and stays unchanged
+/// (`TASK-store`).
 #[test]
 fn each_entry_the_adapter_cannot_keep_is_refused_with_invalid_input_and_nothing_is_kept() {
     let f = TempFile::new("refused");
@@ -362,6 +368,9 @@ fn store_at(f: &TempFile, shape: u32) {
         .expect("the shape");
 }
 
+/// A store older than shape 7 comes forward to shape 7 after a copy, keeping every
+/// entry, setting, and resource (`RES-migration`), and the step adds the practices table
+/// and its unique pair (`PRAC-migration`).
 #[rstest::rstest]
 fn each_older_shape_comes_forward_and_keeps_a_copy(#[values(1, 2, 3, 4, 5)] shape: u32) {
     let f = TempFile::new(&format!("shape-from-{shape}"));
@@ -624,4 +633,21 @@ fn a_store_with_every_copy_name_taken_says_so_and_stays_as_it_was() {
         ),
         (true, 3)
     );
+}
+
+/// The newest shape keeps resources listable by kind, without walking every resource of
+/// every kind (`KB-store`).
+#[test]
+fn kb_store_the_newest_shape_indexes_resources_by_kind() {
+    let f = TempFile::new("shape-resources-kind");
+    let _store = open(&f);
+    let db = rusqlite::Connection::open(&f.0).expect("the file opens");
+    let indexed: String = db
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'resources_kind'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("the index is there");
+    assert!(indexed.contains("(kind)"), "{indexed}");
 }

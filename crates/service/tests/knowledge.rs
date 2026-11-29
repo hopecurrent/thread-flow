@@ -53,6 +53,7 @@ fn registry(test: &str) -> (Scratch, MemoryStore, Registry) {
     (scratch, store, registry)
 }
 
+/// A knowledge base is a resource row of the kind `knowledge` (`KB-store`).
 #[test]
 fn kb_kind_a_knowledge_base_is_a_resource_kind() {
     assert_eq!(Kind::named("knowledge"), Ok(Kind::Knowledge));
@@ -144,6 +145,8 @@ fn kb_body_states_are_computed_not_guessed() {
     assert_eq!(IndexKind::Lexical.word(), "lexical");
 }
 
+/// Persistence keeps a knowledge base as a resource row of the kind `knowledge`
+/// (`KB-store`).
 #[test]
 fn kb_add_registers_a_base_and_load_reads_it_back() {
     let (_scratch, mut store, mut registry) = registry("add");
@@ -162,6 +165,8 @@ fn kb_add_registers_a_base_and_load_reads_it_back() {
     assert_eq!(store.resources(Kind::Knowledge).expect("bases").len(), 1);
 }
 
+/// A base covers only a folder resource that exists, and the service refuses one that
+/// names a folder it does not hold (`KB-cover`).
 #[test]
 fn kb_add_refuses_a_folder_that_is_not_registered() {
     let (_scratch, mut store, mut registry) = registry("missing-folder");
@@ -183,6 +188,7 @@ fn kb_add_refuses_a_name_another_base_holds() {
     assert!(registry.add_knowledge(&mut store, other, at()).is_err());
 }
 
+/// Changing a base changes the base and no folder (`KB-cover`).
 #[test]
 fn kb_update_and_remove_change_the_store_and_the_registry() {
     let (_scratch, mut store, mut registry) = registry("update");
@@ -213,6 +219,8 @@ fn kb_remove_of_a_missing_base_is_refused() {
     assert!(registry.remove_knowledge(&mut store, "reference").is_err());
 }
 
+/// The service refuses to remove a folder while a knowledge base covers it
+/// (`KB-cover`).
 #[test]
 fn kb_folder_remove_refuses_a_folder_a_base_covers() {
     let (_scratch, mut store, mut registry) = registry("folder-covered");

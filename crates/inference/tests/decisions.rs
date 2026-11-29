@@ -72,6 +72,7 @@ fn typed() -> Call {
     asking
 }
 
+/// Every adapter passes the crate's one contract suite (`INF-contract`).
 #[test]
 fn the_decisions_adapter_keeps_the_contract_every_adapter_keeps() {
     contract(
@@ -100,6 +101,7 @@ fn the_request_goes_to_the_alpha_decisions_with_the_state_and_the_questions() {
     );
 }
 
+/// The crate decides no policy: ZDR arrives as a field of the call (`INF-nopolicy`).
 #[test]
 fn zdr_on_a_typed_call_goes_out_in_the_body_as_the_provider_preferences() {
     let body = body_with(
@@ -115,6 +117,8 @@ fn zdr_on_a_typed_call_goes_out_in_the_body_as_the_provider_preferences() {
     assert_eq!(body["provider"]["order"], json!(["cloudflare", "baseten"]));
 }
 
+/// The crate adds no policy of its own: no preferences in the call means none sent
+/// (`INF-nopolicy`).
 #[test]
 fn a_typed_call_that_asks_for_no_preferences_sends_no_provider() {
     assert_no_provider(&body_with(decisions(), Preferences::default()));
@@ -131,6 +135,7 @@ fn a_decisions_profile_that_takes_no_preferences_is_asked_for_none() {
     assert_no_provider(&body_with(refusing, asking));
 }
 
+/// A typed question comes back with each answer and its probability (`INF-typed`).
 #[test]
 fn the_answers_come_back_typed_with_their_probabilities() {
     let (_wire, chat) = answering(200, ANSWER);
@@ -153,6 +158,7 @@ fn the_answers_come_back_typed_with_their_probabilities() {
     assert!(got.text.is_none(), "a decision speaks no prose");
 }
 
+/// A host that answers one wire refuses a call of another with words (`INF-typed`).
 #[test]
 fn a_typed_call_asked_of_a_chat_host_is_refused_with_words() {
     let wire = Arc::new(Recorded::answering(200, ANSWER));

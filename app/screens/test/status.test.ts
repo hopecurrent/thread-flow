@@ -137,3 +137,28 @@ test("the spend has a row for each character's month", () => {
 test("with nothing spent this month, the screen has no section for spend", () => {
   assert.equal(sectionOf(status(statusEmpty), "spend").length, 0);
 });
+
+// `ATTN-own-list`: what wants the person is one section titled as their own
+// work, so the machine's queue is never what the person reads.
+test("what wants the person is one section titled as their own work", () => {
+  const mine = status({
+    ...statusAll,
+    attention: {
+      rows: [
+        {
+          kind: "blocked",
+          card: 2,
+          rule: "ATTN-blocked",
+          what: "nothing can do this",
+          unblocks: 0,
+          group: 2,
+        },
+      ],
+      working: 0,
+      more: 0,
+    },
+  });
+  const sections = sectionOf(mine, "mine");
+  assert.equal(sections.length, 1);
+  assert.equal(textOf(byTag(sections[0]!, "h2")[0]!), S.status.mine);
+});

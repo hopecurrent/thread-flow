@@ -51,6 +51,8 @@ fn every_role_names_its_work_its_rules_and_its_needs() {
     }
 }
 
+/// The service knows four roles: card maker, doer, explainer, and dealer
+/// (`CAST-roles`).
 #[test]
 fn the_roles_are_the_four_the_owner_kept() {
     let names: Vec<&str> = Role::ALL.iter().map(|role| role.name()).collect();
@@ -128,6 +130,7 @@ fn a_character_fits_every_role_its_capabilities_cover() {
     assert_eq!(reader.roles(), vec![Role::Explainer]);
 }
 
+/// A clone's name is unique among characters (`CHAR-clone`).
 #[test]
 fn a_cast_rejects_a_second_character_with_the_same_name() {
     let mut cast = Cast::new();
@@ -161,6 +164,7 @@ fn the_cast_lists_its_characters_and_those_that_fit() {
     assert!(cast.get("ghost").is_none());
 }
 
+/// A person assigns an enabled character to a role (`CAST-assign`).
 #[test]
 fn assignment_takes_a_character_that_fits_the_role() {
     let cast = Cast::with(vec![character(
@@ -188,6 +192,8 @@ fn assignment_refuses_a_character_that_misses_a_need() {
     );
 }
 
+/// An assignment to a missing character is refused and changes nothing
+/// (`CAST-assign`).
 #[test]
 fn assignment_refuses_a_character_the_cast_lacks() {
     let cast = Cast::new();
@@ -293,6 +299,8 @@ fn a_session_holds_the_permissions_in_force() {
     assert_eq!(session.permissions(), &allowed);
 }
 
+/// A clone is editable and carries its own session, apart from its template
+/// (`CHAR-clone`).
 #[test]
 fn a_clone_has_its_own_tool_state() {
     let ada = character("ada", &["read"], 1.0);

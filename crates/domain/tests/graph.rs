@@ -130,6 +130,8 @@ fn an_edge_of_each_kind_is_kept_apart() {
     assert!(g.parts(ids[0]).is_empty());
 }
 
+/// A link whose task the graph does not know is refused before any other reason
+/// (`TASK-links-refused`).
 #[test]
 fn an_edge_from_an_unknown_task_is_refused() {
     let (mut g, ids) = graph(2);
@@ -164,6 +166,7 @@ fn an_unknown_start_is_named_before_an_unknown_end() {
     );
 }
 
+/// A link from a task to itself is refused (`TASK-links-refused`).
 #[test]
 fn an_edge_from_a_task_to_itself_is_refused() {
     let (mut g, ids) = graph(1);
@@ -173,6 +176,7 @@ fn an_edge_from_a_task_to_itself_is_refused() {
     assert_eq!(g.larger(ids[0]), None);
 }
 
+/// A link the graph already has, of that kind, is refused (`TASK-links-refused`).
 #[test]
 fn an_edge_the_graph_already_has_is_refused() {
     let (mut g, ids) = graph(2);
@@ -190,6 +194,8 @@ fn a_part_of_edge_given_twice_is_refused_as_twice() {
     assert_eq!(g.parts(ids[0]), vec![ids[1]]);
 }
 
+/// A second *part of* link is refused, and the first larger task stands
+/// (`TASK-links-refused`).
 #[test]
 fn a_task_already_part_of_a_larger_one_is_refused_a_second() {
     let (mut g, ids) = graph(3);
@@ -211,6 +217,7 @@ fn an_edge_back_along_one_edge_is_a_cycle() {
     assert!(g.waiting_on(ids[0]).is_empty());
 }
 
+/// A link that would close a cycle is refused (`TASK-links-refused`).
 #[test]
 fn an_edge_closing_a_longer_path_is_a_cycle() {
     let (mut g, ids) = graph(4);
@@ -243,6 +250,8 @@ fn edges_meeting_without_a_cycle_are_taken() {
     assert_eq!(g.link(ids[2], Edge::PartOf, ids[1]), Ok(()));
 }
 
+/// The reasons of `TASK-links-refused` are tried in the order the id gives, so a
+/// second larger task is named before a cycle.
 #[test]
 fn a_second_larger_is_named_before_a_cycle() {
     let (mut g, ids) = graph(3);

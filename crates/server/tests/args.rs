@@ -66,6 +66,7 @@ fn the_default_character_is_named_character() {
     assert_eq!(DEFAULT_CHARACTER, "character");
 }
 
+/// The version is `thread-flow-hub ` and the package's version (`PROG-version`).
 #[test]
 fn the_version_names_the_program_and_the_package_version() {
     assert_eq!(
@@ -117,6 +118,8 @@ fn the_help_ends_without_a_newline() {
     assert!(!HELP.ends_with('\n'));
 }
 
+/// The options, addresses, and exit statuses this doc gives are kept, and the help
+/// holds them (`PROG-contract`).
 #[test]
 fn prog_tests_help_the_help_text_is_the_specs() {
     let spec = include_str!("../../../specs/04-server.md");
@@ -161,6 +164,8 @@ fn a_model_name_that_is_no_provider_and_model_is_refused(#[case] name: &str) {
 
 // default_data.
 
+/// Without `--data` the folder is `%APPDATA%\\thread-flow` on Windows, Application
+/// Support on a Mac, and XDG on the other systems (`PROG-data-default`).
 #[test]
 fn on_windows_the_data_folder_is_under_appdata() {
     let env = env_of(&[("APPDATA", "C:\\Users\\p\\AppData\\Roaming")]);
@@ -188,6 +193,7 @@ fn on_windows_home_does_not_stand_in_for_appdata() {
     assert!(default_data("windows", &env).is_err());
 }
 
+/// On a Mac the folder is under Application Support (`PROG-data-default`).
 #[test]
 fn on_a_mac_the_data_folder_is_under_application_support() {
     let env = env_of(&[("HOME", "/Users/p")]);
@@ -222,6 +228,8 @@ fn on_a_mac_xdg_data_home_is_not_used() {
     );
 }
 
+/// Elsewhere the folder is under `$XDG_DATA_HOME` or `~/.local/share`
+/// (`PROG-data-default`).
 #[test]
 fn on_linux_the_data_folder_is_under_xdg_data_home() {
     let env = env_of(&[("HOME", "/home/p"), ("XDG_DATA_HOME", "/x/data")]);
@@ -314,11 +322,15 @@ fn help_after_good_options_asks_for_the_help() {
     assert_eq!(read_with_data(&["--port", "9", "--help"]), Ok(Asked::Help));
 }
 
+/// An option the server does not know is an error, and it never guesses a near one
+/// (`PROG-options-strict`).
 #[test]
 fn an_unknown_option_before_help_is_refused() {
     assert!(read_with_data(&["--bogus", "--help"]).is_err());
 }
 
+/// Each option takes its value from the next argument and has the default the doc
+/// gives (`PROG-options`).
 #[test]
 fn no_arguments_run_with_every_default() {
     let env = env_of(&[("HOME", "/home/p")]);
@@ -393,6 +405,8 @@ fn an_character_name_of_64_bytes_is_read() {
     assert_eq!(options(&["--character", &name]).character, name);
 }
 
+/// An option may stand anywhere in the command line, and a later one wins
+/// (`PROG-options`).
 #[test]
 fn an_option_given_twice_keeps_the_last_value() {
     assert_eq!(options(&["--port", "1", "--port", "2"]).port, 2);
@@ -443,6 +457,7 @@ fn the_help_says_a_line_is_json_and_what_the_network_trace_never_holds() {
     assert!(HELP.contains("Never a header, a query string or a body."));
 }
 
+/// A `--log` that names no level is an error (`PROG-options-strict`).
 #[test]
 fn the_log_option_refuses_a_word_that_is_no_level() {
     assert_eq!(

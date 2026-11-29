@@ -474,6 +474,9 @@ fn practice(id: &str, name: &str, workspace: &str, at: SystemTime) -> Practice {
 
 /// Panics, with a message that says what broke, when `store` breaks the
 /// contract. `store` must be empty.
+///
+/// The store only adds entries, keeps them in the order added, and gives each back
+/// equal to the entry appended, its time to the nanosecond (`TASK-store`).
 pub fn contract(store: &mut dyn Store) {
     let none = store.entries().expect("entries of an empty store");
     assert!(none.is_empty(), "a new store has an entry: {none:?}");

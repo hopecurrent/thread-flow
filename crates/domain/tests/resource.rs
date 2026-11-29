@@ -32,3 +32,89 @@ fn a_bad_kind_names_folder_in_its_reason() {
     assert!(text.contains("folder"));
     assert!(text.contains("knowledge"));
 }
+
+use rstest::rstest;
+use thread_flow_domain::resource::{
+    BODY_BYTES, ID_BYTES, NAME_BYTES, Source, check_body, check_id, check_name,
+};
+
+#[rstest]
+#[case("a")]
+#[case("assistant")]
+#[case("a1-b2")]
+fn res_id_a_lowercase_slug_is_taken(#[case] id: &str) {
+    assert_eq!(check_id(id), Ok(()));
+}
+
+#[rstest]
+#[case("")]
+#[case("A")]
+#[case("1a")]
+#[case("-a")]
+#[case("a-")]
+#[case("a_b")]
+#[case("a.b")]
+#[case(" a")]
+fn res_id_anything_else_is_refused(#[case] id: &str) {
+    assert!(check_id(id).is_err());
+}
+
+#[test]
+fn res_id_of_the_largest_size_is_taken_and_one_byte_more_is_refused() {
+    assert_eq!(check_id(&"a".repeat(ID_BYTES)), Ok(()));
+    assert!(check_id(&"a".repeat(ID_BYTES + 1)).is_err());
+}
+
+#[rstest]
+#[case("A folder")]
+#[case("  padded  ")]
+#[case("日本語")]
+fn res_name_a_name_is_taken(#[case] name: &str) {
+    assert_eq!(check_name(name), Ok(()));
+}
+
+#[rstest]
+#[case("")]
+#[case("   ")]
+#[case("a\nb")]
+#[case("\u{7f}")]
+fn res_name_anything_else_is_refused(#[case] name: &str) {
+    assert!(check_name(name).is_err());
+}
+
+#[test]
+fn res_name_of_the_largest_size_is_taken_and_one_byte_more_is_refused() {
+    assert_eq!(check_name(&"n".repeat(NAME_BYTES)), Ok(()));
+    assert!(check_name(&"n".repeat(NAME_BYTES + 1)).is_err());
+}
+
+#[rstest]
+#[case("{}")]
+#[case("[]")]
+#[case("{\"a\":1}")]
+fn res_body_json_is_taken(#[case] body: &str) {
+    assert_eq!(check_body(body.as_bytes()), Ok(()));
+}
+
+#[test]
+fn res_body_of_the_largest_size_is_taken_and_one_byte_more_is_refused() {
+    let most = format!("[{}]", " ".repeat(BODY_BYTES - 2));
+    let more = format!("[{}]", " ".repeat(BODY_BYTES - 1));
+    assert_eq!(most.len(), BODY_BYTES);
+    assert_eq!(check_body(most.as_bytes()), Ok(()));
+    assert!(check_body(more.as_bytes()).is_err());
+}
+
+#[test]
+fn res_body_that_is_empty_is_refused() {
+    assert!(check_body(b"").is_err());
+}
+
+#[test]
+fn res_source_is_builtin_or_user() {
+    assert_eq!(Source::named("builtin"), Ok(Source::Builtin));
+    assert_eq!(Source::named("user"), Ok(Source::User));
+    assert_eq!(Source::Builtin.word(), "builtin");
+    assert_eq!(Source::User.word(), "user");
+    assert!(Source::named("mine").is_err());
+}

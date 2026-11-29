@@ -141,6 +141,8 @@ fn showing_a_screen_is_a_verbose_line_with_the_view_and_its_card() {
 
 // A run.
 
+/// A run's trace id is 32 hex characters, written as `trace` on every line until the
+/// run settles (`LOG-trace`).
 #[test]
 fn a_run_that_starts_is_a_line_with_a_new_trace_its_card_and_its_model() {
     let (_host, _tracer, kept, trace) = started(Level::Info);
@@ -454,6 +456,8 @@ fn spans(line: &Value) -> Vec<Value> {
     line["spans"].as_array().cloned().unwrap_or_default()
 }
 
+/// A line written while the service handles an event holds the span it happened in and
+/// every span around it (`LOG-spans`).
 #[test]
 fn a_line_written_while_an_event_is_handled_is_inside_that_events_span() {
     let (tracer, kept) = tracer(Level::Info);
@@ -488,6 +492,8 @@ fn the_line_of_an_event_on_its_way_in_is_inside_its_own_span() {
     );
 }
 
+/// An event of a run is handled inside the `run` span, with the card and the trace id
+/// (`LOG-spans`).
 #[test]
 fn an_event_of_a_run_is_handled_inside_the_runs_span_and_not_inside_the_one_that_started_it() {
     let (mut host, tracer, kept, trace) = started(Level::Verbose);

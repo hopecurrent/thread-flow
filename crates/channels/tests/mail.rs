@@ -114,6 +114,8 @@ fn second() -> String {
     )
 }
 
+/// The adapter groups a message by its references, in-reply-to, its own message id, or
+/// its file name, and a thread's messages come oldest first (`MAIL-group`).
 #[test]
 fn a_maildir_reads_as_one_thread_with_its_messages_oldest_first() {
     let scratch = Scratch::new("maildir-thread");
@@ -151,6 +153,8 @@ fn a_maildir_reads_as_one_thread_with_its_messages_oldest_first() {
     assert_eq!(thread.messages[1].attachments, ["plan.pdf"]);
 }
 
+/// A test answers in one line and reads no message body, and a Maildir test names its
+/// message count (`MAIL-test`).
 #[test]
 fn a_maildir_answers_its_test_with_how_many_messages_it_holds() {
     let scratch = Scratch::new("maildir-test");
@@ -164,6 +168,7 @@ fn a_maildir_answers_its_test_with_how_many_messages_it_holds() {
     );
 }
 
+/// A Maildir test says the folder is not there when it is not (`MAIL-test`).
 #[test]
 fn a_maildir_folder_that_is_not_there_says_so() {
     let scratch = Scratch::new("maildir-gone");
@@ -204,6 +209,8 @@ fn unread(folder: &str, file: &str, test: &str) -> bool {
     threads[0].unread
 }
 
+/// The Maildir adapter reads regular files in `new` and `cur`, and a file in `new` or
+/// one in `cur` without the `S` flag is unread (`MAIL-maildir`).
 #[test]
 fn a_maildir_reads_unread_from_the_folder_and_the_file_name() {
     assert!(unread("new", "one:2,S", "new-with-read-flag"));
@@ -223,6 +230,8 @@ fn a_thread_that_is_not_in_the_maildir_says_so() {
     assert_eq!(err, "there is no thread missing");
 }
 
+/// An IMAP account's password comes from the environment variable it names, and a
+/// missing key fails before any connection (`MAIL-key`, `MAIL-imap`).
 #[test]
 fn an_imap_account_with_no_key_in_the_environment_says_so_before_connecting() {
     let imap = imap_account("THREAD_FLOW_TEST_MISSING_MAIL_KEY");
@@ -239,6 +248,8 @@ fn an_imap_account_with_no_key_cannot_list_threads() {
     assert!(err.contains("no password"), "{err}");
 }
 
+/// A message holds its id, sender, recipients, subject, time, body, and attachment
+/// names, and its time is RFC 3339 in UTC (`MAIL-message`).
 #[test]
 fn a_message_keeps_its_references_and_each_recipient_once() {
     let scratch = Scratch::new("maildir-headers");
@@ -288,6 +299,8 @@ fn draft() -> Draft {
     }
 }
 
+/// A Maildir adapter writes the draft as one message in the account's sent folder,
+/// creating the folder when it is not there (`MAIL-send`).
 #[test]
 fn a_maildir_sends_a_draft_into_its_sent_folder() {
     let scratch = Scratch::new("maildir-send");
@@ -331,6 +344,8 @@ fn a_maildir_sends_a_draft_into_its_sent_folder() {
     assert_eq!(threads[0].messages, 2);
 }
 
+/// A draft names at least one recipient, and each recipient is an address of at most
+/// 320 bytes with no control character (`MAIL-draft`).
 #[test]
 fn a_draft_that_does_not_fit_is_refused_before_anything_is_written() {
     let scratch = Scratch::new("maildir-send-refused");
@@ -348,6 +363,8 @@ fn a_draft_that_does_not_fit_is_refused_before_anything_is_written() {
     );
 }
 
+/// An IMAP adapter answers with words that say it cannot send yet, and writes nothing
+/// (`MAIL-send`).
 #[test]
 fn an_imap_account_cannot_send_yet() {
     let imap = imap_account("THREAD_FLOW_TEST_MAIL_KEY");

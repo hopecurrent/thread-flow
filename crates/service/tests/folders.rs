@@ -122,6 +122,8 @@ fn fold_validate_refuses_a_bad_remote_and_accepts_a_good_one() {
     assert!(folder.check().is_err());
 }
 
+/// A folder carries its patience as seconds, defaulting to one day, and its merge
+/// policy as data the one merge rule reads (`FOLD-patience`, `FOLD-policy`).
 #[test]
 fn fold_body_answers_its_parts() {
     let (_scratch, mut folder) = body("parts");
@@ -131,6 +133,7 @@ fn fold_body_answers_its_parts() {
     assert_eq!(<Folder as AsRef<str>>::as_ref(&folder), "repo");
     assert_eq!(folder.path(), Some(path.as_path()));
     assert_eq!(folder.merge_policy(), MergePolicy::Gate);
+    assert_eq!(folder.patience, std::time::Duration::from_secs(86_400));
 }
 
 #[test]

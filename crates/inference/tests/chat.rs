@@ -56,6 +56,7 @@ fn answering(status: u16, body: &str) -> (Arc<Recorded>, Adapters) {
     (wire, chat)
 }
 
+/// Every adapter passes the crate's one contract suite (`INF-contract`).
 #[test]
 fn the_chat_adapter_keeps_the_contract_every_adapter_keeps() {
     let (_wire, chat) = answering(200, ANSWER);
@@ -75,6 +76,8 @@ fn the_request_goes_to_the_profiles_chat_completions_with_its_key() {
     )));
 }
 
+/// One call gives back one turn, carrying the usage the host stated and no guessed one
+/// (`INF-call`, `INF-usage`).
 #[test]
 fn the_turn_carries_what_the_recorded_answer_said() {
     let (_wire, chat) = answering(200, ANSWER);
@@ -287,6 +290,8 @@ fn the_adapter_reaches_a_host_through_a_transport_a_test_hands_in() {
     assert_eq!(got.text.as_deref(), Some("Done."));
 }
 
+/// A turn carries the usage the host stated, however the host names its cached input,
+/// and never a guess (`INF-usage`).
 #[rstest]
 #[case(r#"{"prompt_tokens_details":{"cached_tokens":64}}"#, 64)]
 #[case(r#"{"prompt_cache_hit_tokens":32}"#, 32)]

@@ -136,6 +136,8 @@ fn refused_and_unchanged(g: &mut Graph, change: &Change, reason: Refused) {
     assert_eq!(view(g), before);
 }
 
+/// An add gives the task the terms, the doer, and the mark it holds, and the state
+/// `requested` (`TASK-holds`).
 #[test]
 fn add_puts_a_new_task_in_the_graph_with_its_values() {
     let mut g = Graph::new();
@@ -352,6 +354,8 @@ fn a_use_adds_its_request_to_the_task_and_to_no_other() {
     );
 }
 
+/// A change that is not an add and names a task the graph lacks is refused, and
+/// changes nothing (`TASK-applies`).
 #[test]
 fn every_change_on_a_task_the_graph_lacks_is_unknown() {
     let (mut g, _) = graph(1);
@@ -377,6 +381,8 @@ fn replay_of_no_entry_is_a_graph_with_no_task() {
     assert!(replay(&[]).expect("a graph").ids().is_empty());
 }
 
+/// Each entry holds exactly one change, and replay applies them in the order
+/// persistence keeps them (`TASK-entry`).
 #[test]
 fn replay_applies_the_changes_in_order() {
     let (a, b) = (TaskId::numbered(0), TaskId::numbered(1));
@@ -392,6 +398,8 @@ fn replay_applies_the_changes_in_order() {
     assert_eq!(state(&g, a), State::Promised);
 }
 
+/// An entry holds its writer and its time, which no change to the tasks reads
+/// (`TASK-entry`).
 #[test]
 fn replay_ignores_the_writer_and_the_time() {
     let mut other = entry(add("only"));
@@ -401,6 +409,8 @@ fn replay_ignores_the_writer_and_the_time() {
     assert_eq!(view(&replay(&[other]).expect("a graph")), view(&plain));
 }
 
+/// A refused change stops the replay at its entry and names the place
+/// (`TASK-applies`).
 #[test]
 fn replay_stops_at_the_first_refused_change_and_names_its_place() {
     let a = TaskId::numbered(0);

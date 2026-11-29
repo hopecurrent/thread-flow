@@ -88,6 +88,8 @@ fn provider_input() -> ProviderInput {
     }
 }
 
+/// The settings view holds every built-in and user provider, every template and
+/// character, every role assignment, and every mailbox account (`SET-view`).
 #[test]
 fn the_settings_view_lists_builtin_providers_and_templates() {
     let mut kit = common::kit_with(settings());
@@ -103,6 +105,8 @@ fn the_settings_view_lists_builtin_providers_and_templates() {
     assert_eq!(view.roles.len(), 4);
 }
 
+/// The settings intent adds a provider profile, and the next list and call use it
+/// without a restart (`SET-intent`, `PROV-live`).
 #[test]
 fn add_provider_writes_the_resource_and_the_view_lists_it() {
     let mut kit = common::kit_with(settings());
@@ -121,6 +125,8 @@ fn add_provider_writes_the_resource_and_the_view_lists_it() {
     assert_eq!(kept.source, thread_flow_domain::resource::Source::User);
 }
 
+/// The settings intent tests a provider profile and keeps the result it found
+/// (`SET-intent`, `PROV-test`).
 #[test]
 fn test_provider_records_the_result_and_keeps_it() {
     let mut kit = common::kit_with(settings());
@@ -151,6 +157,8 @@ fn test_provider_records_the_result_and_keeps_it() {
     assert!(text.contains("the fake answered"));
 }
 
+/// The settings intent clones a character and assigns it to a role
+/// (`SET-intent`).
 #[test]
 fn clone_character_and_assign_role_show_up_in_the_view() {
     let mut kit = common::kit_with(settings());
@@ -179,6 +187,8 @@ fn clone_character_and_assign_role_show_up_in_the_view() {
     );
 }
 
+/// A person edits a user character's name, prompt, capabilities, tools,
+/// permissions, provider, model, and enabled state (`CHAR-edit`, `SET-intent`).
 #[test]
 fn update_character_replaces_the_resource() {
     let mut kit = common::kit_with(settings());
@@ -212,6 +222,8 @@ fn update_character_replaces_the_resource() {
     assert_eq!(one.tools, vec![String::from("read")]);
 }
 
+/// A settings operation that does not fit fails with a `Failed` view and changes
+/// nothing (`SET-refused`), and a provider in use is not removed (`RES-remove`).
 #[test]
 fn remove_provider_is_refused_while_a_character_uses_it() {
     let mut kit = common::kit_with(settings());
@@ -230,6 +242,8 @@ fn remove_provider_is_refused_while_a_character_uses_it() {
     );
 }
 
+/// A character's run uses the model, system prompt, tool kit, and permissions of that
+/// character (`CHAR-run`).
 #[test]
 fn a_run_uses_its_characters_model_prompt_and_tools() {
     let mut settings = settings();

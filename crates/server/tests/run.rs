@@ -63,16 +63,21 @@ fn start_fails(options: Options) -> String {
 
 // The constants.
 
+/// The data folder holds `thread-flow.sqlite` (`PROG-data-folder`).
 #[test]
 fn the_store_is_named_thread_flow_sqlite() {
     assert_eq!(STORE, "thread-flow.sqlite");
 }
 
+/// A command line the server cannot read ends with 2, naming the option it refused
+/// (`PROG-exit`).
 #[test]
 fn a_bad_command_line_exits_with_2() {
     assert_eq!(BAD_COMMAND_LINE, 2);
 }
 
+/// A start that cannot happen ends with 3 and one line naming what it could not do
+/// (`PROG-exit`).
 #[test]
 fn a_failed_start_exits_with_3() {
     assert_eq!(CANNOT_START, 3);
@@ -169,6 +174,7 @@ fn a_request_served_is_a_network_line_and_only_with_the_network_trace() {
 
 // main.
 
+/// Help ends with 0 (`PROG-exit`).
 #[test]
 fn main_exits_with_success_for_help() {
     assert_status(main_with(&["--help"]), ExitCode::SUCCESS);
@@ -197,6 +203,8 @@ fn main_exits_with_2_for_a_bad_port() {
     );
 }
 
+/// The server reads the model's name from `--model`, and without it from
+/// `THREAD_FLOW_MODEL` (`PROG-env`).
 #[test]
 fn main_reads_the_model_from_the_environment_it_is_handed() {
     let scratch = Scratch::new("run-main-env");
@@ -264,6 +272,7 @@ fn a_start_that_fails_on_the_working_folder_makes_no_store() {
     assert!(!scratch.join("data").join(STORE).exists());
 }
 
+/// The server refuses to start when it cannot open persistence (`PROG-one-writer`).
 #[test]
 fn start_fails_when_the_store_cannot_be_opened() {
     let scratch = Scratch::new("run-start-store");
@@ -272,6 +281,7 @@ fn start_fails_when_the_store_cannot_be_opened() {
     assert!(why.starts_with("the store: "), "{why}");
 }
 
+/// The server refuses to start when it cannot write the audit file (`PROG-one-writer`).
 #[test]
 fn start_fails_when_the_audit_file_cannot_be_written() {
     let scratch = Scratch::new("run-start-audit");
@@ -285,6 +295,7 @@ fn start_fails_when_the_audit_file_cannot_be_written() {
     assert!(why.starts_with("the audit file: "), "{why}");
 }
 
+/// The data folder holds `work/` unless `--folder` names another (`PROG-data-folder`).
 #[test]
 fn a_start_makes_the_working_folder_inside_the_data_folder_when_none_is_named() {
     let scratch = Scratch::new("run-start-work");
@@ -349,6 +360,8 @@ fn the_program_prints_the_help_on_standard_output_and_exits_with_0() {
     assert_eq!(ran.err, "");
 }
 
+/// `--version` prints the program and its version, and reads no further
+/// (`PROG-version`).
 #[test]
 fn the_program_prints_the_version_on_standard_output_and_exits_with_0() {
     let ran = run_program(&["-V"]);
@@ -513,6 +526,7 @@ fn the_token_file_is_named_protocol_token() {
     assert_eq!(TOKEN_FILE, "protocol.token");
 }
 
+/// A token is 32 random bytes in hex, made at each start (`PROG-token`).
 #[test]
 fn a_new_token_is_64_lowercase_hex_characters() {
     let token = new_token().expect("the system gives randomness");
@@ -624,6 +638,8 @@ mod token_rights {
     }
 }
 
+/// The token comes from the data folder's `protocol.token`, or from
+/// `THREAD_FLOW_TOKEN` when it is long enough (`PROG-env`).
 #[test]
 fn main_exits_with_2_for_a_token_in_the_environment_that_is_too_short() {
     let scratch = Scratch::new("run-main-token");

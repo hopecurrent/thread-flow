@@ -13,6 +13,7 @@ use common::{call, contract, turn};
 use std::sync::Arc;
 use thread_flow_inference::{Failed, FakeProviders, Providers, Stop};
 
+/// Every adapter passes the crate's one contract suite (`INF-contract`).
 #[test]
 fn the_fake_keeps_the_contract_every_adapter_keeps() {
     contract(
@@ -21,6 +22,7 @@ fn the_fake_keeps_the_contract_every_adapter_keeps() {
     );
 }
 
+/// A call that ends without a turn names one of the five reasons (`INF-reason`).
 #[test]
 fn a_call_the_fake_cannot_answer_ends_failed_with_words() {
     let fake = FakeProviders::new();
@@ -69,4 +71,19 @@ fn a_fake_that_runs_out_of_script_is_a_failure_it_can_name() {
     futures::executor::block_on(fake.call(call(), Stop::new())).expect("the scripted turn");
     let got = futures::executor::block_on(fake.call(call(), Stop::new()));
     assert!(matches!(got, Err(Failed::Fatal(_))));
+}
+
+/// A stop thrown before a call ends it before the host's answer (`INF-stop`).
+#[test]
+fn inf_stop_a_stop_thrown_before_a_call_ends_it_before_the_answer() {
+    let fake = FakeProviders::answering(vec![turn("an answer nobody waits for")]);
+    let stop = Stop::new();
+    stop.stop();
+    let ended = futures::executor::block_on(fake.call(call(), stop));
+    let why = ended.expect_err("a stopped call answers no turn");
+    assert_eq!(why.why(), "the call was stopped");
+    assert!(
+        why.again_may_answer(),
+        "a stop names a reason worth trying again"
+    );
 }

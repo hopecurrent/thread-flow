@@ -316,3 +316,17 @@ fn the_cost_of_a_task_the_graph_lacks_is_nothing() {
 
     assert_eq!(cost(&g, stranger(&g)), Usage::default());
 }
+
+/// A task's level, its readiness, and the order of the ready tasks are worked out
+/// from the graph as it stands at the question, and never stored beside a task
+/// (`TASK-derived`).
+#[test]
+fn task_derived_level_ready_and_order_follow_the_graph_as_it_stands() {
+    let (mut g, t) = graph(2);
+    assert_eq!((level(&g, t[1]), ready(&g, t[1])), (Some(0), true));
+    assert_eq!(by_priority(&g), vec![t[0], t[1]]);
+    link(&mut g, t[1], Edge::PartOf, t[0]);
+    assert_eq!(level(&g, t[1]), Some(1));
+    link(&mut g, t[1], Edge::WaitsOn, t[0]);
+    assert_eq!((ready(&g, t[1]), by_priority(&g)), (false, vec![t[0]]));
+}

@@ -548,6 +548,8 @@ fn runs_end_all_takes_every_run_and_gives_their_cards() {
     assert!(runs.end_all().is_empty());
 }
 
+/// What lives only while the wrapper runs, such as a run's grants, stays in memory
+/// (`CORE-state`).
 #[test]
 fn a_grant_ends_with_its_run() {
     let mut runs = Runs::new();

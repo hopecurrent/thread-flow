@@ -205,6 +205,7 @@ fn task_drop_on_an_unknown_task_is_refused() {
 
 // ---------------------------------------------------------- brief, needs
 
+/// A new task holds an empty brief and no needs (`TASK-holds`).
 #[test]
 fn a_new_task_has_an_empty_brief_and_no_needs() {
     let graph = graph_of(&[add("book the hall", Doer::Person)]);

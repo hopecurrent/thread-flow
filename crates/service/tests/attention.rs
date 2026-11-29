@@ -104,6 +104,8 @@ fn a_wait_on_a_person_wants_the_person() {
 }
 
 /// `ASG-wait`: a wait on work is the dispatcher's to check, not the person's.
+/// A wait on work that still has a next check is not the person's turn
+/// (`ATTN-silent-work`).
 #[test]
 fn a_wait_on_work_does_not_want_the_person() {
     let entries = waiting_on(
@@ -269,6 +271,9 @@ fn a_question_comes_before_a_yes_and_a_yes_before_the_persons_work() {
     );
 }
 
+/// The attention set is a pure function of the entries, the ledger, the clock, and
+/// the folders' patience, and not of the order the same entries are read in
+/// (`ATTN-derived`).
 #[test]
 fn the_order_holds_still_between_two_builds() {
     let entries = [
@@ -442,6 +447,7 @@ fn answering() -> (Kit, u64) {
     (kit, card)
 }
 
+/// What must outlast a restart lives in persistence (`CORE-state`).
 #[test]
 fn a_question_a_restart_finds_is_still_what_the_card_waits_on() {
     let (kit, card) = asking();

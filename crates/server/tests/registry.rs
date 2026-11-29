@@ -12,7 +12,8 @@ use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
 use thread_flow_server::registry::{builtin_providers, id_for, seed, templates};
-use thread_flow_service::resources::{BOOTSTRAP, Registry};
+use thread_flow_service::model_table::Preferences;
+use thread_flow_service::resources::{BOOTSTRAP, ProviderProfile, ProviderQuirks, Registry};
 use thread_flow_service::roles::Role;
 
 fn at(secs: u64) -> SystemTime {
@@ -26,6 +27,8 @@ fn model(provider: &str, name: &str) -> Model {
     }
 }
 
+/// The program ships `openrouter`, `ollama`, and `llamacpp` as read-only built-in
+/// profiles (`PROV-builtin`).
 #[test]
 fn the_builtin_profiles_are_the_chat_hosts_and_omit_the_decisions_wire() {
     let profiles = builtin_providers().expect("profiles");
@@ -36,6 +39,8 @@ fn the_builtin_profiles_are_the_chat_hosts_and_omit_the_decisions_wire() {
     assert!(profiles.iter().all(|one| one.enabled));
 }
 
+/// The program ships `assistant`, `auditor`, and `coder` at version 1
+/// (`CHAR-builtin`).
 #[test]
 fn the_builtin_templates_load_and_pass_their_checks() {
     let templates = templates().expect("templates");
@@ -64,6 +69,8 @@ fn a_name_makes_a_resource_id() {
     assert_eq!(id_for(&"x".repeat(100)).len(), 64);
 }
 
+/// The first start with a built-in provider and a model seeds one character from
+/// `assistant`, and the seed runs once (`BOOT-seed`, `BOOT-once`, `CAST-default`).
 #[test]
 fn the_first_seed_makes_one_character_and_fills_the_roles_once() {
     let mut store = MemoryStore::new();
@@ -103,6 +110,7 @@ fn the_first_seed_makes_one_character_and_fills_the_roles_once() {
     );
 }
 
+/// With no model named, the first start seeds no character (`BOOT-none`).
 #[test]
 fn no_model_or_a_provider_that_is_not_builtin_seeds_nothing() {
     let mut store = MemoryStore::new();
@@ -123,4 +131,54 @@ fn no_model_or_a_provider_that_is_not_builtin_seeds_nothing() {
     );
     assert!(registry.characters().is_empty());
     assert!(store.setting(BOOTSTRAP).expect("the marker").is_none());
+}
+
+/// A server on the loopback address that answers `GET /v1/models`, standing in for a
+/// provider's host.
+fn model_list() -> u16 {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    listener.set_nonblocking(true).expect("non-blocking");
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        runtime.block_on(async move {
+            let app = axum::Router::new().route(
+                "/v1/models",
+                axum::routing::get(|| async { "{\"data\":[]}" }),
+            );
+            let listener = tokio::net::TcpListener::from_std(listener).expect("the listener");
+            axum::serve(listener, app).await.expect("the server");
+        });
+    });
+    port
+}
+
+/// A provider test sends `GET` to the profile's base URL and `/models`, and a 2xx answer
+/// means the profile answered (`PROV-test`).
+#[test]
+fn prov_test_a_provider_test_asks_for_the_model_list_and_reads_a_2xx() {
+    let port = model_list();
+    let profile = ProviderProfile {
+        id: String::from("local"),
+        label: String::from("Local"),
+        base_url: format!("http://127.0.0.1:{port}/v1"),
+        key_env: Vec::new(),
+        base_env: Vec::new(),
+        models: Vec::new(),
+        hosted: false,
+        enabled: true,
+        preferences: Preferences::default(),
+        quirks: ProviderQuirks::default(),
+        last_test: None,
+    };
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let client = reqwest::Client::builder().build().expect("a client");
+    let env = |_: &str| None;
+    let found = thread_flow_server::registry::test(&profile, &client, runtime.handle(), &env)
+        .expect("a test result");
+    assert!(found.ok, "{}", found.text);
+    assert!(found.text.contains("200"), "{}", found.text);
 }

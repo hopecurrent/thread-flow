@@ -98,6 +98,8 @@ fn add_the_bridge(kit: &mut common::Kit) {
     );
 }
 
+/// The `Inbox` view holds every account and the threads of every enabled one, newest
+/// first across accounts (`MAIL-inbox`).
 #[test]
 fn the_inbox_lists_the_enabled_mailboxes_and_their_threads_newest_first() {
     let mut kit = kit_with(with_mailboxes(&[
@@ -146,6 +148,8 @@ fn the_inbox_lists_the_enabled_mailboxes_and_their_threads_newest_first() {
     assert_eq!(view.threads[0].participants[0], "ada@example.invalid");
 }
 
+/// The `Thread` view holds one thread's messages oldest first, with their bodies and
+/// attachment names (`MAIL-thread`, `MAIL-open`).
 #[test]
 fn one_thread_keeps_its_messages_oldest_first_with_their_bodies_and_attachments() {
     let mut kit = kit_with(with_mailboxes(&[mailbox("work", "Work", true)]));
@@ -181,6 +185,7 @@ fn one_thread_keeps_its_messages_oldest_first_with_their_bodies_and_attachments(
     assert_eq!(view.messages[0].attachments, ["plan.pdf"]);
 }
 
+/// A disabled account is never read (`MAIL-inbox`).
 #[test]
 fn a_disabled_mailbox_is_not_read() {
     let mut kit = kit_with(with_mailboxes(&[mailbox("old", "Old", false)]));
@@ -224,6 +229,8 @@ fn a_thread_longer_than_the_prompt_is_cut_on_a_character_boundary() {
     assert!(text.len() > PROMPT_BYTES);
 }
 
+/// A settings operation adds one mailbox account, and the `Inbox` and `Settings`
+/// views hold it (`MAIL-settings`).
 #[test]
 fn adding_a_mailbox_in_settings_makes_it_the_inboxs() {
     let mut kit = kit_with(settings());
@@ -258,6 +265,9 @@ fn adding_a_mailbox_in_settings_makes_it_the_inboxs() {
     assert_eq!(view.threads[0].id, "bridge");
 }
 
+/// A mailbox account holds its id, label, address, kind, enabled state, and the fields
+/// its kind needs, and the service refuses one that does not fit
+/// (`MAIL-account`, `MAIL-validate`, `MAIL-resource`).
 #[test]
 fn a_mailbox_account_is_checked_before_it_is_a_resource() {
     let good = mailbox("work", "Work", true);
@@ -313,6 +323,8 @@ fn a_mailbox_account_is_checked_before_it_is_a_resource() {
     assert!(bad.check().is_err(), "a key variable is uppercase");
 }
 
+/// Every mailbox is read and tested through the one mail port (`MAIL-port`), and a
+/// test keeps no result (`MAIL-settings`).
 #[test]
 fn the_fake_mail_answers_a_test_and_keeps_the_account_it_tested() {
     let kit = kit_with(settings());
@@ -346,6 +358,7 @@ fn a_fake_thread_is_found_by_its_account_and_id() {
     assert_eq!(opened.messages[0].body, "the question");
 }
 
+/// A settings operation replaces one mailbox account (`MAIL-settings`).
 #[test]
 fn a_mailbox_is_updated_in_the_registry_and_the_store() {
     let mut store = MemoryStore::new();
@@ -402,6 +415,7 @@ fn a_mailbox_is_updated_in_the_registry_and_the_store() {
     );
 }
 
+/// A settings operation removes one mailbox account (`MAIL-settings`).
 #[test]
 fn a_mailbox_is_removed_from_the_registry_and_the_store() {
     let mut store = MemoryStore::new();
@@ -427,6 +441,8 @@ fn a_mailbox_is_removed_from_the_registry_and_the_store() {
     );
 }
 
+/// A mailbox account is a resource whose kind is `mailbox` and whose source is `user`
+/// (`MAIL-resource`).
 #[test]
 fn a_registry_loads_a_users_mailbox_back_from_the_store() {
     let mut store = MemoryStore::new();
@@ -442,6 +458,8 @@ fn a_registry_loads_a_users_mailbox_back_from_the_store() {
     assert_eq!(loaded.mailbox("work").expect("work").label, "Work");
 }
 
+/// A `FromThread` intent makes a draft card whose work is the thread's subject, for
+/// the person to edit and add (`MAIL-to-task`).
 #[test]
 fn a_thread_becomes_a_draft_card_the_person_edits_and_adds() {
     let mut kit = kit_with(with_mailboxes(&[mailbox("work", "Work", true)]));
@@ -487,6 +505,8 @@ fn a_thread_becomes_a_draft_card_the_person_edits_and_adds() {
     assert!(prompt.contains("the answer"), "{prompt}");
 }
 
+/// A second `FromThread` under the same request key makes no second card
+/// (`MAIL-to-task-once`).
 #[test]
 fn a_thread_asked_for_twice_makes_one_card() {
     let mut kit = kit_with(with_mailboxes(&[mailbox("work", "Work", true)]));
@@ -504,6 +524,8 @@ fn a_thread_asked_for_twice_makes_one_card() {
     assert_eq!(kit.list().cards.len(), 1);
 }
 
+/// A thread that cannot be read fails with `MailFailed` and makes no card
+/// (`MAIL-to-task-once`).
 #[test]
 fn a_thread_that_is_not_there_makes_no_card() {
     let mut kit = kit_with(with_mailboxes(&[mailbox("work", "Work", true)]));
@@ -599,6 +621,8 @@ fn a_card_from_a_thread(kit: &mut common::Kit, account: &str, id: &str) -> u64 {
     card
 }
 
+/// A draft holds its recipients, subject, body, generated message id, and the message
+/// id it answers (`MAIL-draft`).
 #[test]
 fn a_draft_names_its_recipients_and_its_subject() {
     assert!(
@@ -705,6 +729,8 @@ fn a_wait_is_the_same_wait_after_a_restart() {
     assert!(after.cards[0].wait.is_some(), "the card still waits");
 }
 
+/// A card that did not come from a thread refuses the email call and sends nothing
+/// (`MAIL-email`).
 #[test]
 fn a_card_that_did_not_come_from_a_thread_refuses_to_email() {
     // The card's run holds the email tool, so the core's own guard refuses
@@ -732,6 +758,7 @@ fn a_card_that_did_not_come_from_a_thread_refuses_to_email() {
     assert!(kit.mail.sent().is_empty(), "nothing is sent");
 }
 
+/// The service sends only when the person allows the call (`MAIL-email`).
 #[test]
 fn the_person_saying_no_sends_nothing() {
     let (mut kit, card) = a_character_at_work();
@@ -749,6 +776,8 @@ fn the_person_saying_no_sends_nothing() {
     assert!(kit.mail.sent().is_empty(), "nothing is sent");
 }
 
+/// A reply answers its send once, is kept in the card's session, and starts the
+/// character's run again (`MAIL-match`).
 #[test]
 fn a_reply_answers_the_send_and_starts_the_character_again() {
     let (mut kit, card) = a_character_at_work();
@@ -793,4 +822,29 @@ fn a_reply_answers_the_send_and_starts_the_character_again() {
     let prompt = kit.prompt(card);
     assert!(prompt.contains("A reply arrived in the thread"), "{prompt}");
     assert!(prompt.contains("thanks, that works"), "{prompt}");
+}
+
+/// The service keeps each send in the card's session: its message id, account, thread, and
+/// time, and never the draft or its body (`MAIL-sent`).
+#[test]
+fn mail_sent_keeps_the_send_in_the_session_without_the_body() {
+    let (mut kit, card) = a_character_at_work();
+    let (args, call) = the_reply();
+    let (ask, _) = kit.propose(card, "email", args);
+    kit.decide(card, ask, Decision::Allow);
+    kit.ask(card, call);
+    let text = kit.files.text(&format!("/data/sessions/card-{card}.jsonl"));
+    assert!(!text.contains("On it."), "the body is not kept: {text}");
+    let notes = text
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a session line"))
+        .rfind(|line| line["customType"] == "thread-flow-notes")
+        .expect("the card's notes are kept");
+    let sent = &notes["data"]["sent"][0];
+    assert!(sent["message_id"].is_string(), "{sent:?}");
+    assert_eq!(
+        (sent["account"].as_str(), sent["thread"].as_str()),
+        (Some("work"), Some("bridge"))
+    );
+    assert!(sent["at"].is_string(), "{sent:?}");
 }

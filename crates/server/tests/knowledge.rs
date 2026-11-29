@@ -115,6 +115,7 @@ fn resolve_file(root: &Path, hit: &Hit) -> Vec<String> {
         .collect()
 }
 
+/// An index is derived from the covered folders (`KB-derived`).
 #[test]
 fn kb_index_a_base_over_code_and_docs_answers_a_query_from_each_folder() {
     let mut built = built("index-two");
@@ -153,6 +154,8 @@ fn kb_index_a_base_over_code_and_docs_answers_a_query_from_each_folder() {
     }
 }
 
+/// A stale base still answers a search, and every hit names the revision its index
+/// stands on (`KB-stale`, `KB-resolve`).
 #[test]
 fn kb_state_a_base_is_fresh_then_stale_and_a_stale_hit_still_resolves() {
     let mut built = built("stale");
@@ -212,6 +215,8 @@ fn kb_state_a_changed_ignore_list_makes_the_base_stale() {
     );
 }
 
+/// Removing an index loses no work: a rebuild from the folders answers the same hits
+/// at the same revisions (`KB-derived`).
 #[test]
 fn kb_rebuild_deleting_the_index_and_building_again_gives_the_same_hits() {
     let mut built = built("rebuild");
@@ -230,6 +235,8 @@ fn kb_rebuild_deleting_the_index_and_building_again_gives_the_same_hits() {
     assert!(second.is_fresh());
 }
 
+/// The index writer writes only under the data folder, in the knowledge folder inside
+/// it, and never inside a covered folder (`KB-location`).
 #[test]
 fn kb_index_writes_only_under_the_data_folder() {
     let mut built = built("write-location");
@@ -349,6 +356,8 @@ fn kb_failed_a_failed_run_leaves_the_previous_index_usable() {
     assert_eq!(before, after);
 }
 
+/// A lexical index is deterministic, uses no model call, and spends nothing, and the
+/// two index kinds are its two words (`KB-index-kind`).
 #[test]
 fn kb_embedding_is_refused_by_the_lexical_adapter() {
     let mut built = built("embedding");
@@ -415,6 +424,8 @@ fn kb_index_an_unregistered_folder_path_still_works() {
     assert_eq!(hits[0].lines, Lines::new(1, 1));
 }
 
+/// The index path is a function of the base's id alone and stays under the data folder
+/// (`KB-location`).
 #[test]
 fn kb_covers_and_revisions_are_the_bases_own_data() {
     let mut built = built("covers");
@@ -425,6 +436,8 @@ fn kb_covers_and_revisions_are_the_bases_own_data() {
     assert_eq!(IndexKind::Lexical.word(), "lexical");
 }
 
+/// The three calls the knowledge seam answers, and the hit each search gives
+/// (`KB-calls`).
 fn contract(index: &mut dyn KnowledgePort, folder: &str) {
     let run = index.index("reference").expect("index");
     assert_eq!(run.folders.len(), 1);
@@ -440,6 +453,8 @@ fn contract(index: &mut dyn KnowledgePort, folder: &str) {
     }
 }
 
+/// The knowledge seam answers exactly three calls: index, state, and search
+/// (`KB-calls`).
 #[test]
 fn kb_contract_the_lexical_index_and_the_fake_answer_the_same_three_calls() {
     let scratch = Scratch::new("contract");
@@ -460,6 +475,8 @@ fn kb_contract_the_lexical_index_and_the_fake_answer_the_same_three_calls() {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(16))]
 
+    /// Every hit names a real file at its revision, its lines are inside that file, and the
+    /// index is not the authority for the file's content (`KB-resolve`, `KB-authority`).
     #[test]
     fn kb_property_every_hit_resolves_at_its_revision(lines in 1usize..30, at in 1usize..30) {
         prop_assume!(at <= lines);

@@ -33,6 +33,8 @@ fn every_host_thread_flow_ships_is_a_profile_it_accepts() {
     true,
     Api::Decisions
 )]
+/// A host is data, and the crate's base holds only what every host has
+/// (`INF-profile`).
 fn a_host_states_its_wire_and_what_it_allows(
     #[case] text: &str,
     #[case] name: &str,
@@ -63,6 +65,7 @@ fn the_local_hosts_state_an_address_the_person_changes() {
     );
 }
 
+/// A host is data, kept as its own JSON (`INF-profile`).
 #[test]
 fn a_profile_comes_back_from_its_json_the_same() {
     let profile = Profile::from_json(OPENROUTER).expect("a profile");

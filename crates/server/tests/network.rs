@@ -55,6 +55,8 @@ fn post(port: u16, path: &str) -> Request {
     }
 }
 
+/// No line holds a header, a query string, or a body (`LOG-network-clean`), and a line
+/// that names a file names the file alone, never a secret (`LOG-secret`).
 #[tokio::test]
 async fn a_request_that_is_answered_is_told_with_its_status_and_no_query_string() {
     let port = server().await;

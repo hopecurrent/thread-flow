@@ -311,6 +311,8 @@ fn a_request_at_the_address_with_another_port_is_forbidden() {
     assert_eq!(ask(&req, &mut store), forbidden());
 }
 
+/// A request whose `Host` is not `127.0.0.1:PORT` or `localhost:PORT` is refused
+/// (`PROG-guard`).
 #[test]
 fn a_request_at_another_name_is_forbidden() {
     let mut store = MemoryStore::new();

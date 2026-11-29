@@ -112,6 +112,8 @@ fn three_states() -> Kit {
     kit_over(settings(), &entries)
 }
 
+/// A row that offers no move says what the card waits on, and when it has a
+/// deadline, when that deadline is (`DEAL-waits`).
 #[test]
 fn the_advice_names_the_one_move_and_what_the_other_two_wait_on() {
     let mut kit = three_states();
@@ -325,6 +327,7 @@ fn kit_runs(kit: &Kit) -> Vec<String> {
         .collect()
 }
 
+/// `Advise` writes no entry, artifact, or assignment (`DEAL-write`).
 #[test]
 fn the_dealer_writes_nothing_to_the_store() {
     let entries = [added("call the venue", Doer::Person)];
@@ -334,6 +337,8 @@ fn the_dealer_writes_nothing_to_the_store() {
     assert_eq!(kit.store.appended().len(), before, "Advise is a view");
 }
 
+/// The advice is a view, and its type carries no field that could write anything
+/// (`DEAL-write`).
 #[test]
 fn the_advice_is_a_view_the_screen_receives() {
     let mut kit = kit_over(settings(), &[added("call the venue", Doer::Person)]);
