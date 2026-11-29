@@ -200,7 +200,9 @@ void. A choice with no reason MUST be refused.
 **`DSP-strategy`.** Dispatch MUST take one of the presets `capability-first`, `cheapest`,
 `fastest`, and `balanced`, or another strategy declared as data on the dispatcher. `balanced`'s
 weights MUST be the person's; a missing weight MUST be refused. A strategy that cannot separate
-two candidates MUST name the tie in its reason.
+two candidates MUST name the tie in its reason. A strategy that ranks cost MUST use the
+candidate's name as its last criterion, so the order of the cast does not decide an equal-cost
+choice.
 
 **`DSP-reason`.** The assignment's `rule` MUST hold the readable reason dispatch chose, and a
 reason MUST be 1 to 2,000 bytes of UTF-8 with no control character.

@@ -66,6 +66,36 @@ fn a_card_with_nobody_gains_a_doer_and_its_assignment_holds_the_reason() {
 }
 
 #[test]
+fn a_round_gives_two_cards_to_two_free_doers_in_card_order() {
+    let doers = FakeDoers::new(vec![
+        character("alpha", &["write text"], 1.0),
+        character("beta", &["write text"], 1.0),
+        character("coder", &["write code"], 1.0),
+    ]);
+    let mut kit = common::kit_with_doers(common::settings(), vec![Box::new(doers)]);
+    kit.store
+        .append(&common::added("write one", Doer::Nobody))
+        .expect("the store keeps the first card");
+    kit.store
+        .append(&common::added("write two", Doer::Nobody))
+        .expect("the store keeps the second card");
+    let view = roster(&mut kit);
+    assert_eq!(
+        view.cards[0].doer,
+        Who::Character {
+            name: String::from("alpha"),
+        }
+    );
+    assert_eq!(
+        view.cards[1].doer,
+        Who::Character {
+            name: String::from("beta"),
+        },
+        "the second card sees the first card's load"
+    );
+}
+
+#[test]
 fn a_card_no_candidate_can_do_is_blocked_once_with_the_unmet_need_named() {
     let doers = FakeDoers::new(vec![character("helper", &["write text"], 1.0)]);
     let mut kit = common::kit_with_doers(common::settings(), vec![Box::new(doers)]);

@@ -173,7 +173,9 @@ dispatcher, never a branch through the core. The built-in presets MUST be `capab
 `cheapest`, `fastest`, and `balanced`. `capability-first` MUST rank by capability and
 availability only. `balanced` MUST weigh money, time, and social standing with the person's
 settings, and a missing weight MUST be a refusal, not a default of zero. A strategy that cannot
-separate two candidates MUST say so in its reason, and MUST NOT break the tie silently.
+separate two candidates MUST say so in its reason, and MUST NOT break the tie silently. A strategy
+that ranks cost MUST use the candidate's name as its last criterion, so the order of the cast does
+not decide an equal-cost choice.
 
 **`DSP-reason`.** A dispatch reason MUST be a readable rule id of 1 to 2,000 bytes of UTF-8 with
 no control character, and the assignment's `rule` MUST hold it. The roster view MUST show the

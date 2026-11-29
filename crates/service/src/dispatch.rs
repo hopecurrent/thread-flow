@@ -159,7 +159,7 @@ fn changes_for(
     at: SystemTime,
     drafts: bool,
 ) -> Result<Vec<Change>, Failed> {
-    let record = Record::from_graph(&board.graph);
+    let mut record = Record::from_graph(&board.graph);
     let mut changes = Vec::new();
     for id in board.graph.ids() {
         let Some(task) = board.graph.task(id) else {
@@ -186,6 +186,7 @@ fn changes_for(
                 }) {
                     continue;
                 }
+                record.add(&chosen.who, true, false);
                 changes.push(Change::GiveTo {
                     task: id,
                     doer: doer.clone(),
@@ -284,7 +285,7 @@ fn run_for(
     at: SystemTime,
     drafts: bool,
 ) -> Result<Vec<Decision>, Failed> {
-    let record = Record::from_graph(&board.graph);
+    let mut record = Record::from_graph(&board.graph);
     let mut decisions = Vec::new();
     let changes = changes_for(board, cast, strategy, weights, at, drafts)?;
     for change in changes {
@@ -313,6 +314,12 @@ fn run_for(
             }),
             _ => None,
         };
+        if let Some(chosen) = decision
+            .as_ref()
+            .and_then(|decision| decision.chosen.as_ref())
+        {
+            record.add(&chosen.who, true, false);
+        }
         board
             .assignments
             .apply(&change, at)

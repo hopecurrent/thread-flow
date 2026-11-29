@@ -221,14 +221,14 @@ fn fairness_breaks_a_tie_on_acceptance_and_gives_to_who_was_given_fewest() {
 }
 
 #[test]
-fn a_full_tie_keeps_the_order_the_sources_gave() {
-    let doers = [
-        character("a", &["x"], true, 1.0),
-        character("b", &["x"], true, 1.0),
-    ];
-    let s = best(&["x"], &doers, &Record::new());
+fn a_full_tie_is_ordered_by_name_not_by_the_source() {
+    let a = character("a", &["x"], true, 1.0);
+    let b = character("b", &["x"], true, 1.0);
+    let s = best(&["x"], &[a.clone(), b.clone()], &Record::new());
     assert_eq!(chosen(&s), "a");
     assert_eq!(s.reason, "first of the 2 who can, all tied, and free now");
+    let s = best(&["x"], &[b, a], &Record::new());
+    assert_eq!(chosen(&s), "a", "the source order does not choose");
 }
 
 #[test]

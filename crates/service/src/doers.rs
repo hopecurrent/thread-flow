@@ -219,17 +219,39 @@ fn meets(doer: &DoerInfo, need: &str) -> bool {
 /// now, then load, then how often accepted, then fairness (fewer cards ever
 /// given). Which criterion decided, with it.
 fn compare(a: (&DoerInfo, Standing), b: (&DoerInfo, Standing)) -> (Ordering, Criterion) {
-    let steps = [
+    first_step(&[
         (a.0.cost.total_cmp(&b.0.cost), Criterion::Cost),
         (b.0.free_now.cmp(&a.0.free_now), Criterion::Free),
         (a.1.load.cmp(&b.1.load), Criterion::Load),
         (b.1.accepted.cmp(&a.1.accepted), Criterion::Accepted),
         (a.1.given.cmp(&b.1.given), Criterion::Fairness),
-    ];
+        (label(a.0).cmp(label(b.0)), Criterion::Tie),
+    ])
+}
+
+/// The first criterion that separates two doers, or a tie.
+fn first_step(steps: &[(Ordering, Criterion)]) -> (Ordering, Criterion) {
     steps
-        .into_iter()
+        .iter()
+        .copied()
         .find(|(order, _)| order.is_ne())
         .unwrap_or((Ordering::Equal, Criterion::Tie))
+}
+
+/// The criteria `fastest` and `balanced`'s fallback share, with the name
+/// last so an equal choice does not depend on the source's order.
+fn free_then_load_then_cost(
+    a: (&DoerInfo, Standing),
+    b: (&DoerInfo, Standing),
+    free: Criterion,
+) -> [(Ordering, Criterion); 5] {
+    [
+        (b.0.free_now.cmp(&a.0.free_now), free),
+        (a.1.load.cmp(&b.1.load), Criterion::Load),
+        (a.0.cost.total_cmp(&b.0.cost), Criterion::Cost),
+        (label(a.0).cmp(label(b.0)), Criterion::Tie),
+        (Ordering::Equal, Criterion::Tie),
+    ]
 }
 
 /// How the first ranks against the second under a preset, best first.
@@ -243,32 +265,22 @@ fn compare_for(
     a: (&DoerInfo, Standing),
     b: (&DoerInfo, Standing),
 ) -> (Ordering, Criterion) {
-    let steps = |steps: [(Ordering, Criterion); 4]| {
-        steps
-            .into_iter()
-            .find(|(order, _)| order.is_ne())
-            .unwrap_or((Ordering::Equal, Criterion::Tie))
-    };
     match strategy {
         Strategy::Best | Strategy::Random(_) => compare(a, b),
-        Strategy::CapabilityFirst => steps([
+        Strategy::CapabilityFirst => first_step(&[
             (b.0.free_now.cmp(&a.0.free_now), Criterion::Capability),
             (a.1.load.cmp(&b.1.load), Criterion::Load),
             (a.1.given.cmp(&b.1.given), Criterion::Fairness),
             (Ordering::Equal, Criterion::Tie),
         ]),
-        Strategy::Cheapest => steps([
+        Strategy::Cheapest => first_step(&[
             (a.0.cost.total_cmp(&b.0.cost), Criterion::Cost),
             (b.0.free_now.cmp(&a.0.free_now), Criterion::Free),
             (a.1.load.cmp(&b.1.load), Criterion::Load),
+            (label(a.0).cmp(label(b.0)), Criterion::Tie),
             (Ordering::Equal, Criterion::Tie),
         ]),
-        Strategy::Fastest => steps([
-            (b.0.free_now.cmp(&a.0.free_now), Criterion::Speed),
-            (a.1.load.cmp(&b.1.load), Criterion::Load),
-            (a.0.cost.total_cmp(&b.0.cost), Criterion::Cost),
-            (Ordering::Equal, Criterion::Tie),
-        ]),
+        Strategy::Fastest => first_step(&free_then_load_then_cost(a, b, Criterion::Speed)),
         Strategy::Balanced => {
             let Some(weights) = weights else {
                 return (Ordering::Equal, Criterion::Tie);
@@ -280,12 +292,7 @@ fn compare_for(
             if order.is_ne() {
                 return (order, left.differed(right));
             }
-            steps([
-                (b.0.free_now.cmp(&a.0.free_now), Criterion::Free),
-                (a.1.load.cmp(&b.1.load), Criterion::Load),
-                (a.0.cost.total_cmp(&b.0.cost), Criterion::Cost),
-                (Ordering::Equal, Criterion::Tie),
-            ])
+            first_step(&free_then_load_then_cost(a, b, Criterion::Free))
         }
     }
 }
@@ -400,7 +407,7 @@ fn bounded(mut text: String) -> String {
 
 fn tie(best: &DoerInfo, second: &DoerInfo, strategy: Strategy, n: usize) -> String {
     format!(
-        "{}: tie between {} and {}; no input separates them, so the first of the {n} who can is shown",
+        "{}: tie between {} and {}; no input separates them, so the first by name of the {n} who can is shown",
         strategy.name(),
         label(best),
         label(second)
@@ -581,7 +588,8 @@ fn select(
             None => passed.push((doer.clone(), record.of(&doer.who))),
         }
     }
-    // A stable sort keeps the order the sources gave among equals.
+    // The sort is stable, and the last criterion is the doer's name, so the
+    // order a source gave does not decide an otherwise equal choice.
     passed.sort_by(|a, b| compare_for(strategy, weights, (&a.0, a.1), (&b.0, b.1)).0);
     if passed.is_empty() {
         return Ok(Suggestion {
