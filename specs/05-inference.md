@@ -1,8 +1,8 @@
-# The inference providers
+# The inference
 
 ## Summary
 
-The crate `inference-providers` calls a model host. One call goes out, one turn comes back, and a
+The `inference` crate calls a model host. One call goes out, one turn comes back, and a
 call that fails comes back as a reason rather than a fault. A profile states what one host
 leaves open, and the crate holds no policy.
 
@@ -32,7 +32,7 @@ back each answer with its probability. A host that answers one wire MUST refuse 
 with words.
 
 **`INF-nosocket`.** The crate MUST open no socket of its own. A caller MUST hand it the transport
-its requests go through, which the program implements over the one client it logs.
+its requests go through, which the server implements over the one client it logs.
 
 **`INF-reason`.** A call that ends without a turn MUST name one reason of the five.
 
@@ -43,7 +43,7 @@ its requests go through, which the program implements over the one client it log
 **`INF-nopolicy`.** The crate MUST decide no policy. ZDR, the class of the data, and the approval
 for code MUST arrive as fields of the call.
 
-**`INF-apart`.** The crate MUST import no thread-flow crate, and MUST NOT know the store.
+**`INF-apart`.** The crate MUST import no thread-flow crate, and MUST NOT know persistence.
 
 **`INF-stop`.** A stop thrown before a call MUST end it before the host's answer.
 
@@ -62,7 +62,7 @@ for code MUST arrive as fields of the call.
 Each test's name or its doc comment holds the id it covers.
 
 `INF-call`, `INF-typed`, `INF-reason`, `INF-stop`, `INF-usage`, and `INF-contract` have a test in
-`crates/inference-providers/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
+`crates/inference/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
 crate's dependencies and its imports, and `INF-nosocket` and `INF-nowire` against the tests, which
 pass no client of their own and read no network. `INF-usage` reads a recorded answer from each of
 three ways a host states its cached input.

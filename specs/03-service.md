@@ -1,7 +1,7 @@
-# The specification of thread-flow's core
+# The specification of thread-flow's service
 
-**Reader.** Whoever builds the core, or writes a wrapper over it: the command-line program, the
-desktop app, the hub, or another app. After reading, they can write the core, write its tests,
+**Reader.** Whoever builds the service, or writes a wrapper over it: the cli, the
+desktop app, the server, or another app. After reading, they can write the service, write its tests,
 or send it intents and read its views.
 
 MUST, MUST NOT, and SHOULD in capitals have the meaning that RFC 2119 and RFC 8174 give them,
@@ -11,38 +11,38 @@ paragraph marked *Informative* is informative too, and so is every example.
 
 ## Summary
 
-thread-flow's core is a library. It holds every rule and every record, computes every view, and
+thread-flow's service is a library. It holds every rule and every record, computes every view, and
 runs the character loop. It reaches outside itself only through the ports it defines, each with a
-fake, so the core tests headless. The core has no process, no command line, and no socket.
+fake, so the service tests headless. The service has no process, no cli, and no socket.
 
-The core's door is intents down and views up. A wrapper sends an intent and reads the views
+The service's door is intents down and views up. A wrapper sends an intent and reads the views
 that come back. A wrapper carries the door over whatever transport fits: a Rust call, Tauri's
-commands, or HTTP. The core does not know which one.
+commands, or HTTP. The service does not know which one.
 
-The core knows seventeen intents and thirteen views. It checks an intent's shape and sizes at the
-door. A view is a whole snapshot of one screen. The core checks every action before it
+The service knows seventeen intents and thirteen views. It checks an intent's shape and sizes at the
+door. A view is a whole snapshot of one screen. The service checks every action before it
 happens, writes an entry for every move the person makes, and runs each card's character.
 
 ## 1. Words
 
-Every word that the [specification of tasks](01-domain.md), section 1, defines keeps its meaning
-here: task, doer, requester, state, move, side, link, entry, store, and the rest. This crate's
+Every word that the [domain specification](01-domain.md), section 1, defines keeps its meaning
+here: task, doer, requester, state, move, side, link, entry, persistence, and the rest. This crate's
 own words follow.
 
 | word | meaning here |
 |---|---|
-| core | thread-flow's rules and records as a library, `thread-flow-core` |
-| door | the core's edge: an intent in, views out |
-| intent | one request to the core, as plain data |
+| service | thread-flow's rules and records as a library, `thread-flow-service` |
+| door | the service's edge: an intent in, views out |
+| intent | one request to the service, as plain data |
 | view | one screen's whole content, as plain data |
-| wrapper | a program that carries the door over a transport: the command-line program, the desktop app, the hub |
+| wrapper | a program that carries the door over a transport: the cli, the desktop app, the server |
 | transport | how a wrapper carries the door: a Rust call, Tauri's commands, or HTTP |
 | screen | one page a person looks at, named by what it shows |
 | card | one task as thread-flow shows it, with a number |
-| run | one bounded stretch of work on one card, started by the core, ended done, failed, or stopped |
+| run | one bounded stretch of work on one card, started by the service, ended done, failed, or stopped |
 | character | a named model that acts for the person |
-| port | the trait the core defines for something outside itself |
-| event | something that happened, which the wrapper hands the core |
+| port | the trait the service defines for something outside itself |
+| event | something that happened, which the wrapper hands the service |
 | settings operation | one provider, character, or role change asked from the Settings screen |
 | assignment | a card's durable link to the doer that owns it, with its role, state, rule, and one wait |
 | wait | the assignment's record that the work is not running: what it waits on, since when, and a deadline or a next check |
@@ -52,28 +52,28 @@ own words follow.
 
 ### 2.1 The library
 
-**`CORE-library`.** The core MUST be a library. It MUST have no process, no command line, and no
+**`CORE-library`.** The service MUST be a library. It MUST have no process, no cli, and no
 socket.
 
-**`CORE-ports`.** The core MUST reach everything outside itself through a port it defines, each
+**`CORE-ports`.** The service MUST reach everything outside itself through a port it defines, each
 with a fake. A wrapper MUST fill the ports.
 
-**`CORE-truth`.** The core MUST hold every rule and every record, MUST compute every view, and
+**`CORE-truth`.** The service MUST hold every rule and every record, MUST compute every view, and
 MUST run the character loop.
 
-**`CORE-nowrite`.** The core MUST write no log. A wrapper writes the log.
+**`CORE-nowrite`.** The service MUST write no log. A wrapper writes the log.
 
-**`CORE-calls`.** The core MUST name the work each model request does with one call. The core MUST
+**`CORE-calls`.** The service MUST name the work each model request does with one call. The service MUST
 answer each call from the model table: the model, its serving preferences, and the models to
 fall back to in order. A run's model MUST come from the character that does the work, which
 holds its capabilities and the person's approval.
 
 ### 2.2 The door
 
-**`CORE-door`.** The core MUST take an intent and give back zero or more views. A wrapper MUST
-reach the core through the door alone.
+**`CORE-door`.** The service MUST take an intent and give back zero or more views. A wrapper MUST
+reach the service through the door alone.
 
-**`CORE-intents`.** The core MUST know these seventeen intents.
+**`CORE-intents`.** The service MUST know these seventeen intents.
 
 | intent | what it asks |
 |---|---|
@@ -95,7 +95,7 @@ reach the core through the door alone.
 | `FromThread` | make a draft card from one email thread |
 | `Settings` | add, edit, remove, or test a provider; clone, edit, or remove a character; add, edit, remove, or test a mailbox; assign a role |
 
-**`CORE-views`.** The core MUST send these thirteen views.
+**`CORE-views`.** The service MUST send these thirteen views.
 
 | view | what it holds |
 |---|---|
@@ -110,15 +110,15 @@ reach the core through the door alone.
 | `Status` | every card and where it stands, and what the models cost |
 | `Advice` | the dealer's order, each card's legal move or wait, and one sentence beside it |
 | `Go` | go to another screen, as the answer to an intent that moved the person |
-| `Changed` | something the core holds changed, so a screen asks for its view again |
+| `Changed` | something the service holds changed, so a screen asks for its view again |
 | `Failed` | the intent failed, with its reason |
 
-**`CORE-check`.** The core MUST check an intent's shape and sizes at the door, and MUST refuse
+**`CORE-check`.** The service MUST check an intent's shape and sizes at the door, and MUST refuse
 one that does not fit with a `Failed` view. It MUST bound the intent at 16,384 bytes of JSON, a
 text at 1,000 bytes, a character prompt at 4,000 bytes, the cards a new card waits on at 16, and
 an idempotency key at 64 bytes.
 
-**`CORE-whole`.** A view MUST be one screen's whole content, as a snapshot. The core MUST NOT
+**`CORE-whole`.** A view MUST be one screen's whole content, as a snapshot. The service MUST NOT
 send a part of a view.
 
 **`CORE-screen`.** A view addressed to one screen MUST go to that screen alone. A view
@@ -128,27 +128,27 @@ addressed to none MUST go to every screen.
 stack (the spec's principle 11).
 
 **`CORE-transport`.** A wrapper MAY carry the door over a Rust call, Tauri's commands, or HTTP.
-The core MUST NOT depend on which one.
+The service MUST NOT depend on which one.
 
-### 2.3 The core's work
+### 2.3 The service's work
 
-**`CORE-actions`.** The core MUST check every action against the permissions in force for the
+**`CORE-actions`.** The service MUST check every action against the permissions in force for the
 character before it happens, and MUST stop an action the rules forbid.
 
-**`CORE-entries`.** The core MUST write one entry for each move the person makes, and MUST
+**`CORE-entries`.** The service MUST write one entry for each move the person makes, and MUST
 refuse a move that the task rules refuse.
 
-**`CORE-runs`.** The core MUST run each card's character, at most one run on one card at a time, and
+**`CORE-runs`.** The service MUST run each card's character, at most one run on one card at a time, and
 MUST keep the model host behind its port.
 
-**`CORE-usage`.** The core MUST write one use entry for each model request a run tells it of,
+**`CORE-usage`.** The service MUST write one use entry for each model request a run tells it of,
 on the card the run serves, written by the character that made the request: the card's doer for
 the doer's run, and the person's character for the card maker's and an explanation's run. A use
-whose entry the store refuses MUST become a fault, and the run MUST go on. A card's cost MUST
+whose entry persistence refuses MUST become a fault, and the run MUST go on. A card's cost MUST
 count its own requests and those of every task part of it, and the status view's spend MUST hold
 today's, this week's, and this month's cost for each key, and this month's for each character.
 
-**`CORE-state`.** What must outlast a restart MUST live in the store. What lives only while the
+**`CORE-state`.** What must outlast a restart MUST live in persistence. What lives only while the
 wrapper runs, such as a run's grants, MUST stay in memory.
 
 ### 2.4 The assignment and its wait
@@ -165,7 +165,7 @@ deadline or a next check. A `WaitOn` MUST be exactly one of three cases: `Work`,
 run, build, or script to poll; `Person`, which names a reviewer, the owner, or someone outside;
 and `World`, which names what it waits on and has a deadline only. The name a wait carries MUST
 hold 1 to 200 bytes of UTF-8 with no control character. A next check MUST be longer than zero. A
-`World` wait MUST have a deadline and MUST NOT have a next check. The core MUST refuse a wait
+`World` wait MUST have a deadline and MUST NOT have a next check. The service MUST refuse a wait
 that breaks any of these, and change nothing.
 
 **`ASG-wake`.** Waking MUST be the only way out of `waiting`, and it MUST go to `running`,
@@ -183,10 +183,10 @@ owner.
 as it stood, and the view that shows it MUST say it waits. This generalises the mail channel's
 `MAIL-wait` to every wait.
 
-**`ASG-derived`.** The assignment ledger MUST come from the entries alone. The core MUST NOT keep
+**`ASG-derived`.** The assignment ledger MUST come from the entries alone. The service MUST NOT keep
 an assignment or a wait in a table of its own, and a restart MUST give the same assignment and the
 same wait for the same entries. Replay MUST stop at the first assignment entry that breaks an
-`ASG-` requirement and MUST treat the store as broken.
+`ASG-` requirement and MUST treat persistence as broken.
 
 ### 2.5 The dispatch round
 
@@ -211,7 +211,7 @@ reason MUST be 1 to 2,000 bytes of UTF-8 with no control character.
 every assignment's reason, the last choice and its reason, and each blocked card once with the
 unmet need named.
 
-**`CORE-contract`.** From thread-flow's first release, whoever changes the core MUST keep every
+**`CORE-contract`.** From thread-flow's first release, whoever changes the service MUST keep every
 intent, view, port, and guarantee that this doc gives. Before that release, whoever changes one
 MUST change this doc in the same commit.
 
@@ -230,7 +230,7 @@ section 2.10. A card that needs nothing from the person MUST NOT carry a move, a
 of the advice.
 
 **`DEAL-moves`.** A row MUST offer either no move or one `Action` from
-[`thread_flow_core::cards::actions`] for that card and the person. The core MUST drop a row whose
+[`thread_flow_service::cards::actions`] for that card and the person. The service MUST drop a row whose
 move is not one of the card's actions now.
 
 **`DEAL-waits`.** A row that offers no move MUST say what the card waits on, and when it has a
@@ -244,8 +244,8 @@ keeps.
 **`DEAL-write`.** `Advise` MUST be a view. It MUST NOT write an entry, an artifact, or an
 assignment, and the advice type MUST have no field that could carry one.
 
-**`DEAL-one`.** The core MUST compute the advice again when the attention set changes, and MUST
-serve the stored advice between those changes. In one wake it MUST call a model at most once.
+**`DEAL-one`.** The service MUST compute the advice again when the attention set changes, and MUST
+serve the advice it kept between those changes. In one wake it MUST call a model at most once.
 
 **`DEAL-speech`.** A setting that is off by default MAY let the dealer put its advice into words.
 The words MUST come from one Explain-shaped call with no tools, on the top card, and MUST sit
@@ -313,23 +313,23 @@ A run whose character may change a file works in its card's place, not in the pe
 
 ### 2.9 The outside's facts
 
-The outside reports what happened to a card's work as an event the core applies once. The old
-mailbox poller reads and the core takes an `Event`; an outside fact also carries an id at its
+The outside reports what happened to a card's work as an event the service applies once. The old
+mailbox poller reads and the service takes an `Event`; an outside fact also carries an id at its
 source, because a poller, a webhook, and a retry may all deliver the same fact.
 
-**`OUT-event`.** The core MUST take `Event::Outside(OutsideEvent)`. The event MUST name its folder,
+**`OUT-event`.** The service MUST take `Event::Outside(OutsideEvent)`. The event MUST name its folder,
 its kind, an external id, and the sha it is about. Its kinds MUST be `Pushed { branch, sha }`,
 `GatePassed { sha, entry }`, `GateFailed { sha, log_tail }`, `ReviewAsked { who }`,
 `ReviewApproved { who, sha }`, `Merged { sha }`, and `Closed { why }`.
 
-**`OUT-once`.** The core MUST apply an event once by the key `(folder, kind, external id, sha)`.
-The applied-key set MUST live in the store, so a restart keeps it. A duplicate MUST change no
+**`OUT-once`.** The service MUST apply an event once by the key `(folder, kind, external id, sha)`.
+The applied-key set MUST live in persistence, so a restart keeps it. A duplicate MUST change no
 card, no wait, and no entry, and MUST add no history.
 
-**`OUT-stale`.** An event whose sha is not the card's place head MUST NOT wake the card. The core
+**`OUT-stale`.** An event whose sha is not the card's place head MUST NOT wake the card. The service
 MUST record it and MUST ignore it with a reason that names the sha it read.
 
-**`OUT-wake`.** The wake table MUST be the routine's, and the core MUST apply it by name. A
+**`OUT-wake`.** The wake table MUST be the routine's, and the service MUST apply it by name. A
 `Pushed` MUST keep the card waiting on its gate. A `GatePassed` MUST make the wait `Person` with
 the reviewer a `review` routine names, or `running` when the routine has no review. A
 `GateFailed` MUST record the gate red, keep the end of its output bounded by `GATE_LOG_BYTES`,
@@ -338,11 +338,11 @@ MUST make the card `running`. A `Merged` MUST be a fact: it MUST NOT report the 
 MUST NOT accept it. A `Closed` MUST end the wait `failed` with the reason. An event MUST NOT move
 a card to `accepted`; only the person's accept does (`TASK-moves`).
 
-**`OUT-cursor`.** A poll MUST read each folder from the last cursor the store kept and MUST keep
+**`OUT-cursor`.** A poll MUST read each folder from the last cursor persistence kept and MUST keep
 the next one. A pull that delivers nothing MUST write nothing. A poller restart MUST re-read from
 that cursor and apply no duplicate.
 
-**`OUT-view`.** A card's view MUST show the last outside event it saw, whether the core applied
+**`OUT-view`.** A card's view MUST show the last outside event it saw, whether the service applied
 it, and the reason when it ignored it.
 
 ### 2.10 The attention set and the notice
@@ -352,7 +352,7 @@ entry names the rule that put it there.
 
 **`ATTN-derived`.** The attention set MUST be a pure function of the entries, the assignment
 ledger, the clock, and the repository's patience. It MUST NOT depend on the order in which the
-same entries are read, on a model, or on a value the core stores beside the entries.
+same entries are read, on a model, or on a value the service stores beside the entries.
 
 **`ATTN-rules`.** Each entry MUST name one of these rule ids, and the rule MUST name the state
 that produced it.
@@ -381,14 +381,14 @@ automatically, not as a queue of the machine's.
 whose wait has sat longer than the patience of the folder it belongs to MUST be in the set under
 `ATTN-stuck`; a card in no folder MUST use the default.
 
-**`NOTIFY-transition`.** The core MUST tell the wrapper when the set changes, and MUST NOT wait
+**`NOTIFY-transition`.** The service MUST tell the wrapper when the set changes, and MUST NOT wait
 for a timer. For each entry that entered the set it MUST emit a `Notice { card, rule, at }`, where
 `at` is the version of the entry that put it there. When an entry leaves and no entry for that card
 remains, it MUST emit one `Free { card }`.
 
-**`NOTIFY-port`.** The core MUST reach the wrapper through the `Notify` port's
+**`NOTIFY-port`.** The service MUST reach the wrapper through the `Notify` port's
 `show(&mut self, notice: &Notice)`. The shell's adapter MUST show an operating-system notification
-grouped by card. The hub's adapter MUST write the notice to its own log. The testkit's adapter MUST
+grouped by card. The server's adapter MUST write the notice to its own log. The testkit's adapter MUST
 record it.
 
 **`NOTIFY-dedupe`.** A notice's identity MUST be `(card, rule, the entry's version)`. One identity
@@ -403,27 +403,27 @@ a card's body, a model's text, or a key.
 
 This doc makes no security claim, so it names no attacker.
 
-**What the core's rules do protect.** The core checks every action against the person's
-permissions, refuses a move the task rules refuse, and keeps what must outlast a restart in the
-store.
+**What the service's rules do protect.** The service checks every action against the person's
+permissions, refuses a move the task rules refuse, and keeps what must outlast a restart in
+persistence.
 
 **What they do not protect.**
 
 - **The ports are the edge.** Whatever a wrapper puts behind a port is the wrapper's own. The
-  core trusts the port's contract and nothing more.
-- **A wrapper that reaches past the door.** The core checks the door. A wrapper that writes the
-  store or the files by another path is the wrapper's fault.
-- **Two wrappers at once on one store.** The core holds no lock across two wrappers.
-- **A model's words.** The core takes nothing a model says on trust; it checks every action, and a model can still be wrong in what it writes.
+  service trusts the port's contract and nothing more.
+- **A wrapper that reaches past the door.** The service checks the door. A wrapper that writes
+  persistence or the files by another path is the wrapper's fault.
+- **Two wrappers at once on one persistence.** The service holds no lock across two wrappers.
+- **A model's words.** The service takes nothing a model says on trust; it checks every action, and a model can still be wrong in what it writes.
 
 ## 4. Tests
 
-**`CORE-tests-cover`.** The core's tests MUST cover every id of section 2 but `CORE-contract`, including every `OUT-` requirement and one test for each outside kind.
+**`CORE-tests-cover`.** The service's tests MUST cover every id of section 2 but `CORE-contract`, including every `OUT-` requirement and one test for each outside kind.
 Each test's name or its doc comment MUST hold the id it covers, and its name MUST say what it
 checks.
 
-**`CORE-tests-fakes`.** The core's tests MUST run against the fakes in the crate, with no real
-store, clock, network, or model.
+**`CORE-tests-fakes`.** The service's tests MUST run against the fakes in the crate, with no real
+persistence, clock, network, or model.
 
 **`AUD-tests`.** The auditor's tests MUST cover a proposal without evidence, a pointer to a missing
 path, a pointer at a stale revision, a pointer already on a live card, the bound of 16, a run on an
