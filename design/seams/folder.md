@@ -57,7 +57,11 @@ branch; a failed or stopped run leaves both for the next try.
 real directory; `commit` answering `Nothing` is the answer to whether anything changed.
 
 The gate is not in this seam. It runs through the service's existing `Runner`, because a gate here
-would be the adapter's opinion about the bar.
+would be the adapter's opinion about the bar. The gate's result is an entry the service keeps
+outside the folder, with the sha it ran on and the end of its output. The person's accept reads
+that entry and calls `merge(folder, branch, sha)`; the merge key lands once, and a conflict leaves
+the folder and the place as they were (`GATE-run`, `GATE-fresh`, `MERGE-once`, `MERGE-conflict`,
+`MERGE-after` in [`specs/03-service.md`](../../specs/03-service.md)).
 
 ## One card, one folder
 

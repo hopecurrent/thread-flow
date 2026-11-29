@@ -259,6 +259,8 @@ refused move MUST change nothing.
 | `promised` | report done, to `reported-done`; release, to `released` | withdraw, to `withdrawn` |
 | `reported-done` | none | accept, to `accepted`; reject, to `promised` |
 
+*The forge's accept.* A code card's accept also reads its gate evidence before the move is written: the last `Gate` entry for the card's folder must be green and for the place's head (`GATE-fresh` in `specs/03-service.md`). The merge is that accept, keyed by `(folder, branch, sha)` (`MERGE-once`). This evidence does not add a state to this table and does not change the move it names.
+
 **`TASK-counter`.** A counter MUST carry an offer. When the requester accepts a counter,
 thread-flow MUST make the offer the task's terms. When the requester withdraws, or a timer
 runs out, thread-flow MUST drop the offer.

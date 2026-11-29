@@ -19,10 +19,10 @@ use thread_flow_ports::Store;
 use thread_flow_ports::{DoerId, DoerInfo, PartDraft};
 use thread_flow_protocol::{
     Action, AttentionKind, AttentionRow, AttentionView, CardLink, CardRow, CardView,
-    CharacterSpend, CostView, DoerChoice, DraftView, ErrorKind, Failed, Fault, HistoryKind,
-    HistoryLine, KeySpend, LIMITS, ListView, LogLine, NewView, Owed, Proposal, Readiness,
-    Reporting, RunState, ScriptKindName, ScriptView, SpendView, StateName, Status, StatusRow,
-    StatusView, WaitName, WaitView, Who, failed,
+    CharacterSpend, CostView, DoerChoice, DraftView, ErrorKind, Failed, Fault, GateOutcome,
+    GateView, HistoryKind, HistoryLine, KeySpend, LIMITS, ListView, LogLine, MergeView, NewView,
+    Owed, Proposal, Readiness, Reporting, RunState, ScriptKindName, ScriptView, SpendView,
+    StateName, Status, StatusRow, StatusView, WaitName, WaitView, Who, failed,
 };
 
 /// The tasks as they stand, built from every entry the store holds now.
@@ -417,6 +417,47 @@ fn is_doer_event(kind: &HistoryKind) -> bool {
     )
 }
 
+/// The gate's last result for `card`, from the entries alone (`GATE-run`).
+fn gate_of(entries: &[Entry], card: u64) -> Option<GateView> {
+    entries.iter().rev().find_map(|entry| match &entry.change {
+        Change::Gate {
+            card: about,
+            folder,
+            sha,
+            outcome,
+            log_tail,
+        } if about.number() == card => Some(GateView {
+            folder: folder.clone(),
+            sha: sha.clone(),
+            outcome: if outcome.is_green() {
+                GateOutcome::Green
+            } else {
+                GateOutcome::Red
+            },
+            log_tail: log_tail.clone(),
+        }),
+        _ => None,
+    })
+}
+
+/// The merge that landed `card`'s sha, from the entries alone
+/// (`MERGE-once`).
+fn merge_of(entries: &[Entry], card: u64) -> Option<MergeView> {
+    entries.iter().rev().find_map(|entry| match &entry.change {
+        Change::Merge {
+            card: about,
+            folder,
+            branch,
+            sha,
+        } if about.number() == card => Some(MergeView {
+            folder: folder.clone(),
+            branch: branch.clone(),
+            sha: sha.clone(),
+        }),
+        _ => None,
+    })
+}
+
 /// What an entry did, as a kind, with the cards it is about. `state` is the
 /// task's state before the entry, which tells accepting terms from accepting
 /// work. A move that is no entry of a store (a counter as a bare move) is
@@ -658,6 +699,8 @@ pub fn card(
         needs: task.needs().to_vec(),
         branch: None,
         head: None,
+        gate: gate_of(&board.entries, number),
+        merge: merge_of(&board.entries, number),
         wait: status_wait(board, id),
         evidence: task.evidence().map(|one| one.as_str().to_owned()),
         draft: session.draft.filter(|_| state == State::Draft),
@@ -1204,6 +1247,8 @@ pub fn status(
                 status: status_of(board, id, run, failed, now)?,
                 doer: who_does(task.doer()),
                 wait: status_wait(board, id),
+                gate: gate_of(&board.entries, id.number()),
+                merge: merge_of(&board.entries, id.number()),
             })
         })
         .collect();

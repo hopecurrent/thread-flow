@@ -569,7 +569,7 @@ impl Source for FakeSource {
         Ok(if files.is_empty() {
             Landed::Nothing
         } else {
-            Landed::Landed
+            Landed::Landed(format!("source-{card}"))
         })
     }
 

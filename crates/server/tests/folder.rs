@@ -19,8 +19,10 @@ use thread_flow_domain::resource::Source;
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Folder;
 use thread_flow_ports::folder::{Committed, Merge};
-use thread_flow_ports::host::{Ending, FromHost, Model, Tool};
-use thread_flow_protocol::{ActionKind, DoerChoice, Intent, Permission, View, ViewRef, WaitName};
+use thread_flow_ports::host::{Ending, FromHost, Model, Outcome, Tool};
+use thread_flow_protocol::{
+    Action, ActionKind, DoerChoice, Intent, Permission, View, ViewRef, WaitName,
+};
 use thread_flow_server::folder::GitFolders;
 use thread_flow_server::source::FolderSource;
 use thread_flow_service::core::{Core, Event, Ports, Settings};
@@ -392,6 +394,7 @@ fn run_forge_flow_a_real_run_commits_and_pushes_one_branch_and_waits() {
         registry: Arc::new(Mutex::new(registry)),
         version: String::from("test"),
     };
+    let runner = FakeRunner::new();
     let ports = Ports {
         source: Box::new(FolderSource::new(root.clone())),
         forge: Box::new(folders),
@@ -400,7 +403,7 @@ fn run_forge_flow_a_real_run_commits_and_pushes_one_branch_and_waits() {
         files: Box::new(MemoryFiles::new()),
         banty: Box::new(FakeBanty::new()),
         host: Box::new(RecordingHost::new()),
-        runner: Box::new(FakeRunner::new()),
+        runner: Box::new(runner.clone()),
         doers: Vec::new(),
         probe: Box::new(FakeProbe::new()),
         mail: Box::new(FakeMail::new()),
@@ -455,4 +458,29 @@ fn run_forge_flow_a_real_run_commits_and_pushes_one_branch_and_waits() {
     assert_eq!(wait.on, WaitName::Work);
     assert_eq!(view.branch.as_deref(), Some(branch.as_str()));
     assert_eq!(view.head.as_deref(), Some(sha.as_str()));
+    let gate = runner
+        .started()
+        .into_iter()
+        .find(|start| start.id == runs::gate_question(card))
+        .expect("the gate started");
+    assert_eq!(gate.words, vec![String::from("true")]);
+    core.handle(Event::Ran {
+        card,
+        id: runs::gate_question(card),
+        outcome: Outcome::Ran {
+            code: Some(0),
+            output: String::from("the gate passed"),
+        },
+    });
+    let views = core.handle(Event::Intent(Intent::Move {
+        card,
+        action: Action::Accept,
+    }));
+    assert!(
+        !views.iter().any(|view| matches!(view, View::Failed(_))),
+        "{views:?}"
+    );
+    assert_eq!(git(&root, &["rev-parse", "main"]), sha);
+    let place = format!("places/{card}");
+    assert!(!scratch.join(&place).exists());
 }

@@ -100,6 +100,8 @@ pub struct At {
     pub place: Place,
     /// The gate's words, joined as one wait name.
     pub gate: String,
+    /// The gate's words, as the runner starts them.
+    pub gate_words: Vec<String>,
     /// The revision the place was opened at.
     pub rev: String,
 }
@@ -120,6 +122,13 @@ pub fn card_of(run: &str) -> Option<u64> {
         RunName::Card(card) => Some(card),
         RunName::Explain(_) | RunName::Draft(_) => None,
     }
+}
+
+/// The question id a card's gate answers. It is not a model run's id, so a
+/// gate's end is never mistaken for a script a character started.
+#[must_use]
+pub fn gate_question(card: u64) -> u64 {
+    u64::MAX.saturating_sub(card)
 }
 
 /// The id of the run that explains a card. It has no tools, runs beside the

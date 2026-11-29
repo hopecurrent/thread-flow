@@ -23,6 +23,61 @@ pub enum Writer {
     Character(String),
 }
 
+/// How a folder's gate ended for a card's head (`GATE-run` in
+/// `specs/03-service.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GateOutcome {
+    /// The gate passed.
+    Green,
+    /// The gate failed, or could not run.
+    Red,
+}
+
+impl GateOutcome {
+    /// The outcome as the store keeps it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GateOutcome::Green => "green",
+            GateOutcome::Red => "red",
+        }
+    }
+
+    /// The outcome a stored word names.
+    #[must_use]
+    pub fn named(word: &str) -> Option<GateOutcome> {
+        match word {
+            "green" => Some(GateOutcome::Green),
+            "red" => Some(GateOutcome::Red),
+            _ => None,
+        }
+    }
+
+    /// Whether the gate passed.
+    #[must_use]
+    pub fn is_green(self) -> bool {
+        self == GateOutcome::Green
+    }
+}
+
+/// The most bytes of a gate's output an entry keeps. The rest stays outside
+/// the folder, where the gate ran (`GATE-run`).
+pub const GATE_LOG_BYTES: usize = 4_096;
+
+/// The end of `output`, at most [`GATE_LOG_BYTES`], cut at a character's edge.
+#[must_use]
+pub fn gate_log(output: &str) -> String {
+    if output.len() <= GATE_LOG_BYTES {
+        return output.to_owned();
+    }
+    let mut start = output.len().saturating_sub(GATE_LOG_BYTES);
+    while !output.is_char_boundary(start) {
+        start = start.saturating_add(1);
+    }
+    format!("(the start was left out)\n{}", &output[start..])
+}
+
 /// One change to the task graph. Each kind does what one function of the
 /// graph or of a task does, with the same values.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -237,6 +292,32 @@ pub enum Change {
         /// The card.
         card: TaskId,
     },
+    /// The folder's gate ran on the card's place, at one sha, with its output
+    /// kept outside the folder (`GATE-run`).
+    Gate {
+        /// The card.
+        card: TaskId,
+        /// The folder whose gate ran.
+        folder: String,
+        /// The head sha the gate ran on.
+        sha: String,
+        /// How it ended.
+        outcome: GateOutcome,
+        /// The end of its output, bounded by [`GATE_LOG_BYTES`].
+        log_tail: String,
+    },
+    /// One `(folder, branch, sha)` landed on the folder's default branch
+    /// (`MERGE-once`).
+    Merge {
+        /// The card.
+        card: TaskId,
+        /// The folder the merge landed in.
+        folder: String,
+        /// The branch it landed on.
+        branch: String,
+        /// The sha that landed.
+        sha: String,
+    },
 }
 
 impl Change {
@@ -346,7 +427,9 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
         | Change::Needs { task, .. }
         | Change::Drop { task }
         | Change::Retitle { task, .. }
-        | Change::Practice { task, .. } => *task,
+        | Change::Practice { task, .. }
+        | Change::Gate { card: task, .. }
+        | Change::Merge { card: task, .. } => *task,
         // Every assignment change returned above, so nothing else reaches
         // here.
         _ => return Ok(()),
@@ -408,6 +491,9 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
             task.set_practice(practice.clone());
             Ok(())
         }
+        // A gate result and a merge are records the core keeps about the
+        // card, not changes to the task: every reader takes them from the log.
+        Change::Gate { .. } | Change::Merge { .. } => Ok(()),
         // Every assignment change returned above, and every other kind of
         // task change returned before the task was looked up.
         _ => Ok(()),

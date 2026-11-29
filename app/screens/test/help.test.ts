@@ -41,7 +41,7 @@ test("the permissions table names its columns and its rows", () => {
 });
 
 test("every kind of action and every setting has its own words", () => {
-  assert.equal(new Set(Object.values(S.kind)).size, 10);
+  assert.equal(new Set(Object.values(S.kind)).size, 11);
   assert.equal(new Set(Object.values(S.permission)).size, 3);
 });
 

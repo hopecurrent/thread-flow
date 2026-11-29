@@ -24,7 +24,7 @@ use thread_flow_service::permissions::{
     Checked, Lines, NAME_BYTES, Permissions, SUMMARY_BYTES, check, inside, kind_of, showable,
 };
 
-const KINDS: [ActionKind; 10] = [
+const KINDS: [ActionKind; 11] = [
     ActionKind::CallAi,
     ActionKind::Send,
     ActionKind::WriteEntry,
@@ -33,6 +33,7 @@ const KINDS: [ActionKind; 10] = [
     ActionKind::ReadSource,
     ActionKind::ChangeFile,
     ActionKind::Publish,
+    ActionKind::Merge,
     ActionKind::Schedule,
     ActionKind::AccountOrMoney,
 ];
@@ -70,6 +71,7 @@ fn within(files: &MemoryFiles, path: &str) -> Result<PathBuf, String> {
 #[case(ActionKind::ReadSource)]
 #[case(ActionKind::ChangeFile)]
 #[case(ActionKind::Publish)]
+#[case(ActionKind::Merge)]
 #[case(ActionKind::Schedule)]
 #[case(ActionKind::AccountOrMoney)]
 fn permissions_none_says_never_for_each_kind(#[case] kind: ActionKind) {
@@ -104,8 +106,15 @@ fn permissions_for_a_new_character_are_the_documented_rows(
 }
 
 #[test]
-fn permissions_for_a_new_character_has_a_row_for_every_kind() {
-    assert_eq!(Permissions::for_a_new_character().rows().len(), KINDS.len());
+fn permissions_for_a_new_character_has_a_row_for_every_kind_but_merge() {
+    assert_eq!(
+        Permissions::for_a_new_character().rows().len(),
+        KINDS.len() - 1
+    );
+    assert_eq!(
+        Permissions::for_a_new_character().get(ActionKind::Merge),
+        Permission::Never
+    );
 }
 
 #[test]
@@ -119,7 +128,7 @@ fn permissions_with_sets_one_kind_and_leaves_the_rest() {
 fn permissions_with_puts_a_later_setting_in_place_of_an_earlier_one() {
     let set = Permissions::for_a_new_character().with(ActionKind::ChangeFile, Permission::Never);
     assert_eq!(set.get(ActionKind::ChangeFile), Permission::Never);
-    assert_eq!(set.rows().len(), KINDS.len());
+    assert_eq!(set.rows().len(), KINDS.len() - 1);
 }
 
 #[test]
@@ -150,7 +159,11 @@ fn permissions_rows_come_in_the_order_of_action_kind() {
         .into_iter()
         .map(|row| row.action)
         .collect();
-    assert_eq!(all, KINDS);
+    let expected: Vec<ActionKind> = KINDS
+        .into_iter()
+        .filter(|kind| *kind != ActionKind::Merge)
+        .collect();
+    assert_eq!(all, expected);
 }
 
 #[rstest]

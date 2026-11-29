@@ -89,6 +89,8 @@ fn card_view() -> CardView {
         needs: vec![String::from("writes text")],
         branch: None,
         head: None,
+        gate: None,
+        merge: None,
         wait: None,
         evidence: Some(String::from("folder/a.rs@abc:1-2")),
         draft: None,

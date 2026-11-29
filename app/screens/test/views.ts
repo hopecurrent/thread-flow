@@ -39,6 +39,9 @@ import type { DoerSuggestion } from "../../generated/DoerSuggestion.ts";
 import type { DraftView } from "../../generated/DraftView.ts";
 import type { Fault } from "../../generated/Fault.ts";
 import type { FilteredDoer } from "../../generated/FilteredDoer.ts";
+import type { GateOutcome } from "../../generated/GateOutcome.ts";
+import type { GateView } from "../../generated/GateView.ts";
+import type { MergeView } from "../../generated/MergeView.ts";
 import type { HelpView } from "../../generated/HelpView.ts";
 import type { HistoryKind } from "../../generated/HistoryKind.ts";
 import type { HistoryLine } from "../../generated/HistoryLine.ts";
@@ -164,6 +167,7 @@ const actionKind = oneOf<ActionKind>({
   "read-source": true,
   "change-file": true,
   publish: true,
+  merge: true,
   schedule: true,
   "account-or-money": true,
 });
@@ -487,6 +491,19 @@ const waitView = shape<WaitView>({
   deadline: maybe(text),
 });
 
+const gateOutcome = oneOf<GateOutcome>({ green: true, red: true });
+const gateView = shape<GateView>({
+  folder: text,
+  sha: text,
+  outcome: gateOutcome,
+  log_tail: text,
+});
+const mergeView = shape<MergeView>({
+  folder: text,
+  branch: text,
+  sha: text,
+});
+
 const cardView = shape<Kinded<"card", CardView>>({
   kind: oneOf({ card: true }),
   number,
@@ -516,6 +533,8 @@ const cardView = shape<Kinded<"card", CardView>>({
   needs: many(text),
   branch: maybe(text),
   head: maybe(text),
+  gate: maybe(gateView),
+  merge: maybe(mergeView),
   wait: maybe(waitView),
   evidence: maybe(text),
   draft: maybe(draftView),
@@ -560,6 +579,8 @@ const statusRow = shape<StatusRow>({
   }),
   doer: who,
   wait: maybe(waitView),
+  gate: maybe(gateView),
+  merge: maybe(mergeView),
 });
 const fault = shape<Fault>({
   at: text,
