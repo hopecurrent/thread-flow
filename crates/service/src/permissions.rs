@@ -156,6 +156,7 @@ pub fn kind_of(tool: &str) -> Option<ActionKind> {
     match tool {
         "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" => Some(ActionKind::ChangeFile),
         "tell" | "email" => Some(ActionKind::Send),
+        "propose" => Some(ActionKind::WriteEntry),
         _ => None,
     }
 }
@@ -199,7 +200,7 @@ pub fn check(
     tool: &str,
     args: &Value,
 ) -> Checked {
-    let Some(action) = kind_of(tool) else {
+    let Some(mut action) = kind_of(tool) else {
         return Checked {
             permission: Permission::Never,
             action: None,
@@ -207,6 +208,15 @@ pub fn check(
             reason: String::from("the permissions name no such tool"),
         };
     };
+    // A read-only file tool is a source read when the character may never
+    // change a file but may read the source it was given. That is how the
+    // auditor reads a folder without a tool that could write (`AUD-template`).
+    let source_read = matches!(tool, "read" | "ls" | "find" | "grep")
+        && permissions.get(action) == Permission::Never
+        && permissions.get(ActionKind::ReadSource) != Permission::Never;
+    if source_read {
+        action = ActionKind::ReadSource;
+    }
     let text = |key: &str| match (key, args.get(key).and_then(Value::as_str)) {
         ("path", None | Some("")) if looks_in_a_folder(tool) => ".",
         (_, found) => found.unwrap_or(""),
@@ -221,6 +231,7 @@ pub fn check(
         _ => text("to").to_owned(),
     };
     let summary = match action {
+        ActionKind::WriteEntry if tool == "propose" => String::from("propose cards"),
         ActionKind::Send if tool == "email" => {
             format!("{tool} {}: {}", recipients(), text("subject"))
         }

@@ -250,6 +250,47 @@ The words MUST come from one Explain-shaped call with no tools, on the top card,
 beside the advice as text. They MUST NOT change an order, a move, or a rule. With the model host
 down the advice MUST still be complete; only the words are absent.
 
+### 2.7 The auditor
+
+The auditor is a doer, not the card maker. The card maker shapes one task with the person by
+conversation; the auditor reads one folder or knowledge base and proposes a set of cards for the
+person to agree. Its artifact is the proposed cards, and every one cites a pointer the person can
+open. The shipped `auditor` template is the character it runs.
+
+**`AUD-template`.** The `auditor` template, version 1, MUST offer exactly the tools `read`, `ls`,
+`find`, `grep`, and `propose`. It MUST NOT offer a tool that writes or changes a file, sends a
+message, runs a script, publishes, merges, or accepts. Its permissions MUST allow reading the
+source it was given and writing its own draft entries alone, and MUST never allow changing a file,
+sending, publishing, or merging.
+
+**`AUD-propose`.** `propose` MUST be the only tool in the auditor's kit that writes. It MUST write
+only drafts. It MUST write each draft as the person's entry, with the auditor recorded as its
+author in the change, so `cards::actions` gives the person the requester's moves and
+`Intent::AddDraft` remains the only writer of the ask.
+
+**`AUD-evidence`.** A draft written by `propose` MUST carry evidence that resolves at the revision
+the run pinned. A proposal with no pointer, a pointer to a missing path, or a pointer whose lines
+are outside its file MUST be refused with the pointer named. A proposal whose pointer is already
+on a live card MUST be refused with the pointer named. Resolution MUST run again when the board is
+derived, so a folder that moved cannot hide a stale pointer.
+
+**`AUD-rev`.** A run MUST pin the revision it reads once, at its start, and MUST write that
+revision in every file pointer it proposes. The model MUST NOT choose the revision. A pointer that
+names another revision MUST be refused, naming both.
+
+**`AUD-bound`.** A run MUST propose at most 16 cards. A call that would exceed the bound MUST be
+refused with the bound named. A run MUST read one folder or knowledge base and no more. A proposal
+MUST fit the ledger's terms and needs bounds.
+
+**`AUD-dedupe`.** Before it writes a proposal, the auditor MUST read the evidence on every live
+card. The same pointer MUST NOT stand on two live cards. A run on an unchanged folder MUST add
+nothing.
+
+**`AUD-actions`.** A proposed draft MUST be indistinguishable from the person's own draft to
+`cards::actions`: before it is asked it MUST offer the requester's draft moves, and after it is
+asked it MUST offer the requester's moves from the resulting state. The auditor MUST NOT be able to
+take a move, merge, publish, or accept.
+
 ## 3. What is not protected
 
 This doc makes no security claim, so it names no attacker.
@@ -275,6 +316,12 @@ checks.
 
 **`CORE-tests-fakes`.** The core's tests MUST run against the fakes in the crate, with no real
 store, clock, network, or model.
+
+**`AUD-tests`.** The auditor's tests MUST cover a proposal without evidence, a pointer to a missing
+path, a pointer at a stale revision, a pointer already on a live card, the bound of 16, a run on an
+unchanged folder that adds nothing, and `cards::actions` on a proposed draft. A property test MUST
+show that every card a run adds carries resolving evidence and that no two live cards share a
+pointer.
 
 **`CORE-tests-mutation`.** The repo's full run, `cargo xtask check`, MUST pass. It includes a mutation
 test: a tool changes each line of the code in turn, and at least one test MUST fail for each

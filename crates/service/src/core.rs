@@ -6,6 +6,7 @@
 //! outer loop: which card's character starts when.
 
 use crate::assignments;
+use crate::auditor;
 use crate::cards::{self, Board, Session};
 use crate::context;
 use crate::dealer;
@@ -356,6 +357,23 @@ fn refused(error: HostError, text: &str) -> Outcome {
         error,
         text: text.to_owned(),
     }
+}
+
+/// The tools a doer's run gets: its own, and for every character but the
+/// auditor, the question tool. A card from a thread also gets the email reply,
+/// unless the run is the auditor's, whose kit is exactly the five read-and-
+/// propose tools (`AUD-template`).
+fn doer_tools(mut tools: Vec<Tool>, from_a_thread: bool) -> Vec<Tool> {
+    if tools.contains(&Tool::Propose) {
+        return tools;
+    }
+    if !tools.contains(&Tool::Ask) {
+        tools.push(Tool::Ask);
+    }
+    if from_a_thread && !tools.contains(&Tool::Email) {
+        tools.push(Tool::Email);
+    }
+    tools
 }
 
 impl Core {
@@ -2122,16 +2140,7 @@ impl Core {
                     model: one.model,
                 },
                 context::system_with(&one.prompt),
-                {
-                    let mut tools = one.tools;
-                    if !tools.contains(&Tool::Ask) {
-                        tools.push(Tool::Ask);
-                    }
-                    if from_a_thread && !tools.contains(&Tool::Email) {
-                        tools.push(Tool::Email);
-                    }
-                    tools
-                },
+                doer_tools(one.tools, from_a_thread),
                 one.permissions,
             ),
             Some(one) => {
@@ -2150,16 +2159,7 @@ impl Core {
                 (
                     model,
                     context::system(),
-                    {
-                        let mut tools = self.settings.tools.clone();
-                        if !tools.contains(&Tool::Ask) {
-                            tools.push(Tool::Ask);
-                        }
-                        if from_a_thread && !tools.contains(&Tool::Email) {
-                            tools.push(Tool::Email);
-                        }
-                        tools
-                    },
+                    doer_tools(self.settings.tools.clone(), from_a_thread),
                     self.settings.permissions.clone(),
                 )
             }
@@ -2176,6 +2176,7 @@ impl Core {
                 &format!("the scratch area of card {card}: {err}"),
             ));
         }
+        let proposing = tools.contains(&Tool::Propose);
         let run = ToHost::Run {
             run: runs::run_id(card),
             cwd: self.settings.folder.display().to_string(),
@@ -2190,6 +2191,12 @@ impl Core {
         }
         // The slot was checked by the caller, so this records the run.
         if self.start_run(card, self.clock.now(), permissions) {
+            if proposing {
+                let pin = self.audit_pin(card);
+                if let Some(run) = self.run_mut(card) {
+                    run.pin = Some(pin);
+                }
+            }
             self.alarms.push(Alarm::Arm {
                 card,
                 after: runs::RUN_TIME_MOST,
@@ -2535,6 +2542,116 @@ impl Core {
             Question::Parts { parts } => self.parts_tool(card, parts),
             Question::Ready => self.ready_tool(card),
             _ => refused(HostError::Never, "the card maker has no such tool"),
+        }
+    }
+
+    /// The folder an auditor's run reads: the registered folder whose place
+    /// holds the working folder, else the first folder or base the person
+    /// registered, else the working folder itself. One folder or base per run
+    /// (`AUD-bound`).
+    fn audit_folder(&self) -> String {
+        let registry = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut folders = registry.folders().iter().filter_map(|one| {
+            one.location.path().map(|path| {
+                let fits = self.settings.folder.starts_with(path)
+                    || path.starts_with(&self.settings.folder);
+                (fits, path.as_os_str().len(), one.id.clone())
+            })
+        });
+        if let Some((_, _, id)) = folders
+            .clone()
+            .filter(|(fits, _, _)| *fits)
+            .max_by_key(|(_, len, _)| *len)
+        {
+            return id;
+        }
+        if let Some((_, _, id)) = folders.next() {
+            return id;
+        }
+        if let Some(base) = registry.knowledge().first() {
+            return base.id.clone();
+        }
+        self.settings
+            .folder
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("folder")
+            .to_owned()
+    }
+
+    /// Pins the folder and revision an auditor's run reads, once, at its
+    /// start. The model never chooses the revision (`AUD-rev`).
+    fn audit_pin(&self, card: u64) -> auditor::Pin {
+        let folder = self.audit_folder();
+        let rev = auditor::rev_of(
+            self.files.as_ref(),
+            self.source.as_ref(),
+            card,
+            &self.settings.folder,
+        );
+        auditor::Pin::at(card, &folder, &rev)
+    }
+
+    /// The `propose` tool: the auditor writes the person's drafts, with itself
+    /// as their author, after every pointer resolves and none is already on a
+    /// live card (`AUD-propose`, `AUD-evidence`, `AUD-dedupe`).
+    fn propose_tool(&mut self, card: u64, cards: Vec<thread_flow_ports::ProposalDraft>) -> Outcome {
+        let Some(pin) = self.run(card).and_then(|run| run.pin.clone()) else {
+            return refused(
+                HostError::Never,
+                "this run did not pin a folder, so it cannot propose",
+            );
+        };
+        let already = self.run(card).map_or(0, |run| run.proposed);
+        if already.saturating_add(cards.len()) > auditor::DRAFTS_MOST {
+            return Outcome::Refused {
+                reason: format!(
+                    "a run proposes at most {} cards, and this would make {}",
+                    auditor::DRAFTS_MOST,
+                    already.saturating_add(cards.len())
+                ),
+            };
+        }
+        let board = match cards::load(self.store.as_ref()) {
+            Ok(board) => board,
+            Err(broken) => return refused(HostError::Never, &broken.text),
+        };
+        let author = match board
+            .graph
+            .task(TaskId::numbered(card))
+            .map(|task| task.doer().clone())
+        {
+            Some(Doer::Character { model: name }) => {
+                let model = self
+                    .character_named(&name)
+                    .map_or_else(|| name.clone(), |one| one.model);
+                thread_flow_domain::task::DoerId::Character { name, model }
+            }
+            Some(Doer::Person) | None => thread_flow_domain::task::DoerId::Person,
+            Some(Doer::Nobody) => thread_flow_domain::task::DoerId::Person,
+        };
+        let now = self.clock.now();
+        match auditor::propose(
+            self.store.as_mut(),
+            self.files.as_ref(),
+            self.source.as_ref(),
+            &self.settings.folder,
+            now,
+            &author,
+            &pin,
+            &cards,
+        ) {
+            Ok(made) => {
+                if let Some(run) = self.run_mut(card) {
+                    run.proposed = run.proposed.saturating_add(made.len());
+                }
+                Outcome::Done
+            }
+            Err(reason) => Outcome::Refused { reason },
         }
     }
 
@@ -2931,6 +3048,7 @@ impl Core {
             | Question::Glob { .. }
             | Question::Search { .. }) => self.look(card, q),
             Question::AskPerson { question } => Some(self.ask_doer(card, &question)),
+            Question::Propose { cards } => Some(self.propose_tool(card, cards)),
             Question::Draft { .. } | Question::Parts { .. } | Question::Ready => {
                 Some(refused(HostError::Never, "this run has no such tool"))
             }

@@ -79,6 +79,12 @@ fn purpose(tool: Tool) -> &'static str {
         }
         Tool::Ask => "Ask the person one question, and end this turn.",
         Tool::Ready => "Say the draft has enough to go on, and end this turn.",
+        Tool::Propose => {
+            "Propose cards for the person to agree. Each says its work, its brief, its needs, \
+             and the evidence a person can open: a file path with its lines, a requirement or \
+             decision id, or a command with the digest of its output. The run fills in the \
+             revision it read."
+        }
     }
 }
 
@@ -151,6 +157,21 @@ fn schema(tool: Tool) -> Value {
             "required": ["parts"]
         }),
         Tool::Ready => json!({"type": "object", "properties": {}}),
+        Tool::Propose => json!({
+            "type": "object",
+            "properties": {"cards": {"type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "what": {"type": "string", "description": "The work, a short title."},
+                    "brief": {"type": "string", "description": "The intent, what done looks like, and what the doer gets."},
+                    "needs": {"type": "array", "items": {"type": "string"}},
+                    "evidence": {"type": "string",
+                                 "description": "A file path and lines, a requirement or decision id, or a command and output digest."}
+                },
+                "required": ["what", "evidence"]
+            }}},
+            "required": ["cards"]
+        }),
     }
 }
 
@@ -276,6 +297,38 @@ pub async fn call(edges: &dyn Edges, cwd: &Path, name: &str, args: &Value) -> (S
             Question::Parts { parts }
         }
         "ready" => Question::Ready,
+        "propose" => {
+            let Some(list) = args.get("cards").and_then(Value::as_array) else {
+                return (String::from("error: give the cards as an array"), true);
+            };
+            let mut cards = Vec::with_capacity(list.len());
+            for one in list {
+                let Some(what) = one.get("what").and_then(Value::as_str) else {
+                    return (String::from("error: a proposal needs its work"), true);
+                };
+                let Some(evidence) = one.get("evidence").and_then(Value::as_str) else {
+                    return (
+                        String::from("error: a proposal needs evidence a person can open"),
+                        true,
+                    );
+                };
+                let needs = match needs(one) {
+                    Ok(needs) => needs.unwrap_or_default(),
+                    Err(why) => return (why, true),
+                };
+                cards.push(thread_flow_ports::ProposalDraft {
+                    what: what.to_owned(),
+                    brief: one
+                        .get("brief")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    needs,
+                    evidence: evidence.to_owned(),
+                });
+            }
+            Question::Propose { cards }
+        }
         "edit" => {
             let said = edit(edges, Path::new(&at("path")), &text("old"), &text("new")).await;
             let failed = said.starts_with("error:");
@@ -310,6 +363,7 @@ async fn answer(edges: &dyn Edges, name: &str, question: Question) -> (String, b
                 "ask" => String::from("The question was put to the person"),
                 "parts" => String::from("The parts are suggested."),
                 "ready" => String::from("The card maker has enough."),
+                "propose" => String::from("The cards are proposed."),
                 _ => String::from("done"),
             },
             false,

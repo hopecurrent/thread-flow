@@ -27,6 +27,8 @@ fn draft(text: &str, doer: Doer) -> Change {
         terms: terms(text),
         done_when: DoneWhen::Person,
         doer,
+        evidence: None,
+        author: None,
     }
 }
 
@@ -339,6 +341,8 @@ fn task_retitle_changes_the_title_of_a_draft_and_keeps_the_due_time() {
         },
         done_when: DoneWhen::Person,
         doer: Doer::Nobody,
+        evidence: None,
+        author: None,
     };
     apply(&mut graph, &change).expect("draft");
     apply(&mut graph, &retitle(0, "book the hall")).expect("retitle");

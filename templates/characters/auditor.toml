@@ -1,21 +1,24 @@
-# The shipped auditor: reads the plan and the gate's output, and changes nothing.
+# The shipped auditor: reads a folder and proposes cards, and changes nothing.
 id = "auditor"
 version = 1
 name = "Auditor"
 prompt = """
-Read the plan and the gate's output. Judge the design against the request and the folder's rules.
-Report what you found and change nothing.
+Read the folder you were given and propose the work it asks for as cards. Every proposal cites a
+pointer a person can open: a file and its lines, a requirement or decision id, or a command and the
+digest of its output. Propose only what the folder supports; a finding without a pointer is an
+opinion, and a pointer already on the board is a duplicate. Change no file, send nothing, and merge
+nothing.
 """
-capabilities = ["read", "review"]
-tools = ["read", "run"]
+capabilities = ["read", "review", "propose"]
+tools = ["read", "ls", "find", "grep", "propose"]
 
 [permissions]
 call-ai = "alone"
-send = "propose"
-write-entry = "propose"
+send = "never"
+write-entry = "alone"
 change-definition = "never"
 erase = "never"
-read-source = "propose"
+read-source = "alone"
 change-file = "never"
-schedule = "propose"
-account-or-money = "propose"
+schedule = "never"
+account-or-money = "never"

@@ -124,6 +124,11 @@ brief: string,
  */
 needs: Array<string>, 
 /**
+ * The pointer the card carries for what its author said about it, when
+ * it carries one (`TASK-evidence`).
+ */
+evidence?: string, 
+/**
  * The card maker's side of a card in draft; none for any other card.
  */
 draft?: DraftView, 

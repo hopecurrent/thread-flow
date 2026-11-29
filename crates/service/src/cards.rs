@@ -656,6 +656,7 @@ pub fn card(
         history_more,
         brief: task.brief().to_owned(),
         needs: task.needs().to_vec(),
+        evidence: task.evidence().map(|one| one.as_str().to_owned()),
         draft: session.draft.filter(|_| state == State::Draft),
         cost: Some(cost(graph, id))
             .filter(|spent| spent.requests > 0)
@@ -940,6 +941,8 @@ pub fn draft(store: &mut dyn Store, now: SystemTime, text: &str) -> Result<u64, 
         terms,
         done_when: DoneWhen::Person,
         doer: Doer::Nobody,
+        evidence: None,
+        author: None,
     };
     write(store, &mut board.graph, Writer::Person, now, change)?;
     Ok(id.number())

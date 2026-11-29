@@ -4,6 +4,7 @@
 //! step on the device happens only against a grant the permissions check
 //! gave this run, so a host that skips the question gets nothing.
 
+use crate::auditor::Pin;
 use crate::permissions::Permissions;
 use std::time::{Duration, SystemTime};
 use thread_flow_protocol::{ActionKind, Proposal, RunState};
@@ -175,6 +176,10 @@ pub struct Run {
     pub pending: Vec<Pending>,
     /// The permissions in force for this run's character.
     pub permissions: Permissions,
+    /// The folder and revision an auditor's run pinned at its start.
+    pub pin: Option<Pin>,
+    /// The cards this run has proposed so far.
+    pub proposed: usize,
     standing: Vec<Step>,
     once: Vec<(Step, String)>,
     started: Option<SystemTime>,
@@ -189,6 +194,8 @@ impl Run {
             card,
             pending: Vec::new(),
             permissions: Permissions::none(),
+            pin: None,
+            proposed: 0,
             standing: Vec::new(),
             once: Vec::new(),
             started: None,

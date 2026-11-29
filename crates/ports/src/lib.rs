@@ -31,7 +31,7 @@ pub use folder::{
     Committed, Cursor, Fact, Folder, FolderPort, Folders, Forge, Head, Location, Merge, Place,
     Places, Sha, place_name,
 };
-pub use host::PartDraft;
+pub use host::{PartDraft, ProposalDraft};
 pub use knowledge::{
     FolderIndex, FolderRev, Hit, IndexCondition, IndexKind, IndexRun, IndexState, IndexedFolder,
     Knowledge, KnowledgeBases, KnowledgeIndex, KnowledgePort, Lines, Rev, State,

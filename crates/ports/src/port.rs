@@ -187,45 +187,7 @@ pub trait ModelHost {
     fn send(&mut self, message: &crate::host::ToHost) -> io::Result<()>;
 }
 
-/// Who a doer is.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-pub enum DoerId {
-    /// The person.
-    Person,
-    /// One of the person's characters, by its name and the model it runs.
-    /// The name is what a card's doer and an entry's writer carry for the
-    /// character (`thread_flow_domain::task::Doer::Character`), so the record finds it
-    /// by name.
-    Character {
-        /// The character's name, as the cards show it.
-        name: String,
-        /// The model it runs, as the settings name it.
-        model: String,
-    },
-}
-
-impl DoerId {
-    /// The doer a card holds when this one does it.
-    #[must_use]
-    pub fn task_doer(&self) -> thread_flow_domain::task::Doer {
-        match self {
-            DoerId::Person => thread_flow_domain::task::Doer::Person,
-            DoerId::Character { name, .. } => thread_flow_domain::task::Doer::Character {
-                model: name.clone(),
-            },
-        }
-    }
-
-    /// A short name to show: `person`, or the character's name and model.
-    #[must_use]
-    pub fn label(&self) -> String {
-        match self {
-            DoerId::Person => String::from("person"),
-            DoerId::Character { name, model } => format!("{name} ({model})"),
-        }
-    }
-}
+pub use thread_flow_domain::task::DoerId;
 
 /// What a doer source says about one doer.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

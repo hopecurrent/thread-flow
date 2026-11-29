@@ -1392,6 +1392,11 @@ pub struct CardView {
     pub brief: String,
     /// What it asks of its doer, in order.
     pub needs: Vec<String>,
+    /// The pointer the card carries for what its author said about it, when
+    /// it carries one (`TASK-evidence`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub evidence: Option<String>,
     /// The card maker's side of a card in draft; none for any other card.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -1438,6 +1443,11 @@ pub struct DraftView {
     pub picked: Option<Who>,
     /// Whether the card maker said it has enough to go on.
     pub ready: bool,
+    /// The pointer the draft carries for what its author said about it, when
+    /// it carries one (`TASK-evidence`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub evidence: Option<String>,
     /// The parts the card maker suggests the card breaks into, in the order
     /// to start them. Empty when it suggests no breakdown.
     pub parts: Vec<PartDraft>,

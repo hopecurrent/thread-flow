@@ -58,6 +58,21 @@ pub struct PartDraft {
     pub conflict: Vec<String>,
 }
 
+/// One card an auditor proposes, before any card exists. The evidence is the
+/// pointer the person can open; an empty one is refused (`AUD-propose`,
+/// `AUD-evidence`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProposalDraft {
+    /// The work, a short title.
+    pub what: String,
+    /// The intent, what done looks like, and what the doer gets.
+    pub brief: String,
+    /// What it asks of its doer, in order.
+    pub needs: Vec<String>,
+    /// The file, requirement, decision, or command the proposal cites.
+    pub evidence: String,
+}
+
 /// The tools a run may be given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -89,6 +104,8 @@ pub enum Tool {
     Ready,
     /// The card maker's: suggest the parts the card breaks into.
     Parts,
+    /// The auditor's: propose cards for the person to agree.
+    Propose,
 }
 
 impl Tool {
@@ -109,6 +126,7 @@ impl Tool {
             Tool::Ask => "ask",
             Tool::Ready => "ready",
             Tool::Parts => "parts",
+            Tool::Propose => "propose",
         }
     }
 
@@ -129,6 +147,7 @@ impl Tool {
             "ask" => Some(Tool::Ask),
             "ready" => Some(Tool::Ready),
             "parts" => Some(Tool::Parts),
+            "propose" => Some(Tool::Propose),
             _ => None,
         }
     }
@@ -347,6 +366,12 @@ pub enum Question {
     Parts {
         /// The parts, in the order to start them.
         parts: Vec<PartDraft>,
+    },
+    /// The auditor proposes cards; the person's draft is written with the
+    /// auditor as author.
+    Propose {
+        /// The cards, in the order proposed.
+        cards: Vec<ProposalDraft>,
     },
 }
 

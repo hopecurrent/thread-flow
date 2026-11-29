@@ -62,6 +62,7 @@ That costs a rebuild of every task for each answer and each check.
 | use | what one model request for a task used: the model, the serving provider, the usage, and the cost |
 | usage | what some model requests used: their counts of tokens and of requests, their cost in millionths of a dollar (USD), the part of the cost that is a list price, and the requests whose cost nobody knows |
 | change | one thing that happens to the tasks: a new task, a link, a move, a use, and nine more kinds |
+| evidence | a pointer a person can open: a file at a revision and lines, a requirement or decision id present in a folder, or a command and the digest of its output |
 | entry | one change, which records its writer and its time |
 | writer | who made an entry: the person, or a character by name |
 | store | what keeps every entry, in order |
@@ -106,7 +107,7 @@ hold its writer, its time in UTC, and exactly one change, of one of these kinds.
 | the change | what it holds | what it does |
 |---|---|---|
 | add | terms, a doer, a mark | adds a task (`TASK-new`) |
-| draft | terms, a doer, a mark | adds a task as a draft (`TASK-new`) |
+| draft | terms, a doer, a mark, evidence, and the character that proposed it | adds a task as a draft (`TASK-new`, `TASK-evidence`) |
 | link | the task it runs from, a kind, the task it runs to | adds a link (`TASK-links`) |
 | move | a task, the side that moves, the move | changes the state (`TASK-moves`) |
 | counter | a task, an offer | the doer's counter (`TASK-counter`) |
@@ -134,10 +135,10 @@ The last seven change an assignment, not a task; [`specs/03-service.md`](03-serv
 `ASG-one`, `ASG-claim`, `ASG-wait`, and `ASG-wake` require of them. They change no task and no
 link, so `TASK-replay` applies them to the graph and changes nothing in it.
 
-**`TASK-holds`.** thread-flow MUST keep these fifteen things for every task, with its links,
-and nothing else. When an add makes the task, thread-flow MUST give each of the fifteen the
+**`TASK-holds`.** thread-flow MUST keep these sixteen things for every task, with its links,
+and nothing else. When an add makes the task, thread-flow MUST give each of the sixteen the
 value in this table. From then on thread-flow MUST let only the changes this table names set
-it, MUST keep the value that the last of them left, and MUST NOT take any of the fifteen from
+it, MUST keep the value that the last of them left, and MUST NOT take any of the sixteen from
 anywhere but the entries.
 
 | a task's | its value when an add makes the task | the changes that set it from then on |
@@ -157,10 +158,18 @@ anywhere but the entries.
 | scripts | none | scripts |
 | brief | empty | brief |
 | needs | none | needs |
+| evidence | none after an add, and the pointer after a draft | none: it is fixed when the draft is added |
 
 **`TASK-needs`.** A need MUST hold 1 to 200 bytes, with no control character, and a task MUST
 hold no need twice. thread-flow MUST refuse a needs change that breaks either, and keep
 nothing of it.
+
+**`TASK-evidence`.** A task's evidence MUST be a pointer of 1 to 500 bytes of UTF-8 with no
+control character. It MUST be set when a draft is added and MUST stay through every later
+change. A draft whose entry records a character as its author MUST carry evidence, or
+thread-flow MUST refuse the change and keep nothing. A draft the person adds alone MAY carry
+none. A pointer MUST resolve at the revision it names, and a pointer that does not resolve
+MUST be refused with the pointer named. A model's confidence is not evidence.
 
 **`TASK-drop`.** A drop MUST leave the task with nobody as its doer. When the task's state is
 `requested`, `countered`, `promised`, or `reported-done`, a drop MUST also bring it back to
@@ -201,6 +210,8 @@ reasons that holds.
 4. `TASK-links-refused` refuses the link.
 5. `TASK-hand-over` does not allow the hand-over.
 6. The change is a retitle, and `TASK-retitle` does not allow it.
+7. The change is a draft whose author is a character and it carries no evidence, or its
+   evidence does not resolve at its revision (`TASK-evidence`).
 
 Every other change MUST apply. An assignment change always applies to the graph and changes
 nothing in it; `ASG-derived` says when the assignment ledger refuses one.

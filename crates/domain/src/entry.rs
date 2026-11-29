@@ -7,10 +7,11 @@ use std::time::SystemTime;
 
 use crate::assignment::{ClaimTo, Role, Rule, WaitOn, WakeTo};
 use crate::commitment::{Move, NotAllowed, NotDraft, Party, Terms, What};
+use crate::evidence::Evidence;
 use crate::graph::{BadEdge, Edge, Graph, TaskId};
 use crate::practice::PracticeRef;
 use crate::scripts::Scripts;
-use crate::task::{Doer, DoneWhen, Needs, NotFree, Sort, Task};
+use crate::task::{Doer, DoerId, DoneWhen, Needs, NotFree, Sort, Task};
 use crate::usage::ModelUse;
 
 /// Whose log an entry is in.
@@ -128,6 +129,12 @@ pub enum Change {
         done_when: DoneWhen,
         /// Who would do it.
         doer: Doer,
+        /// The pointer the draft cites, when it cites one.
+        evidence: Option<Evidence>,
+        /// The character that proposed it, when a character did. The entry's
+        /// writer is still the person, so the person keeps every requester's
+        /// move.
+        author: Option<DoerId>,
     },
     /// Its brief: `Task::set_brief`.
     Brief {
@@ -281,6 +288,8 @@ pub enum Refused {
     NotFree(NotFree),
     /// The task is not a draft, so its title does not change.
     NotDraft(NotDraft),
+    /// A character proposed a draft with no evidence (`TASK-evidence`).
+    NoEvidence,
 }
 
 /// Applies one change to the graph. A refused change changes nothing, and
@@ -305,8 +314,18 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
             terms,
             done_when,
             doer,
+            evidence,
+            author,
         } => {
-            graph.add(Task::draft(terms.clone(), *done_when, doer.clone()));
+            if matches!(author, Some(DoerId::Character { .. })) && evidence.is_none() {
+                return Err(Refused::NoEvidence);
+            }
+            graph.add(Task::draft_with_evidence(
+                terms.clone(),
+                *done_when,
+                doer.clone(),
+                evidence.clone(),
+            ));
             return Ok(());
         }
         Change::Link { from, kind, to } => {
