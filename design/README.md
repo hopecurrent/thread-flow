@@ -26,7 +26,7 @@ drafted in `notes/`, is now decision: ADR 0008
 (workspaces), refined by 0013 (practices import into a workspace) and 0014 (membership and policy
 scope). Dispatch takes a strategy (0012), the dealer is the fourth role and reads the board without
 writing (0018, and `seams/dealer.md`), a notification is the wrapper's act on a transition
-(0020, and `seams/notify.md`), and the 0.0.0 end-to-end proof is a gated tape (0015).
+(0020, and `seams/notify.md`), the 0.0.0 end-to-end proof is a gated tape (0015), and a resource is a capability bundle with dispatch a match (0019).
 `policies/security.md` and `policies/data.md` are accepted standing constraints.
 
 ## Rules
