@@ -1,0 +1,60 @@
+# The folder seam
+
+**Question.** How does a resource the person registered become a real place a card's run works in?
+
+**Answer.** A folder resource names one working folder, repository, or document set. The folder
+seam turns a card's work on that folder into a git worktree under the folder's configured root. The
+place is a real location, not a cache and not a virtual path. The port is
+`thread_flow_ports::Folder`; the git adapter is in `thread_flow_server::folder`; the fake is in
+`thread_flow_testkit::folder`.
+
+The requirements are `FOLD-kind`, `FOLD-body`, `FOLD-validate`, `FOLD-place`, `FOLD-calls`,
+`FOLD-one-card`, `FOLD-write`, `FOLD-remove`, and `FOLD-gone` in
+[`specs/06-resources.md`](../../specs/06-resources.md).
+
+## The two sides
+
+| side | what it knows |
+|---|---|
+| `service` | the folder is a resource; its body says its location, branch, gate, place root, merge policy, and source; it depends on `ports`, never on git |
+| `ports` | the seven calls and their answers: `Place`, `Head`, `Committed`, `Merge`, `Fact`, `Cursor`, and `Location` |
+| `server` | the git adapter: `worktree add`, staging and commit, push without force, a merge that answers `Already`, `forget`, and `observe` |
+| `testkit` | the fake, with one trouble class for each refusal |
+
+## The place
+
+A place path is a function of the folder's place root and the card number only. A git folder's
+place is `git worktree add` at the revision, under that root. A document set, or a folder with no
+place root, answers `Unsupported`; it never copies itself so that a change looks possible.
+
+The folder's own checkout is read to make the worktree and written only by a merge on an explicit
+accept. A card's commit and push happen in the place.
+
+## The seven calls
+
+| call | answers |
+|---|---|
+| `open(folder, rev, card)` | `Place { root, head, branch }`; idempotent per `(folder, card)` |
+| `head(folder, card)` | the place's sha and branch |
+| `commit(folder, card, message)` | `Nothing`, or `Sha(sha)`; staging included |
+| `push(folder, card, branch, sha)` | refuses the default branch and force |
+| `merge(folder, branch, sha)` | `Done`, `Already`, or `Conflict(paths)` |
+| `forget(folder, card)` | removes the place, keeps the branch |
+| `observe(folder, after)` | `(Vec<Fact>, Cursor)` for what happened outside |
+
+`Already` is the idempotency key: one `(folder, branch, sha)` lands once. There is no `fetch`,
+`diff`, or `changed` call. `open` resolves the revision and fetches when it must; the place is a
+real directory; `commit` answering `Nothing` is the answer to whether anything changed.
+
+The gate is not in this seam. It runs through the service's existing `Runner`, because a gate here
+would be the adapter's opinion about the bar.
+
+## One card, one folder
+
+A card names at most one folder. A change spanning folders is several cards joined by `part of` and
+ordered by `waits on`. That keeps the place path a function of `(folder, card)` and nothing else.
+
+## No store migration
+
+A folder is a new value in the resource table's `kind` column, not a new table or column. The store
+already keeps `kind` as text, so this seam adds data, not schema.

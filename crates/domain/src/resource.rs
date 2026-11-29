@@ -25,6 +25,8 @@ pub enum Kind {
     Character,
     /// One mailbox the person connected.
     Mailbox,
+    /// A working folder, repository, or document set.
+    Folder,
 }
 
 impl Kind {
@@ -35,6 +37,7 @@ impl Kind {
             Kind::Provider => "provider",
             Kind::Character => "character",
             Kind::Mailbox => "mailbox",
+            Kind::Folder => "folder",
         }
     }
 
@@ -48,13 +51,15 @@ impl Kind {
             "provider" => Ok(Kind::Provider),
             "character" => Ok(Kind::Character),
             "mailbox" => Ok(Kind::Mailbox),
+            "folder" => Ok(Kind::Folder),
             _ => Err(BadResource::Kind(word.to_owned())),
         }
     }
 }
 
 /// Where a resource comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Source {
     /// A template the program ships.
     Builtin,
@@ -127,7 +132,7 @@ impl fmt::Display for BadResource {
         match self {
             BadResource::Kind(word) => write!(
                 f,
-                "the kind {word:?} is not provider, character, or mailbox"
+                "the kind {word:?} is not provider, character, mailbox, or folder"
             ),
             BadResource::Id(id) => write!(
                 f,

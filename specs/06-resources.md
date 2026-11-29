@@ -11,8 +11,8 @@ marked *Informative* is informative too, and so is every example.
 
 ## Summary
 
-A resource is one provider profile, one character, or one mailbox account the person owns or may
-use. Resources live in the store, not in a compiled-in setting. A built-in provider profile and a
+A resource is one provider profile, one character, one mailbox account, or one folder the person
+owns or may use. Resources live in the store, not in a compiled-in setting. A built-in provider profile and a
 built-in character template ship with the program and are not resource rows. A clone and a mailbox
 account are the person's resources.
 
@@ -30,8 +30,8 @@ define keeps its meaning here. This spec's own words follow.
 
 | word | meaning here |
 |---|---|
-| resource | one provider profile, character, or mailbox account stored as a record |
-| kind | what a resource is: `provider`, `character`, or `mailbox` |
+| resource | one provider profile, character, mailbox account, or folder stored as a record |
+| kind | what a resource is: `provider`, `character`, `mailbox`, or `folder` |
 | source | where a resource comes from: `builtin` or `user` |
 | provider profile | what one model host states about itself and how to reach it |
 | character template | a built-in definition a person may clone |
@@ -49,7 +49,7 @@ define keeps its meaning here. This spec's own words follow.
 
 **`RES-store`.** The store MUST keep resources in a table of its shape 5, with columns `kind`,
 `id`, `name`, `source`, `body`, `created_at`, and `updated_at`. A resource's kind MUST be
-`provider`, `character`, or `mailbox`. The pair `kind` and `id` MUST be the key. The pair `kind` and
+`provider`, `character`, `mailbox`, or `folder`. The pair `kind` and `id` MUST be the key. The pair `kind` and
 `name` MUST be unique.
 
 **`RES-id`.** A resource id MUST be 1 to 64 bytes of lowercase ASCII letters, digits, and `-`,
@@ -191,6 +191,57 @@ MUST remain the way to add a provider and clone a character.
 **`CHAR-model`.** The model table MUST hold no row for a run. A run's model MUST come from its
 character. The model table MUST keep the calls that are not runs.
 
+### 2.8 Folders
+
+**`FOLD-kind`.** `folder` MUST be a resource kind. It MUST be the word the store keeps for it. The
+program MUST NOT invent a separate `repository` kind: a git repository is a folder, and a goal over
+three repositories is a goal over three folders.
+
+**`FOLD-body`.** A folder's body MUST hold its id, its name, its own location, an optional remote
+URL, its default branch, the gate's words, an optional place root, its merge policy, and its
+source. The merge policy MUST be `person` or `gate`. A folder with no place root MUST answer
+`Unsupported` when a card asks for a place; it MUST NOT copy itself so that a change looks
+possible.
+
+**`FOLD-validate`.** The core MUST refuse a folder whose id or name is not a resource id or name,
+whose own location is not a folder that exists, whose remote is set without a default branch,
+whose gate words are not a `build` script's words (`TASK-scripts`), whose place root is not
+writable, or whose place root is inside the folder. A refused folder MUST change nothing.
+
+**`FOLD-place`.** A folder's place for a card MUST be a real location under the folder's place
+root, and its path MUST be a function of that root and the card number only. The place MUST be a
+git worktree of the folder's own repository. It MUST NOT be a cache or a virtual path.
+
+**`FOLD-calls`.** The folder seam MUST answer seven git-only calls: `open`, `head`, `commit`,
+`push`, `merge`, `forget`, and `observe`.
+
+- `open` MUST make the card's place at a revision, and MUST make it once for a `(folder, card)`
+  pair. It MUST answer `Unsupported` for a folder that cannot accommodate a worktree.
+- `head` MUST answer the place's sha and branch.
+- `commit` MUST stage the place's work and answer `Nothing` or the new sha.
+- `push` MUST refuse the folder's default branch and MUST refuse force.
+- `merge` MUST answer `Done`, `Already`, or `Conflict`, and MUST answer `Already` for a
+  `(folder, branch, sha)` that already landed.
+- `forget` MUST remove the place and keep the branch.
+- `observe` MUST answer what happened outside since a cursor, and the next cursor.
+
+There MUST NOT be a `fetch`, a `diff`, or a `changed` call: `open` resolves the revision, the place
+is a real directory, and `commit` answering `Nothing` is the answer to "did anything change". The
+gate MUST run through the service's runner, never inside this seam.
+
+**`FOLD-one-card`.** A card MUST name at most one folder. A card's place path MUST NOT depend on a
+second folder. A change that spans folders MUST be several cards joined by `part of` and ordered by
+`waits on`.
+
+**`FOLD-write`.** Thread Flow MUST NOT write inside a folder's own checkout except when an explicit
+accept lands a merge. Committing and pushing happen in the place, not in the folder. A merge MUST
+land only on an accept.
+
+**`FOLD-remove`.** The core MUST refuse to remove a folder while a card names it.
+
+**`FOLD-gone`.** A folder location that stops existing MUST make every folder call fail with a
+named reason, and MUST NOT make the program panic.
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.
@@ -222,6 +273,12 @@ one test for each refusal.
 
 **`SET-tests`.** The Settings view and intent tests MUST cover every operation, a refused
 operation, and a restart that keeps the person's profiles, characters, roles, and mailboxes.
+
+**`FOLD-tests`.** The folder tests MUST cover `FOLD-kind`, `FOLD-body`, `FOLD-validate`,
+`FOLD-place`, `FOLD-calls`, `FOLD-one-card`, `FOLD-write`, `FOLD-remove`, and `FOLD-gone`. One
+contract suite MUST run against the real git adapter and the fake. The refusals MUST be tests: no
+location, a remote with no branch, two folders on one card, removal with an open card, a place root
+inside the folder, and a document set asked for a place.
 
 **`RES-tests-mutation`.** The repo's full run, `cargo xtask check`, MUST pass, including the
 mutation check.
