@@ -100,6 +100,8 @@ fn status(kit: &mut Kit) -> SpendView {
 
 // Recording each request.
 
+/// The service writes one use entry for each model request a run tells it of, on the
+/// card the run serves, written by the character that made it (`CORE-usage`).
 #[test]
 fn a_doers_request_is_one_entry_on_its_card_written_as_the_doer() {
     let (mut kit, card) = working();
@@ -207,6 +209,8 @@ fn a_request_for_a_run_that_is_not_running_is_a_fault_and_writes_nothing() {
     );
 }
 
+/// A use whose entry persistence refuses becomes a fault, and the run goes on
+/// (`CORE-usage`).
 #[test]
 fn a_request_the_store_cannot_keep_is_a_fault_and_the_run_goes_on() {
     let (mut kit, card) = working();
@@ -249,6 +253,8 @@ fn a_cards_cost_sums_its_requests_and_adds_no_line_to_its_history() {
     assert_eq!(view.history.len(), history);
 }
 
+/// A card's cost counts its own requests and those of every task part of it
+/// (`CORE-usage`).
 #[test]
 fn a_cards_cost_counts_the_cards_part_of_it() {
     let mut kit = common::kit_over(

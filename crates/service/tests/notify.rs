@@ -15,6 +15,8 @@ use std::time::{Duration, SystemTime};
 use thread_flow_domain::assignment::{ClaimTo, Role, Rule, WaitOn};
 use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::TaskId;
+use thread_flow_ports::Store;
+use thread_flow_ports::notify::NOTICES_MOST;
 use thread_flow_protocol::{
     ATTN_ANSWER, ATTN_BLOCKED, ATTN_STUCK, ATTN_WAIT_ENDED, ATTN_WAIT_EXPIRED, Action, Intent,
 };
@@ -80,6 +82,8 @@ fn rules(kit: &mut Kit) -> Vec<String> {
         .collect()
 }
 
+/// The wrapper learns of the change through the `Notify` port's `show`, which the
+/// testkit's adapter records (`NOTIFY-port`).
 #[test]
 fn notify_transition_the_persons_turn_is_shown_once() {
     let mut kit = common::kit();
@@ -113,6 +117,8 @@ fn notify_transition_a_free_is_shown_once_when_the_turn_leaves() {
     assert_eq!(kit.notify.freed(), vec![card], "one free, not a stream");
 }
 
+/// A restart re-derives the set and emits nothing for an entry that was already
+/// true before it (`NOTIFY-dedupe`).
 #[test]
 fn notify_restart_a_state_that_was_already_true_is_silent() {
     let mut kit = common::kit();
@@ -146,6 +152,8 @@ fn notify_wait_a_wait_on_work_is_silent() {
     assert!(kit.notify.raised().is_empty());
 }
 
+/// A notice carries the card, the rule, and the version, and no card body or
+/// model text (`NOTIFY-bounds`).
 #[test]
 fn notify_notice_a_notice_carries_no_card_text() {
     let mut kit = common::kit();
@@ -159,6 +167,7 @@ fn notify_notice_a_notice_carries_no_card_text() {
     assert!(!format!("{raised:?}").contains("secret"));
 }
 
+/// Each row names the one rule id that its state produced (`ATTN-rules`).
 #[test]
 fn attn_wait_ended_a_wait_on_a_person_names_its_rule() {
     let entries = waiting_on(
@@ -188,6 +197,7 @@ fn attn_wait_expired_a_world_wait_past_its_deadline_names_its_rule() {
     assert_eq!(kit.notify.raised().len(), 1);
 }
 
+/// A card in no folder uses the default patience of one day (`ATTN-patience`).
 #[test]
 fn attn_stuck_a_wait_longer_than_the_patience_names_its_rule() {
     let entries = waiting_on(
@@ -273,4 +283,34 @@ fn notify_transition_a_gate_pass_that_needs_a_review_is_one_wait_ended() {
     assert_eq!(raised.len(), 1, "one notice: {raised:?}");
     assert_eq!(raised[0].card, card);
     assert_eq!(raised[0].rule, ATTN_WAIT_ENDED);
+}
+
+/// One wake shows at most one notice for one card, and at most `NOTICES_MOST`
+/// notices (`NOTIFY-bounds`).
+#[test]
+fn notify_bounds_one_wake_shows_at_most_one_notice_for_a_card_and_the_most() {
+    let cards: Vec<Entry> = (0_u64..20)
+        .map(|n| added(&format!("card {n}"), character()))
+        .collect();
+    let mut kit = kit_over(settings(), &cards);
+    assert!(
+        kit.list().attention.rows.is_empty(),
+        "the first wake records the set and says nothing"
+    );
+    (0_u64..20)
+        .map(|n| Entry {
+            writer: Writer::Person,
+            at: at(),
+            change: Change::Block {
+                card: TaskId::numbered(n),
+                rule: Rule::new(format!("DSP-blocked: no doer meets card {n}"))
+                    .expect("a short rule"),
+            },
+        })
+        .for_each(|entry| kit.store.append(&entry).expect("an append"));
+    assert_eq!(kit.list().attention.rows.len(), 20);
+    let raised = kit.notify.raised();
+    assert_eq!(raised.len(), NOTICES_MOST);
+    let shown: Vec<u64> = raised.iter().map(|notice| notice.card).collect();
+    assert_eq!(shown, (0..NOTICES_MOST as u64).collect::<Vec<_>>());
 }

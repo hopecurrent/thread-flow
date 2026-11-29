@@ -63,6 +63,8 @@ fn starting_a_card_opens_its_scratch_area() {
     assert_eq!(calls(&source), vec![format!("open {card}")]);
 }
 
+/// Thread Flow writes in the card's place, never inside the folder's own checkout
+/// (`FOLD-write`).
 #[test]
 fn a_write_goes_to_the_scratch_area_and_not_the_working_folder() {
     let (mut kit, _source, card) = working();

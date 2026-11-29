@@ -243,6 +243,8 @@ impl Stream {
 
 // The names the two sides share.
 
+/// The server answers `/intent`, `/session`, and `/views`, and serves the built screens
+/// at every other address (`PROG-paths`).
 #[test]
 fn the_shared_names_are_the_ones_the_screens_use() {
     assert_eq!(INTENT_PATH, "/intent");
@@ -265,6 +267,7 @@ fn the_screen_origins_are_the_shells_web_view_and_nothing_else() {
     );
 }
 
+/// Every answer sets the content security policy (`PROG-guard`).
 #[test]
 fn the_content_security_policy_lets_a_page_reach_only_itself() {
     assert_eq!(
@@ -366,6 +369,8 @@ async fn an_intent_is_handed_over_with_the_screen_its_header_names() {
     );
 }
 
+/// A screen's name is 1 to 64 ASCII bytes, and any other name is no name
+/// (`PROG-screen`).
 #[tokio::test]
 async fn a_screen_name_of_64_bytes_is_kept() {
     let fixture = Fixture::new();
@@ -406,6 +411,8 @@ async fn a_body_that_is_not_json_is_answered_400() {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
+/// An HTTP error is one JSON object holding `error` and one plain sentence
+/// (`PROG-error`).
 #[tokio::test]
 async fn a_bad_intent_is_answered_in_the_one_error_shape() {
     let fixture = Fixture::new();
@@ -422,6 +429,7 @@ async fn a_bad_intent_is_answered_in_the_one_error_shape() {
     );
 }
 
+/// The error object holds one text field (`PROG-error`).
 #[tokio::test]
 async fn an_error_answer_holds_one_field_which_is_text() {
     let fixture = Fixture::new();
@@ -469,6 +477,7 @@ async fn an_intent_of_exactly_the_largest_size_is_accepted() {
     assert_eq!(response.status(), StatusCode::ACCEPTED);
 }
 
+/// An intent larger than 16,384 bytes is refused with 413 (`PROG-body`).
 #[tokio::test]
 async fn an_intent_one_byte_over_the_largest_size_is_answered_413() {
     let fixture = Fixture::new();
@@ -554,6 +563,7 @@ async fn a_path_nothing_serves_is_answered_404() {
 
 // GET /views.
 
+/// Each view goes out as one server-sent event (`PROG-views`).
 #[tokio::test]
 async fn the_views_are_a_stream_of_server_sent_events() {
     let fixture = Fixture::new();
@@ -592,6 +602,7 @@ async fn views_go_up_the_stream_in_the_order_they_were_sent() {
     );
 }
 
+/// A view addressed to one screen goes to that screen alone (`PROG-views`).
 #[tokio::test]
 async fn a_view_for_a_screen_goes_to_the_stream_that_named_that_screen() {
     let fixture = Fixture::new();
@@ -746,6 +757,8 @@ async fn refuse_hosts(fixture: &Fixture, count: usize) {
     }
 }
 
+/// At most 8 streams are open, and a ninth is refused with 503 and a `Retry-After`
+/// of 5 seconds (`PROG-views`).
 #[tokio::test]
 async fn the_ninth_stream_is_answered_503_with_a_time_to_try_again() {
     let fixture = Fixture::new();
@@ -851,6 +864,7 @@ async fn a_request_to_another_name_is_answered_403() {
     );
 }
 
+/// A request whose `Host` is not the server's own is refused (`PROG-guard`).
 #[tokio::test]
 async fn a_request_to_another_port_is_answered_403() {
     assert_eq!(
@@ -1576,11 +1590,13 @@ fn the_shortest_token_is_32_bytes() {
     assert_eq!(TOKEN_BYTES_LEAST, 32);
 }
 
+/// An intent is taken only from a screen that shows the token (`PROG-token`).
 #[tokio::test]
 async fn an_intent_with_no_token_is_answered_401_in_the_one_error_shape() {
     assert_kept_out(&[]).await;
 }
 
+/// The token is shown in the `x-token` header (`PROG-token`).
 #[tokio::test]
 async fn an_intent_with_the_token_in_its_header_is_let_in() {
     assert_let_in(&[(token_header(), TOKEN)]).await;

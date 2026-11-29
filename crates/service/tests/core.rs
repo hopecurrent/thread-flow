@@ -153,6 +153,8 @@ fn core_new_starts_with_the_host_down_and_sends_nothing() {
     }
 }
 
+/// The service reaches everything outside itself through a port it defines, each
+/// with a fake the test fills (`CORE-ports`).
 #[test]
 fn core_new_takes_the_fakes_as_they_are() {
     let ports = common::plain_ports(Vec::new());
@@ -432,6 +434,8 @@ fn new_card_that_waits_on_another_shows_the_link_both_ways() {
     assert_eq!(kit.card(second).ready, Readiness::Waits);
 }
 
+/// The service holds every rule and every record, computes every view, and runs
+/// the character loop (`CORE-truth`).
 #[test]
 fn the_persons_own_card_goes_from_requested_to_accepted_by_their_moves() {
     let mut kit = kit();
@@ -469,6 +473,7 @@ fn the_persons_own_card_goes_from_requested_to_accepted_by_their_moves() {
     assert!(kit.host.records().is_empty(), "no character was involved");
 }
 
+/// The service writes one entry for each move the person makes (`CORE-entries`).
 #[test]
 fn report_on_a_requested_card_is_one_intent_and_two_entries() {
     let mut kit = kit();
@@ -496,6 +501,8 @@ fn new_card_with_an_empty_text_fails_as_bad_text_and_adds_nothing() {
     assert!(kit.store.appended().is_empty());
 }
 
+/// The service checks an intent's sizes at the door and refuses one that does not
+/// fit with a `Failed` view (`CORE-check`).
 #[test]
 fn task_terms_new_card_takes_text_bytes_and_refuses_one_byte_more() {
     let mut kit = kit();
@@ -881,6 +888,8 @@ fn the_persons_own_card_never_starts_a_run() {
     assert_eq!(kit.card(card).run, RunState::Idle);
 }
 
+/// The service runs each card's character, at most one run on one card at a time
+/// (`CORE-runs`).
 #[test]
 fn a_card_that_already_has_a_run_is_not_started_again() {
     let (mut kit, card) = working();

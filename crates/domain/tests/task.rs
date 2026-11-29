@@ -54,6 +54,7 @@ fn a_new_task_holds_a_requested_commitment_on_its_terms() {
     assert_eq!(t.commitment().terms(), &terms("paint the fence"));
 }
 
+/// A new task holds no result, no priority, and no model time (`TASK-holds`).
 #[test]
 fn a_new_task_has_no_result_no_own_priority_and_nothing_spent() {
     let t = task();
@@ -66,6 +67,8 @@ fn what_a_task_is_is_the_what_of_its_terms() {
     assert_eq!(task().what(), &what("paint the fence"));
 }
 
+/// Every task keeps one mark: the check the code runs, the larger task, or the person
+/// (`TASK-mark`).
 #[test]
 fn a_new_task_keeps_its_check_and_its_doer() {
     let t = Task::new(terms("paint the fence"), DoneWhen::LargerTask, Doer::Person);
@@ -77,6 +80,8 @@ fn sorted_when_checked_by(done_when: DoneWhen) -> Sort {
     Task::new(terms("paint the fence"), done_when, character("small")).sort()
 }
 
+/// A task with the mark `check` starts concrete and any other mark does not
+/// (`TASK-mark`).
 #[test]
 fn a_task_a_check_the_code_runs_is_sorted_concrete_at_once() {
     assert_eq!(sorted_when_checked_by(DoneWhen::Check), Sort::Concrete);

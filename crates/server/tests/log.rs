@@ -22,6 +22,7 @@ use tracing::level_filters::LevelFilter;
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::fmt::MakeWriter as _;
 
+/// The log knows four levels (`LOG-levels`).
 #[test]
 fn the_levels_go_from_error_to_verbose() {
     assert!(Level::Error < Level::Warn);
@@ -57,6 +58,8 @@ fn each_level_is_the_librarys_filter_of_the_same_name_and_verbose_is_debug() {
     assert_eq!(Level::Verbose.filter(), LevelFilter::DEBUG);
 }
 
+/// Each line is one JSON object with `timestamp`, `level`, `event`, and `target` at the
+/// top and the event's fields beside them (`LOG-line`, `LOG-fields`).
 #[test]
 fn a_line_is_one_json_object_with_its_time_level_event_target_and_fields_at_the_top() {
     let kept = capture(Level::Info, Trace::Events);
@@ -72,6 +75,7 @@ fn a_line_is_one_json_object_with_its_time_level_event_target_and_fields_at_the_
     assert!(time.ends_with('Z'), "{time}");
 }
 
+/// A field's text never ends the line early (`LOG-line`).
 #[test]
 fn a_line_stays_one_line_whatever_its_text_holds() {
     let kept = capture(Level::Info, Trace::Events);
@@ -95,6 +99,7 @@ fn shown(most: Level) -> Vec<Value> {
         .collect()
 }
 
+/// A level shows itself and every level before it (`LOG-levels`).
 #[test]
 fn a_log_shows_its_own_level_and_every_level_before_it() {
     assert_eq!(shown(Level::Error), ["ERROR"]);
@@ -110,6 +115,8 @@ fn shows_network(most: Level, trace: Trace) -> bool {
     !kept.lines().is_empty()
 }
 
+/// The listener, each request served, and each model request a run makes is written
+/// only with `--network` at a level that shows info (`LOG-network`).
 #[test]
 fn a_network_access_is_written_only_with_the_network_trace_and_a_level_that_shows_info() {
     assert!(!shows_network(Level::Verbose, Trace::Events));
@@ -118,6 +125,7 @@ fn a_network_access_is_written_only_with_the_network_trace_and_a_level_that_show
     assert!(shows_network(Level::Verbose, Trace::WithNetwork));
 }
 
+/// A network access is an `info` line with the target `network` (`LOG-network`).
 #[test]
 fn a_network_access_is_a_line_with_the_network_target() {
     let kept = capture(Level::Info, Trace::WithNetwork);
@@ -127,6 +135,7 @@ fn a_network_access_is_a_line_with_the_network_target() {
     assert_eq!(line["server.port"], 1421);
 }
 
+/// A line below `verbose` holds none of what a person or a model wrote (`LOG-words`).
 #[test]
 fn the_words_of_a_person_or_a_model_are_kept_only_by_a_verbose_log() {
     let quiet = capture(Level::Info, Trace::Events);
@@ -136,6 +145,7 @@ fn the_words_of_a_person_or_a_model_are_kept_only_by_a_verbose_log() {
     assert_eq!(words("secret"), Some("secret"));
 }
 
+/// A field left out is absent from the line (`LOG-words`).
 #[test]
 fn a_field_left_out_is_absent_from_the_line() {
     let kept = capture(Level::Info, Trace::Events);
@@ -161,6 +171,7 @@ fn asking_for_words_inside_an_event_drops_neither_that_event_nor_the_next() {
 
 // Writing to more than one place.
 
+/// Each line goes to standard error and to the day's file (`LOG-stream`).
 #[test]
 fn the_file_gets_the_lines_written_after_it_is_filled_and_standard_error_all_of_them() {
     let out = Kept::default();
@@ -234,6 +245,8 @@ fn today(folder: &std::path::Path) -> std::path::PathBuf {
     folder.join(format!("{LOG_PREFIX}.{day}.{LOG_SUFFIX}"))
 }
 
+/// The log keeps a file for each day in UTC in the data folder's `logs`, the newest
+/// seven (`LOG-stream`).
 #[test]
 fn the_log_is_a_file_a_day_in_the_logs_folder_and_seven_days_are_kept() {
     assert_eq!(LOG_FOLDER, "logs");
@@ -311,6 +324,7 @@ fn the_folder_cannot_be_made_where_a_file_has_its_name() {
     assert!(daily(&scratch.join(LOG_FOLDER)).is_err());
 }
 
+/// The `logs` folder is open to the person's account alone (`LOG-folder`).
 #[cfg(unix)]
 #[test]
 fn the_folder_opens_to_the_persons_account_alone_even_when_it_was_open_before() {
@@ -324,6 +338,7 @@ fn the_folder_opens_to_the_persons_account_alone_even_when_it_was_open_before() 
     assert_eq!(mode, 0o700);
 }
 
+/// rig's own events show at `warn` at most, whatever the level (`LOG-rig`).
 #[test]
 fn rigs_own_events_show_at_warn_at_most_whatever_the_level() {
     use thread_flow_server::log::{RIG_TARGETS, filter};
@@ -373,6 +388,8 @@ fn events_specified(spec: &str) -> Vec<String> {
         .collect()
 }
 
+/// An event's name stays the same text, holds no data, and changes only by a change to
+/// the doc, so the table and the code hold each other (`LOG-names`, `LOG-contract`).
 #[test]
 fn log_events_the_spec_table_holds_every_event_the_program_writes() {
     let spec = include_str!("../../../specs/04-server.md");
@@ -395,4 +412,28 @@ fn log_events_the_spec_table_holds_every_event_the_program_writes() {
         written, specified,
         "the spec's event table and the code differ"
     );
+}
+
+/// No line leaves the device: the log names no exporter and no socket, and its sinks are
+/// standard error and the day's file in the data folder (`LOG-no-telemetry`).
+#[test]
+fn log_no_telemetry_the_log_names_no_way_off_the_device() {
+    [
+        ("log.rs", include_str!("../src/log.rs")),
+        ("trace.rs", include_str!("../src/trace.rs")),
+    ]
+    .into_iter()
+    .for_each(|(name, source)| {
+        [
+            "opentelemetry",
+            "otlp",
+            "exporter",
+            "TcpStream",
+            "UdpSocket",
+        ]
+        .into_iter()
+        .for_each(|word| {
+            assert!(!source.contains(word), "{name} names {word}");
+        });
+    });
 }

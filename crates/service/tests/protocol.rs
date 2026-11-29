@@ -109,6 +109,8 @@ fn the_protocol_is_version_one() {
     assert_eq!(VERSION, 1);
 }
 
+/// The service checks an intent's shape and sizes at the door, and these are the
+/// documented bounds (`CORE-check`).
 #[test]
 fn the_limits_in_force_are_the_documented_sizes() {
     assert_eq!(LIMITS.intent_bytes, 16_384);
@@ -308,6 +310,8 @@ fn parse_intent_refuses_a_field_of_the_wrong_type() {
     });
 }
 
+/// An intent of exactly the largest size fits the door, and one byte more does not
+/// (`CORE-check`).
 #[test]
 fn parse_intent_takes_an_intent_of_exactly_intent_bytes() {
     let mut bytes = json!({ "kind": "stop", "card": 1 })
@@ -513,6 +517,8 @@ fn cut_never_splits_a_character_and_never_exceeds_its_bound() {
     });
 }
 
+/// The service knows these seventeen intents, and each keeps its tag
+/// (`CORE-intents`).
 #[test]
 fn c_generated_types_every_intent_keeps_its_value_and_its_kebab_case_tag() {
     round_trip(
@@ -566,6 +572,7 @@ fn c_generated_types_every_intent_keeps_its_value_and_its_kebab_case_tag() {
     );
 }
 
+/// The service sends these thirteen views, and each keeps its tag (`CORE-views`).
 #[test]
 fn c_generated_types_every_view_ref_keeps_its_tag() {
     round_trip(&ViewRef::List, &json!({ "kind": "list" }));

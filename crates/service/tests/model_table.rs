@@ -31,6 +31,8 @@ fn offered(provider: &str, id: &str, input: f64, output: f64) -> Offered {
     }
 }
 
+/// The service names the work each model request does with one call
+/// (`CORE-calls`).
 #[test]
 fn every_call_has_a_name_of_its_own() {
     let names: HashSet<&str> = ALL.iter().map(|call| call.name()).collect();
@@ -55,6 +57,8 @@ fn the_first_fill_takes_the_cheapest_output_then_the_cheapest_input(
     assert_eq!(row.model.provider, expected);
 }
 
+/// The model table holds no row for a run; a run's model comes from its character
+/// (`CHAR-model`).
 #[test]
 fn the_first_fill_holds_no_row_for_a_run_and_the_cheapest_for_a_title() {
     let set = offered("set", "a", 5.0, 5.0);
@@ -79,6 +83,8 @@ fn the_first_fill_asks_a_provider_that_keeps_nothing_on_every_row() {
     assert!(rows.iter().all(|zdr| *zdr));
 }
 
+/// A call is answered from the model table: the model, its serving preferences,
+/// and the models to fall back to in order (`CORE-calls`).
 #[test]
 fn the_first_fill_puts_the_rest_of_the_order_in_the_fallbacks() {
     let table =

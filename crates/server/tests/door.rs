@@ -58,6 +58,7 @@ fn show_list() -> Intent {
     }
 }
 
+/// A view is one screen's whole content, as a snapshot (`CORE-whole`).
 #[test]
 fn a_shown_screen_is_answered_with_its_view() {
     let (_scratch, door) = door("door-show");
@@ -68,6 +69,8 @@ fn a_shown_screen_is_answered_with_its_view() {
     door.close();
 }
 
+/// The wrapper carries the door asynchronously, and the answer travels back to the
+/// screen that asked (`CORE-async`).
 #[test]
 fn the_answer_goes_to_the_screen_that_asked() {
     let (_scratch, door) = door("door-screen");

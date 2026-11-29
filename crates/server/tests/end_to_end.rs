@@ -166,6 +166,8 @@ async fn answer(
     )
 }
 
+/// The program listens on `127.0.0.1` at the port given, and the test reaches it there
+/// (`PROG-listen`).
 #[test]
 fn an_character_card_runs_on_rig_through_the_program_and_is_reported_done() {
     let scratch = Scratch::new("end-to-end");

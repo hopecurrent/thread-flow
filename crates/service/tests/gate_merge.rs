@@ -127,6 +127,9 @@ fn gate_fresh_a_green_gate_for_another_sha_is_refused() {
     assert!(kit.folders.merged().is_empty());
 }
 
+/// A merge that lands advances the default branch, discards the card's place, and
+/// keeps the merge as an entry the card's result names
+/// (`MERGE-after`).
 #[test]
 fn merge_once_a_green_gate_and_the_accept_merge_one_sha() {
     let (_scratch, mut kit) = folder_kit("merge-once", &["true"]);

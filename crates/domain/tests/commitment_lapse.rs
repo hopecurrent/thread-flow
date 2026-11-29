@@ -26,6 +26,7 @@ const ENDED: [State; 5] = [
     State::Lapsed,
 ];
 
+/// A timer sets an open commitment to `lapsed` (`TASK-lapse`).
 #[test]
 fn a_timer_lapses_every_state_that_has_not_ended() {
     NOT_ENDED.into_iter().for_each(|state| {
@@ -33,6 +34,7 @@ fn a_timer_lapses_every_state_that_has_not_ended() {
     });
 }
 
+/// A lapse on an ended task applies and changes nothing (`TASK-lapse`).
 #[test]
 fn a_timer_leaves_every_ended_state() {
     ENDED.into_iter().for_each(|state| {

@@ -313,6 +313,8 @@ fn c_actions_checked_an_unknown_tools_long_name_is_cut_in_the_summary() {
     assert_eq!(it.summary.len(), LIMITS.text_bytes);
 }
 
+/// The service checks every action against the permissions in force before it
+/// happens (`CORE-actions`).
 #[rstest]
 #[case(Permission::Alone, "")]
 #[case(Permission::Propose, "")]

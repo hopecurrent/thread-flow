@@ -33,6 +33,9 @@ fn lapse(n: u64) -> Entry {
     }
 }
 
+/// The store lists each kind in name order, replaces a body and keeps `created_at`,
+/// refuses an empty or over-large body, and removes a resource
+/// (`RES-list`, `RES-write`, `RES-body`, `RES-remove`).
 #[test]
 fn the_memory_store_keeps_the_contract_every_store_keeps() {
     contract::contract(&mut MemoryStore::new());

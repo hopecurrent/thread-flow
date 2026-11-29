@@ -22,6 +22,8 @@ fn the_card(kit: &mut Kit) -> u64 {
     kit.new_card("make the change", DoerChoice::Character, &[])
 }
 
+/// A character works and commits in the card's place, never inside the folder's own
+/// checkout (`FOLD-write`).
 #[test]
 fn run_forge_flow_a_code_run_works_in_the_cards_place() {
     let (scratch, mut kit) = folder_kit("forge-place", &["cargo", "test"]);

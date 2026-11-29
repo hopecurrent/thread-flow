@@ -63,6 +63,8 @@ fn loaded() -> (MemoryStore, Registry) {
     (store, registry)
 }
 
+/// A provider profile holds its id, label, address, key variables, models, hosted
+/// flag, enabled flag, preferences, quirks, and last test (`PROV-fields`).
 #[test]
 fn prov_validate_refuses_each_bad_part() {
     let mut profile = provider("local", "Local");
@@ -78,6 +80,8 @@ fn prov_validate_refuses_each_bad_part() {
     assert!(profile.check().is_err());
 }
 
+/// A provider profile holds its serving preferences and its enabled flag
+/// (`PROV-fields`).
 #[test]
 fn prov_json_defaults_zdr_and_enabled_on() {
     let profile = ProviderProfile::from_json(
@@ -106,6 +110,8 @@ fn char_template_and_spec_check_their_bounds() {
     assert!(bad.check().is_err());
 }
 
+/// A clone is a user resource that keeps the template id and version, with an empty
+/// session and a unique name (`CHAR-clone`, `RES-source`).
 #[test]
 fn a_clone_is_a_user_resource_with_an_empty_session_and_a_pinned_template() {
     let (store, registry) = loaded();
@@ -126,6 +132,8 @@ fn a_clone_is_a_user_resource_with_an_empty_session_and_a_pinned_template() {
     assert_eq!(spec.tools, vec![Tool::Read, Tool::Write]);
 }
 
+/// A card whose doer names a missing or disabled character fails with a view that
+/// names it, and does not fall back (`CHAR-run`).
 #[test]
 fn a_character_cannot_name_a_missing_or_disabled_provider() {
     let mut store = MemoryStore::new();
@@ -175,6 +183,8 @@ fn a_character_cannot_name_a_missing_or_disabled_provider() {
     );
 }
 
+/// The service refuses to remove a provider profile while a character names it, and
+/// removes an unused one (`RES-remove`).
 #[test]
 fn a_provider_a_character_uses_cannot_be_removed_and_another_provider_can() {
     let (mut store, mut registry) = loaded();
@@ -191,6 +201,8 @@ fn a_provider_a_character_uses_cannot_be_removed_and_another_provider_can() {
     assert!(registry.provider("other").is_none());
 }
 
+/// The default character is the first enabled character in name order, and a role
+/// whose character is removed falls back to it (`CAST-default`, `CHAR-remove`).
 #[test]
 fn roles_fall_back_to_the_first_enabled_character_and_clear_on_remove() {
     let (mut store, mut registry) = loaded();
@@ -276,6 +288,7 @@ fn the_registry_lists_enabled_doers_and_names_their_model() {
     );
 }
 
+/// Persistence refuses a body over the largest size (`RES-body`).
 #[test]
 fn a_resource_body_over_the_limit_is_refused_by_the_store() {
     let mut store = MemoryStore::new();

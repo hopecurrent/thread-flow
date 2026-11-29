@@ -84,6 +84,9 @@ fn imported_forge() -> (MemoryStore, Practice) {
     (store, practice)
 }
 
+/// The program ships `forge` version 1 as read-only data, with its routines,
+/// templates, folder, and policy (`PRAC-forge`), and importing adds its definitions
+/// to the workspace and no card (`PRAC-import`).
 #[test]
 fn forge_imports_into_a_workspace_with_a_folder() {
     let (store, imported) = imported_forge();
@@ -127,6 +130,8 @@ fn forge_imports_into_a_workspace_with_a_folder() {
     );
 }
 
+/// A card made by a routine records the practice's id, version, and the routine
+/// (`PRAC-card`).
 #[test]
 fn intake_expands_into_a_card_with_its_mark() {
     let (mut store, practice) = imported_forge();
@@ -181,6 +186,7 @@ fn every_routine_mark_follows_its_approval() {
     );
 }
 
+/// A step's doer becomes the card's doer (`PRAC-doer`).
 #[test]
 fn design_carries_its_doer_evidence_and_needs() {
     let (mut store, practice) = imported_forge();
@@ -204,6 +210,7 @@ fn design_carries_its_doer_evidence_and_needs() {
     );
 }
 
+/// A missing required resource refuses the import and names it (`PRAC-import`).
 #[test]
 fn a_missing_folder_refuses_the_import() {
     let mut store = MemoryStore::new();
@@ -219,6 +226,7 @@ fn a_missing_folder_refuses_the_import() {
     assert!(error.contains("a folder with a gate"), "{error}");
 }
 
+/// A missing required template refuses the import and names it (`PRAC-import`).
 #[test]
 fn a_missing_template_refuses_the_import() {
     let mut store = MemoryStore::new();
@@ -252,6 +260,8 @@ fn a_missing_template_refuses_the_import() {
     assert!(error.contains("auditor"), "{error}");
 }
 
+/// A missing required mailbox or budget refuses the import and names it
+/// (`PRAC-import`).
 #[test]
 fn a_missing_mailbox_or_budget_refuses_the_import() {
     let mut store = MemoryStore::new();
@@ -268,6 +278,8 @@ fn a_missing_mailbox_or_budget_refuses_the_import() {
     }
 }
 
+/// A builtin practice is read-only and cloneable, and a clone is a user practice that
+/// keeps the version it came from (`PRAC-builtin`, `PRAC-version`).
 #[test]
 fn a_builtin_stays_read_only_and_its_clone_is_the_persons() {
     let (mut store, mut practice) = imported_forge();
@@ -304,6 +316,8 @@ fn a_builtin_stays_read_only_and_its_clone_is_the_persons() {
     assert_eq!(kept.name, "Forge Copy 2");
 }
 
+/// Removing a practice removes its definitions and its row, and keeps a card already
+/// made under it (`PRAC-remove`, `PRAC-remove-store`).
 #[test]
 fn removing_the_practice_keeps_its_cards() {
     let (mut store, practice) = imported_forge();
@@ -328,6 +342,8 @@ fn an_unknown_routine_is_refused() {
     assert!(error.contains("review"), "{error}");
 }
 
+/// A practice holds its own fields and no task, session, artifact, or entry
+/// (`PRAC-model`).
 #[test]
 fn a_practice_carries_no_data() {
     let mut practice = forge().expect("forge");
