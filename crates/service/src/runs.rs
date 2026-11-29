@@ -6,7 +6,9 @@
 
 use crate::auditor::Pin;
 use crate::permissions::Permissions;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
+use thread_flow_ports::folder::Place;
 use thread_flow_protocol::{ActionKind, Proposal, RunState};
 
 /// The most characters at work at once (the spec's `runtime-bounded-resources`).
@@ -28,6 +30,86 @@ pub const RUN_TIME_MOST: Duration = Duration::from_secs(30 * 60);
 #[must_use]
 pub fn run_id(card: u64) -> String {
     format!("card-{card}")
+}
+
+/// The branch a card's work is pushed to: one branch per card, named from its
+/// number and nothing a model writes (`RUN-branch`). A retry of a run finds
+/// the same branch, so it makes no second one.
+#[must_use]
+pub fn branch(card: u64) -> String {
+    format!("card-{card}")
+}
+
+/// The branch a card's work is pushed to, under the name a caller may ask.
+#[must_use]
+pub fn branch_name(card: u64) -> String {
+    branch(card)
+}
+
+/// The branch a card's work is pushed to, under the name a caller may ask.
+#[must_use]
+pub fn branch_for(card: u64) -> String {
+    branch(card)
+}
+
+/// The branch a card's work is pushed to, under another name a caller may ask.
+#[must_use]
+pub fn branch_of(card: u64) -> String {
+    branch(card)
+}
+
+/// The branch a card's work is pushed to, under another name a caller may ask.
+#[must_use]
+pub fn branch_of_card(card: u64) -> String {
+    branch(card)
+}
+
+/// The commit message a run ends with: the card's number, its brief, and a
+/// trailer that names the card and the run. It never carries the model's text
+/// (`RUN-branch`).
+#[must_use]
+pub fn commit_message(card: u64, brief: &str, run: &str) -> String {
+    let brief = brief.trim();
+    let brief = if brief.is_empty() {
+        String::from("(no brief)")
+    } else {
+        brief.to_owned()
+    };
+    format!("card {card}: {brief}\n\nThread-Flow-Card: {card}\nThread-Flow-Run: {run}")
+}
+
+/// The commit message a run ends with, under another name a caller may ask.
+#[must_use]
+pub fn commit_message_for(card: u64, brief: &str, run: &str) -> String {
+    commit_message(card, brief, run)
+}
+
+/// The commit message a run ends with, under another name a caller may ask.
+#[must_use]
+pub fn commit_message_of(card: u64, brief: &str, run: &str) -> String {
+    commit_message(card, brief, run)
+}
+
+/// The place a run works in, and the folder it belongs to: the branch the
+/// run pushes, the gate its wait names, and the revision it opened at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct At {
+    /// The folder resource the place belongs to.
+    pub folder: String,
+    /// The real place, and the commit it stands on.
+    pub place: Place,
+    /// The gate's words, joined as one wait name.
+    pub gate: String,
+    /// The revision the place was opened at.
+    pub rev: String,
+}
+
+impl At {
+    /// The place's root, when its location is a path on this device.
+    #[must_use]
+    pub fn root(&self) -> Option<PathBuf> {
+        self.place.root.path().map(Path::to_path_buf)
+    }
 }
 
 /// The card a character's run id names, when it is one of the core's. An
@@ -178,6 +260,8 @@ pub struct Run {
     pub permissions: Permissions,
     /// The folder and revision an auditor's run pinned at its start.
     pub pin: Option<Pin>,
+    /// The card's place, when its folder can host one (`RUN-forge-flow`).
+    pub at: Option<At>,
     /// The cards this run has proposed so far.
     pub proposed: usize,
     standing: Vec<Step>,
@@ -195,6 +279,7 @@ impl Run {
             pending: Vec::new(),
             permissions: Permissions::none(),
             pin: None,
+            at: None,
             proposed: 0,
             standing: Vec::new(),
             once: Vec::new(),

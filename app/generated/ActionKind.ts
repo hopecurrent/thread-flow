@@ -4,4 +4,4 @@
 /**
  * The kinds of action the permissions name.
  */
-export type ActionKind = "call-ai" | "send" | "write-entry" | "change-definition" | "erase" | "read-source" | "change-file" | "schedule" | "account-or-money";
+export type ActionKind = "call-ai" | "send" | "write-entry" | "change-definition" | "erase" | "read-source" | "change-file" | "publish" | "schedule" | "account-or-money";

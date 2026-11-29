@@ -163,6 +163,7 @@ const actionKind = oneOf<ActionKind>({
   erase: true,
   "read-source": true,
   "change-file": true,
+  publish: true,
   schedule: true,
   "account-or-money": true,
 });
@@ -479,6 +480,13 @@ const spendView = shape<SpendView>({
   keys: many(shape<KeySpend>({ key: text, today: costView, week: costView, month: costView })),
   characters: many(shape<CharacterSpend>({ name: text, month: costView })),
 });
+const waitView = shape<WaitView>({
+  on: waitName,
+  what: text,
+  since: text,
+  deadline: maybe(text),
+});
+
 const cardView = shape<Kinded<"card", CardView>>({
   kind: oneOf({ card: true }),
   number,
@@ -506,6 +514,9 @@ const cardView = shape<Kinded<"card", CardView>>({
   history_more: number,
   brief: text,
   needs: many(text),
+  branch: maybe(text),
+  head: maybe(text),
+  wait: maybe(waitView),
   evidence: maybe(text),
   draft: maybe(draftView),
   cost: maybe(costView),
@@ -529,13 +540,6 @@ const helpView = shape<Kinded<"help", HelpView>>({
   characters_most: number,
   permissions: many(permissionRow),
   model: maybe(text),
-});
-
-const waitView = shape<WaitView>({
-  on: waitName,
-  what: text,
-  since: text,
-  deadline: maybe(text),
 });
 
 const statusRow = shape<StatusRow>({

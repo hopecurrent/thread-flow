@@ -6,10 +6,12 @@
 //! at it; history and review are the person's own tools' (the owner, Nov 24).
 
 use crate::places::Recorder;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, Mutex, PoisonError};
 use thread_flow_ports::Source;
 
 /// The folders a walk never enters, as pi's own `find` leaves them out.
@@ -109,6 +111,8 @@ fn git_files(root: &Path, rel: &Path) -> Option<Vec<PathBuf>> {
 pub struct FolderSource {
     root: PathBuf,
     places: Recorder,
+    /// The card's place, when a run opened one; the working folder otherwise.
+    roots: Arc<Mutex<BTreeMap<u64, PathBuf>>>,
 }
 
 impl FolderSource {
@@ -118,6 +122,7 @@ impl FolderSource {
         FolderSource {
             root,
             places: Recorder::new(),
+            roots: Arc::default(),
         }
     }
 
@@ -127,9 +132,26 @@ impl FolderSource {
     pub fn recorder(&self) -> Recorder {
         self.places.clone()
     }
+
+    fn root_of(&self, card: u64) -> PathBuf {
+        self.roots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&card)
+            .cloned()
+            .unwrap_or_else(|| self.root.clone())
+    }
 }
 
 impl Source for FolderSource {
+    fn start_in(&mut self, card: u64, root: &Path) -> io::Result<()> {
+        self.roots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(card, root.to_path_buf());
+        Ok(())
+    }
+
     /// Nothing to make: the card works in the folder as it is.
     fn open(&mut self, _card: u64) -> io::Result<()> {
         if self.root.is_dir() {
@@ -141,23 +163,27 @@ impl Source for FolderSource {
 
     fn read_place(&self, card: u64, rel: &Path) -> io::Result<PathBuf> {
         self.places.read(card, rel);
-        Ok(self.root.join(rel))
+        Ok(self.root_of(card).join(rel))
     }
 
     fn write_place(&mut self, card: u64, rel: &Path) -> io::Result<PathBuf> {
         self.places.wrote(card, rel);
-        Ok(self.root.join(rel))
+        Ok(self.root_of(card).join(rel))
     }
 
     /// The card's work goes, so the places it used describe nothing worth
     /// keeping, and they go with it.
     fn discard(&mut self, card: u64) -> io::Result<()> {
         self.places.forget(card);
+        self.roots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&card);
         Ok(())
     }
 
-    fn list(&self, _card: u64, rel: &Path) -> io::Result<Vec<String>> {
-        let folder = self.root.join(rel);
+    fn list(&self, card: u64, rel: &Path) -> io::Result<Vec<String>> {
+        let folder = self.root_of(card).join(rel);
         if !folder.is_dir() {
             return Err(not_a_folder(rel));
         }
@@ -177,12 +203,13 @@ impl Source for FolderSource {
 
     /// In a git work tree, the files git tracks or would track, so what git
     /// ignores stays out; elsewhere, every file but [`NEVER_WALKED`].
-    fn files(&self, _card: u64, rel: &Path) -> io::Result<Vec<PathBuf>> {
-        let folder = self.root.join(rel);
+    fn files(&self, card: u64, rel: &Path) -> io::Result<Vec<PathBuf>> {
+        let root = self.root_of(card);
+        let folder = root.join(rel);
         if !folder.is_dir() {
             return Err(not_a_folder(rel));
         }
-        if let Some(found) = git_files(&self.root, rel) {
+        if let Some(found) = git_files(&root, rel) {
             return Ok(found);
         }
         Ok(walk(&folder)?
@@ -191,7 +218,7 @@ impl Source for FolderSource {
             .collect())
     }
 
-    fn workdir(&self, _card: u64) -> Option<PathBuf> {
-        Some(self.root.clone())
+    fn workdir(&self, card: u64) -> Option<PathBuf> {
+        Some(self.root_of(card))
     }
 }

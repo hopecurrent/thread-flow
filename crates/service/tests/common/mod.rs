@@ -38,6 +38,7 @@ use thread_flow_service::fakes::{FakeMail, FakeProbe};
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::{ProviderProfile, Registry};
 use thread_flow_service::runs::run_id;
+use thread_flow_testkit::folder::FakeFolders;
 
 /// The working folder of every test.
 pub const FOLDER: &str = "/work";
@@ -420,6 +421,8 @@ pub struct Kit {
     pub runner: FakeRunner,
     /// The mailboxes.
     pub mail: FakeMail,
+    /// The folders' places.
+    pub folders: FakeFolders,
     next: u64,
 }
 
@@ -509,6 +512,7 @@ fn kit_from_doers(
     let host = RecordingHost::new();
     let runner = FakeRunner::new();
     let mail = FakeMail::new();
+    let folders = FakeFolders::new();
     let ports = Ports {
         store: Box::new(store.clone()),
         clock: Box::new(SharedClock(Arc::clone(&clock))),
@@ -517,6 +521,7 @@ fn kit_from_doers(
         host: Box::new(host.clone()),
         source,
         runner: Box::new(runner.clone()),
+        forge: Box::new(folders.clone()),
         doers,
         probe: Box::new(FakeProbe::new()),
         mail: Box::new(mail.clone()),
@@ -532,6 +537,7 @@ fn kit_from_doers(
         host,
         runner,
         mail,
+        folders,
         next: 100,
     }
 }
@@ -1066,6 +1072,7 @@ pub fn plain_ports(doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>) ->
             FOLDER,
         ))),
         runner: Box::new(thread_flow_service::fakes::FakeRunner::new()),
+        forge: Box::new(FakeFolders::new()),
         doers,
         probe: Box::new(FakeProbe::new()),
         mail: Box::new(FakeMail::new()),

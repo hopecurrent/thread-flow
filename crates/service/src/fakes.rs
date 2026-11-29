@@ -394,6 +394,8 @@ pub struct Sourced {
     pub broken: bool,
     /// The files every card sees, relative to the root, besides its own.
     pub seen: Vec<PathBuf>,
+    /// The place each card was told to work in, when a run opened one.
+    pub roots: BTreeMap<u64, PathBuf>,
 }
 
 /// A source in memory: a card's scratch area is the folder `/scratch/N`, a
@@ -437,7 +439,28 @@ impl FakeSource {
     }
 }
 
+impl FakeSource {
+    /// The place a card was told to work in, when a run opened one.
+    fn place_of(&self, card: u64) -> Option<PathBuf> {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .roots
+            .get(&card)
+            .cloned()
+    }
+}
+
 impl Source for FakeSource {
+    fn start_in(&mut self, card: u64, root: &Path) -> io::Result<()> {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .roots
+            .insert(card, root.to_path_buf());
+        Ok(())
+    }
+
     fn open(&mut self, card: u64) -> io::Result<()> {
         self.call("open", card)?;
         self.held
@@ -451,6 +474,9 @@ impl Source for FakeSource {
 
     fn read_place(&self, card: u64, rel: &Path) -> io::Result<PathBuf> {
         self.call("read", card)?;
+        if let Some(place) = self.place_of(card) {
+            return Ok(place.join(rel));
+        }
         let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         let own = held
             .cards
@@ -465,13 +491,18 @@ impl Source for FakeSource {
 
     fn write_place(&mut self, card: u64, rel: &Path) -> io::Result<PathBuf> {
         self.call("write", card)?;
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        let files = held.cards.entry(card).or_default();
-        if !files.iter().any(|file| file == rel) {
-            files.push(rel.to_path_buf());
-            files.sort();
+        {
+            let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+            let files = held.cards.entry(card).or_default();
+            if !files.iter().any(|file| file == rel) {
+                files.push(rel.to_path_buf());
+                files.sort();
+            }
         }
-        Ok(FakeSource::scratch(card).join(rel))
+        Ok(self
+            .place_of(card)
+            .unwrap_or_else(|| FakeSource::scratch(card))
+            .join(rel))
     }
 
     fn list(&self, card: u64, rel: &Path) -> io::Result<Vec<String>> {
@@ -510,7 +541,10 @@ impl Source for FakeSource {
     }
 
     fn workdir(&self, card: u64) -> Option<PathBuf> {
-        Some(FakeSource::scratch(card))
+        Some(
+            self.place_of(card)
+                .unwrap_or_else(|| FakeSource::scratch(card)),
+        )
     }
 
     fn changed(&self, card: u64) -> io::Result<Vec<PathBuf>> {
@@ -555,19 +589,40 @@ impl Source for FakeSource {
 #[derive(Clone, Debug)]
 pub struct InPlace {
     root: PathBuf,
+    roots: Arc<Mutex<BTreeMap<u64, PathBuf>>>,
 }
 
 impl InPlace {
     /// The source over `root`, the working folder.
     #[must_use]
     pub fn new(root: PathBuf) -> InPlace {
-        InPlace { root }
+        InPlace {
+            root,
+            roots: Arc::default(),
+        }
+    }
+
+    fn root_of(&self, card: u64) -> PathBuf {
+        self.roots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&card)
+            .cloned()
+            .unwrap_or_else(|| self.root.clone())
     }
 }
 
 impl Source for InPlace {
-    fn read_place(&self, _card: u64, rel: &Path) -> io::Result<PathBuf> {
-        Ok(self.root.join(rel))
+    fn start_in(&mut self, card: u64, root: &Path) -> io::Result<()> {
+        self.roots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(card, root.to_path_buf());
+        Ok(())
+    }
+
+    fn read_place(&self, card: u64, rel: &Path) -> io::Result<PathBuf> {
+        Ok(self.root_of(card).join(rel))
     }
 
     /// Lists nothing: the tests over this source are about other things.
@@ -582,8 +637,8 @@ impl Source for InPlace {
 
     /// The working folder, where a card's scripts run, as the program's
     /// own source in place has it.
-    fn workdir(&self, _card: u64) -> Option<PathBuf> {
-        Some(self.root.clone())
+    fn workdir(&self, card: u64) -> Option<PathBuf> {
+        Some(self.root_of(card))
     }
 }
 

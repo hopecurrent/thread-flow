@@ -82,6 +82,18 @@ pub trait Source {
         Ok(())
     }
 
+    /// Makes `root` the card's working folder for every later step, as a
+    /// folder's place is when a run opens one (`RUN-forge-flow`). A source
+    /// that works in place keeps its root, and an adapter that keeps a card's
+    /// work apart points this at the card's place.
+    ///
+    /// # Errors
+    ///
+    /// When the source or the device refuses.
+    fn start_in(&mut self, _card: u64, _root: &Path) -> io::Result<()> {
+        Ok(())
+    }
+
     /// Where the card reads `rel`, a path relative to the source's root.
     ///
     /// # Errors

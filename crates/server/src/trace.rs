@@ -497,6 +497,10 @@ impl<T: Source + ?Sized> TracedSource<T> {
 }
 
 impl<T: Source + ?Sized> Source for TracedSource<T> {
+    fn start_in(&mut self, card: u64, root: &Path) -> io::Result<()> {
+        self.inner.start_in(card, root)
+    }
+
     fn open(&mut self, card: u64) -> io::Result<()> {
         let opened = self.inner.open(card);
         let (card, trace) = self.tracer.of_card(card);

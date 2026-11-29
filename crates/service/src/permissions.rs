@@ -39,6 +39,7 @@ impl Permissions {
             .with(ActionKind::CallAi, Permission::Alone)
             .with(ActionKind::WriteEntry, Permission::Alone)
             .with(ActionKind::ChangeFile, Permission::Alone)
+            .with(ActionKind::Publish, Permission::Propose)
             .with(ActionKind::Send, Permission::Propose)
             .with(ActionKind::ReadSource, Permission::Propose)
             .with(ActionKind::Schedule, Permission::Propose)

@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 use thread_flow_domain::entry::Entry;
 use thread_flow_ports::Store;
+use thread_flow_ports::folder::{Committed, Cursor, Fact, Folder, Head, Merge, Place};
 use thread_flow_ports::host::{Model, ToHost, Tool};
 use thread_flow_ports::{
     Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
@@ -34,7 +35,7 @@ use thread_flow_protocol::{Fault, PermissionRow, View};
 /// The calls that change something outside the core. A replay checks these,
 /// in order; every other call only answers a question, and a replay takes
 /// its answer from the tape whatever the order.
-pub const CHANGES: [&str; 10] = [
+pub const CHANGES: [&str; 17] = [
     "files.write",
     "files.append",
     "store.append",
@@ -45,6 +46,13 @@ pub const CHANGES: [&str; 10] = [
     "source.open",
     "source.land",
     "source.discard",
+    "forge.open",
+    "forge.commit",
+    "forge.push",
+    "forge.merge",
+    "forge.forget",
+    "forge.observe",
+    "forge.start-in",
 ];
 
 /// One call through a port: which, with what, and what came back.
@@ -630,6 +638,13 @@ impl TapedSource {
 }
 
 impl Source for TapedSource {
+    fn start_in(&mut self, card: u64, root: &Path) -> io::Result<()> {
+        match self.real.as_mut() {
+            Some(real) => real.start_in(card, root),
+            None => Ok(()),
+        }
+    }
+
     fn open(&mut self, card: u64) -> io::Result<()> {
         let real = self.real.as_mut().map(|real| move || real.open(card));
         self.tape
@@ -697,6 +712,85 @@ impl Source for TapedSource {
     }
 }
 
+/// The folder seam, taped.
+pub struct TapedForge {
+    tape: TapeDeck,
+    real: Option<Box<dyn Folder + Send>>,
+}
+
+impl TapedForge {
+    /// The folder seam over `real`, or over the tape alone when none.
+    #[must_use]
+    pub fn new(tape: TapeDeck, real: Option<Box<dyn Folder + Send>>) -> TapedForge {
+        TapedForge { tape, real }
+    }
+}
+
+impl Folder for TapedForge {
+    fn open(&mut self, folder: &str, rev: &str, card: u64) -> io::Result<Place> {
+        let args = json!({ "folder": folder, "rev": rev, "card": card });
+        let real = self
+            .real
+            .as_mut()
+            .map(|real| move || real.open(folder, rev, card));
+        self.tape.through("forge.open", args, real)
+    }
+
+    fn head(&self, folder: &str, card: u64) -> io::Result<Head> {
+        let args = json!({ "folder": folder, "card": card });
+        let real = self
+            .real
+            .as_ref()
+            .map(|real| move || real.head(folder, card));
+        self.tape.through("forge.head", args, real)
+    }
+
+    fn commit(&mut self, folder: &str, card: u64, message: &str) -> io::Result<Committed> {
+        let args = json!({ "folder": folder, "card": card, "message": message });
+        let real = self
+            .real
+            .as_mut()
+            .map(|real| move || real.commit(folder, card, message));
+        self.tape.through("forge.commit", args, real)
+    }
+
+    fn push(&mut self, folder: &str, card: u64, branch: &str, sha: &str) -> io::Result<()> {
+        let args = json!({ "folder": folder, "card": card, "branch": branch, "sha": sha });
+        let real = self
+            .real
+            .as_mut()
+            .map(|real| move || real.push(folder, card, branch, sha));
+        self.tape.through("forge.push", args, real)
+    }
+
+    fn merge(&mut self, folder: &str, branch: &str, sha: &str) -> io::Result<Merge> {
+        let args = json!({ "folder": folder, "branch": branch, "sha": sha });
+        let real = self
+            .real
+            .as_mut()
+            .map(|real| move || real.merge(folder, branch, sha));
+        self.tape.through("forge.merge", args, real)
+    }
+
+    fn forget(&mut self, folder: &str, card: u64) -> io::Result<()> {
+        let args = json!({ "folder": folder, "card": card });
+        let real = self
+            .real
+            .as_mut()
+            .map(|real| move || real.forget(folder, card));
+        self.tape.through("forge.forget", args, real)
+    }
+
+    fn observe(&mut self, folder: &str, after: Cursor) -> io::Result<(Vec<Fact>, Cursor)> {
+        let args = json!({ "folder": folder, "after": after });
+        let real = self
+            .real
+            .as_mut()
+            .map(|real| move || real.observe(folder, after));
+        self.tape.through("forge.observe", args, real)
+    }
+}
+
 /// A source of doers, taped; `index` tells the core's sources apart.
 pub struct TapedDoers {
     tape: TapeDeck,
@@ -736,6 +830,7 @@ impl TapeDeck {
             host: Box::new(TapedHost::new(self.clone(), Some(ports.host))),
             source: Box::new(TapedSource::new(self.clone(), Some(ports.source))),
             runner: Box::new(TapedRunner::new(self.clone(), Some(ports.runner))),
+            forge: Box::new(TapedForge::new(self.clone(), Some(ports.forge))),
             probe: Box::new(crate::fakes::FakeProbe::new()),
             mail: Box::new(crate::fakes::FakeMail::new()),
             doers: ports
@@ -762,6 +857,7 @@ impl TapeDeck {
             host: Box::new(TapedHost::new(self.clone(), None)),
             source: Box::new(TapedSource::new(self.clone(), None)),
             runner: Box::new(TapedRunner::new(self.clone(), None)),
+            forge: Box::new(TapedForge::new(self.clone(), None)),
             probe: Box::new(crate::fakes::FakeProbe::new()),
             mail: Box::new(crate::fakes::FakeMail::new()),
             doers: (0..doers)

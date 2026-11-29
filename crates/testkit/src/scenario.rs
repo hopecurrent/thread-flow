@@ -94,6 +94,7 @@ impl Scenario {
             host: Box::new(RecordingHost::new()),
             source: Box::new(InPlace::new(PathBuf::from("/work"))),
             runner: Box::new(FakeRunner::new()),
+            forge: Box::new(crate::folder::FakeFolders::new()),
             doers: Vec::new(),
             probe: Box::new(FakeProbe::new()),
             mail: Box::new(FakeMail::new()),
