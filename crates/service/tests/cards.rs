@@ -20,7 +20,7 @@ use common::{
     waits, what,
 };
 use rstest::rstest;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow_domain::commitment::{Move, Party, State};
 use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::{Edge, TaskId};
@@ -51,8 +51,13 @@ fn idle(_: TaskId) -> RunState {
     RunState::Idle
 }
 
+/// The time these tests read the board at.
+fn now() -> SystemTime {
+    UNIX_EPOCH
+}
+
 fn listed(entries: &[Entry]) -> ListView {
-    list(&board(entries), &idle)
+    list(&board(entries), &idle, now())
 }
 
 fn numbers(list: &ListView) -> Vec<u64> {
@@ -60,7 +65,7 @@ fn numbers(list: &ListView) -> Vec<u64> {
 }
 
 fn opened(entries: &[Entry], number: u64) -> CardView {
-    card(&board(entries), number, Session::default()).expect("the card exists")
+    card(&board(entries), number, Session::default(), now()).expect("the card exists")
 }
 
 fn state_of(store: &SharedStore, number: u64) -> State {
@@ -282,13 +287,17 @@ fn list_shows_every_field_of_a_row() {
         waits(1, 0),
         promised(0),
     ];
-    let list = list(&board(&entries), &|task| {
-        if task == id(0) {
-            RunState::Working
-        } else {
-            RunState::Idle
-        }
-    });
+    let list = list(
+        &board(&entries),
+        &|task| {
+            if task == id(0) {
+                RunState::Working
+            } else {
+                RunState::Idle
+            }
+        },
+        now(),
+    );
     let first = &list.cards[0];
     assert_eq!(first.number, 0);
     assert_eq!(first.what, "book the room");
@@ -349,13 +358,17 @@ fn list_puts_an_characters_question_first_then_what_the_person_owes_then_the_res
         promised(3),
     ];
     entries.extend(finished(4, "r"));
-    let list = list(&board(&entries), &|task| {
-        if task == id(3) {
-            RunState::Asks
-        } else {
-            RunState::Idle
-        }
-    });
+    let list = list(
+        &board(&entries),
+        &|task| {
+            if task == id(3) {
+                RunState::Asks
+            } else {
+                RunState::Idle
+            }
+        },
+        now(),
+    );
     assert_eq!(numbers(&list), vec![3, 0, 1, 2, 5]);
     let owed: Vec<Option<Owed>> = list.cards.iter().map(|row| row.owed).collect();
     assert_eq!(
@@ -444,8 +457,13 @@ fn list_with_one_card_over_rows_leaves_the_last_out_and_counts_it() {
 
 #[test]
 fn card_of_a_number_the_board_does_not_have_is_no_such_card() {
-    let failed =
-        card(&board(&[added("a", Doer::Person)]), 1, Session::default()).expect_err("no card 1");
+    let failed = card(
+        &board(&[added("a", Doer::Person)]),
+        1,
+        Session::default(),
+        now(),
+    )
+    .expect_err("no card 1");
     assert_eq!(failed.error, ErrorKind::NoSuchCard);
     assert_eq!(failed.text, "1");
 }
@@ -644,7 +662,13 @@ fn card_shows_what_the_session_says_about_the_character() {
         draft: None,
         waiting: false,
     };
-    let view = card(&board(&[added("a", character()), promised(0)]), 0, session).expect("card 0");
+    let view = card(
+        &board(&[added("a", character()), promised(0)]),
+        0,
+        session,
+        now(),
+    )
+    .expect("card 0");
     assert_eq!(view.run, RunState::Asks);
     assert_eq!(view.proposals, vec![proposal]);
     assert_eq!(view.owed, Some(Owed::YesToAction));

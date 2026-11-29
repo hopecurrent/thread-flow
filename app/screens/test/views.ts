@@ -54,6 +54,8 @@ import type { Status } from "../../generated/Status.ts";
 import type { StatusRow } from "../../generated/StatusRow.ts";
 import type { SpendView } from "../../generated/SpendView.ts";
 import type { StatusView } from "../../generated/StatusView.ts";
+import type { WaitName } from "../../generated/WaitName.ts";
+import type { WaitView } from "../../generated/WaitView.ts";
 import type { Readiness } from "../../generated/Readiness.ts";
 import type { Reporting } from "../../generated/Reporting.ts";
 import type { RunState } from "../../generated/RunState.ts";
@@ -125,6 +127,7 @@ const owed = oneOf<Owed>({
   "yes-to-work": true,
   "yes-to-terms": true,
   "yes-to-action": true,
+  wait: true,
 });
 const ready = oneOf<Readiness>({ ready: true, waits: true, ended: true });
 const run = oneOf<RunState>({
@@ -289,6 +292,7 @@ const attentionKind = oneOf<AttentionKind>({
   "yes-to-work": true,
   "yes-to-terms": true,
   "do-the-work": true,
+  wait: true,
 });
 const attentionRow = shape<AttentionRow>({
   kind: attentionKind,
@@ -490,6 +494,13 @@ const helpView = shape<Kinded<"help", HelpView>>({
   model: maybe(text),
 });
 
+const waitView = shape<WaitView>({
+  on: oneOf<WaitName>({ work: true, person: true, world: true }),
+  what: text,
+  since: text,
+  deadline: maybe(text),
+});
+
 const statusRow = shape<StatusRow>({
   number,
   what: text,
@@ -507,6 +518,7 @@ const statusRow = shape<StatusRow>({
     withdrawn: true,
   }),
   doer: who,
+  wait: maybe(waitView),
 });
 const fault = shape<Fault>({
   at: text,

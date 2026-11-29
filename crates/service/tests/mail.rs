@@ -638,6 +638,8 @@ fn a_draft_names_its_recipients_and_its_subject() {
     );
 }
 
+/// `MAIL-wait` and `ASG-wait-done`: a send enters the assignment's one wait,
+/// and a run that ends while it waits does not report the card done.
 #[test]
 fn a_card_from_a_thread_sends_a_reply_and_waits_for_its_answer() {
     let (mut kit, card) = a_character_at_work();
@@ -673,6 +675,34 @@ fn a_card_from_a_thread_sends_a_reply_and_waits_for_its_answer() {
     let view = kit.card(card);
     assert!(view.waiting, "still waiting");
     assert_eq!(view.state, stood, "the card stays as it stood");
+}
+
+/// `ASG-derived`: the process stops mid-wait, and the core reopened over the
+/// same store finds the same wait, not a second one.
+#[test]
+fn a_wait_is_the_same_wait_after_a_restart() {
+    let settings = with_mailboxes(&[mailbox("work", "Work", true)]);
+    let mut kit = kit_with_doers(settings.clone(), a_character());
+    add_the_bridge(&mut kit);
+    kit.ready();
+    let card = a_card_from_a_thread(&mut kit, "work", "bridge");
+    let (args, call) = the_reply();
+    let (ask, _) = kit.propose(card, "email", args);
+    kit.decide(card, ask, Decision::Allow);
+    kit.ask(card, call);
+    kit.settle_done(card, "the reply is sent");
+    let before = match kit.show(ViewRef::Status).into_iter().next() {
+        Some(View::Status(view)) => view,
+        other => panic!("the status did not show: {other:?}"),
+    };
+
+    let mut again = common::reopened(settings, &kit);
+    let after = match again.show(ViewRef::Status).into_iter().next() {
+        Some(View::Status(view)) => view,
+        other => panic!("the status did not show: {other:?}"),
+    };
+    assert_eq!(after.cards[0].wait, before.cards[0].wait, "the same wait");
+    assert!(after.cards[0].wait.is_some(), "the card still waits");
 }
 
 #[test]

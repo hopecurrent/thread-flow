@@ -10,6 +10,7 @@ use crate::shape::{Migrated, migrate};
 use rusqlite::types::{Type, Value};
 use rusqlite::{Connection, params};
 
+use thread_flow_domain::assignment::{ClaimTo, Role, Rule, WaitOn, WakeTo};
 use thread_flow_domain::commitment::{Move, Party, Terms, What};
 use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::{Edge, TaskId};
@@ -84,6 +85,15 @@ fn int(n: u64) -> io::Result<i64> {
 
 fn uint(n: i64) -> io::Result<u64> {
     u64::try_from(n).or_else(|_| corrupt("a negative number"))
+}
+
+fn millis_to(d: std::time::Duration) -> io::Result<i64> {
+    let ms = u64::try_from(d.as_millis()).map_err(|_| bad("a next check over the largest u64"))?;
+    int(ms)
+}
+
+fn millis_from(ms: i64) -> io::Result<std::time::Duration> {
+    Ok(std::time::Duration::from_millis(uint(ms)?))
 }
 
 fn time_to(t: SystemTime) -> io::Result<(i64, i64)> {
@@ -270,6 +280,53 @@ fn encode(e: &Entry) -> io::Result<Row> {
             (r.task, r.sub) = (id(task)?, Some(practice_to(practice)?));
             "practice"
         }
+        Change::Assign {
+            card,
+            doer,
+            role,
+            rule,
+        } => {
+            (r.task, r.doer) = (id(card)?, doer_to(doer));
+            (r.sub, r.text) = (s(role.as_str()), s(rule.as_str()));
+            "assign"
+        }
+        Change::Claim { card, to } => {
+            (r.task, r.sub) = (id(card)?, s(to.as_str()));
+            "claim"
+        }
+        Change::Wait {
+            card,
+            on,
+            deadline,
+            next_check,
+        } => {
+            r.task = id(card)?;
+            let (kind, name) = match on {
+                WaitOn::Work { run } => ("work", run),
+                WaitOn::Person { who } => ("person", who),
+                WaitOn::World { what } => ("world", what),
+            };
+            (r.sub, r.text) = (s(kind), s(name));
+            r.by = deadline.map(time_to).transpose()?;
+            r.num = next_check.map(millis_to).transpose()?;
+            "wait"
+        }
+        Change::Wake { card, to } => {
+            (r.task, r.sub) = (id(card)?, s(to.as_str()));
+            "wake"
+        }
+        Change::Finish { card } => {
+            r.task = id(card)?;
+            "finish"
+        }
+        Change::Fail { card } => {
+            r.task = id(card)?;
+            "fail"
+        }
+        Change::Release { card } => {
+            r.task = id(card)?;
+            "release"
+        }
     };
     r.kind = kind.to_owned();
     Ok(r)
@@ -407,6 +464,45 @@ fn decode(r: Row) -> io::Result<Entry> {
             task: task()?,
             practice: practice_from(&need(r.sub.clone())?)?,
         },
+        "assign" => Change::Assign {
+            card: task()?,
+            doer: doer_from(r.doer.clone()),
+            role: Role::named(sub)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "an unknown role"))?,
+            rule: Rule::new(need(r.text.clone())?)
+                .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err.to_string()))?,
+        },
+        "claim" => Change::Claim {
+            card: task()?,
+            to: ClaimTo::named(sub).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "an unknown claim step")
+            })?,
+        },
+        "wait" => Change::Wait {
+            card: task()?,
+            on: match sub {
+                "work" => WaitOn::Work {
+                    run: need(r.text.clone())?,
+                },
+                "person" => WaitOn::Person {
+                    who: need(r.text.clone())?,
+                },
+                "world" => WaitOn::World {
+                    what: need(r.text.clone())?,
+                },
+                _ => return corrupt("an unknown wait"),
+            },
+            deadline: r.by.map(time_from).transpose()?,
+            next_check: r.num.map(millis_from).transpose()?,
+        },
+        "wake" => Change::Wake {
+            card: task()?,
+            to: WakeTo::named(sub)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "an unknown waking"))?,
+        },
+        "finish" => Change::Finish { card: task()? },
+        "fail" => Change::Fail { card: task()? },
+        "release" => Change::Release { card: task()? },
         _ => return corrupt("an unknown kind"),
     };
     let writer = r.writer.clone().map_or(Writer::Person, Writer::Character);

@@ -8,11 +8,36 @@
 
 use std::time::SystemTime;
 
+use thread_flow_domain::assignment::AssignmentLedger;
 use thread_flow_domain::commitment::{Move, Party, Terms, What};
 use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::{Edge, Graph, TaskId};
-use thread_flow_domain::needs::{Need, SHOWN_MOST, asked, need, needs, shown, tied};
+use thread_flow_domain::needs::{
+    Need, SHOWN_MOST, asked, need as need_of, needs as needs_of, shown, tied,
+};
 use thread_flow_domain::task::{Doer, DoneWhen, Sort, Task};
+
+/// This file is about the task side of attention; no card here has an
+/// assignment.
+fn need(graph: &Graph, asked: &[Writer], id: TaskId) -> Option<Need> {
+    need_of(
+        graph,
+        asked,
+        &AssignmentLedger::new(),
+        SystemTime::UNIX_EPOCH,
+        id,
+    )
+}
+
+/// The same, for the list.
+fn needs(graph: &Graph, asked: &[Writer]) -> Vec<(TaskId, Need)> {
+    needs_of(
+        graph,
+        asked,
+        &AssignmentLedger::new(),
+        SystemTime::UNIX_EPOCH,
+    )
+}
 
 fn what(text: &str) -> What {
     What::new(text).expect("a short what")

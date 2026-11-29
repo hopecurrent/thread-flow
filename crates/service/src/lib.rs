@@ -15,6 +15,7 @@
 )]
 #![deny(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
+pub mod assignments;
 pub mod calls;
 pub mod cards;
 pub mod characters;

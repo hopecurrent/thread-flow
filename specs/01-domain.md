@@ -101,7 +101,7 @@ command-line program, builds the graph once in each run. A component that keeps 
 builds the graph again for each answer and each check.
 
 **`TASK-entry`.** thread-flow MUST make every change to the tasks as one entry. An entry MUST
-hold its writer, its time in UTC, and exactly one change, of one of these sixteen kinds.
+hold its writer, its time in UTC, and exactly one change, of one of these kinds.
 
 | the change | what it holds | what it does |
 |---|---|---|
@@ -122,6 +122,17 @@ hold its writer, its time in UTC, and exactly one change, of one of these sixtee
 | drop | a task | the task's doer leaves it (`TASK-drop`) |
 | retitle | a task, and a text | puts the text in place of a draft's title (`TASK-retitle`) |
 | scripts | a task, and a list of scripts | puts the list in place of the task's scripts (`TASK-scripts`) |
+| assign | a card, a doer, a role, and a rule | offers the card to the doer (`ASG-one`) |
+| claim | a card, and the step it takes | moves an offered assignment to claimed, or a claimed one to running (`ASG-claim`) |
+| wait | a card, what it waits on, a deadline, and a next check | puts the card in its one wait (`ASG-wait`) |
+| wake | a card, and where it goes | takes a waiting card to running, finished, or failed (`ASG-wake`) |
+| finish | a card | ends its assignment with the work |
+| fail | a card | ends its assignment without the work |
+| release | a card | its doer gives the assignment back |
+
+The last seven change an assignment, not a task; [`specs/03-service.md`](03-service.md) says what
+`ASG-one`, `ASG-claim`, `ASG-wait`, and `ASG-wake` require of them. They change no task and no
+link, so `TASK-replay` applies them to the graph and changes nothing in it.
 
 **`TASK-holds`.** thread-flow MUST keep these fifteen things for every task, with its links,
 and nothing else. When an add makes the task, thread-flow MUST give each of the fifteen the
@@ -191,7 +202,8 @@ reasons that holds.
 5. `TASK-hand-over` does not allow the hand-over.
 6. The change is a retitle, and `TASK-retitle` does not allow it.
 
-Every other change MUST apply.
+Every other change MUST apply. An assignment change always applies to the graph and changes
+nothing in it; `ASG-derived` says when the assignment ledger refuses one.
 
 ### 2.2 A task
 

@@ -685,6 +685,8 @@ pub enum Owed {
     YesToTerms,
     /// The character proposed an action and waits for a yes or a no.
     YesToAction,
+    /// The card waits on a person, or past its deadline (`ASG-wait`).
+    Wait,
 }
 
 /// Whether a card's work can start (`TASK-ready`).
@@ -782,6 +784,8 @@ pub enum AttentionKind {
     YesToTerms,
     /// The person does the work.
     DoTheWork,
+    /// The card waits in a way the person should hear about.
+    Wait,
 }
 
 /// One thing that wants the person: which card asked, what it asks, and what
@@ -873,6 +877,37 @@ pub struct StatusRow {
     pub status: Status,
     /// Who does it.
     pub doer: Who,
+    /// The wait the card is in, when it is waiting (`ASG-wait`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub wait: Option<WaitView>,
+}
+
+/// Which of the three cases a wait is, for a screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum WaitName {
+    /// A run, a build, or a script the dispatcher polls.
+    Work,
+    /// A person: a reviewer, the owner, or someone outside.
+    Person,
+    /// The world, with a deadline only.
+    World,
+}
+
+/// One wait as the status screen shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WaitView {
+    /// Which of the three cases it is.
+    pub on: WaitName,
+    /// Who or what it waits on, so the screen says what.
+    pub what: String,
+    /// When the wait began, RFC 3339 in UTC.
+    pub since: String,
+    /// When the wait is due, RFC 3339 in UTC, when it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub deadline: Option<String>,
 }
 
 /// Every card: the ones still open first, what needs the person first, then

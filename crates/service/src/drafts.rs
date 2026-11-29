@@ -83,19 +83,6 @@ pub struct SentRef {
     pub replied: Option<String>,
 }
 
-impl Notes {
-    /// The sends no reply answers yet.
-    pub fn waiting(&self) -> impl Iterator<Item = &SentRef> {
-        self.sent.iter().filter(|one| one.replied.is_none())
-    }
-
-    /// Whether the card waits on an external reply.
-    #[must_use]
-    pub fn waits(&self) -> bool {
-        self.waiting().next().is_some()
-    }
-}
-
 /// The title of a card made from the person's words: the first line that
 /// holds anything, trimmed, cut to the text limit. Empty when the words
 /// hold nothing.

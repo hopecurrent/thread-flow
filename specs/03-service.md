@@ -44,6 +44,9 @@ own words follow.
 | port | the trait the core defines for something outside itself |
 | event | something that happened, which the wrapper hands the core |
 | settings operation | one provider, character, or role change asked from the Settings screen |
+| assignment | a card's durable link to the doer that owns it, with its role, state, rule, and one wait |
+| wait | the assignment's record that the work is not running: what it waits on, since when, and a deadline or a next check |
+| claim | the ledger's permission to take an offered card, or to start a claimed one |
 
 ## 2. Requirements
 
@@ -144,6 +147,42 @@ today's, this week's, and this month's cost for each key, and this month's for e
 
 **`CORE-state`.** What must outlast a restart MUST live in the store. What lives only while the
 wrapper runs, such as a run's grants, MUST stay in memory.
+
+### 2.4 The assignment and its wait
+
+**`ASG-one`.** A card MUST have at most one assignment in `claimed`, `running`, or `waiting`. An
+assignment MUST stand in exactly one of `offered`, `claimed`, `running`, `waiting`, `finished`,
+`failed`, or `released`. An offer to a card whose assignment is live MUST be refused, and a
+refused offer MUST change nothing. An offer to a card whose assignment has ended MUST make a new
+`offered` assignment for that card.
+
+**`ASG-wait`.** A wait MUST be entered only from `running`, and MUST name a `WaitOn` and a
+deadline or a next check. A `WaitOn` MUST be exactly one of three cases: `Work`, which names a
+run, build, or script to poll; `Person`, which names a reviewer, the owner, or someone outside;
+and `World`, which names what it waits on and has a deadline only. The name a wait carries MUST
+hold 1 to 200 bytes of UTF-8 with no control character. A next check MUST be longer than zero. A
+`World` wait MUST have a deadline and MUST NOT have a next check. The core MUST refuse a wait
+that breaks any of these, and change nothing.
+
+**`ASG-wake`.** Waking MUST be the only way out of `waiting`, and it MUST go to `running`,
+`finished`, or `failed`. `Finish`, `Fail`, and `Release` MUST be refused while an assignment is
+`waiting`. A waking from any state but `waiting` MUST be refused.
+
+**`ASG-claim`.** A claim MUST move an `offered` assignment to `claimed`, or a `claimed`
+assignment to `running`. A claim to `claimed` MUST be refused for a card that is not `offered`,
+and a claim to `running` MUST be refused for a card that is not `claimed`, so a second claim on a
+card that runs or waits MUST be refused. A claimed assignment whose process stopped MUST be
+recoverable by a new claim to `running`, which MUST keep the same doer and MUST NOT make a second
+owner.
+
+**`ASG-wait-done`.** A run that ends on a wait MUST NOT report the card done. The card MUST stay
+as it stood, and the view that shows it MUST say it waits. This generalises the mail channel's
+`MAIL-wait` to every wait.
+
+**`ASG-derived`.** The assignment ledger MUST come from the entries alone. The core MUST NOT keep
+an assignment or a wait in a table of its own, and a restart MUST give the same assignment and the
+same wait for the same entries. Replay MUST stop at the first assignment entry that breaks an
+`ASG-` requirement and MUST treat the store as broken.
 
 **`CORE-contract`.** From thread-flow's first release, whoever changes the core MUST keep every
 intent, view, port, and guarantee that this doc gives. Before that release, whoever changes one

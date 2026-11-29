@@ -5,6 +5,7 @@
 //! sessions and the audit file (the spec's principle 3), and it runs the
 //! outer loop: which card's character starts when.
 
+use crate::assignments;
 use crate::cards::{self, Board, Session};
 use crate::context;
 use crate::drafts::SentRef;
@@ -21,7 +22,8 @@ use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
+use thread_flow_domain::assignment::{AssignmentState, WaitOn, WakeTo};
 use thread_flow_domain::commitment::{Move, Party, State, What};
 use thread_flow_domain::derived::{by_priority, ready};
 use thread_flow_domain::entry::{Change, Writer};
@@ -1417,7 +1419,11 @@ impl Core {
         self.resume_asks(&board);
         Ok(match view {
             ViewRef::Home | ViewRef::List => {
-                let mut list = cards::list(&board, &|id| self.run_state(&board, id));
+                let mut list = cards::list(
+                    &board,
+                    &|id| self.run_state(&board, id),
+                    self.board_now(&board),
+                );
                 list.attention = self.attention(&board);
                 View::List(list)
             }
@@ -1439,7 +1445,7 @@ impl Core {
                     explaining: self
                         .card(*number)
                         .is_some_and(|state| state.explaining.is_some()),
-                    waiting: self.card(*number).is_some_and(|state| state.notes.waits()),
+                    waiting: board.assignments.wait(id).is_some(),
                     draft: board
                         .graph
                         .task(id)
@@ -1458,7 +1464,7 @@ impl Core {
                             )
                         }),
                 };
-                let mut card = cards::card(&board, *number, session)?;
+                let mut card = cards::card(&board, *number, session, self.board_now(&board))?;
                 card.attention = self.attention(&board);
                 View::Card(Box::new(card))
             }
@@ -1542,7 +1548,13 @@ impl Core {
             let Some(thread) = state.notes.thread.clone() else {
                 continue;
             };
-            let waiting: Vec<SentRef> = state.notes.waiting().cloned().collect();
+            let waiting: Vec<SentRef> = state
+                .notes
+                .sent
+                .iter()
+                .filter(|sent| sent.replied.is_none())
+                .cloned()
+                .collect();
             if waiting.is_empty() {
                 continue;
             }
@@ -1569,6 +1581,20 @@ impl Core {
                     send.replied = Some(message.id.clone());
                 }
                 self.write_notes(card);
+                // The reply wakes the card's one wait (`ASG-wake`), so the wait
+                // and the reply are one mechanism, not two.
+                if board.assignments.wait(id).is_some() {
+                    let writer = assignments::writer_for(board, id);
+                    let now = self.clock.now();
+                    assignments::wake(
+                        self.store.as_mut(),
+                        board,
+                        writer,
+                        now,
+                        id,
+                        WakeTo::Running,
+                    )?;
+                }
                 if self.run(card).is_none() {
                     let said = format!(
                         "A reply arrived in the thread:\n\nFrom: {}\nSubject: {}\n\n{}",
@@ -1678,7 +1704,18 @@ impl Core {
                     .find(|fault| fault.card == Some(card) && fault.part == Part::Run)
                     .map(|fault| fault.text.clone())
             },
+            self.board_now(board),
         )
+    }
+
+    /// The time a board is read at. A board with no wait needs no clock, so
+    /// the scenarios that read one keep the calls they had.
+    fn board_now(&self, board: &cards::Board) -> SystemTime {
+        if board.assignments.has_wait() {
+            self.clock.now()
+        } else {
+            SystemTime::UNIX_EPOCH
+        }
     }
 
     /// Whether the card's last run failed: its session ends in a fault or
@@ -1757,11 +1794,8 @@ impl Core {
             return false;
         }
         // A card that sent a message waits on its reply, and the reply starts
-        // the run (`specs/07-channels.md`, `MAIL-wait`).
-        if self
-            .card(id.number())
-            .is_some_and(|state| state.notes.waits())
-        {
+        // the run (`specs/07-channels.md`, `MAIL-wait`, `ASG-wait`).
+        if board.assignments.wait(id).is_some() {
             return false;
         }
         Self::is_a_characters_card(board, id)
@@ -2490,8 +2524,9 @@ impl Core {
         if matches!(ending, Ending::Done { .. }) {
             // A card that sent a message and waits for its answer is not
             // done: the character finished its turn, and the reply comes
-            // later. The card stays as it stood, and the view says it waits.
-            if self.card(card).is_some_and(|state| state.notes.waits()) {
+            // later. The card stays as it stood, and the view says it waits
+            // (`ASG-wait-done`).
+            if board.assignments.wait(id).is_some() {
                 return Ok(());
             }
         }
@@ -2512,7 +2547,13 @@ impl Core {
                 mv: Move::Release,
             },
         };
-        match cards::write(self.store.as_mut(), &mut board.graph, writer, now, change) {
+        let wrote = match cards::write(
+            self.store.as_mut(),
+            &mut board.graph,
+            writer.clone(),
+            now,
+            change,
+        ) {
             // The task moved on while the character worked, as when the person
             // withdrew it: the run's end changes nothing, and says so.
             Err(Failed {
@@ -2527,7 +2568,45 @@ impl Core {
                 Ok(())
             }
             other => other,
+        };
+        if wrote.is_ok() {
+            let finished = matches!(ending, Ending::Done { .. });
+            let unanswered = self.card(card).and_then(|state| {
+                state
+                    .notes
+                    .sent
+                    .iter()
+                    .find(|sent| sent.replied.is_none())
+                    .cloned()
+            });
+            let running = board
+                .assignments
+                .assignment(id)
+                .map(|assignment| assignment.state())
+                == Some(AssignmentState::Running);
+            if let (true, true, Some(sent)) = (finished, running, unanswered) {
+                // A send no reply answers keeps the card waiting, though this
+                // run woke it to go on (`MAIL-wait`).
+                let who = cut(
+                    &format!("{}/{}", sent.account, sent.thread),
+                    thread_flow_domain::assignment::NAME_BYTES,
+                )
+                .to_owned();
+                assignments::wait(
+                    self.store.as_mut(),
+                    &mut board,
+                    writer,
+                    now,
+                    id,
+                    WaitOn::Person { who },
+                    None,
+                    Some(assignments::REPLY_CHECK),
+                )?;
+            } else {
+                assignments::end(self.store.as_mut(), &mut board, writer, now, id, finished)?;
+            }
         }
+        wrote
     }
 
     /// Answers one question from a live run. `None` when the answer waits
@@ -2699,7 +2778,45 @@ impl Core {
                     replied: None,
                 });
                 self.write_notes(card);
-                Outcome::Done
+                // The send enters the card's one wait, on the people who may
+                // answer (`MAIL-wait`, `ASG-wait`).
+                let mut board = match cards::load(self.store.as_ref()) {
+                    Ok(board) => board,
+                    Err(failed) => return refused(HostError::Device, &failed.text),
+                };
+                let id = TaskId::numbered(card);
+                let writer = assignments::writer_for(&board, id);
+                let who =
+                    cut(&to.join(", "), thread_flow_domain::assignment::NAME_BYTES).to_owned();
+                // A second send while the card waits keeps the wait it has; the
+                // match of a reply reads every send, not only this one.
+                let waited = if board.assignments.wait(id).is_some() {
+                    Ok(())
+                } else {
+                    assignments::ensure_running(
+                        self.store.as_mut(),
+                        &mut board,
+                        writer.clone(),
+                        now,
+                        id,
+                    )
+                    .and_then(|()| {
+                        assignments::wait(
+                            self.store.as_mut(),
+                            &mut board,
+                            writer,
+                            now,
+                            id,
+                            WaitOn::Person { who },
+                            None,
+                            Some(assignments::REPLY_CHECK),
+                        )
+                    })
+                };
+                match waited {
+                    Ok(()) => Outcome::Done,
+                    Err(failed) => refused(HostError::Device, &failed.text),
+                }
             }
             Err(err) => refused(HostError::Device, &err),
         }

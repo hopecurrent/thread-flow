@@ -19,7 +19,8 @@
       "yes-to-action": "asks before it acts",
       "yes-to-work": "reported done",
       "yes-to-terms": "offered other terms",
-      "do-the-work": "yours to do"
+      "do-the-work": "yours to do",
+      "wait": "waits on someone"
     },
     "more": {
       "one": "{n} more",
@@ -52,7 +53,8 @@
     "answer": "Yours to answer or to do",
     "yes-to-work": "Reported done, needs your yes",
     "yes-to-terms": "Other terms offered, needs your yes",
-    "yes-to-action": "The character asks before it acts"
+    "yes-to-action": "The character asks before it acts",
+    "wait": "Waiting on someone or something"
   },
   "run": {
     "idle": "no character is at work on it",
@@ -136,6 +138,11 @@
       "finished": "\u2713",
       "stopped": "\u25a0",
       "withdrawn": "\u2013"
+    },
+    "wait": {
+      "work": "waits on {what}",
+      "person": "waits on {what}",
+      "world": "waits on {what}"
     },
     "faults": "What went wrong",
     "faultCard": "Card {n}",

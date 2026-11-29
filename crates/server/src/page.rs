@@ -403,6 +403,7 @@ fn owes(card: &Card, pending: Option<Decision>) -> String {
         (_, Need::Answer) => "A question for you.".to_string(),
         (_, Need::Accept) => format!("Reported done by {doer}. Accept?"),
         (_, Need::Counter) => format!("{doer} offers other terms. Accept?"),
+        (_, Need::Wait) => "Waiting on someone or something.".to_string(),
     }
 }
 
@@ -615,6 +616,7 @@ fn need_attr(need: Need) -> &'static str {
         Need::Answer => "answer",
         Need::Accept => "accept",
         Need::Counter => "counter",
+        Need::Wait => "wait",
     }
 }
 
@@ -624,6 +626,7 @@ fn need_note(need: Need) -> &'static str {
         Need::Answer => "answer",
         Need::Accept => "accept?",
         Need::Counter => "counter",
+        Need::Wait => "waiting",
     }
 }
 

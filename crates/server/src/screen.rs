@@ -7,7 +7,9 @@
 
 use std::collections::BTreeSet;
 use std::ops::Range;
+use std::time::SystemTime;
 
+use thread_flow_domain::assignment::AssignmentLedger;
 use thread_flow_domain::commitment::State;
 use thread_flow_domain::derived::{by_priority, ready};
 use thread_flow_domain::entry::Writer;
@@ -312,7 +314,12 @@ pub struct Screen {
 ///   needs; when nothing needs the person, nothing.
 #[must_use]
 pub fn screen(graph: &Graph, asked: &[Writer], at: At) -> Screen {
-    let list = needs(graph, asked);
+    let list = needs(
+        graph,
+        asked,
+        &AssignmentLedger::new(),
+        SystemTime::UNIX_EPOCH,
+    );
     let at = place(graph, &list, at);
     let range = pass_range(graph, &list, at);
     let (then, then_more) = cut(then_lines(graph, &list, &range), THEN_MOST);
@@ -502,6 +509,7 @@ fn detail(task: &Task, need: Need) -> Option<String> {
             .commitment()
             .offer()
             .map(|terms| terms.what.as_str().to_owned()),
+        Need::Wait => None,
     }
 }
 
@@ -550,7 +558,13 @@ fn tile(graph: &Graph, asked: &[Writer], id: TaskId) -> Option<Tile> {
             .into_iter()
             .filter(|&p| open(graph, p))
             .count(),
-        need: need(graph, asked, id),
+        need: need(
+            graph,
+            asked,
+            &AssignmentLedger::new(),
+            SystemTime::UNIX_EPOCH,
+            id,
+        ),
     })
 }
 

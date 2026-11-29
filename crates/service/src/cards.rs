@@ -6,6 +6,7 @@
 
 use crate::sessions::rfc3339;
 use std::time::SystemTime;
+use thread_flow_domain::assignment::{AssignmentLedger, WaitKind};
 use thread_flow_domain::commitment::{Move, Party, State, Terms, What};
 use thread_flow_domain::derived::{by_priority, cost, ready, waiting};
 use thread_flow_domain::entry::{Change, Entry, Writer, apply, replay};
@@ -21,7 +22,7 @@ use thread_flow_protocol::{
     CharacterSpend, CostView, DoerChoice, DraftView, ErrorKind, Failed, Fault, HistoryKind,
     HistoryLine, KeySpend, LIMITS, ListView, LogLine, NewView, Owed, Proposal, Readiness,
     Reporting, RunState, ScriptKindName, ScriptView, SpendView, StateName, Status, StatusRow,
-    StatusView, Who, failed,
+    StatusView, WaitName, WaitView, Who, failed,
 };
 
 /// The tasks as they stand, built from every entry the store holds now.
@@ -35,6 +36,9 @@ pub struct Board {
     pub added: Vec<SystemTime>,
     /// Every entry the store holds, in order.
     pub entries: Vec<Entry>,
+    /// Every card's current assignment, built from the entries alone
+    /// (`ASG-derived`).
+    pub assignments: AssignmentLedger,
 }
 
 fn broken(text: &str) -> Failed {
@@ -51,6 +55,8 @@ pub fn load(store: &dyn Store) -> Result<Board, Failed> {
     let entries = store.entries().map_err(|err| broken(&err.to_string()))?;
     let graph =
         replay(&entries).map_err(|(at, _)| broken(&format!("entry {at} does not apply")))?;
+    let assignments = AssignmentLedger::replay(&entries)
+        .map_err(|(at, _)| broken(&format!("entry {at} does not apply")))?;
     let added = entries
         .iter()
         .filter(|e| matches!(e.change, Change::Add { .. } | Change::Draft { .. }))
@@ -61,6 +67,7 @@ pub fn load(store: &dyn Store) -> Result<Board, Failed> {
         asked: asked(&entries),
         added,
         entries,
+        assignments,
     })
 }
 
@@ -111,6 +118,7 @@ fn owed_of(need: Need) -> Owed {
         Need::Answer => Owed::Answer,
         Need::Accept => Owed::YesToWork,
         Need::Counter => Owed::YesToTerms,
+        Need::Wait => Owed::Wait,
     }
 }
 
@@ -187,7 +195,7 @@ pub fn actions(board: &Board, id: TaskId) -> Vec<Action> {
 /// cards are counted and never shown. `run` says what the character is doing on a
 /// card.
 #[must_use]
-pub fn list(board: &Board, run: &dyn Fn(TaskId) -> RunState) -> ListView {
+pub fn list(board: &Board, run: &dyn Fn(TaskId) -> RunState, now: SystemTime) -> ListView {
     let graph = &board.graph;
     let mut order: Vec<(TaskId, Option<Owed>)> = Vec::new();
     let live: Vec<TaskId> = graph
@@ -200,7 +208,7 @@ pub fn list(board: &Board, run: &dyn Fn(TaskId) -> RunState) -> ListView {
             order.push((id, Some(Owed::YesToAction)));
         }
     }
-    let rest = needs(graph, &board.asked)
+    let rest = needs(graph, &board.asked, &board.assignments, now)
         .into_iter()
         .map(|(id, need)| (id, Some(owed_of(need))))
         .chain(
@@ -276,6 +284,7 @@ pub fn attention(
     asks: &dyn Fn(u64) -> Vec<Proposal>,
     asked: &dyn Fn(u64) -> Option<String>,
     failed: &dyn Fn(u64) -> Option<String>,
+    now: SystemTime,
 ) -> AttentionView {
     let graph = &board.graph;
     let mut rows: Vec<AttentionRow> = Vec::new();
@@ -339,13 +348,14 @@ pub fn attention(
             }
             continue;
         }
-        let Some(need) = need(graph, &board.asked, id) else {
+        let Some(need) = need(graph, &board.asked, &board.assignments, now, id) else {
             continue;
         };
         let kind = match need {
             Need::Accept => AttentionKind::YesToWork,
             Need::Counter => AttentionKind::YesToTerms,
             Need::Answer => AttentionKind::DoTheWork,
+            Need::Wait => AttentionKind::Wait,
         };
         rows.push(AttentionRow {
             kind,
@@ -412,6 +422,9 @@ fn is_doer_event(kind: &HistoryKind) -> bool {
 /// `None`.
 fn kind_of(change: &Change, state: Option<State>) -> Option<(Vec<u64>, HistoryKind)> {
     let one = |task: &TaskId, kind| Some((vec![task.number()], kind));
+    if change.is_assignment() {
+        return None;
+    }
     match change {
         Change::Add { .. } => Some((Vec::new(), HistoryKind::Added)),
         // A finding is the core's own record about the card; the card's log
@@ -480,6 +493,9 @@ fn kind_of(change: &Change, state: Option<State>) -> Option<(Vec<u64>, HistoryKi
         // The practice and routine version a card records is metadata about
         // the card, not a change the person reads in its history.
         Change::Practice { .. } => None,
+        // An assignment change is the assignment ledger's, and the early return
+        // above already took it.
+        _ => None,
     }
 }
 
@@ -546,7 +562,12 @@ pub fn history(entries: &[Entry], number: u64, most: usize) -> (Vec<HistoryLine>
 /// # Errors
 ///
 /// [`ErrorKind::NoSuchCard`] when the graph has no such task.
-pub fn card(board: &Board, number: u64, session: Session) -> Result<CardView, Failed> {
+pub fn card(
+    board: &Board,
+    number: u64,
+    session: Session,
+    now: SystemTime,
+) -> Result<CardView, Failed> {
     let graph = &board.graph;
     let id = TaskId::numbered(number);
     let task = graph
@@ -560,7 +581,7 @@ pub fn card(board: &Board, number: u64, session: Session) -> Result<CardView, Fa
         over = graph.larger(larger);
     }
     let owed = if session.proposals.is_empty() {
-        needs(graph, &board.asked)
+        needs(graph, &board.asked, &board.assignments, now)
             .into_iter()
             .find(|&(t, _)| t == id)
             .map(|(_, need)| owed_of(need))
@@ -1083,11 +1104,26 @@ pub fn latest_scripts(board: &Board, number: u64) -> Option<Scripts> {
 
 /// Where a card stands, in one word. `run` says what the character is doing on
 /// it; `failed` whether its last run ended in a failure.
+fn status_wait(board: &Board, id: TaskId) -> Option<WaitView> {
+    let wait = board.assignments.wait(id)?;
+    Some(WaitView {
+        on: match wait.on().kind() {
+            WaitKind::Work => WaitName::Work,
+            WaitKind::Person => WaitName::Person,
+            WaitKind::World => WaitName::World,
+        },
+        what: wait.on().name().to_owned(),
+        since: rfc3339(wait.since()),
+        deadline: wait.deadline().map(rfc3339),
+    })
+}
+
 fn status_of(
     board: &Board,
     id: TaskId,
     run: &dyn Fn(TaskId) -> RunState,
     failed: &dyn Fn(TaskId) -> bool,
+    now: SystemTime,
 ) -> Option<Status> {
     let graph = &board.graph;
     let task = graph.task(id)?;
@@ -1104,7 +1140,9 @@ fn status_of(
             RunState::Queued => Status::Queued,
             RunState::NoModel | RunState::HostDown => Status::Stalled,
             RunState::Idle => {
-                let owed = needs(graph, &board.asked).iter().any(|&(at, _)| at == id)
+                let owed = needs(graph, &board.asked, &board.assignments, now)
+                    .iter()
+                    .any(|&(at, _)| at == id)
                     || is_own_report(board, id);
                 let own_work = task.doer() == &Doer::Person && ready(graph, id);
                 if owed || own_work {
@@ -1150,8 +1188,9 @@ pub fn status(
             Some(StatusRow {
                 number: id.number(),
                 what: task.what().as_str().to_owned(),
-                status: status_of(board, id, run, failed)?,
+                status: status_of(board, id, run, failed, now)?,
                 doer: who_does(task.doer()),
+                wait: status_wait(board, id),
             })
         })
         .collect();
