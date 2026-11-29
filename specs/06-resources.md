@@ -12,8 +12,8 @@ marked *Informative* is informative too, and so is every example.
 ## Summary
 
 A resource is one provider profile, one character, one mailbox account, one folder, or one knowledge
-base the person owns or may use. Resources live in the store, not in a compiled-in setting. A built-in provider profile and a
-built-in character template ship with the program and are not resource rows. A clone and a mailbox
+base the person owns or may use. Resources live in persistence, not in a compiled-in setting. A built-in provider profile and a
+built-in character template ship with the server and are not resource rows. A clone and a mailbox
 account are the person's resources.
 
 A character owns its model, prompt, capabilities, tools, and permissions. The cast is the set of
@@ -22,7 +22,7 @@ deal the board.
 A run uses its character's model and rules, never one global model.
 
 The Settings screen lists providers, characters, templates, roles, and mailboxes, and sends
-settings operations through the core's door.
+settings operations through the service's door.
 
 ## 1. Words
 
@@ -48,7 +48,7 @@ define keeps its meaning here. This spec's own words follow.
 
 ### 2.1 The resource registry
 
-**`RES-store`.** The store MUST keep resources in a table of its shape 6, with columns `kind`,
+**`RES-store`.** Persistence MUST keep resources in a table of its shape 6, with columns `kind`,
 `id`, `name`, `source`, `body`, `created_at`, and `updated_at`. A resource's kind MUST be
 `provider`, `character`, `mailbox`, `folder`, or `knowledge`. The pair `kind` and `id` MUST be the
 key. The pair `kind` and `name` MUST be unique. The newest shape step MUST index resources by
@@ -60,26 +60,26 @@ MUST start with a letter, and MUST NOT end with `-`.
 **`RES-name`.** A resource name MUST be 1 to 100 bytes of UTF-8, MUST NOT be empty after trimming,
 and MUST hold no control character.
 
-**`RES-body`.** A resource body MUST be 1 to 16,384 bytes of UTF-8 JSON. The store MUST keep it
-opaque and MUST refuse a body that is empty or over the largest size. The core MUST validate the
+**`RES-body`.** A resource body MUST be 1 to 16,384 bytes of UTF-8 JSON. Persistence MUST keep it
+opaque and MUST refuse a body that is empty or over the largest size. The service MUST validate the
 JSON for its kind before it writes it.
 
 **`RES-source`.** A resource's source MUST be `builtin` or `user`. A built-in provider profile or
 character template MUST NOT be a resource row. A user clone MUST be a resource row with source
 `user`.
 
-**`RES-list`.** The store MUST list every resource of one kind, in the order of its name, and
+**`RES-list`.** Persistence MUST list every resource of one kind, in the order of its name, and
 MUST NOT list a resource of another kind.
 
 **`RES-write`.** A write MUST replace the body of an existing resource of the same kind and id and
 MUST keep its `created_at`. A write of a new resource MUST set both times to the current time. A
 refused write MUST change nothing.
 
-**`RES-remove`.** The core MUST remove a user resource by kind and id. The core MUST refuse to
-remove a provider profile while any character names it. The core MUST leave a built-in profile or
+**`RES-remove`.** The service MUST remove a user resource by kind and id. The service MUST refuse to
+remove a provider profile while any character names it. The service MUST leave a built-in profile or
 template untouched, since it has no row. A removed mailbox account MUST NOT be read again.
 
-**`RES-migration`.** A store older than shape 6 MUST come forward to shape 6 after a copy, keeping
+**`RES-migration`.** Persistence older than shape 6 MUST come forward to shape 6 after a copy, keeping
 every entry, setting, and resource it held. The migration MUST add the resources table at shape 5
 and index resources by kind at shape 6, and MUST NOT rewrite an older migration step.
 
@@ -97,12 +97,12 @@ and index resources by kind at shape 6, and MUST NOT rewrite an older migration 
 - quirks: streams, temperature, JSON schema, and serving preferences
 - the result of its last test, or none
 
-**`PROV-validate`.** The core MUST refuse a provider profile whose id is not a resource id, whose
+**`PROV-validate`.** The service MUST refuse a provider profile whose id is not a resource id, whose
 label is empty, whose base URL is not `http://` or `https://`, whose key variable is not uppercase
 ASCII letters, digits, and `_`, whose model list has more than 32 entries, or whose model entry is
 empty. It MUST treat a missing ZDR preference as `true`.
 
-**`PROV-builtin`.** The program MUST ship at least these built-in profiles: `openrouter`, `ollama`,
+**`PROV-builtin`.** The server MUST ship at least these built-in profiles: `openrouter`, `ollama`,
 and `llamacpp`. A built-in profile MUST be read-only. A person MUST be able to add a user profile
 that copies any built-in profile.
 
@@ -121,7 +121,7 @@ the next list and the next call.
 capabilities, a tool kit, and default permissions. It MUST NOT name a provider profile or a model.
 A template MUST be validated when it loads.
 
-**`CHAR-builtin`.** The program MUST ship three templates, `assistant`, `auditor`, and `coder`, at
+**`CHAR-builtin`.** The server MUST ship three templates, `assistant`, `auditor`, and `coder`, at
 version 1. `assistant` MUST carry the general tools. `auditor` MUST read a folder and propose cards
 for the person, and MUST NOT change a file (`AUD-template`). `coder` MUST add the code capability
 and the same tools.
@@ -140,7 +140,7 @@ MUST be editable without changing its template.
 tools, permissions, provider, model, and enabled state. A built-in template MUST NOT be edited.
 Changing a character MUST NOT change another character or a template.
 
-**`CHAR-remove`.** The core MUST remove a user character. A role that named it MUST fall back to
+**`CHAR-remove`.** The service MUST remove a user character. A role that named it MUST fall back to
 the default character. If no default character remains, the role MUST name nobody.
 
 **`CHAR-run`.** A character's run MUST use the model, system prompt, tool kit, and permissions of
@@ -149,7 +149,7 @@ view that names the character, and MUST NOT fall back to another character.
 
 ### 2.4 The cast and its roles
 
-**`CAST-roles`.** The core MUST know four roles: card maker, doer, explainer, and dealer.
+**`CAST-roles`.** The service MUST know four roles: card maker, doer, explainer, and dealer.
 
 **`CAST-default`.** The first seeded character MUST fill every role until the person assigns
 another. The default character MUST be the first enabled character in name order.
@@ -157,7 +157,7 @@ another. The default character MUST be the first enabled character in name order
 **`CAST-assign`.** A person MUST be able to assign an enabled character to a role. An assignment to
 a missing or disabled character MUST be refused and MUST change nothing.
 
-**`CAST-doer`.** A doer run MUST use the character its task names. The core MUST NOT choose a
+**`CAST-doer`.** A doer run MUST use the character its task names. The service MUST NOT choose a
 different character because the named one is busy, missing, or disabled.
 
 **`DSP-invariants`.** Dispatch MUST fill only a card whose doer is `Nobody`, and only while its
@@ -169,7 +169,7 @@ assignment's doer MUST agree, and a disagreement MUST void the dispatch. A dispa
 reason MUST be a refused write.
 
 **`DSP-strategy`.** Dispatch MUST choose through a strategy that is data or a small trait on the
-dispatcher, never a branch through the core. The built-in presets MUST be `capability-first`,
+dispatcher, never a branch through the service. The built-in presets MUST be `capability-first`,
 `cheapest`, `fastest`, and `balanced`. `capability-first` MUST rank by capability and
 availability only. `balanced` MUST weigh money, time, and social standing with the person's
 settings, and a missing weight MUST be a refusal, not a default of zero. A strategy that cannot
@@ -181,7 +181,7 @@ not decide an equal-cost choice.
 no control character, and the assignment's `rule` MUST hold it. The roster view MUST show the
 reason, not only the choice.
 
-**`DSP-roster`.** The core MUST send a `Roster` view that holds every doer the cast knows, what
+**`DSP-roster`.** The service MUST send a `Roster` view that holds every doer the cast knows, what
 each can do, the cards each runs now, every card with an assignment and its reason, the last
 choice and its reason, and every blocked card once.
 
@@ -191,11 +191,11 @@ named, so the person can read what cannot be funneled away automatically.
 
 ### 2.5 The Settings screen
 
-**`SET-view`.** The core MUST send a `Settings` view that holds every built-in and user provider
+**`SET-view`.** The service MUST send a `Settings` view that holds every built-in and user provider
 profile, every character template and user character, every role assignment, and every mailbox
 account. The view MUST be the whole snapshot, as every view is.
 
-**`SET-intent`.** The core MUST take one `Settings` intent whose operation is one of:
+**`SET-intent`.** The service MUST take one `Settings` intent whose operation is one of:
 
 - add, edit, remove, or test a provider profile
 - clone, edit, or remove a character
@@ -212,7 +212,7 @@ profile with a model, the first start MUST create one user character from the `a
 template. Its name MUST come from `--character`, default `character`, and its provider and model
 MUST come from `--model`.
 
-**`BOOT-once`.** The seed MUST run once. A store that recorded the seed MUST NOT seed again, even
+**`BOOT-once`.** The seed MUST run once. Persistence that recorded the seed MUST NOT seed again, even
 when the person later removes every character.
 
 **`BOOT-none`.** When no model is named, the first start MUST seed no character, and a workspace
@@ -226,8 +226,8 @@ character. The model table MUST keep the calls that are not runs.
 
 ### 2.8 Folders
 
-**`FOLD-kind`.** `folder` MUST be a resource kind. It MUST be the word the store keeps for it. The
-program MUST NOT invent a separate `repository` kind: a git repository is a folder, and a goal over
+**`FOLD-kind`.** `folder` MUST be a resource kind. It MUST be the word persistence keeps for it. The
+server MUST NOT invent a separate `repository` kind: a git repository is a folder, and a goal over
 three repositories is a goal over three folders.
 
 **`FOLD-body`.** A folder's body MUST hold its id, its name, its own location, an optional remote
@@ -242,7 +242,7 @@ none, and it MUST be read from the folder the card belongs to.
 
 **`FOLD-policy`.** A folder's merge policy MUST be read by one rule, named `MERGE-once`, and that rule MUST require the person's accept unless a recorded rule id says the gate alone may merge. The `gate` policy MUST NOT merge without that recorded rule.
 
-**`FOLD-validate`.** The core MUST refuse a folder whose id or name is not a resource id or name,
+**`FOLD-validate`.** The service MUST refuse a folder whose id or name is not a resource id or name,
 whose own location is not a folder that exists, whose remote is set without a default branch,
 whose gate words are not a `build` script's words (`TASK-scripts`), whose place root is not
 writable, or whose place root is inside the folder. A refused folder MUST change nothing.
@@ -263,7 +263,7 @@ git worktree of the folder's own repository. It MUST NOT be a cache or a virtual
   `(folder, branch, sha)` that already landed.
 - `forget` MUST remove the place and keep the branch.
 - `observe` MUST answer what happened outside since a cursor, and the next cursor.
-- `observe_events` MUST answer the same observation as the core's outside events, and MUST leave
+- `observe_events` MUST answer the same observation as the service's outside events, and MUST leave
   a fact that names no event to the adapter. The default MUST map a default-branch fact to
   `Merged` and another branch's fact to `Pushed`.
 
@@ -279,10 +279,10 @@ second folder. A change that spans folders MUST be several cards joined by `part
 accept lands a merge. Committing and pushing happen in the place, not in the folder. A merge MUST
 land only on an accept.
 
-**`FOLD-remove`.** The core MUST refuse to remove a folder while a card names it.
+**`FOLD-remove`.** The service MUST refuse to remove a folder while a card names it.
 
 **`FOLD-gone`.** A folder location that stops existing MUST make every folder call fail with a
-named reason, and MUST NOT make the program panic.
+named reason, and MUST NOT make the server panic.
 
 ## 3. What is not protected
 
@@ -291,11 +291,11 @@ This spec makes no security claim, so it names no attacker.
 - **A key in the environment.** The process can read every key in its environment; the OS key
   store comes later.
 - **A provider test.** A profile that answers `/models` may still refuse or fail every completion.
-- **A built-in template.** The program trusts the templates it ships; a template is not a
+- **A built-in template.** The server trusts the templates it ships; a template is not a
   security boundary.
 - **A role assignment.** A role names a character; it grants no permission the character does not
   already hold.
-- **Two writers at once.** The store's own specification already states this gap.
+- **Two writers at once.** Persistence's own specification already states this gap.
 - **A provider that changes under a run.** A profile edited during a call changes the next call;
   the call in flight keeps the profile it started with.
 
@@ -304,7 +304,7 @@ This spec makes no security claim, so it names no attacker.
 Each test's name or its doc comment holds the id it covers.
 
 **`RES-tests`.** The resource registry's tests MUST cover every id of section 2.1, and the one
-store contract MUST run against the memory store and the SQLite store.
+persistence contract MUST run against the in-memory and SQLite persistence implementations.
 
 **`PROV-tests`.** The provider profile's tests MUST cover `PROV-fields`, `PROV-validate`,
 `PROV-builtin`, `PROV-test`, and `PROV-live`. A test that reads a host MUST use a recording or a
