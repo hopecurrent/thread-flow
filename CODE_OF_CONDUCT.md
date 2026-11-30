@@ -18,7 +18,7 @@ Everyone who takes part in this project, in code, issues, reviews or chat, agree
 
 ## Enforcement
 
-Pushes to this repository pass through the git worker, which rejects commit
+Pushes to this repository pass through the org's git worker, which rejects commit
 messages and file contents that contain banned language. Beyond that, the
 maintainers may edit, remove or reject contributions, comments and commits
 that break this code, and may block repeat offenders.

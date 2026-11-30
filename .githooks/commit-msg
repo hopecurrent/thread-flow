@@ -6,7 +6,7 @@ sh "$(dirname "$0")/staged-checks.sh" || exit 1
 # SPDX-License-Identifier: LicenseRef-Proprietary
 # The git server refuses a commit whose subject does not match its
 # commitMessage.subjectPattern (the spec, WORKING.md, section 7; the
-# the git worker repo), or one under 10 or over 1024 characters:
+# git worker repo), or one under 10 or over 1024 characters:
 #   ^(feat|fix|docs|chore|refactor|test|ci|build|perf|style)
 #   (\([a-z0-9-]+\))?!?: [a-z].+          (one line there)
 # If the server's rule changes, change it here; the copy kept and tested is

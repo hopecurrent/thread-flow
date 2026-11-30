@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-Proprietary
+# A push to the public GitHub org stops when the spec's sanitizer finds a
+# personal name, a machine path, or a secret.
+url="$2"
+case "$url" in
+  *github.com[:/]hopecurrent/*) ;;
+  *) exit 0 ;;
+esac
+spec="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)/../spec"
+tool="$spec/tools/sanitize.py"
+if [ ! -f "$tool" ]; then
+  echo "pre-push: the spec is not beside this repo; the sanitizer did not run" >&2
+  exit 1
+fi
+status=0
+while read -r local_ref local_sha _; do
+  [ "$local_sha" = "0000000000000000000000000000000000000000" ] && continue
+  if ! python3 "$tool" --root . --tree --history "$local_sha"; then
+    echo "pre-push: $local_ref has material that must not be published" >&2
+    status=1
+  fi
+done
+exit "$status"

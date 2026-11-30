@@ -6,3 +6,4 @@ target/
 mutants.out/
 # What a coverage run leaves where a test started the built program.
 *.profraw
+.sanitize*
