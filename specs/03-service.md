@@ -47,6 +47,8 @@ own words follow.
 | assignment | a card's durable link to the doer that owns it, with its role, state, rule, and one wait |
 | wait | the assignment's record that the work is not running: what it waits on, since when, and a deadline or a next check |
 | claim | the ledger's permission to take an offered card, or to start a claimed one |
+| notice | one message the service sends the wrapper when an entry enters the attention set, or leaves it: the card, the rule, the entry's version, and what can be said about why |
+| cause | what a notice may carry about why an entry is in the set: the check that failed, its exit, how many attempts the card has spent, and at most one hypothesis a model wrote |
 
 ## 2. Requirements
 
@@ -382,9 +384,21 @@ whose wait has sat longer than the patience of the folder it belongs to MUST be 
 `ATTN-stuck`; a card in no folder MUST use the default.
 
 **`NOTIFY-transition`.** The service MUST tell the wrapper when the set changes, and MUST NOT wait
-for a timer. For each entry that entered the set it MUST emit a `Notice { card, rule, at }`, where
-`at` is the version of the entry that put it there. When an entry leaves and no entry for that card
-remains, it MUST emit one `Free { card }`.
+for a timer. For each entry that entered the set it MUST emit a `Notice { card, rule, at, cause }`,
+where `at` is the version of the entry that put it there, and `cause` is what `NOTIFY-content` says.
+When an entry leaves and no entry for that card remains, it MUST emit one `Free { card }`.
+
+**`NOTIFY-content`.** A notice MAY carry a `cause`. Where the run that put the card in the set
+recorded a reason, the notice SHOULD carry it. Where the run recorded none, or the rule names no
+run, the notice MUST carry no cause.
+
+The part and the text a cause states MUST come from the fault. No model MUST produce them. A model
+MAY supply one hypothesis, and where it does the notice MUST mark it as a
+hypothesis and MUST NOT state it as a fact. A cause MUST NOT carry a card's body and MUST NOT carry
+a key.
+
+The service MUST read the cause when it raises the notice. It MUST NOT expect the wrapper to fetch
+the cause afterwards, because a wrapper with no view has nothing to fetch it from.
 
 **`NOTIFY-port`.** The service MUST reach the wrapper through the `Notify` port's
 `show(&mut self, notice: &Notice)`. The shell's adapter MUST show an operating-system notification
@@ -392,12 +406,13 @@ grouped by card. The server's adapter MUST write the notice to its own log. The 
 record it.
 
 **`NOTIFY-dedupe`.** A notice's identity MUST be `(card, rule, the entry's version)`. One identity
-MUST be shown once. A restart MUST re-derive the set and emit nothing for an entry that was already
-true before it. A card that flaps within one version MUST NOT make a stream.
+MUST be shown once. A cause MUST NOT be part of the identity: two notices with one identity MUST be
+one notice, whatever each carries. A restart MUST re-derive the set and emit nothing for an entry
+that was already true before it. A card that flaps within one version MUST NOT make a stream.
 
 **`NOTIFY-bounds`.** One wake MUST show at most one notice for one card and at most
 `NOTICES_MOST` notices. A notice MUST carry the card, the rule, and the version, and MUST NOT carry
-a card's body, a model's text, or a key.
+a card's body, or a key.
 
 ## 3. What is not protected
 
@@ -415,6 +430,9 @@ persistence.
   persistence or the files by another path is the wrapper's fault.
 - **Two wrappers at once on one persistence.** The service holds no lock across two wrappers.
 - **A model's words.** The service takes nothing a model says on trust; it checks every action, and a model can still be wrong in what it writes.
+- **What a wrapper does with a cause.** A wrapper MAY ignore a cause, or speak it, or show only its
+  check name. It MAY keep the notice for a lock screen, where the card is not. None of these changes
+  what the service guarantees.
 
 ## 4. Tests
 
@@ -424,6 +442,11 @@ checks.
 
 **`CORE-tests-fakes`.** The service's tests MUST run against the fakes in the crate, with no real
 persistence, clock, network, or model.
+
+**`NOTIFY-tests`.** The notice's tests MUST cover: a notice whose run recorded a reason carries it;
+a notice whose run recorded none carries no cause; a cause never carries a key; two notices with one
+identity and different causes are one notice; a restart re-derives the set and emits nothing; and a
+model's hypothesis reaches the wrapper marked, never as a fact.
 
 **`AUD-tests`.** The auditor's tests MUST cover a proposal without evidence, a pointer to a missing
 path, a pointer at a stale revision, a pointer already on a live card, the bound of 16, a run on an
