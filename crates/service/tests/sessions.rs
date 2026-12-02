@@ -23,11 +23,13 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use thread_flow_ports::host::LINE_BYTES;
-use thread_flow_protocol::{ActionKind, Fault, LIMITS, LineWriter, LogLine, Part, Permission};
+use thread_flow_protocol::{
+    ActionKind, Fault, FaultKind, LIMITS, LineWriter, LogLine, Part, Permission,
+};
 use thread_flow_service::fakes::{FileRequest, MemoryFiles};
 use thread_flow_service::sessions::{
-    AUDIT, Audit, Decided, FAULT_TYPE, FOLDER, NO_REASON, answer_entry, append, audit, entries,
-    exchanges, fault_entry, file, last_failure, log, open_question, question_entry, rfc3339,
+    AUDIT, Audit, Decided, FAULT_TYPE, FOLDER, answer_entry, append, audit, entries, exchanges,
+    fault_entry, file, last_failure, log, open_question, question_entry, rfc3339,
 };
 
 const CARD_3: &str = "/data/sessions/card-3.jsonl";
@@ -518,18 +520,12 @@ fn log_shows_a_failed_model_request_with_its_error() {
 }
 
 #[test]
-fn log_shows_a_failed_request_with_no_reason_as_such() {
+fn log_shows_nothing_for_a_failed_request_with_no_error_message() {
     let entry = message_entry(
         "a",
         json!({ "role": "assistant", "content": [], "stopReason": "error" }),
     );
-    assert_eq!(
-        lines(&[entry]),
-        vec![line(
-            LineWriter::Fault,
-            "the model request failed: no reason given"
-        )]
-    );
+    assert!(lines(&[entry]).is_empty());
 }
 
 // ---------------------------------------------------------------- faults
@@ -538,8 +534,19 @@ fn a_fault(text: &str) -> Fault {
     Fault {
         at: String::from("2026-11-22T10:00:00Z"),
         part: Part::Host,
+        kind: FaultKind::Other,
         card: Some(3),
-        text: text.to_owned(),
+        text: Some(text.to_owned()),
+    }
+}
+
+fn a_fault_no_text() -> Fault {
+    Fault {
+        at: String::from("2026-11-22T10:00:00Z"),
+        part: Part::Host,
+        kind: FaultKind::Other,
+        card: Some(3),
+        text: None,
     }
 }
 
@@ -552,9 +559,20 @@ fn failed_request(id: &str, why: Option<&str>) -> Value {
 }
 
 #[test]
-fn the_fault_entrys_type_and_the_words_for_no_reason_are_as_documented() {
+fn the_fault_entrys_type_is_as_documented() {
     assert_eq!(FAULT_TYPE, "thread-flow-fault");
-    assert_eq!(NO_REASON, "no reason given");
+}
+
+#[test]
+fn no_reason_given_is_gone() {
+    assert!(!sessions_text().contains("no reason given"));
+}
+
+fn sessions_text() -> String {
+    std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sessions.rs"),
+    )
+    .expect("sessions.rs")
 }
 
 #[test]
@@ -569,7 +587,7 @@ fn fault_entry_is_pis_custom_entry_hung_on_the_last_entry() {
         json!({
             "type": "custom",
             "customType": "thread-flow-fault",
-            "data": { "part": "host", "text": "boom" },
+            "data": { "part": "host", "kind": "other", "text": "boom" },
             "id": "f0000003",
             "parentId": "a1",
             "timestamp": "2026-11-22T10:00:00Z",
@@ -607,14 +625,17 @@ fn log_shows_a_fault_entry_as_the_faults_words() {
 }
 
 #[test]
-fn log_shows_a_fault_entry_with_no_words_as_no_reason_given_and_cuts_long_ones() {
+fn log_shows_a_fault_entry_with_no_text_field_as_empty_and_cuts_long_ones() {
     let bare = json!({ "type": "custom", "customType": "thread-flow-fault", "id": "f" });
-    assert_eq!(
-        lines(&[bare]),
-        vec![line(LineWriter::Fault, "no reason given")]
-    );
+    assert_eq!(lines(&[bare]), vec![line(LineWriter::Fault, "")]);
     let long = fault_entry(&[], &a_fault(&"x".repeat(LIMITS.text_bytes + 1)));
     assert_eq!(lines(&[long])[0].text.len(), LIMITS.text_bytes);
+}
+
+#[test]
+fn log_shows_a_fault_entry_with_no_text_as_an_empty_line_with_fault_writer() {
+    let bare = fault_entry(&[], &a_fault_no_text());
+    assert_eq!(lines(&[bare]), vec![line(LineWriter::Fault, "")]);
 }
 
 #[test]
@@ -712,7 +733,7 @@ fn last_failure_is_none_for_an_empty_session_or_one_whose_character_last_did_wel
 }
 
 #[test]
-fn last_failure_is_the_last_requests_error_or_no_reason_given() {
+fn last_failure_is_the_last_requests_error() {
     assert_eq!(
         last_failure(&[
             assistant_entry("hi"),
@@ -720,10 +741,7 @@ fn last_failure_is_the_last_requests_error_or_no_reason_given() {
         ]),
         Some("no network")
     );
-    assert_eq!(
-        last_failure(&[failed_request("a2", None)]),
-        Some("no reason given")
-    );
+    assert_eq!(last_failure(&[failed_request("a2", None)]), None);
 }
 
 #[test]
@@ -758,4 +776,55 @@ fn last_failure_takes_only_an_assistants_error() {
         json!({ "role": "assistant", "content": [], "stopReason": "aborted" }),
     );
     assert_eq!(last_failure(&[aborted]), None);
+}
+
+// ------------------------------------------------------- NOTIFY-content
+
+#[test]
+fn fault_round_trips_with_kind_and_no_text_through_json() {
+    let fault = Fault {
+        at: String::from("2026-11-22T10:00:00Z"),
+        part: Part::Host,
+        kind: FaultKind::Unreachable,
+        card: Some(3),
+        text: None,
+    };
+    let json = serde_json::to_value(&fault).expect("serialize");
+    let back: Fault = serde_json::from_value(json).expect("deserialize");
+    assert_eq!(back.kind, FaultKind::Unreachable);
+    assert_eq!(back.text, None);
+}
+
+#[test]
+fn each_fault_kind_round_trips_through_json() {
+    let kinds = [
+        FaultKind::Unreachable,
+        FaultKind::Errored,
+        FaultKind::Overran,
+        FaultKind::Refused,
+        FaultKind::Corrupt,
+        FaultKind::Lost,
+        FaultKind::Other,
+    ];
+    for kind in kinds {
+        let fault = Fault {
+            at: String::from("2026-11-22T10:00:00Z"),
+            part: Part::Host,
+            kind,
+            card: None,
+            text: Some(String::from("something")),
+        };
+        let json = serde_json::to_value(&fault).expect("serialize");
+        let back: Fault = serde_json::from_value(json).expect("deserialize");
+        assert_eq!(back.kind, kind);
+    }
+}
+
+#[test]
+fn notify_content_last_failure_prefers_fault_entry_over_model_error() {
+    let fault = fault_entry(&[], &a_fault("the host is gone"));
+    let error = failed_request("a1", Some("network error"));
+    // A fault entry is the authority, even when a model error appears after it.
+    let entries = [error, fault];
+    assert_eq!(last_failure(&entries), Some("the host is gone"));
 }

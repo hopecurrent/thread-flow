@@ -1245,6 +1245,29 @@ pub enum Part {
     Run,
 }
 
+/// What a fault says about itself, stated so a voice window can speak one
+/// deterministic sentence from it. A fault whose kind is unknown is [`Other`].
+///
+/// [`Other`]: FaultKind::Other
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum FaultKind {
+    /// The host, store, or source is not answering.
+    Unreachable,
+    /// The host, store, or source returned an error.
+    Errored,
+    /// The run used all its time or budget.
+    Overran,
+    /// The action was not allowed.
+    Refused,
+    /// The data is malformed and cannot be read.
+    Corrupt,
+    /// The run stopped and its state is unknown.
+    Lost,
+    /// Something went wrong, and the text says what.
+    Other,
+}
+
 /// Something that went wrong, as the person is told it. The core discards no
 /// failure: each one becomes a fault, on its card when it has one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1253,11 +1276,14 @@ pub struct Fault {
     pub at: String,
     /// Where it went wrong.
     pub part: Part,
+    /// What went wrong.
+    pub kind: FaultKind,
     /// The card it happened on, when it happened on one.
     #[ts(type = "number | null")]
     pub card: Option<u64>,
-    /// What went wrong, cut to [`Limits::text_bytes`].
-    pub text: String,
+    /// What went wrong, cut to [`Limits::text_bytes`]; none when there is
+    /// nothing to say.
+    pub text: Option<String>,
 }
 
 /// A card named beside another: one it waits on, or one that waits on it.

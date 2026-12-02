@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use thread_flow_protocol::{Fault, Part};
+use thread_flow_protocol::{Fault, FaultKind, Part};
 use thread_flow_server::args::{HELP, Options, VERSION};
 use thread_flow_server::http::{Seen, TOKEN_BYTES_LEAST};
 use thread_flow_server::log::{FileSlot, LOG_FOLDER, Level, Trace};
@@ -95,8 +95,9 @@ fn fault(card: Option<u64>) -> Fault {
     Fault {
         at: String::from("2026-11-22T10:00:00Z"),
         part: Part::Host,
+        kind: FaultKind::Other,
         card,
-        text: String::from("Connection error."),
+        text: Some(String::from("Connection error.")),
     }
 }
 

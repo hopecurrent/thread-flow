@@ -82,9 +82,6 @@ pub fn entries(files: &dyn Files, data: &Path, card: u64) -> io::Result<Vec<Valu
 /// The custom type of the entry the core writes for a fault on a card.
 pub const FAULT_TYPE: &str = "thread-flow-fault";
 
-/// What a failure with no words is called.
-pub const NO_REASON: &str = "no reason given";
-
 /// The id of the entry a new entry hangs on: the last entry of the session's
 /// tree. The header names the session, not an entry of that tree.
 fn parent_of(entries: &[Value]) -> Value {
@@ -118,44 +115,42 @@ fn custom(entries: &[Value], kind: &str, prefix: &str, data: Value, at: &str) ->
 /// is the session's length, so no two faults of a session share one.
 #[must_use]
 pub fn fault_entry(entries: &[Value], fault: &Fault) -> Value {
-    custom(
-        entries,
-        FAULT_TYPE,
-        "f",
-        json!({ "part": fault.part, "text": fault.text }),
-        &fault.at,
-    )
+    let mut map = serde_json::Map::new();
+    map.insert("part".to_owned(), json!(fault.part));
+    map.insert("kind".to_owned(), json!(fault.kind));
+    if let Some(ref text) = fault.text {
+        map.insert("text".to_owned(), Value::from(text.as_str()));
+    }
+    custom(entries, FAULT_TYPE, "f", Value::Object(map), &fault.at)
 }
 
-/// The words of a fault entry; none when the entry is not one.
+/// The words of a fault entry; none when the entry is not one, or when
+/// the fault entry has no text.
 fn fault_text(entry: &Value) -> Option<&str> {
     let is_fault = entry.get("type") == Some(&Value::from("custom"))
         && entry.get("customType") == Some(&Value::from(FAULT_TYPE));
-    is_fault.then(|| {
-        entry
-            .pointer("/data/text")
-            .and_then(Value::as_str)
-            .unwrap_or(NO_REASON)
-    })
+    is_fault
+        .then(|| entry.pointer("/data/text").and_then(Value::as_str))
+        .flatten()
 }
 
 /// The words of a model request that failed; none when the entry is not an
-/// assistant's message that ended in an error.
+/// assistant's message that ended in an error, or when the error has no
+/// message.
 fn request_error(entry: &Value) -> Option<&str> {
     let message = entry.get("message")?;
     let failed = message.get("role").and_then(Value::as_str) == Some("assistant")
         && message.get("stopReason").and_then(Value::as_str) == Some("error");
-    failed.then(|| {
-        message
-            .get("errorMessage")
-            .and_then(Value::as_str)
-            .unwrap_or(NO_REASON)
-    })
+    failed
+        .then(|| message.get("errorMessage").and_then(Value::as_str))
+        .flatten()
 }
 
 /// Why the session's last run failed: the words of a fault at its end, or
-/// of its last model request when that failed. None when the last thing the
-/// character did went well, or the session is empty.
+/// of its last model request when that failed. A fault entry is the
+/// authority; when no fault entry exists, the last model request's
+/// `errorMessage` is the text. None when the last thing the character did
+/// went well, or the session is empty.
 #[must_use]
 pub fn last_failure(entries: &[Value]) -> Option<&str> {
     entries.iter().rev().find_map(|entry| {
@@ -234,18 +229,12 @@ pub fn exchanges(entries: &[Value]) -> (Vec<(&str, &str)>, Option<&str>) {
     for entry in entries {
         match entry.get("customType").and_then(Value::as_str) {
             Some(QUESTION) => {
-                asked = Some(
-                    entry
-                        .pointer("/data/question")
-                        .and_then(Value::as_str)
-                        .unwrap_or(NO_REASON),
-                );
+                asked = entry.pointer("/data/question").and_then(Value::as_str);
             }
             Some(ANSWERED) => {
-                let answer = entry
-                    .pointer("/data/answer")
-                    .and_then(Value::as_str)
-                    .unwrap_or(NO_REASON);
+                let Some(answer) = entry.pointer("/data/answer").and_then(Value::as_str) else {
+                    continue;
+                };
                 if let Some(question) = asked.take() {
                     closed.push((question, answer));
                 }
@@ -358,7 +347,10 @@ pub fn explanation(
 }
 
 fn lines_of(entry: &Value) -> Vec<LogLine> {
-    if let Some(text) = fault_text(entry) {
+    let is_fault = entry.get("type") == Some(&Value::from("custom"))
+        && entry.get("customType") == Some(&Value::from(FAULT_TYPE));
+    if is_fault {
+        let text = fault_text(entry).unwrap_or("");
         return vec![LogLine {
             writer: LineWriter::Fault,
             text: cut(text, LIMITS.text_bytes),

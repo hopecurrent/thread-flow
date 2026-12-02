@@ -48,8 +48,8 @@ use thread_flow_ports::{
 };
 use thread_flow_protocol::{
     Action, ActionKind, AdviceView, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault,
-    HelpView, InboxRow, InboxView, Intent, LIMITS, Part, Permission, RunState, SettingsOp,
-    SettingsView, ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
+    FaultKind, HelpView, InboxRow, InboxView, Intent, LIMITS, Part, Permission, RunState,
+    SettingsOp, SettingsView, ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
 };
 
 /// The largest file a run reads or writes in one step, in bytes: what fits a
@@ -553,6 +553,7 @@ impl Core {
             });
         if let Err(err) = written {
             self.fault(
+                FaultKind::Lost,
                 Part::Session,
                 Some(card),
                 &format!("the card maker's notes could not be written: {err}"),
@@ -738,6 +739,7 @@ impl Core {
             },
         );
         self.fault(
+            FaultKind::Overran,
             Part::Run,
             Some(card),
             "the run lasted longer than a run may and was stopped",
@@ -754,30 +756,30 @@ impl Core {
     /// Keeps one fault for the person: on the status screen, and on its
     /// card's session when it has a card. A fault that cannot reach its
     /// session is a fault of its own.
-    fn fault(&mut self, part: Part, card: Option<u64>, text: &str) {
-        let text = text.trim();
+    fn fault(&mut self, kind: FaultKind, part: Part, card: Option<u64>, text: &str) {
+        let trimmed = text.trim();
+        let text = if trimmed.is_empty() {
+            None
+        } else {
+            Some(cut(trimmed, LIMITS.text_bytes))
+        };
         let fault = Fault {
             at: sessions::rfc3339(self.clock.now()),
             part,
+            kind,
             card,
-            text: cut(
-                if text.is_empty() {
-                    sessions::NO_REASON
-                } else {
-                    text
-                },
-                LIMITS.text_bytes,
-            ),
+            text,
         };
         if let Some(card) = card
             && let Err(err) = self.write_fault(card, &fault)
         {
             self.keep(Fault {
                 part: Part::Session,
-                text: cut(
+                kind: FaultKind::Other,
+                text: Some(cut(
                     &format!("a fault could not be written to the session: {err}"),
                     LIMITS.text_bytes,
-                ),
+                )),
                 ..fault.clone()
             });
         }
@@ -788,7 +790,7 @@ impl Core {
     /// already ends in a failure with the same words.
     fn write_fault(&mut self, card: u64, fault: &Fault) -> io::Result<()> {
         let entries = sessions::entries(self.files.as_ref(), &self.settings.data, card)?;
-        if sessions::last_failure(&entries) == Some(fault.text.as_str()) {
+        if sessions::last_failure(&entries) == fault.text.as_deref() {
             return Ok(());
         }
         let entry = sessions::fault_entry(&entries, fault);
@@ -821,6 +823,7 @@ impl Core {
                 self.host_state = HostState::Down;
                 self.end_every_run();
                 self.fault(
+                    FaultKind::Unreachable,
                     Part::Host,
                     card,
                     &format!("the model host took no record: {err}"),
@@ -1040,6 +1043,7 @@ impl Core {
                 )?;
                 if let Err(err) = self.forge.forget(&folder.id, card) {
                     self.fault(
+                        FaultKind::Other,
                         Part::Source,
                         Some(card),
                         &format!("the place of card {card} could not be removed: {err}"),
@@ -1319,6 +1323,7 @@ impl Core {
         self.outside.record(key, card, view);
         if let Err(err) = self.outside.keep(self.store.as_mut()) {
             self.fault(
+                FaultKind::Lost,
                 Part::Store,
                 card.map(TaskId::number),
                 &format!("the outside fact was not kept: {err}"),
@@ -1327,7 +1332,7 @@ impl Core {
         if let (true, Some(id)) = (applied, card)
             && let Err(broken) = self.apply_outside(&mut board, id, &event)
         {
-            self.fault(Part::Run, Some(id.number()), &broken.text);
+            self.fault(FaultKind::Other, Part::Run, Some(id.number()), &broken.text);
         }
         let entries = self.attention_entries(&board);
         self.notice_transition(&entries);
@@ -1379,6 +1384,7 @@ impl Core {
         }
         if moved && let Err(err) = self.outside.keep(self.store.as_mut()) {
             self.fault(
+                FaultKind::Lost,
                 Part::Store,
                 None,
                 &format!("the outside cursor was not kept: {err}"),
@@ -1644,6 +1650,7 @@ impl Core {
                 {
                     // The move stands either way; the scratch area stays.
                     self.fault(
+                        FaultKind::Other,
                         Part::Source,
                         Some(card),
                         &format!("the scratch area could not be deleted: {err}"),
@@ -1753,6 +1760,7 @@ impl Core {
             Ok(()) => vec![View::Changed],
             Err(err) => {
                 self.fault(
+                    FaultKind::Lost,
                     Part::Session,
                     Some(card),
                     &format!("an entry could not be written to the session: {err}"),
@@ -2228,7 +2236,7 @@ impl Core {
             // The roster shows the round it is looking at, so dispatch runs
             // before the snapshot is built.
             if let Err(broken) = self.dispatch_over(&mut board) {
-                self.fault(Part::Run, None, &broken.text);
+                self.fault(FaultKind::Other, Part::Run, None, &broken.text);
             }
         }
         // What each card waits on comes back from its session before any view
@@ -2633,7 +2641,7 @@ impl Core {
                 self.faults
                     .iter()
                     .find(|fault| fault.card == Some(card) && fault.part == Part::Run)
-                    .map(|fault| fault.text.clone())
+                    .and_then(|fault| fault.text.clone())
             },
             now,
             &|id| self.folder_for(board, id).map(|folder| folder.patience),
@@ -2808,7 +2816,7 @@ impl Core {
         let mut board = match cards::load(self.store.as_ref()) {
             Ok(board) => board,
             Err(broken) => {
-                self.fault(Part::Store, None, &broken.text);
+                self.fault(FaultKind::Corrupt, Part::Store, None, &broken.text);
                 return vec![View::Failed(broken)];
             }
         };
@@ -2818,7 +2826,7 @@ impl Core {
             Ok(true) => vec![View::Changed],
             Ok(false) => Vec::new(),
             Err(broken) => {
-                self.fault(Part::Run, None, &broken.text);
+                self.fault(FaultKind::Other, Part::Run, None, &broken.text);
                 vec![View::Failed(broken)]
             }
         };
@@ -2841,7 +2849,7 @@ impl Core {
             match self.start(&mut board, id) {
                 Ok(()) => views.push(View::Changed),
                 Err(broken) => {
-                    self.fault(Part::Run, Some(id.number()), &broken.text);
+                    self.fault(FaultKind::Other, Part::Run, Some(id.number()), &broken.text);
                     views.push(View::Failed(broken));
                 }
             }
@@ -3118,6 +3126,7 @@ impl Core {
             });
         } else {
             self.fault(
+                FaultKind::Overran,
                 Part::Run,
                 Some(card),
                 "the run started with no room left to record it",
@@ -3255,6 +3264,7 @@ impl Core {
                         // store stays broken, so it waits for a restart.
                         self.card_mut(card).held = true;
                         self.fault(
+                            FaultKind::Lost,
                             Part::Store,
                             Some(card),
                             &format!("the run's end could not be written: {}", broken.text),
@@ -3269,7 +3279,7 @@ impl Core {
                     .as_deref()
                     .and_then(runs::card_of)
                     .filter(|&card| self.run(card).is_some());
-                self.fault(Part::Host, card, &text);
+                self.fault(FaultKind::Other, Part::Host, card, &text);
                 vec![View::Changed]
             }
         }
@@ -3280,6 +3290,7 @@ impl Core {
     fn stray(&mut self, what: &str, run: &str) {
         let run = cut(run, NAME_BYTES);
         self.fault(
+            FaultKind::Lost,
             Part::Host,
             None,
             &format!("the model host sent {what} of the run {run:?}, which is not running"),
@@ -3622,11 +3633,8 @@ impl Core {
                     .map_err(|err| err.to_string())
             });
         if let Err(err) = written {
-            self.fault(
-                Part::Session,
-                Some(card),
-                &format!("the question could not be written to the session: {err}"),
-            );
+            let reason = format!("the question could not be written to the session: {err}");
+            self.fault(FaultKind::Lost, Part::Session, Some(card), &reason);
         }
         self.card_mut(card).asked = Some(question.to_owned());
         Outcome::Done
@@ -3734,6 +3742,7 @@ impl Core {
         });
         if let Err(broken) = written {
             self.fault(
+                FaultKind::Lost,
                 Part::Store,
                 Some(card),
                 &format!("a request's use could not be written: {}", broken.text),
@@ -3758,6 +3767,7 @@ impl Core {
             board.graph.task(id).map(|task| task.doer().clone())
         else {
             self.fault(
+                FaultKind::Lost,
                 Part::Run,
                 Some(card),
                 "a run ended on a card that no character does; nothing was written",
@@ -3765,7 +3775,7 @@ impl Core {
             return Ok(());
         };
         if let Ending::Failed { text } = ending {
-            self.fault(Part::Run, Some(card), text);
+            self.fault(FaultKind::Other, Part::Run, Some(card), text);
         }
         let now = self.clock.now();
         let writer = Writer::Character(name);
@@ -3834,6 +3844,7 @@ impl Core {
                 text,
             }) => {
                 self.fault(
+                    FaultKind::Refused,
                     Part::Run,
                     Some(card),
                     &format!("the run's end was not written, since the card had moved on: {text}"),
@@ -4000,6 +4011,7 @@ impl Core {
                 let log = gate_log(&format!("the gate could not start: {err}"));
                 self.write_gate(card, folder, sha, GateOutcome::Red, &log);
                 self.fault(
+                    FaultKind::Errored,
                     Part::Run,
                     Some(card),
                     &format!("the gate of card {card} could not start: {err}"),
@@ -4033,6 +4045,7 @@ impl Core {
             && let Err(broken) = self.report_gate(TaskId::numbered(card), &gate.sha)
         {
             self.fault(
+                FaultKind::Lost,
                 Part::Store,
                 Some(card),
                 &format!("the gate's result could not be reported: {}", broken.text),
@@ -4094,6 +4107,7 @@ impl Core {
                 self.notice_transition(&entries);
             }
             Err(broken) => self.fault(
+                FaultKind::Lost,
                 Part::Store,
                 Some(card),
                 &format!("the gate's result could not be written: {}", broken.text),
@@ -4602,7 +4616,7 @@ impl Core {
         };
         sessions::audit(self.files.as_mut(), &self.settings.data, &record).map_err(|err| {
             let reason = format!("the check could not be recorded: {err}");
-            self.fault(Part::Audit, Some(card), &reason);
+            self.fault(FaultKind::Lost, Part::Audit, Some(card), &reason);
             reason
         })
     }

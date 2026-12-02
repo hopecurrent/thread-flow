@@ -414,6 +414,10 @@ that was already true before it. A card that flaps within one version MUST NOT m
 `NOTICES_MOST` notices. A notice MUST carry the card, the rule, and the version, and MUST NOT carry
 a card's body, or a key.
 
+**`NOTIFY-content`.** A fault entry's kind and text are the authority for what a failure says.
+When no fault entry exists, the last model request's `errorMessage` is the text and the kind is
+`Other`. When neither exists, the failure has no cause.
+
 ## 3. What is not protected
 
 This doc makes no security claim, so it names no attacker.

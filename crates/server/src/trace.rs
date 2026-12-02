@@ -383,7 +383,7 @@ impl Tracer {
         let state = self.state();
         let part = word(&serde_json::json!({ "part": fault.part }), "part");
         let trace = fault.card.and_then(|card| state.trace(&run_id(card)));
-        let text = words(fault.text.as_str());
+        let text = words(fault.text.as_deref().unwrap_or(""));
         wrote!(error,
             target: CORE,
             event = "fault",

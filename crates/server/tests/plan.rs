@@ -25,7 +25,7 @@ mod common;
 use common::Kept;
 use serde_json::Value;
 use thread_flow_ports::host::{FromHost, Question};
-use thread_flow_protocol::{Fault, Part};
+use thread_flow_protocol::{Fault, FaultKind, Part};
 use thread_flow_server::args::{Asked, Options, read};
 use thread_flow_server::inner::network::Sent;
 use thread_flow_server::log::FileSlot;
@@ -115,8 +115,9 @@ fn written(command_line: &str) -> String {
     tracer.fault(&Fault {
         at: String::from("2026-11-22T10:00:00Z"),
         part: Part::Host,
+        kind: FaultKind::Other,
         card: Some(1),
-        text: String::from("Connection error."),
+        text: Some(String::from("Connection error.")),
     });
     let events: Vec<String> = kept
         .lines()

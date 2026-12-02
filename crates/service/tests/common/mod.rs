@@ -694,7 +694,7 @@ impl Kit {
             Some(View::Status(view)) => view
                 .faults
                 .into_iter()
-                .map(|fault: Fault| (fault.part, fault.card, fault.text))
+                .map(|fault: Fault| (fault.part, fault.card, fault.text.unwrap_or_default()))
                 .collect(),
             other => panic!("the status did not show: {other:?}"),
         }

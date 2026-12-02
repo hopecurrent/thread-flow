@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost};
 use thread_flow_ports::{ModelHost, Runner, Source};
-use thread_flow_protocol::{Action, Decision, DoerChoice, Fault, Intent, Part, ViewRef};
+use thread_flow_protocol::{Action, Decision, DoerChoice, Fault, FaultKind, Intent, Part, ViewRef};
 use thread_flow_server::inner::network::Sent;
 use thread_flow_server::log::{Level, Trace};
 use thread_flow_server::trace::{
@@ -544,8 +544,9 @@ fn fault(card: Option<u64>) -> Fault {
     Fault {
         at: String::from("2026-11-22T10:00:00Z"),
         part: Part::Host,
+        kind: FaultKind::Other,
         card,
-        text: String::from("Connection error."),
+        text: Some(String::from("Connection error.")),
     }
 }
 

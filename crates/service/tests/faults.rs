@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use thread_flow_ports::host::{Ending, FromHost};
 use thread_flow_protocol::{
-    Action, ActionKind, DoerChoice, ErrorKind, Fault, Intent, LIMITS, LineWriter, LogLine, Part,
-    Permission, RunState, StateName, Status, View, ViewRef,
+    Action, ActionKind, DoerChoice, ErrorKind, Fault, FaultKind, Intent, LIMITS, LineWriter,
+    LogLine, Part, Permission, RunState, StateName, Status, View, ViewRef,
 };
 use thread_flow_service::fakes::FakeSource;
 use thread_flow_service::permissions::Permissions;
@@ -111,8 +111,9 @@ fn a_fault_carries_the_clocks_time_as_rfc_3339() {
         vec![Fault {
             at: String::from("2026-11-21T12:00:00Z"),
             part: Part::Run,
+            kind: FaultKind::Other,
             card: Some(card),
-            text: String::from("the provider said no"),
+            text: Some(String::from("the provider said no")),
         }]
     );
 }
@@ -130,7 +131,7 @@ fn take_faults_gives_each_fault_once_oldest_first() {
         .core
         .take_faults()
         .into_iter()
-        .map(|fault| fault.text)
+        .map(|fault| fault.text.unwrap_or_default())
         .collect();
     assert_eq!(texts, vec!["one", "two"]);
     assert!(kit.core.take_faults().is_empty());
@@ -142,14 +143,11 @@ fn take_faults_gives_each_fault_once_oldest_first() {
 }
 
 #[test]
-fn a_run_that_failed_with_no_words_says_no_reason_given() {
+fn a_run_that_failed_with_no_words_has_no_text() {
     ["", "  \n "].into_iter().for_each(|text| {
         let (mut kit, card) = working();
         fails(&mut kit, card, text);
-        assert_eq!(
-            kit.faults(),
-            vec![(Part::Run, Some(card), String::from("no reason given"))]
-        );
+        assert_eq!(kit.faults(), vec![(Part::Run, Some(card), String::new())]);
     });
 }
 
@@ -182,7 +180,7 @@ fn a_fault_on_a_card_is_one_entry_at_the_end_of_its_session_in_pis_shape() {
         Some(&json!({
             "type": "custom",
             "customType": "thread-flow-fault",
-            "data": { "part": "run", "text": "the loop broke" },
+            "data": { "part": "run", "kind": "other", "text": "the loop broke" },
             "id": "f0000002",
             "parentId": "u1",
             "timestamp": "2026-11-21T12:00:00Z",
@@ -317,8 +315,10 @@ fn a_run_whose_end_the_store_will_not_take_is_a_fault_of_the_store() {
     assert!(
         faults[0]
             .text
+            .as_ref()
+            .expect("text")
             .starts_with("the run's end could not be written: "),
-        "{}",
+        "{:?}",
         faults[0].text
     );
 }
@@ -484,8 +484,10 @@ fn a_check_that_cannot_be_recorded_is_a_fault_of_the_audit_file() {
     assert!(
         faults[1]
             .text
+            .as_ref()
+            .expect("text")
             .starts_with("the check could not be recorded: "),
-        "{}",
+        "{:?}",
         faults[1].text
     );
 }
@@ -566,8 +568,12 @@ fn a_session_that_cannot_be_read_at_the_start_is_a_fault_of_the_run() {
         vec![(Part::Session, Some(0)), (Part::Run, Some(0))]
     );
     assert!(
-        faults[1].text.starts_with("the session of card 0:"),
-        "{}",
+        faults[1]
+            .text
+            .as_ref()
+            .expect("text")
+            .starts_with("the session of card 0:"),
+        "{:?}",
         faults[1].text
     );
 }
