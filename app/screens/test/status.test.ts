@@ -75,7 +75,9 @@ test("what went wrong has its heading and one row for each fault, in the core's 
   assert.equal(textOf(byTag(withFaults, "h2")[0]!), S.status.faults);
   assert.equal(faultRows.length, statusFaults.faults.length);
   statusFaults.faults.forEach((fault, at) => {
-    assert.ok(textOf(faultRows[at]!).includes(fault.text), fault.text);
+    const words = textOf(faultRows[at]!);
+    if (fault.text === null) assert.equal(byTag(faultRows[at]!, "span").length, 1, words);
+    else assert.ok(words.includes(fault.text), fault.text);
   });
 });
 

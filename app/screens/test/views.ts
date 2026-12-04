@@ -38,6 +38,7 @@ import type { CostView } from "../../generated/CostView.ts";
 import type { DoerSuggestion } from "../../generated/DoerSuggestion.ts";
 import type { DraftView } from "../../generated/DraftView.ts";
 import type { Fault } from "../../generated/Fault.ts";
+import type { FaultKind } from "../../generated/FaultKind.ts";
 import type { FilteredDoer } from "../../generated/FilteredDoer.ts";
 import type { GateOutcome } from "../../generated/GateOutcome.ts";
 import type { GateView } from "../../generated/GateView.ts";
@@ -609,8 +610,17 @@ const fault = shape<Fault>({
     host: true,
     run: true,
   }),
+  kind: oneOf<FaultKind>({
+    unreachable: true,
+    errored: true,
+    overran: true,
+    refused: true,
+    corrupt: true,
+    lost: true,
+    other: true,
+  }),
   card: (value, at) => (value === null ? null : number(value, at)),
-  text,
+  text: (value, at) => (value === null ? null : text(value, at)),
 });
 const statusView = shape<Kinded<"status", StatusView>>({
   kind: oneOf({ status: true }),

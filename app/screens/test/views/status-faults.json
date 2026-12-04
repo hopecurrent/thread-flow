@@ -16,12 +16,14 @@
     {
       "at": "2026-11-22T17:19:35Z",
       "part": "run",
+      "kind": "errored",
       "card": 6,
       "text": "Connection error.: getaddrinfo ENOTFOUND openrouter.ai"
     },
     {
       "at": "2026-11-22T17:02:10Z",
       "part": "host",
+      "kind": "unreachable",
       "card": null,
       "text": "the model host is gone: the host closed its output; exit status: 3"
     }
