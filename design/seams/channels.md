@@ -88,7 +88,7 @@ that email is the first channel; ADR 0001 decides that a thread is first class.
 |---|---|
 | `cargo xtask test channels` | the Maildir read, send, and refusal cases |
 | `cargo xtask test service --test mail` | the inbox view, the thread-to-card path, its once-only rule, and the wait |
-| `cargo xtask test server` | the end-to-end path, when a kept tape carries it |
+| `cargo xtask test server` | the end-to-end path, carried by the scenario baselines |
 | `cargo xtask check` | the full run, including coverage and the mutation check |
 
 No check holds that a test reaches no network. The Maildir tests touch only a temporary folder, and

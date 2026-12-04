@@ -101,7 +101,6 @@ resource and practice requirements in [`specs/06-resources.md`](../../specs/06-r
 | `cargo xtask test service` | the core's tests, the fakes, the model, and the kept scenarios |
 | `the_dispatcher_model_keeps_six_invariants_within_its_budget` | the assignment and dispatch rules over every modelled interleaving |
 | `cargo xtask test server --test conformance` | the event sequence of a run against the process model, read after the run |
-| `cargo xtask test server --test tapes` | a kept session replayed into a fresh core, turn by turn |
 | `cargo xtask check` | lint, every test, coverage, the mutation check, and one JUnit record |
 
 No check holds that only `core.rs` and the server's writer touch the store, and no check holds that

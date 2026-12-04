@@ -4547,6 +4547,7 @@ dependencies = [
  "proptest",
  "reqwest",
  "rstest",
+ "rusqlite",
  "serde",
  "serde_json",
  "thread-flow-channels",

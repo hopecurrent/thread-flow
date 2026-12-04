@@ -10,8 +10,6 @@
     reason = "each test file uses its own part of these helpers"
 )]
 
-pub mod tape;
-
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};

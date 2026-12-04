@@ -39,7 +39,7 @@ The requirements are `TASK-tests-cover`, `TASK-tests-every-store`, `TASK-tests-m
    an ignored default.
 8. **A scenario plays deterministically: the same file gives the same tape and the same trace.**
    The clock is fixed (`FixedClock`), the model is scripted, and the baselines are kept under
-   `crates/service/tests/scenarios` and replayed by the server's tape tests.
+   `crates/service/tests/scenarios` and replayed into the core from their own tape.
 9. **A fake never decides a rule.** It answers, records, and lets the core decide; a fake with a
    policy would make the test's oracle the fake.
 
@@ -61,7 +61,7 @@ The requirements are `TASK-tests-cover`, `TASK-tests-every-store`, `TASK-tests-m
 |---|---|
 | a real adapter and its fake disagree | the contract suite each runs; a new answer must be added to both |
 | a fake's trouble is not the real adapter's failure | `the_fake_answers_each_trouble_by_its_own_kind` and `kb_fake_refuses_each_trouble_by_its_own_kind` |
-| a scenario file no longer plays the same | the kept baselines under `crates/service/tests/scenarios` and the server's `crates/server/tests/tapes.rs` |
+| a scenario file no longer plays the same | the kept baselines under `crates/service/tests/scenarios`, and the replay of each into the core |
 | a fake keeps no state a test can read | `the_fake_keeps_the_state_a_test_holds` and `kb_fake_keeps_a_handle_to_its_state` |
 | a fake is used in a shipped path | the manifest and the audit's edges pass; no repo check |
 

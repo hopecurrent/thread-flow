@@ -9,7 +9,8 @@ core directly and does not run it. It writes one JSON object per line to the log
 character in its own process, and endorses the sandbox for a card's local scripts.
 
 The requirements are `PROG-*` and `LOG-*` in [`specs/04-server.md`](../../specs/04-server.md).
-ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape.
+ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape, and ADR 0022 keeps the
+tape out of the gate until the views are stable.
 
 ## Invariants
 
@@ -86,7 +87,7 @@ ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape.
 | an intent is too large | `PROG-body`; the HTTP status and one JSON object |
 | the store or a session fails during a run | the fault path, asserted in `crates/service/tests/faults.rs` and the trace |
 | a model host is not ready | `a_run_the_host_did_not_take_is_a_warning_with_why_and_no_trace` and `a_host_that_is_ready_is_a_line_with_its_versions` |
-| a kept session drifts | `crates/server/tests/tapes.rs` and `crates/server/tests/replay.rs` |
+| a session replayed from a scenario drifts | `crates/service/tests/baselines.rs` and `crates/server/tests/replay.rs` |
 | the program draws a page a person sees differently | the kept dumps and `app/screens/test/rendered.test.ts` |
 
 ## Non-goals
@@ -103,7 +104,7 @@ ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape.
 
 | check | what it holds |
 |---|---|
-| `cargo xtask test server` | args, start, guard, token, log, network, trace, sandbox, pages, tapes, and the end-to-end path |
+| `cargo xtask test server` | args, start, guard, token, log, network, trace, sandbox, pages, and the end-to-end path |
 | `cargo xtask test server --test conformance` | each run's event sequence against the process model |
 | `cargo xtask test server --test trace` | the fixed fields and `wrote!` |
 | `tools/mutation.sh` | that a broken trace fails a test |

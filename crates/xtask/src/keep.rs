@@ -2,7 +2,8 @@
 //! What the app recorded, kept as a regression fixture. A view it drew, from
 //! its dumps: `cargo xtask keep-dump [--name N] DUMP FIXTURE`. A tape of the
 //! core's edge: `cargo xtask keep-tape [--name N] TAPE FIXTURE`, into
-//! `crates/server/tests/tapes/FIXTURE/`, which the server's tests replay.
+//! `tapes/FIXTURE/` at the repo's root, a recording a person replays by hand.
+//! No test replays a kept tape until the views are stable (ADR 0022).
 //! For a dump: DUMP is a dump's number in
 //! the instance's data folder, or the path of its `.view.json`; FIXTURE names
 //! the file under the screens' `test/views/kept/`. The screens' tests then
@@ -19,7 +20,7 @@ pub const USAGE: &str = "usage: cargo xtask keep-dump [--name N] [--plan] DUMP F
 pub const TAPE_USAGE: &str = "usage: cargo xtask keep-tape [--name N] [--plan] TAPE FIXTURE";
 
 /// Where kept tapes go, from the repo's root.
-pub const KEPT_TAPES: &str = "crates/server/tests/tapes";
+pub const KEPT_TAPES: &str = "tapes";
 
 /// Where kept views go, from the repo's root.
 pub const KEPT: &str = "app/screens/test/views/kept";
@@ -140,7 +141,7 @@ pub fn tape_folder(asked: &Asked, home: &Path) -> PathBuf {
 }
 
 /// Runs `cargo xtask keep-tape`: copies the tape and the store it started
-/// from, and runs the server's tests of the kept tapes.
+/// from into the repo's kept tapes, for a person to replay.
 pub fn keep_tape(args: &[String]) -> Result<(), Failed> {
     let asked = parse(args).map_err(|failed| {
         Failed::new(
@@ -173,21 +174,6 @@ pub fn keep_tape(args: &[String]) -> Result<(), Failed> {
             Failed::new(format!("xtask keep-tape: {}: {err}", source.display()), 1)
         })?;
     }
-    // rstest finds the tapes when the test compiles.
-    let test = "crates/server/tests/tapes.rs";
-    std::fs::File::options()
-        .append(true)
-        .open(test)
-        .and_then(|file| file.set_modified(std::time::SystemTime::now()))
-        .map_err(|err| Failed::new(format!("xtask keep-tape: {test}: {err}"), 1))?;
-    run::run(&[
-        "cargo",
-        "test",
-        "-p",
-        "thread-flow-server",
-        "--test",
-        "tapes",
-    ])?;
     println!("== kept: commit {to}");
     Ok(())
 }

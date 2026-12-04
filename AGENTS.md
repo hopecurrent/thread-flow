@@ -37,8 +37,8 @@ their own provider on the same runtime.
 - `cargo xtask keep-dump [--name N] DUMP FIXTURE` keeps a dump's view as a regression fixture of
   the screens, whose drawn HTML the screens' tests then keep.
 - `cargo xtask app --tape` and `cargo xtask live --tape` keep a tape of the service's edge in
-  `DATA/tapes/`, and `cargo xtask keep-tape [--name N] TAPE FIXTURE` keeps one for the server's
-  tests to replay.
+  `DATA/tapes/`, and `cargo xtask keep-tape [--name N] TAPE FIXTURE` keeps one to replay by hand.
+  No test replays a kept tape until the views are stable (ADR 0022).
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
 - `cargo xtask check` is the full run: lint, every test, coverage, the mutation check, and one JUnit
   record outside the tree. Every build step measures itself against it.

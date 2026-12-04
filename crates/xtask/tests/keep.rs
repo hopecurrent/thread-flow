@@ -101,12 +101,9 @@ fn a_tape_by_number_of_a_named_instance_is_in_its_tapes() {
 }
 
 #[test]
-fn a_tape_goes_under_the_programs_kept_tapes() {
+fn a_tape_goes_under_the_repos_kept_tapes() {
     let (_, text) = tape_plan(&["3", "first-run"]);
-    assert!(
-        text.contains("crates/server/tests/tapes/first-run"),
-        "{text}"
-    );
+    assert!(text.contains("tapes/first-run"), "{text}");
 }
 
 #[test]

@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::thread;
+use thread_flow_persistence::shape::MIGRATIONS;
 use thread_flow_protocol::{Fault, FaultKind, Part};
 use thread_flow_server::args::{HELP, Options, VERSION};
 use thread_flow_server::http::{Seen, TOKEN_BYTES_LEAST};
@@ -766,16 +767,18 @@ fn the_tokens_line_names_its_file_apart_from_the_line_that_wrote_it() {
     );
 }
 
-/// A data folder holding a store an older build wrote: the store the kept
-/// tape `first-session` started from, at shape 3.
+/// A data folder holding a store an older build wrote, at shape 3: the first
+/// three of the store's migrations and nothing after them.
 fn data_with_an_older_store(scratch: &Scratch) -> PathBuf {
     let data = scratch.join("data");
     fs::create_dir_all(&data).expect("the data folder");
-    fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tapes/first-session/start.sqlite"),
-        data.join("thread-flow.sqlite"),
-    )
-    .expect("an older store");
+    let file = data.join("thread-flow.sqlite");
+    let db = rusqlite::Connection::open(&file).expect("the store's file");
+    for step in MIGRATIONS.iter().take(3) {
+        db.execute_batch(step).expect("an old step");
+    }
+    db.pragma_update(None, "user_version", 3)
+        .expect("the shape it held");
     data
 }
 

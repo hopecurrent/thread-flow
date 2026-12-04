@@ -30,11 +30,6 @@ Audience: a session that writes or changes a test.
   each keep a file a test compares on every run. A new case is a new data file beside the others:
   a scenario's events, a call, or a session's command lines. Review a diff with
   `cargo insta review`, or for the screens `npx vitest run -u`.
-- **A session in the app becomes a kept tape.** Run the app or the hub with `--tape`, and keep the
-  tape with `cargo xtask keep-tape --name N NUMBER FIXTURE`. The program's tests replay it into a
-  fresh core and expect the same outcome, turn by turn. A change to the protocol re-records every
-  tape from its own session with `THREAD_FLOW_WRITE_TAPES=1 cargo test -p thread-flow-program
---test tapes`; review the diff, and never edit a tape by hand.
 - **A fault seen in the app becomes a kept view.** Run the app with `--dump`, find the dump that
   shows the fault, and keep it with `cargo xtask keep-dump --name N NUMBER FIXTURE`. Its view goes
   to `test/views/kept/`, and its HTML to `test/rendered/kept/`. The fix then shows as a diff in
