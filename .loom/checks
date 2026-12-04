@@ -1,1 +1,2 @@
+cargo xtask build packages
 cargo xtask check --fast
