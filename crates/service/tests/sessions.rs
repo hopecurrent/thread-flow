@@ -625,17 +625,17 @@ fn log_shows_a_fault_entry_as_the_faults_words() {
 }
 
 #[test]
-fn log_shows_a_fault_entry_with_no_text_field_as_empty_and_cuts_long_ones() {
+fn log_shows_a_fault_entry_with_no_text_field_as_no_line_and_cuts_long_ones() {
     let bare = json!({ "type": "custom", "customType": "thread-flow-fault", "id": "f" });
-    assert_eq!(lines(&[bare]), vec![line(LineWriter::Fault, "")]);
+    assert!(lines(&[bare]).is_empty());
     let long = fault_entry(&[], &a_fault(&"x".repeat(LIMITS.text_bytes + 1)));
     assert_eq!(lines(&[long])[0].text.len(), LIMITS.text_bytes);
 }
 
 #[test]
-fn log_shows_a_fault_entry_with_no_text_as_an_empty_line_with_fault_writer() {
+fn log_shows_a_fault_entry_with_no_text_as_no_line() {
     let bare = fault_entry(&[], &a_fault_no_text());
-    assert_eq!(lines(&[bare]), vec![line(LineWriter::Fault, "")]);
+    assert!(lines(&[bare]).is_empty());
 }
 
 #[test]
@@ -818,6 +818,15 @@ fn each_fault_kind_round_trips_through_json() {
         let back: Fault = serde_json::from_value(json).expect("deserialize");
         assert_eq!(back.kind, kind);
     }
+}
+
+/// `NOTIFY-content`: a fault with no words, or one written before a fault
+/// carried a kind at all, says nothing in the log rather than a blank line.
+#[test]
+fn fault_kind_type_a_fault_with_nothing_to_say_writes_no_line() {
+    let old = json!({ "type": "custom", "customType": "thread-flow-fault",
+                      "data": { "part": "host" } });
+    assert!(lines(&[old]).is_empty());
 }
 
 #[test]

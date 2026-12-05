@@ -15,7 +15,9 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use thread_flow_ports::Files;
 use thread_flow_ports::host::LINE_BYTES;
-use thread_flow_protocol::{ActionKind, Fault, LIMITS, LineWriter, LogLine, Permission, cut};
+use thread_flow_protocol::{
+    ActionKind, Fault, FaultKind, LIMITS, LineWriter, LogLine, Part, Permission, cut,
+};
 
 /// The folder under the data folder that holds the sessions.
 pub const FOLDER: &str = "sessions";
@@ -124,8 +126,24 @@ pub fn fault_entry(entries: &[Value], fault: &Fault) -> Value {
     custom(entries, FAULT_TYPE, "f", Value::Object(map), &fault.at)
 }
 
+/// What a fault entry carries, read back out of its data: the kind it was
+/// written with, the part it names, and its words when it has any
+/// (`NOTIFY-content` in `specs/03-service.md`). None when the entry is not a
+/// fault, or when its kind is not one a fault is written with.
+#[must_use]
+pub fn fault_kind_type_read_back(entry: &Value) -> Option<(FaultKind, Part, Option<&str>)> {
+    let is_fault = entry.get("type") == Some(&Value::from("custom"))
+        && entry.get("customType") == Some(&Value::from(FAULT_TYPE));
+    if !is_fault {
+        return None;
+    }
+    let kind = serde_json::from_value(entry.pointer("/data/kind")?.clone()).ok()?;
+    let part = serde_json::from_value(entry.pointer("/data/part")?.clone()).ok()?;
+    Some((kind, part, fault_text(entry)))
+}
+
 /// The words of a fault entry; none when the entry is not one, or when
-/// the fault entry has no text.
+/// the fault entry has no words.
 fn fault_text(entry: &Value) -> Option<&str> {
     let is_fault = entry.get("type") == Some(&Value::from("custom"))
         && entry.get("customType") == Some(&Value::from(FAULT_TYPE));
@@ -350,11 +368,15 @@ fn lines_of(entry: &Value) -> Vec<LogLine> {
     let is_fault = entry.get("type") == Some(&Value::from("custom"))
         && entry.get("customType") == Some(&Value::from(FAULT_TYPE));
     if is_fault {
-        let text = fault_text(entry).unwrap_or("");
-        return vec![LogLine {
-            writer: LineWriter::Fault,
-            text: cut(text, LIMITS.text_bytes),
-        }];
+        let text = cut(fault_text(entry).unwrap_or(""), LIMITS.text_bytes);
+        return if text.trim().is_empty() {
+            Vec::new()
+        } else {
+            vec![LogLine {
+                writer: LineWriter::Fault,
+                text,
+            }]
+        };
     }
     if entry.get("type") == Some(&Value::from("custom"))
         && entry.get("customType") == Some(&Value::from(EXPLANATION))
@@ -489,4 +511,62 @@ pub fn rfc3339(time: SystemTime) -> String {
 /// When the device refuses.
 pub fn audit(files: &mut dyn Files, data: &Path, record: &Audit) -> io::Result<()> {
     files.append(&data.join(AUDIT), &line(record)?)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "a test fails loudly with expect and panic; this is test code, not shipped source (ADR 0016)"
+    )]
+
+    use super::{fault_entry, fault_kind_type_read_back};
+    use serde_json::json;
+    use thread_flow_protocol::{Fault, FaultKind, Part};
+
+    /// `NOTIFY-content`: a fault's kind and the part it names are kept through
+    /// the entry and read back as the fault was built.
+    #[test]
+    fn fault_kind_type_a_fault_survives_fault_entry_and_reads_back() {
+        let fault = Fault {
+            at: String::from("2026-12-05T10:00:00Z"),
+            part: Part::Host,
+            kind: FaultKind::Overran,
+            card: Some(3),
+            text: Some(String::from("it kept going")),
+        };
+        let entry = fault_entry(&[], &fault);
+        assert_eq!(entry.pointer("/data/kind"), Some(&json!("overran")));
+        assert_eq!(
+            fault_kind_type_read_back(&entry),
+            Some((FaultKind::Overran, Part::Host, Some("it kept going")))
+        );
+        let bare = fault_entry(
+            &[],
+            &Fault {
+                card: None,
+                text: None,
+                ..fault
+            },
+        );
+        assert_eq!(
+            fault_kind_type_read_back(&bare),
+            Some((FaultKind::Overran, Part::Host, None))
+        );
+    }
+
+    /// An entry that is not a fault, or whose kind is not one a fault is
+    /// written with, reads back as no fault rather than a guessed kind.
+    #[test]
+    fn fault_kind_type_an_entry_that_is_no_fault_reads_back_as_none() {
+        let message = json!({ "type": "message", "message": { "role": "user" } });
+        assert_eq!(fault_kind_type_read_back(&message), None);
+        let unknown = json!({ "type": "custom", "customType": "thread-flow-fault",
+                              "data": { "part": "host", "kind": "melted" } });
+        assert_eq!(fault_kind_type_read_back(&unknown), None);
+        let unplaced = json!({ "type": "custom", "customType": "thread-flow-fault",
+                               "data": { "kind": "other" } });
+        assert_eq!(fault_kind_type_read_back(&unplaced), None);
+    }
 }
