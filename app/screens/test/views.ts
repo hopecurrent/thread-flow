@@ -320,6 +320,7 @@ const attentionRow = shape<AttentionRow>({
   ask: maybe(text),
   tool: maybe(text),
   summary: maybe(text),
+  why: maybe(text),
   unblocks: number,
   group: number,
 });

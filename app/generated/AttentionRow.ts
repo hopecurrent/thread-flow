@@ -37,6 +37,12 @@ tool?: string,
  */
 summary?: string, 
 /**
+ * What answering would unblock, when the row asks a decision.
+ * `None` when the row informs without asking (`ATTN-failed`, `ATTN-stuck`,
+ * waits, blocked).
+ */
+why?: string, 
+/**
  * How many unfinished cards wait on this card's result, directly or
  * through a larger card (`TASK-waiting`).
  */

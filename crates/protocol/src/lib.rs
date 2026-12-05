@@ -1043,6 +1043,12 @@ pub struct AttentionRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub summary: Option<String>,
+    /// What answering would unblock, when the row asks a decision.
+    /// `None` when the row informs without asking (`ATTN-failed`, `ATTN-stuck`,
+    /// waits, blocked).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub why: Option<String>,
     /// How many unfinished cards wait on this card's result, directly or
     /// through a larger card (`TASK-waiting`).
     #[ts(type = "number")]

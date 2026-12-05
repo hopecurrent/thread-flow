@@ -321,6 +321,7 @@ pub fn attention_of(
                 ask: ask.as_ref().map(|ask| ask.ask.clone()),
                 tool: ask.as_ref().map(|ask| ask.tool.clone()),
                 summary: entry.summary,
+                why: None,
                 unblocks: waiting(graph, entry.card) as u64,
                 group: largest(graph, entry.card).number(),
             })
