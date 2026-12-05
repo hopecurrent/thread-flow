@@ -1043,6 +1043,11 @@ pub struct AttentionRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub summary: Option<String>,
+    /// What answering would unblock, when the row asks a decision.
+    /// `None` when the row informs without asking (`ATTN-why`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub why: Option<String>,
     /// How many unfinished cards wait on this card's result, directly or
     /// through a larger card (`TASK-waiting`).
     #[ts(type = "number")]
@@ -1898,6 +1903,98 @@ pub struct ThreadView {
     pub participants: Vec<String>,
     /// Its messages, oldest first.
     pub messages: Vec<ThreadMessageView>,
+}
+
+/// What the person can do next, closed by one artifact each: two primitives
+/// that write the same thing are one primitive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum Primitive {
+    /// The person says what they believe, and it becomes a corpus entry.
+    Dump,
+    /// The person settles one decision, and the belief graph keeps it.
+    Stab,
+    /// The person corrects a proposed entry, and the correction is the entry.
+    Draft,
+    /// The person says yes to an irreversible action, and it is taken.
+    Confirm,
+    /// The person hears why a run failed, and the card goes back.
+    Verdict,
+    /// The person records a rule, and it applies to every card.
+    Constraint,
+    /// The person asks for what the corpus holds, and the answer is read from it.
+    Recall,
+    /// Nothing needs the person; the window says so and writes nothing.
+    Defer,
+}
+
+/// What shape of answer the window wants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum Shape {
+    /// The window informs and takes no answer.
+    Nothing,
+    /// A yes or a no.
+    YesNo,
+    /// A correction to what the machine proposed, never a menu.
+    Correction,
+    /// One value the person gives.
+    Value,
+    /// The person's own words, whole.
+    Phrase,
+}
+
+/// The entry a yes would write.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    /// The entry's kind.
+    pub kind: ChangeKind,
+    /// The entry, as the window would write it.
+    pub text: String,
+}
+
+/// The kind of entry a yes would write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum ChangeKind {
+    /// A decision is settled.
+    Settle,
+    /// Reported work is accepted.
+    Accept,
+    /// An action is taken.
+    Action,
+    /// A rule is recorded against the person.
+    Rule,
+}
+
+/// What to do next: one primitive, one card, one sentence.
+///
+/// `say` reads from [`AttentionRow::summary`] and `why` from
+/// [`AttentionRow::why`]; the attention module composes them (`ATTN-summary`,
+/// `ATTN-why` in `specs/03-service.md`), and a window never writes its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Window {
+    /// Which primitive the person is being offered.
+    pub primitive: Primitive,
+    /// The card it belongs to; none when nothing needs the person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    #[ts(type = "number")]
+    pub card: Option<u64>,
+    /// The one sentence to speak, 25 words at most (`VOICE-window`).
+    pub say: String,
+    /// What shape of answer the window wants.
+    pub wants: Shape,
+    /// The entry a yes would write; none when the window writes nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub would: Option<Change>,
+    /// What answering would unblock; none when the window informs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub why: Option<String>,
 }
 
 /// What goes up to the screens.

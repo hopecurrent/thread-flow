@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use thread_flow_protocol::{Intent, View};
+use thread_flow_protocol::{Change, Intent, Primitive, Shape, View, Window};
 use ts_rs::TS;
 
 const HEADER: &str = "// SPDX-License-Identifier: LicenseRef-Proprietary\n";
@@ -52,6 +52,30 @@ fn generate(dir: &Path) -> BTreeMap<String, String> {
             .with_import_extension(Some("ts")),
     )
     .expect("the views export");
+    Window::export_all(
+        &ts_rs::Config::default()
+            .with_out_dir(dir)
+            .with_import_extension(Some("ts")),
+    )
+    .expect("the window exports");
+    Change::export_all(
+        &ts_rs::Config::default()
+            .with_out_dir(dir)
+            .with_import_extension(Some("ts")),
+    )
+    .expect("the change exports");
+    Primitive::export_all(
+        &ts_rs::Config::default()
+            .with_out_dir(dir)
+            .with_import_extension(Some("ts")),
+    )
+    .expect("the primitives export");
+    Shape::export_all(
+        &ts_rs::Config::default()
+            .with_out_dir(dir)
+            .with_import_extension(Some("ts")),
+    )
+    .expect("the shapes export");
     read_all(dir)
         .into_iter()
         .map(|(name, text)| {
