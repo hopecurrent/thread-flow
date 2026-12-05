@@ -52,6 +52,35 @@ pub enum BadEdge {
     Cycle,
 }
 
+/// A graph as one value, kept so that a retraction can put it back exactly
+/// (`TASK-retract`). Only [`Graph::snapshot`] makes one, [`Graph::restore`]
+/// puts all of it back, and [`Snapshot::stands_as`] compares the part of it
+/// that one change touched.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Snapshot {
+    tasks: Vec<Task>,
+    edges: Vec<(TaskId, Edge, TaskId)>,
+}
+
+impl Snapshot {
+    /// Whether `graph`, at `id`, stands as it stood in this snapshot: the same
+    /// task, and the same edges of either kind at that task. An edge to or
+    /// from a task this snapshot does not have is not the same edge.
+    #[must_use]
+    pub fn stands_as(&self, graph: &Graph, id: TaskId) -> bool {
+        self.tasks.get(id.0) == graph.task(id) && at(&self.edges, id) == at(&graph.edges, id)
+    }
+}
+
+/// The edges of either kind at `id`, in order.
+fn at(edges: &[(TaskId, Edge, TaskId)], id: TaskId) -> Vec<(TaskId, Edge, TaskId)> {
+    edges
+        .iter()
+        .filter(|e| e.0 == id || e.2 == id)
+        .copied()
+        .collect()
+}
+
 /// One undertaking's tasks and edges.
 #[derive(Clone, Debug, Default)]
 pub struct Graph {
@@ -81,6 +110,23 @@ impl Graph {
     /// The task of this name, to change it.
     pub fn task_mut(&mut self, id: TaskId) -> Option<&mut Task> {
         self.tasks.get_mut(id.0)
+    }
+
+    /// The graph as one value, to put back with [`Graph::restore`] when the
+    /// person retracts an entry (`TASK-retract`).
+    #[must_use]
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            tasks: self.tasks.clone(),
+            edges: self.edges.clone(),
+        }
+    }
+
+    /// Puts back the tasks and edges of `snapshot`, in place of every task and
+    /// edge this graph has.
+    pub fn restore(&mut self, snapshot: &Snapshot) {
+        self.tasks.clone_from(&snapshot.tasks);
+        self.edges.clone_from(&snapshot.edges);
     }
 
     /// Every task's name, in the order added.

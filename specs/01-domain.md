@@ -134,6 +134,7 @@ hold its writer, its time in UTC, and exactly one change, of one of these kinds.
 | release | a card | its doer gives the assignment back |
 | gate | a card, a folder, a head sha, an outcome, and the end of the gate's output | records the folder's gate as green or red (`GATE-run`) |
 | merge | a card, a folder, a branch, and a sha | records a merge on the folder's default branch (`MERGE-once`) |
+| retract | an entry's place, and a reason or none | undoes that entry (`TASK-retract`) |
 
 The eight changes from assign to release change an assignment, not a task;
 [`specs/03-service.md`](03-service.md) says what `ASG-one`, `ASG-claim`, `ASG-wait`, and
@@ -327,6 +328,24 @@ with the larger count of `TASK-waiting` comes first. Between equals again, the l
 comes first.
 
 ### 2.6 Persistence
+
+**`TASK-retract`.** A retraction MUST be an entry of its own. Its kind is `retract`, it names an
+entry by that entry's place in the log, and it carries a reason or none. A retraction undoes one
+entry. thread-flow MUST refuse a retraction, and change nothing, for the first of these reasons
+that holds.
+
+1. The log holds no entry at that place, or the place is the retraction's own.
+2. A character wrote the entry it names. A person retracts what their own answer wrote.
+3. Every task the named entry changed already stands as it stood before that entry, so the
+   person has retracted it. No change undoes a retraction.
+4. A later entry changed a task the named entry changed, either directly or by a link.
+
+Every other retraction MUST apply. It MUST leave the graph as it stood before the entry it
+names.
+
+*Informative.* A retraction changes no task's number: it undoes a change to a task, and the
+entries before the one it names stand as they were (`TASK-number`). The voice vocabulary it
+serves is `VOICE-retract`.
 
 **`TASK-refused`.** thread-flow MUST check a change against the graph before it adds the entry,
 and MUST NOT add an entry for a change that `TASK-applies` refuses.

@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use crate::assignment::{ClaimTo, Role, Rule, WaitOn, WakeTo};
 use crate::commitment::{Move, NotAllowed, NotDraft, Party, Terms, What};
 use crate::evidence::Evidence;
-use crate::graph::{BadEdge, Edge, Graph, TaskId};
+use crate::graph::{BadEdge, Edge, Graph, Snapshot, TaskId};
 use crate::practice::PracticeRef;
 use crate::scripts::Scripts;
 use crate::task::{Doer, DoerId, DoneWhen, Needs, NotFree, Sort, Task};
@@ -307,9 +307,56 @@ pub enum Change {
         /// The sha that landed.
         sha: String,
     },
+    /// The person undoes one of their own entries (`TASK-retract`). It is an
+    /// entry of its own, and it names the entry it undoes by its place in the
+    /// log, which is what the store keeps.
+    Retract {
+        /// The entry it undoes.
+        target: EntryId,
+        /// The person's reason, when they gave one.
+        reason: Option<String>,
+    },
 }
 
 impl Change {
+    /// The tasks the change changes, for `apply` and for a retraction telling
+    /// whether a later entry moved past one (`TASK-retract`). An add and a
+    /// draft change no task the graph already has. A link changes the tasks at
+    /// both of its ends. A retraction names an entry, and which task that
+    /// entry changed is the log's to say, not this change's.
+    #[must_use]
+    pub fn tasks(&self) -> Vec<TaskId> {
+        match self {
+            Change::Add { .. } | Change::Draft { .. } | Change::Retract { .. } => Vec::new(),
+            Change::Make { task, .. }
+            | Change::Counter { task, .. }
+            | Change::ReportDone { task, .. }
+            | Change::Lapse { task }
+            | Change::GiveTo { task, .. }
+            | Change::SortAs { task, .. }
+            | Change::OwnPriority { task, .. }
+            | Change::Spend { task, .. }
+            | Change::Use { task, .. }
+            | Change::Scripts { task, .. }
+            | Change::Brief { task, .. }
+            | Change::Needs { task, .. }
+            | Change::Drop { task }
+            | Change::Retitle { task, .. }
+            | Change::Practice { task, .. }
+            | Change::Assign { card: task, .. }
+            | Change::Block { card: task, .. }
+            | Change::Claim { card: task, .. }
+            | Change::Wait { card: task, .. }
+            | Change::Wake { card: task, .. }
+            | Change::Finish { card: task }
+            | Change::Fail { card: task }
+            | Change::Release { card: task }
+            | Change::Gate { card: task, .. }
+            | Change::Merge { card: task, .. } => vec![*task],
+            Change::Link { from, to, .. } => vec![*from, *to],
+        }
+    }
+
     /// Whether the change is about a card's assignment rather than its task.
     /// An assignment change changes no task and no link.
     #[must_use]
@@ -360,10 +407,94 @@ pub enum Refused {
     NotDraft(NotDraft),
     /// A character proposed a draft with no evidence (`TASK-evidence`).
     NoEvidence,
+    /// The change is a retraction, and `TASK-retract` does not allow it.
+    NoRetract(NoRetract),
+}
+
+/// Why a retraction does not apply (`TASK-retract`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoRetract {
+    /// The entry names an entry the log does not have: a place past the last
+    /// entry, or the retraction's own place.
+    Unknown(EntryId),
+    /// The entry the person undoes was written by a character, and a person
+    /// retracts only what their own answer wrote.
+    NotPerson,
+    /// The card moved past the entry: a later entry changed the same task, so
+    /// undoing it would take that later work away too.
+    MovedPast,
+    /// The entry is already retracted. A retraction is undone by nothing, so a
+    /// second one of the same entry does not apply.
+    Already,
+}
+
+/// An entry's place in its writer's log, counted from 0, which is how the
+/// store names an entry (`TASK-store`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EntryId(usize);
+
+impl EntryId {
+    /// The place as a number.
+    #[must_use]
+    pub fn number(self) -> u64 {
+        u64::try_from(self.0).unwrap_or(u64::MAX)
+    }
+
+    /// The place with this number.
+    #[must_use]
+    pub fn numbered(number: u64) -> EntryId {
+        EntryId(usize::try_from(number).unwrap_or(usize::MAX))
+    }
+}
+
+/// What a retraction needs to know about one entry: who wrote it, and the
+/// graph as it stood before it.
+struct Earlier {
+    /// Who wrote the entry.
+    writer: Writer,
+    /// The graph before the entry.
+    before: Snapshot,
+    /// The tasks the entry changed, directly or by a link.
+    tasks: Vec<TaskId>,
+}
+
+/// Undoes the entry at `target`, giving the graph as it stood before that
+/// entry (`TASK-retract`). A refused retraction changes nothing.
+fn retract(graph: &mut Graph, earlier: &[Earlier], target: EntryId) -> Result<(), Refused> {
+    let Some(entry) = earlier.get(target.0) else {
+        return Err(Refused::NoRetract(NoRetract::Unknown(target)));
+    };
+    if entry.writer != Writer::Person {
+        return Err(Refused::NoRetract(NoRetract::NotPerson));
+    }
+    // Every task the entry changed stands as it did before it: the entry is
+    // one the person already retracted, and a retraction is undone by nothing.
+    if entry
+        .tasks
+        .iter()
+        .all(|at| entry.before.stands_as(graph, *at))
+    {
+        return Err(Refused::NoRetract(NoRetract::Already));
+    }
+    // The card moved past the entry when a later entry changed a task this one
+    // changed, and undoing this one would then take the later work away too.
+    let later = &earlier[target.0.saturating_add(1)..];
+    if later
+        .iter()
+        .any(|one| one.tasks.iter().any(|at| entry.tasks.contains(at)))
+    {
+        return Err(Refused::NoRetract(NoRetract::MovedPast));
+    }
+    graph.restore(&entry.before);
+    Ok(())
 }
 
 /// Applies one change to the graph. A refused change changes nothing, and
 /// never panics.
+///
+/// A retraction needs the entries that came before it, and a graph does not
+/// keep them, so this function refuses every one; [`replay`] is what applies
+/// a retraction (`TASK-retract`).
 pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
     // An assignment change is not a change to the tasks. The assignment ledger
     // checks it (`ASG-*` in `specs/03-service.md`), and the graph has nothing
@@ -371,7 +502,14 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
     if change.is_assignment() {
         return Ok(());
     }
-    let id = match change {
+    if let Change::Retract { target, .. } = change {
+        // Which entry a retraction undoes, who wrote it, and what came after
+        // it are all in the entries, and a graph keeps none of them. A
+        // retraction is refused here rather than undone on a guess, and
+        // `replay` is what applies one.
+        return Err(Refused::NoRetract(NoRetract::Unknown(*target)));
+    }
+    match change {
         Change::Add {
             terms,
             done_when,
@@ -401,26 +539,14 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
         Change::Link { from, kind, to } => {
             return graph.link(*from, *kind, *to).map_err(Refused::Edge);
         }
-        Change::Make { task, .. }
-        | Change::Counter { task, .. }
-        | Change::ReportDone { task, .. }
-        | Change::Lapse { task }
-        | Change::GiveTo { task, .. }
-        | Change::SortAs { task, .. }
-        | Change::OwnPriority { task, .. }
-        | Change::Spend { task, .. }
-        | Change::Use { task, .. }
-        | Change::Scripts { task, .. }
-        | Change::Brief { task, .. }
-        | Change::Needs { task, .. }
-        | Change::Drop { task }
-        | Change::Retitle { task, .. }
-        | Change::Practice { task, .. }
-        | Change::Gate { card: task, .. }
-        | Change::Merge { card: task, .. } => *task,
-        // Every assignment change returned above, so nothing else reaches
-        // here.
-        _ => return Ok(()),
+        _ => {}
+    }
+    // Every other kind that reaches here changes one task the graph has, and
+    // `tasks` names it.
+    let Some(id) = change.tasks().first().copied() else {
+        // An add, a draft, a link, and a retraction returned above, so nothing
+        // else changes no task.
+        return Ok(());
     };
     let task = graph.task_mut(id).ok_or(Refused::Unknown(id))?;
     match change {
@@ -490,8 +616,29 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
 /// reason.
 pub fn replay(entries: &[Entry]) -> Result<Graph, (usize, Refused)> {
     let mut graph = Graph::new();
+    let mut earlier: Vec<Earlier> = Vec::new();
     for (place, entry) in entries.iter().enumerate() {
-        apply(&mut graph, &entry.change).map_err(|why| (place, why))?;
+        let before = graph.snapshot();
+        let tasks = match &entry.change {
+            Change::Retract { target, .. } => {
+                // A retraction changes the tasks its target changed.
+                let tasks = earlier
+                    .get(target.0)
+                    .map(|one| one.tasks.clone())
+                    .unwrap_or_default();
+                retract(&mut graph, &earlier, *target).map_err(|why| (place, why))?;
+                tasks
+            }
+            _ => {
+                apply(&mut graph, &entry.change).map_err(|why| (place, why))?;
+                entry.change.tasks()
+            }
+        };
+        earlier.push(Earlier {
+            writer: entry.writer.clone(),
+            before,
+            tasks,
+        });
     }
     Ok(graph)
 }

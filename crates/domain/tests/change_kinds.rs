@@ -55,6 +55,7 @@ change_kinds! {
     Release => "release",
     Gate => "gate",
     Merge => "merge",
+    Retract => "retract",
 }
 
 /// The first column of the spec's change table, in the order the table gives it.

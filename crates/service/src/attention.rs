@@ -68,6 +68,9 @@ pub struct Entry {
 fn about(change: &Change, card: u64) -> bool {
     match change {
         Change::Add { .. } | Change::Draft { .. } => false,
+        // A retraction names an entry, and which card that entry was about is
+        // the log's to say, not this change's.
+        Change::Retract { .. } => false,
         Change::Link { from, to, .. } => from.number() == card || to.number() == card,
         Change::Practice { task, .. }
         | Change::Retitle { task, .. }

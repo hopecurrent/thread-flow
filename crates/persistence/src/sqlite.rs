@@ -348,6 +348,14 @@ fn encode(e: &Entry) -> io::Result<Row> {
             (r.task, r.sub, r.sub2, r.text) = (id(card)?, s(folder), s(branch), s(sha));
             "merge"
         }
+        // A retraction keeps the place of the entry it undoes in `num`, which
+        // no other kind reads, and the person's reason, when they gave one, in
+        // `text`.
+        Change::Retract { target, reason } => {
+            r.num = Some(int(target.number())?);
+            r.text = reason.clone();
+            "retract"
+        }
         Change::Assign {
             card,
             doer,
@@ -552,6 +560,10 @@ fn decode(r: Row) -> io::Result<Entry> {
             folder: need(r.sub.clone())?,
             branch: need(r.sub2.clone())?,
             sha: need(r.text.clone())?,
+        },
+        "retract" => Change::Retract {
+            target: thread_flow_domain::entry::EntryId::numbered(uint(num()?)?),
+            reason: r.text.clone(),
         },
         "assign" => Change::Assign {
             card: task()?,
