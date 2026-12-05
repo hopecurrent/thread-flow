@@ -372,6 +372,15 @@ that produced it.
 | `ATTN-action` | the card's character proposed an action for the person |
 | `ATTN-failed` | the card's last run failed |
 
+**`ATTN-summary`.** Every attention row MUST carry a one-sentence summary of what the person
+needs to know or decide, composed without a model. The person MUST be able to act on the row
+without opening the card. The summary MUST be at most 25 words.
+
+**`ATTN-why`.** Every attention row that asks for a decision MUST carry a clause naming what
+answering would unblock: how many cards wait, whether the action is irreversible, or whether a
+constraint would outlive the card. Rows that inform without asking a question — `ATTN-failed`,
+`ATTN-stuck`, `ATTN-wait-ended`, `ATTN-wait-expired`, `ATTN-blocked` — MAY carry no `why`.
+
 **`ATTN-silent-work`.** A wait on work that still has a next check MUST NOT put the card in the
 attention set. A build passing is not the person's turn.
 
