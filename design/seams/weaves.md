@@ -1,0 +1,168 @@
+# The weaves seam
+
+**Question.** How does a card's work go into a weave that runs outside Thread Flow, and come back,
+without Thread Flow knowing that weave by its states' names or keeping its records?
+
+**Answer.** A weave is a resource: one weave running, as one process of the `stol` binary, at one
+address, with one token and its own records. The seam reaches it through one port with six calls,
+reads the weave as written with a pure function, and lets a card wait on one record with the wait
+it already has. What the card does next follows the kind of rest the weave says, `finished`,
+`failed`, `returned`, or `forwarded`. The port is to be `thread_flow_ports::Weave`; the HTTP
+adapter is to be in `thread_flow_server::weave`; the fake is to be in `thread_flow_testkit::weave`.
+None is built yet.
+
+The requirements are `WEAVE-*` in [`specs/11-weaves.md`](../../specs/11-weaves.md). ADR 0021
+has the decision and what is still open.
+
+## What the seam owns
+
+- the resource kind `weave`: an address and the name of the token's variable
+- the port to a running weave, its messages, its sizes, its timeout, and its one error
+- the reading of a weave: its start, its states, and each state's `why` and kind of rest
+- the send of a card's words as one record, and the wait on that record
+- the loop that reads a waiting card's record
+- the `stol` process Thread Flow starts and stops
+
+It does not own a record. A record lives in the running weave. It does not own the weave's
+states: they are data the weave serves. It does not own where a forwarded record goes next;
+ADR 0021 leaves that open.
+
+## The sides
+
+| side | what it knows |
+|---|---|
+| `domain` | `weave` is a resource kind |
+| `service` | a weave's body; the reading; the send, the wait, and what each kind of rest does to a card; it depends on `ports`, never on HTTP |
+| `ports` | the six calls, their messages with their largest sizes, and the one error |
+| `server` | the HTTP adapter, the loop that asks, the build of `stol`, the threading, and the process |
+| `testkit` | the fake, which follows a weave given as data, with one trouble for each error reason |
+| `protocol` | the `Weave` view, and the weave rows and operations of `Settings` |
+| `screens` | the Settings section and the screen of one weave |
+
+## What crosses
+
+Thread Flow asks and the running weave answers. Nothing crosses the other way: Thread Flow takes
+no request from a weave.
+
+| call | down | up |
+|---|---|---|
+| health | nothing | that it runs, the build, the weavecode version, the weave's name and SHA-256 |
+| the weave | the token | the weave as written |
+| post a record | the token, the card's words, an idempotency key, optionally a state | the record id |
+| get one record | the token, the record id | the record: its state, since when, its fields |
+| patch one record | the token, the record id, a JSON object | the record after the patch |
+| the records of one state | the token, a state's name | the records in it |
+
+Each message has a stated largest size, 2 MiB for a body, which is also the most a running weave
+takes (`WEAVE-bounds`). Thread Flow trusts the weave for nothing but data: a state's name, a
+`why`, and a record's fields are shown as text and never followed (`WEAVE-shown-as-text`). The
+weave trusts whoever holds its token.
+
+## The pattern each piece follows
+
+| piece | pattern | ids |
+|---|---|---|
+| the port and its adapter | Ports and adapters | `WEAVE-port`, `WEAVE-calls`, `WEAVE-adapter` |
+| the HTTP adapter, the one module that talks to a running weave | Gateway | `WEAVE-adapter`, `WEAVE-error` |
+| the fake in the testkit | Fake | `WEAVE-fake` |
+| one suite over the fake and the adapter | Contract test | `WEAVE-contract` |
+| reading a waiting card's record | Poller | `WEAVE-ask-again`, `WEAVE-ask-backoff`, `WEAVE-ask-trouble` |
+| the key on a post | Idempotency Key | `WEAVE-key`, `WEAVE-send-key` |
+| the longest wait on every call | Timeout | `WEAVE-timeout` |
+| reading a weave | Pure function | `WEAVE-read`, `WEAVE-read-rest`, `WEAVE-read-refuse` |
+| starting and stopping `stol` | Supervisor | `WEAVE-start`, `WEAVE-stop` |
+| wiring the adapter | Composition Root | `WEAVE-adapter` |
+
+The org's rules these hold to: `design-port-for-volatile-dependency`,
+`design-no-port-for-stable-dependency` (reading has no port),
+`design-fake-and-contract-test-per-port`, `design-one-composition-root`,
+`protocol-bounded-sizes`, `protocol-one-error-shape`, `runtime-exponential-backoff`,
+`runtime-one-request-in-flight`, and `runtime-stop-stops-everything`.
+
+**Departs.** The Poller departs from `runtime-events-over-polling`. A running weave can tell: an
+adapter of its threading hears what it says. Thread Flow cannot yet hear, because it takes no
+request from outside. So it asks, one read in flight for each waiting card, from two seconds
+doubling to sixty. The reason stands beside the loop. The later fix is Thread Flow as an adapter
+that hears; ADR 0021 names it. No Circuit Breaker stands here: the backoff's cap is the bound, and
+the weave is on the same device in the first version.
+
+## The weave is read, never known
+
+Reading is a function from the weave's bytes to a reading: the weave's `why`, its start, and each
+state with its `why`, its kind of rest, and whether it has a way out. It does no IO and has no
+port. The service asks the reading two things about a record's state: is it a resting state, and
+of which kind. No code names a state (`WEAVE-no-names`), so the design loop, the first weave
+shipped, is data like any other.
+
+A weave that says no `rests` still works. A state with no `rests` and no way out is a resting
+state with no kind, and the card shows the state's name and the record's fields as they are
+(`WEAVE-rest-none`).
+
+## The card and the record
+
+```mermaid
+sequenceDiagram
+  participant C as card
+  participant S as service
+  participant W as running weave
+  C->>S: send the card's words
+  S->>W: post a record, with a key
+  W-->>S: the record id
+  S->>S: wait: Work, naming the weave and the record
+  loop one read in flight, 2 s doubling to 60 s
+    S->>W: get the record
+    W-->>S: its state and fields
+  end
+  S->>C: by the kind of rest
+```
+
+The card keeps the weave's id and the record id in its wait, and nothing else of the record
+(`WEAVE-send`, `WEAVE-record-outside`). The wait is `WaitOn::Work`, so the assignment gains no
+state (`WEAVE-wait`, `ASG-wait`).
+
+| the record's state | what the card does | ids |
+|---|---|---|
+| not a resting state | keeps waiting; shows the state's name and `why` | `WEAVE-ask-moving` |
+| `finished` | the wait ends `finished`; shows the fields as the result | `WEAVE-rest-finished` |
+| `failed` | the wait ends `failed`; a fault with the state's name and `why` | `WEAVE-rest-failed` |
+| `returned` | waits on the person, with the reasons; the answer goes back as one patch | `WEAVE-rest-returned`, `WEAVE-answer`, `WEAVE-answer-failed` |
+| `forwarded` | the wait ends `finished`; says the weave forwarded it | `WEAVE-rest-forwarded` |
+| resting, no `rests` | the wait ends `finished`; shows the name and the fields as they are | `WEAVE-rest-none` |
+| no longer held | the wait ends `failed`, with a fault | `WEAVE-ask-gone` |
+
+A running weave tries the ways out of a record's state again after a patch, so a returned record
+moves on when the person's answer opens one. A record at rest never accepts a card; only the
+person does (`WEAVE-rest-not-done`).
+
+## The token
+
+The body names the variable; the token is read from the environment at each call and is in no
+body, view, entry, log, trace, threading, or export (`WEAVE-token`, `policies/security.md`). A
+missing or empty variable is the error `NoToken`, an expected failure and not a retry storm.
+
+## Running a weave
+
+Thread Flow builds `stol` from one full commit id written in one place (`WEAVE-pin`), writes one
+threading under the data folder (`WEAVE-threading`), starts one process for each weave it runs and
+asks its health until it answers (`WEAVE-start`), and stops every such process when it stops
+(`WEAVE-stop`). A stopped weave keeps its records in its own data file.
+
+## No new table
+
+A weave is a new value in the resource table's `kind` column. Persistence gains no table and no
+column, and holds no record and no weave as written.
+
+## The ids this seam carries
+
+`WEAVE-kind`, `WEAVE-body`, `WEAVE-token`, `WEAVE-validate`, `WEAVE-add`, `WEAVE-test`,
+`WEAVE-remove`, `WEAVE-settings`, `WEAVE-port`, `WEAVE-calls`, `WEAVE-bounds`, `WEAVE-timeout`,
+`WEAVE-error`, `WEAVE-key`, `WEAVE-fake`, `WEAVE-adapter`, `WEAVE-read`, `WEAVE-read-rest`,
+`WEAVE-read-refuse`, `WEAVE-no-names`, `WEAVE-send`, `WEAVE-send-key`, `WEAVE-send-failed`,
+`WEAVE-wait`, `WEAVE-record-outside`, `WEAVE-ask-again`, `WEAVE-ask-backoff`,
+`WEAVE-ask-trouble`, `WEAVE-ask-gone`, `WEAVE-ask-moving`, `WEAVE-rest-finished`,
+`WEAVE-rest-failed`, `WEAVE-rest-returned`, `WEAVE-answer`, `WEAVE-answer-failed`,
+`WEAVE-rest-forwarded`, `WEAVE-rest-none`, `WEAVE-rest-not-done`, `WEAVE-shown-as-text`,
+`WEAVE-view`, `WEAVE-view-bounds`, `WEAVE-view-trouble`, `WEAVE-pin`, `WEAVE-threading`,
+`WEAVE-start`, and `WEAVE-stop`. Their tests are `WEAVE-tests`, `WEAVE-contract`,
+`WEAVE-property`, `WEAVE-ask-test`, `WEAVE-rest-test`, `WEAVE-stop-test`, and
+`WEAVE-tests-mutation`.
