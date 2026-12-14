@@ -6,7 +6,9 @@
 use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::probe::ProviderProbe;
-use crate::resources::{CharacterSpec, ProviderProfile, ProviderQuirks, Registry, WeaveBody};
+use crate::resources::{
+    CharacterSpec, ProviderProfile, ProviderQuirks, Registry, WeaveBody, WeaveTest,
+};
 use crate::roles::Role;
 use std::time::SystemTime;
 use thread_flow_domain::resource::Source;
@@ -15,15 +17,11 @@ use thread_flow_ports::{Mail, MailAccount, MailKind, Store, Weave};
 use thread_flow_protocol::{
     AttentionView, CharacterInput, CharacterRow, MailboxInput, MailboxKind, MailboxRow,
     ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp, SettingsView,
-    SourceName, TemplateRow, WeaveInput,
+    SourceName, TemplateRow, WeaveInput, WeaveRow, WeaveTestView,
 };
 
-/// Every provider, template, character, and role as one screen's snapshot.
-///
-/// The weave rows (`WEAVE-settings`) join here with the screens' checker of
-/// the view, item T14 of `design/notes/2026-12-14-weaves.md`: the registry
-/// already answers them, as [`Registry::weaves`] and
-/// [`Registry::weave_test`].
+/// Every provider, template, character, role, mailbox, and weave as one
+/// screen's snapshot (`SET-view`, `WEAVE-settings`).
 #[must_use]
 pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
     SettingsView {
@@ -87,6 +85,11 @@ pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
             })
             .collect(),
         mailboxes: registry.mailboxes().iter().map(mailbox_row).collect(),
+        weaves: registry
+            .weaves()
+            .iter()
+            .map(|one| weave_row(one, registry.weave_test(&one.id)))
+            .collect(),
         roles: Role::ALL
             .into_iter()
             .map(|role| RoleRow {
@@ -259,6 +262,22 @@ fn mail_account(input: MailboxInput) -> MailAccount {
         key_env: input.key_env,
         folder: input.folder,
         enabled: input.enabled,
+    }
+}
+
+/// One weave as the Settings view holds it (`WEAVE-settings`): the name of
+/// its token's variable and never the token (`WEAVE-token`).
+fn weave_row(weave: &WeaveBody, last_test: Option<&WeaveTest>) -> WeaveRow {
+    WeaveRow {
+        id: weave.id.clone(),
+        name: weave.name.clone(),
+        address: weave.address.clone(),
+        token_env: weave.token_env.clone(),
+        last_test: last_test.map(|test| WeaveTestView {
+            ok: test.ok,
+            text: test.text.clone(),
+            at: test.at.clone(),
+        }),
     }
 }
 

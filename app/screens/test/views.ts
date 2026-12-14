@@ -33,6 +33,8 @@ import type { ThreadMessageView } from "../../generated/ThreadMessageView.ts";
 import type { ThreadView } from "../../generated/ThreadView.ts";
 import type { SourceName } from "../../generated/SourceName.ts";
 import type { TemplateRow } from "../../generated/TemplateRow.ts";
+import type { WeaveRow } from "../../generated/WeaveRow.ts";
+import type { WeaveTestView } from "../../generated/WeaveTestView.ts";
 
 import type { CostView } from "../../generated/CostView.ts";
 import type { DoerSuggestion } from "../../generated/DoerSuggestion.ts";
@@ -402,6 +404,14 @@ const mailboxRow = shape<MailboxRow>({
   folder: maybe(text),
   enabled: flag,
 });
+const weaveTest = shape<WeaveTestView>({ ok: flag, text, at: text });
+const weaveRow = shape<WeaveRow>({
+  id: text,
+  name: text,
+  address: text,
+  tokenEnv: maybe(text),
+  lastTest: maybe(weaveTest),
+});
 const settingsView = shape<Kinded<"settings", SettingsView>>({
   kind: oneOf({ settings: true }),
   providers: many(providerRow),
@@ -409,6 +419,7 @@ const settingsView = shape<Kinded<"settings", SettingsView>>({
   characters: many(characterRow),
   roles: many(roleRow),
   mailboxes: many(mailboxRow),
+  weaves: many(weaveRow),
   attention: attentionView,
 });
 const inboxRow = shape<InboxRow>({

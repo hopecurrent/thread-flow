@@ -6,9 +6,8 @@
 )]
 //! The Settings operations on a weave (`specs/11-weaves.md`, `WEAVE-settings`,
 //! `WEAVE-add`, `WEAVE-test`, `WEAVE-remove`): add, test, and remove, through
-//! the weave port, and what the registry then answers for the Settings view.
-//! The view's own weave rows are item T14 of
-//! `design/notes/2026-12-14-weaves.md`.
+//! the weave port, what the registry then answers, and the weave rows the
+//! Settings view holds (`SET-view`).
 //!
 //! The port's double is its fake, `thread_flow_testkit::weave::FakeWeave`.
 
@@ -22,7 +21,9 @@ use thread_flow_domain::resource::{Kind, Resource, Source};
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::weave::{Fields, Health, Post, Reason, Running};
 use thread_flow_ports::{Store, Weave, WeaveError};
-use thread_flow_protocol::{ErrorKind, Failed, Intent, SettingsOp, View, WeaveInput};
+use thread_flow_protocol::{
+    ErrorKind, Failed, Intent, SettingsOp, View, WeaveInput, WeaveRow, WeaveTestView,
+};
 use thread_flow_service::core::Settings;
 use thread_flow_service::core::{Core, Event};
 use thread_flow_service::fakes::{FakeMail, FakeProbe};
@@ -177,6 +178,28 @@ fn weaves_of(registry: &Arc<Mutex<Registry>>) -> Vec<WeaveBody> {
 
 fn answered_with_settings(views: &[View]) -> bool {
     views.iter().any(|view| matches!(view, View::Settings(_)))
+}
+
+/// The weave rows of the Settings view among `views`.
+fn weave_rows_of(views: Vec<View>) -> Vec<WeaveRow> {
+    views
+        .into_iter()
+        .find_map(|view| match view {
+            View::Settings(settings) => Some(settings.weaves),
+            _ => None,
+        })
+        .expect("the Settings view")
+}
+
+/// The design loop as the Settings view holds it, not tested.
+fn the_loop_row() -> WeaveRow {
+    WeaveRow {
+        id: String::from("loop"),
+        name: String::from("Design loop"),
+        address: String::from(ADDRESS),
+        token_env: Some(String::from("LOOP_TOKEN")),
+        last_test: None,
+    }
 }
 
 fn failure_of(views: Vec<View>) -> Failed {
@@ -496,6 +519,94 @@ fn weave_settings_the_settings_intent_removes_a_weave() {
 
     assert!(answered_with_settings(&views));
     assert_eq!(weaves_of(&registry), []);
+}
+
+#[test]
+fn weave_settings_the_settings_view_holds_an_added_weave_with_its_parts_and_no_test() {
+    let (mut core, _registry) = core_over(Box::new(answering()));
+
+    let views = core.handle(Event::Intent(Intent::Settings {
+        op: add(input("loop", "Design loop")),
+    }));
+
+    assert_eq!(weave_rows_of(views), [the_loop_row()]);
+}
+
+#[test]
+fn set_view_the_settings_view_holds_every_weave_in_name_order() {
+    let (mut core, _registry) = core_with_the_loop();
+
+    let views = core.handle(Event::Intent(Intent::Settings {
+        op: add(input("angles", "Angles")),
+    }));
+
+    let ids: Vec<String> = weave_rows_of(views).into_iter().map(|row| row.id).collect();
+    assert_eq!(ids, ["angles", "loop"]);
+}
+
+#[test]
+fn weave_settings_the_settings_view_holds_the_result_of_a_weave_s_last_test() {
+    let (mut core, _registry) = core_with_the_loop();
+
+    let views = core.handle(Event::Intent(Intent::Settings { op: test("loop") }));
+
+    assert_eq!(
+        weave_rows_of(views)[0].last_test,
+        Some(WeaveTestView {
+            ok: true,
+            text: String::from("fake is running: build fake, weavecode 0.1"),
+            at: String::from("2026-11-21T12:00:00Z"),
+        })
+    );
+}
+
+#[test]
+fn weave_settings_the_settings_view_holds_no_token_variable_for_a_weave_that_asks_no_token() {
+    let (mut core, _registry) = core_over(Box::new(answering()));
+    let open = WeaveInput {
+        token_env: None,
+        ..input("loop", "Design loop")
+    };
+
+    let views = core.handle(Event::Intent(Intent::Settings { op: add(open) }));
+
+    assert_eq!(weave_rows_of(views)[0].token_env, None);
+}
+
+#[test]
+fn weave_token_a_weave_row_crosses_with_the_name_of_its_token_variable_and_its_last_test() {
+    common::round_trip(
+        &WeaveRow {
+            last_test: Some(WeaveTestView {
+                ok: false,
+                text: String::from("TimedOut: no answer"),
+                at: String::from("2026-11-21T12:00:00Z"),
+            }),
+            ..the_loop_row()
+        },
+        &json!({
+            "id": "loop",
+            "name": "Design loop",
+            "address": ADDRESS,
+            "tokenEnv": "LOOP_TOKEN",
+            "lastTest": {
+                "ok": false,
+                "text": "TimedOut: no answer",
+                "at": "2026-11-21T12:00:00Z",
+            },
+        }),
+    );
+}
+
+#[test]
+fn weave_settings_a_weave_row_leaves_out_the_token_variable_and_the_test_it_does_not_have() {
+    common::round_trip(
+        &WeaveRow {
+            token_env: None,
+            ..the_loop_row()
+        },
+        &json!({"id": "loop", "name": "Design loop", "address": ADDRESS}),
+    );
 }
 
 #[test]

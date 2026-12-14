@@ -6,9 +6,11 @@ import type { MailboxRow } from "./MailboxRow.ts";
 import type { ProviderRow } from "./ProviderRow.ts";
 import type { RoleRow } from "./RoleRow.ts";
 import type { TemplateRow } from "./TemplateRow.ts";
+import type { WeaveRow } from "./WeaveRow.ts";
 
 /**
- * The Settings screen: every provider, template, character, and role.
+ * The Settings screen: every provider, template, character, role, mailbox,
+ * and weave (`SET-view`).
  */
 export type SettingsView = { 
 /**
@@ -31,6 +33,10 @@ roles: Array<RoleRow>,
  * The person's mailboxes.
  */
 mailboxes: Array<MailboxRow>, 
+/**
+ * The person's weaves, in name order.
+ */
+weaves: Array<WeaveRow>, 
 /**
  * What wants the person now, which the rail shows.
  */
