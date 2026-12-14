@@ -179,7 +179,9 @@ write the token, a header, or a body to the log.
 or a refusal. It MUST do no IO, read no clock, and answer the same reading for the same bytes. A
 reading MUST hold the weave's `why` or none, the name of its start, and each state in the order
 the weave writes them. Each state MUST hold its name, its `why` or none, its kind of rest or none,
-and whether it has a way out.
+and whether it has a way out. A state that a way out goes to and that the weave does not write
+under `state` MUST be a state of the reading, after the written states, with no `why`, no kind of
+rest, and no way out.
 
 **`WEAVE-read-rest`.** A state's kind of rest MUST be exactly one of `finished`, `failed`,
 `returned`, and `forwarded`, or none when the state says no `rests`. A reading MUST answer whether
