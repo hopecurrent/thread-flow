@@ -486,7 +486,14 @@ impl Supervisor {
         }
         for one in started.iter_mut() {
             if runs(&mut one.child) {
-                kill(one, &mut notes);
+                let mut refused = Vec::new();
+                kill(one, &mut refused);
+                // A process that ended by itself since the look above
+                // leaves no group to kill, and the system saying so is no
+                // refusal: only one that still runs was refused.
+                if runs(&mut one.child) {
+                    notes.append(&mut refused);
+                }
             }
             if let Err(err) = one.child.wait() {
                 notes.push(format!(
