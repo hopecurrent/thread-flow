@@ -14,3 +14,5 @@ it does not settle.
   `2026-11-27-collaboration-challenges.md` and ADR 0008.
 - `2026-11-27-collaboration-challenges.md` — the ten challenges of sharing a workspace: store,
   hub, core, resources, cast, policy and ledger, screens, deployment, billing, and data.
+- `2026-12-14-angles.md` — eight questions to put to a statement, each drawing out one kind of
+  meaning, and what each meaning is held against. Resolves with `2026-11-30-exchange.md`.
