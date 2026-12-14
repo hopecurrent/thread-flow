@@ -135,6 +135,10 @@ The service MUST NOT depend on which one.
 **`CORE-actions`.** The service MUST check every action against the permissions in force for the
 character before it happens, and MUST stop an action the rules forbid.
 
+**`CORE-ask`.** A doer run's question to the person MUST NOT need a permission: the check MUST
+allow the question tool whatever the permissions in force say, and MUST give it no kind of action.
+The question MUST still stop the run until the person answers (`ATTN-question`).
+
 **`CORE-entries`.** The service MUST write one entry for each move the person makes, and MUST
 refuse a move that the task rules refuse.
 

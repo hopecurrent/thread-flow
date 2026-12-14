@@ -346,6 +346,28 @@ fn a_card_the_person_does_is_not_at_work() {
 
 // -------------------------------------------------------- a doer asking
 
+/// `CORE-ask`, `ATTN-question`: the real loop asks for a permit before every
+/// tool call, the question tool's included, so the permit comes first here.
+#[test]
+fn a_doers_question_passes_the_permit_and_reaches_the_person() {
+    let mut kit = kit_up();
+    let card = kit.new_card("book the room", DoerChoice::Character, &[]);
+    let permitted = kit.permit(card, "ask", json!({ "question": "which day?" }));
+    let asked = kit.ask(
+        card,
+        thread_flow_ports::host::Question::AskPerson {
+            question: String::from("which day?"),
+        },
+    );
+    assert_eq!(
+        (permitted, asked),
+        (
+            thread_flow_ports::host::Outcome::Allowed,
+            thread_flow_ports::host::Outcome::Done
+        )
+    );
+}
+
 #[test]
 fn a_character_that_asks_stops_and_the_rail_shows_the_question() {
     let mut kit = kit_up();
