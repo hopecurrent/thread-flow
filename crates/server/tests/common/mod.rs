@@ -23,6 +23,7 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 use thread_flow_ports::ModelHost;
 use thread_flow_ports::host::{Model, ToHost, Tool};
+use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running, Weave, WeaveError};
 use thread_flow_server::log::{Level, Trace};
 use thread_flow_server::trace::{TracedHost, Tracer};
 use thread_flow_service::fakes::RecordingHost;
@@ -264,4 +265,52 @@ pub fn started(most: Level) -> (TracedHost<RecordingHost>, Tracer, Captured, Str
         .expect("a started run has a trace")
         .to_owned();
     (host, tracer, kept, trace)
+}
+
+/// What a double of a running weave's health answers.
+pub trait AnswersHealth {
+    /// The health of the weave at `at`.
+    fn health(&self, at: &Running) -> Result<Health, WeaveError>;
+}
+
+/// A running weave that serves its health through `T` and no other call:
+/// what the supervisor asks of a weave it started.
+pub struct HealthOnly<T>(pub T);
+
+impl<T> std::ops::Deref for HealthOnly<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+fn not_served<T>() -> Result<T, WeaveError> {
+    Err(WeaveError::new(Reason::Refused, "the double serves health"))
+}
+
+impl<T: AnswersHealth + Send + Sync> Weave for HealthOnly<T> {
+    fn health(&self, at: &Running) -> Result<Health, WeaveError> {
+        self.0.health(at)
+    }
+
+    fn weave(&self, _at: &Running) -> Result<Vec<u8>, WeaveError> {
+        not_served()
+    }
+
+    fn post(&self, _at: &Running, _post: &Post) -> Result<String, WeaveError> {
+        not_served()
+    }
+
+    fn record(&self, _at: &Running, _id: &str) -> Result<Record, WeaveError> {
+        not_served()
+    }
+
+    fn patch(&self, _at: &Running, _id: &str, _patch: &Fields) -> Result<Record, WeaveError> {
+        not_served()
+    }
+
+    fn records(&self, _at: &Running, _state: &str) -> Result<Vec<Record>, WeaveError> {
+        not_served()
+    }
 }

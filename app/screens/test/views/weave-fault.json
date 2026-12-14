@@ -1,0 +1,8 @@
+{
+  "kind": "weave",
+  "id": "mill",
+  "name": "The mill",
+  "states": [],
+  "trouble": "the weave did not answer: Unreachable: no answer at the address",
+  "fault": "the weave mill did not start: no stol binary is at /srv/data/stol/v0.1.0/stol; cargo xtask stol fetches it"
+}

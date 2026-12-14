@@ -24,8 +24,9 @@ only the record's id, and waits on it with the assignment's one wait. While it w
 reads that one record, with a growing time between reads. What the card then does follows how the
 record rests, `finished`, `failed`, `returned`, or `forwarded`, and never the state's name.
 
-Thread Flow fetches `stol` from a pinned release, starts the weave it runs, and stops it when it
-stops.
+A weave may say that Thread Flow runs it, with the weave's file and a port. Thread Flow fetches
+`stol` from a pinned release, starts each such weave when it starts and when the person adds
+one, and stops it when it stops. Any other weave is one somebody else started.
 
 ## 1. Words
 
@@ -64,9 +65,9 @@ follow.
 **`WEAVE-kind`.** `weave` MUST be a resource kind. It MUST be the word persistence keeps for it. A
 weave MUST be a resource whose source is `user`.
 
-**`WEAVE-body`.** A weave's body MUST hold its id, its name, its address, its token variable, and
-its source, and nothing else. The token variable MUST be one name or none; none is for a
-running weave that asks no token.
+**`WEAVE-body`.** A weave's body MUST hold its id, its name, its address, its token variable, its
+source, and optionally `runs` (`WEAVE-runs`), and nothing else. The token variable MUST be one
+name or none; none is for a running weave that asks no token.
 
 **`WEAVE-token`.** A weave's token MUST come from the environment variable the weave names. The
 body MUST NOT hold the token. The service and the server MUST NOT write the token to a view, an
@@ -75,12 +76,16 @@ entry, a log, a trace, a threading, or an export.
 **`WEAVE-validate`.** The service MUST refuse a weave whose id is not a resource id, whose name is
 not a resource name, whose address is not an `http://` or `https://` URL, is over 2,048 bytes,
 holds a control character, or holds a user, a password, a query, or a fragment, or whose token
-variable is not 1 to 128 bytes of uppercase ASCII letters, digits, and `_`. A refused weave MUST
-change nothing.
+variable is not 1 to 128 bytes of uppercase ASCII letters, digits, and `_`. The service MUST
+refuse a weave whose `runs` holds a file that is not an absolute path, does not end in
+`.stol.json`, is over 4,096 bytes, or holds a control character, or a port that is not 1 to
+65535. A refused weave MUST change nothing.
 
 **`WEAVE-add`.** Adding a weave MUST ask the running weave for its weave and MUST read it
 (`WEAVE-read`). When the call fails or the reading refuses, the service MUST refuse the add with a
-`Failed` view that names the reason, and MUST change no resource.
+`Failed` view that names the reason, and MUST change no resource. A weave with `runs` is not
+running when it is added: adding it MUST make no call of the port, and MUST read the weave's file
+through the files port in place of the running weave's answer, with the same refusal.
 
 **`WEAVE-test`.** Testing a weave MUST make the port's health call and no other call. An answer
 MUST mean the weave is running. A test MUST send no token and MUST change no resource and no
@@ -91,8 +96,9 @@ it, or on the person's answer to a returned record in it. Removing a weave MUST 
 the running weave and MUST delete no record.
 
 **`WEAVE-settings`.** The `Settings` view MUST hold every weave: its id, its name, its address,
-its token variable, and the result of its last test or none. The `Settings` intent MUST take
-three operations on a weave: add, test, and remove.
+its token variable, the result of its last test or none, its `runs` or none, and the fault of
+its start or none (`WEAVE-runs-fault`). The `Settings` intent MUST take three operations on a
+weave: add, test, and remove.
 
 ### 2.2 The port
 
@@ -177,7 +183,8 @@ write the token, a header, or a body to the log.
 The composition root MUST hand the adapter to the core, over an HTTP client that follows no
 redirect. A session that keeps a tape (`--tape`) MUST NOT be handed the adapter: a tape holds no
 call of this port, so a replay could not answer one. In such a session every call of the port
-MUST fail as `Unreachable`, with nothing sent.
+MUST fail as `Unreachable`, with nothing sent, and the server MUST start no weave
+(`WEAVE-runs-start`): it has no adapter to ask a started weave's health with.
 
 ### 2.3 Reading a weave
 
@@ -346,6 +353,33 @@ port refuses as `TooLarge` MUST hold no record and MUST say that it has more.
 
 ### 2.8 Running a weave
 
+**`WEAVE-runs`.** A weave MAY say that Thread Flow runs it: its body then holds `runs`, with the
+weave's file, an absolute path on this device to a `.stol.json` file, and a port, 1 to 65535. The
+address of such a weave MUST be derived and never typed: loopback, `http://127.0.0.1`, at that
+port. The Settings operation that adds the weave MUST fill the address in, whatever address the
+intent holds, and the service MUST refuse a kept body whose address is anything else. A weave
+without `runs` is one somebody else started, and Thread Flow MUST NOT start or stop it.
+
+**`WEAVE-runs-start`.** At its start, once the adapter is wired, the server MUST start each weave
+with `runs` (`WEAVE-threading`, `WEAVE-start`), from a thread where a call may block, and MUST NOT
+wait for any weave before it serves. A weave with `runs` that the person adds while the server
+is up MUST be started then, and one the person removes MUST be stopped then; `WEAVE-remove`
+still refuses the removal while a card waits. Each ask of a started weave's health MUST wait one
+second at most.
+
+**`WEAVE-runs-fault`.** A weave that does not start MUST NOT stop the server or any other weave.
+The server MUST keep why it did not start, in memory, as text of at most 2,000 bytes, until the
+weave is removed. The fault MUST be on the weave's row in the `Settings` view and in the `Weave`
+view, and the screens MUST show it as plain text. The test of such a weave MUST answer the fault
+as a failed test, after the one health call `WEAVE-test` allows. When the `stol` binary is not
+there, the fault MUST say so and MUST name `cargo xtask stol`. A weave that did not start MUST NOT
+be started again until it is removed and added, or the server starts again.
+
+**`WEAVE-runs-same-weave`.** After a weave it started answers its health, the server MUST compare
+the SHA-256 the health answers with the SHA-256 of the weave's file. When they differ, another
+process answers at that port: the server MUST stop the process it started, and the fault MUST
+say that another weave answers at this port.
+
 **`WEAVE-pin`.** Thread Flow MUST take `stol` from one release of it, written in the tree in one
 place as the release's tag and the SHA-256 of each asset it fetches. The tooling MUST refuse a
 branch name or a bare commit as the pin, and a pin with no SHA-256 for the asset of the platform
@@ -362,9 +396,12 @@ weave's threading. It MUST ask the weave's health until it answers, for at most 
 A weave that does not answer by then MUST be stopped and MUST become a fault the person sees. The
 server MUST hand the token to the process only through the token variable.
 
-**`WEAVE-stop`.** When the server stops, it MUST stop every `stol` process it started. A process
-the server started MUST NOT remain ten seconds after the server's stop began. A stopped weave MUST
-keep its records in its data file.
+**`WEAVE-stop`.** When the server stops, it MUST stop every `stol` process it started, before it
+ends. A process the server started MUST NOT remain ten seconds after the server's stop began. A
+start that still waits for its weave's answer when the stop begins MUST give up at once, and its
+process MUST be stopped with the others. The stop begins when the server is told to stop: the
+server MUST NOT wait for a screen's open stream before it stops them. A stopped weave MUST keep
+its records in its data file.
 
 ## 3. What is not protected
 
@@ -410,7 +447,13 @@ for each waiting card.
 none, MUST use a weave whose states' names appear nowhere in Thread Flow's code.
 
 **`WEAVE-stop-test`.** A test MUST start the server with a child that ignores the stop signal,
-stop the server, and show that no process the server started remains after ten seconds.
+stop the server, and show that no process the server started remains after ten seconds. One
+such test MUST be of the supervisor alone, and one of the server as a whole, with a weave it
+runs added through the `Settings` intent.
+
+**`WEAVE-runs-test`.** The tests of `WEAVE-runs-start`, `WEAVE-runs-fault`, and
+`WEAVE-runs-same-weave` MUST use a stand-in for the `stol` process and the fake or a loopback
+stand-in for its health, and never the real `stol`.
 
 **`WEAVE-tests-mutation`.** The repo's full run, `cargo xtask check`, MUST pass, including the
 mutation check.

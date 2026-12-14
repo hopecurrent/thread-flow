@@ -465,6 +465,19 @@ pub struct CharacterInput {
     pub enabled: bool,
 }
 
+/// That Thread Flow runs a weave itself, and how (`specs/11-weaves.md`,
+/// `WEAVE-runs`): the weave's file on this device, and the port the running
+/// weave answers at on loopback.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WeaveRuns {
+    /// The weave's file: an absolute path on this device to a `.stol.json`
+    /// file.
+    pub file: String,
+    /// The port, 1 to 65535.
+    pub port: u16,
+}
+
 /// One weave as the person adds it (`specs/11-weaves.md`, `WEAVE-settings`).
 /// It names the variable that holds the token and never the token
 /// (`WEAVE-token`).
@@ -475,13 +488,20 @@ pub struct WeaveInput {
     pub id: String,
     /// The name a person reads.
     pub name: String,
-    /// The `http` or `https` URL the running weave answers at.
+    /// The `http` or `https` URL the running weave answers at. For a weave
+    /// with `runs` it is derived, loopback at the port, and what is written
+    /// here is not read (`WEAVE-runs`).
     pub address: String,
     /// The environment variable that holds the token; none for a running
     /// weave that asks no token.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub token_env: Option<String>,
+    /// That Thread Flow runs the weave, with its file and its port; none for
+    /// a weave somebody else started (`WEAVE-runs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub runs: Option<WeaveRuns>,
 }
 
 /// One folder as the person adds it (`specs/06-resources.md`, `FOLD-body`).
@@ -749,6 +769,16 @@ pub struct WeaveRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub last_test: Option<WeaveTestView>,
+    /// That Thread Flow runs the weave, with its file and its port; none for
+    /// a weave somebody else started (`WEAVE-runs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub runs: Option<WeaveRuns>,
+    /// Why Thread Flow did not start the weave, as plain text; none when it
+    /// runs, or when Thread Flow does not run it (`WEAVE-runs-fault`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fault: Option<String>,
 }
 
 /// How a record held in a state has come to rest, in a weave's own word
@@ -827,6 +857,11 @@ pub struct WeaveView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub trouble: Option<String>,
+    /// Why Thread Flow did not start the weave, as plain text; none when it
+    /// runs, or when Thread Flow does not run it (`WEAVE-runs-fault`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fault: Option<String>,
 }
 
 /// One folder in the Settings view (`specs/06-resources.md`, `SET-view`,

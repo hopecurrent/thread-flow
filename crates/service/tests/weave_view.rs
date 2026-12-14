@@ -49,6 +49,7 @@ fn the_weave() -> WeaveBody {
         address: String::from(ADDRESS),
         token_env: Some(String::from("TALLIER_TOKEN")),
         source: Source::User,
+        runs: None,
     }
 }
 
@@ -131,6 +132,7 @@ fn in_trouble(reason: &str) -> WeaveView {
         start: None,
         states: Vec::new(),
         trouble: Some(reason.to_owned()),
+        fault: None,
     }
 }
 
@@ -246,6 +248,7 @@ fn weave_view_holds_the_id_the_name_the_why_the_start_and_each_state_in_the_orde
                 state("yonder", None, Some(RestName::Forwarded)),
             ],
             trouble: None,
+            fault: None,
         }
     );
 }

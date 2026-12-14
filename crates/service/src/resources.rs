@@ -66,6 +66,16 @@ pub const PATTERNS_MOST: usize = 256;
 /// The longest address a weave may answer at, in bytes (`WEAVE-validate`).
 pub const WEAVE_ADDRESS_BYTES: usize = 2_048;
 
+/// The longest path of a weave's file, in bytes (`WEAVE-validate`).
+pub const WEAVE_FILE_BYTES: usize = 4_096;
+
+/// How the name of a weave's file ends (`WEAVE-validate`).
+pub const WEAVE_FILE_END: &str = ".stol.json";
+
+/// The host every weave Thread Flow runs answers at: loopback
+/// (`WEAVE-runs`).
+pub const WEAVE_LOOPBACK: &str = "127.0.0.1";
+
 /// The names a knowledge base always leaves out, beside its own denial list.
 /// The list is data, and a base starts with these names so keys and environment
 /// files stay out of a new base.
@@ -1118,9 +1128,54 @@ fn check_patterns(which: &str, patterns: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// That Thread Flow runs a weave itself (`WEAVE-runs`): the weave's file on
+/// this device, and the port the running weave answers at on loopback.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeaveRuns {
+    /// The weave's file: an absolute path to a `.stol.json` file.
+    pub file: String,
+    /// The port, 1 to 65535.
+    pub port: u16,
+}
+
+impl WeaveRuns {
+    /// The address a weave Thread Flow runs answers at: loopback at its
+    /// port. It is derived and never typed (`WEAVE-runs`).
+    #[must_use]
+    pub fn address(&self) -> String {
+        format!("http://{WEAVE_LOOPBACK}:{}", self.port)
+    }
+
+    /// Whether the part fits `WEAVE-validate`.
+    fn check(&self) -> Result<(), String> {
+        if self.file.len() > WEAVE_FILE_BYTES {
+            return Err(format!(
+                "a weave's file is a path of over {WEAVE_FILE_BYTES} bytes"
+            ));
+        }
+        if self.file.chars().any(char::is_control) {
+            return Err(String::from("a weave's file holds a control character"));
+        }
+        if !std::path::Path::new(&self.file).is_absolute() {
+            return Err(String::from(
+                "a weave's file is not an absolute path on this device",
+            ));
+        }
+        if !self.file.ends_with(WEAVE_FILE_END) {
+            return Err(format!("a weave's file does not end in {WEAVE_FILE_END}"));
+        }
+        if self.port == 0 {
+            return Err(String::from("a weave's port is 1 to 65535, never 0"));
+        }
+        Ok(())
+    }
+}
+
 /// One weave running, as the registry keeps it (`specs/11-weaves.md`,
-/// `WEAVE-body`): its id, its name, its address, its token variable, and its
-/// source, and nothing else.
+/// `WEAVE-body`): its id, its name, its address, its token variable, its
+/// source, and, when Thread Flow runs it, its file and its port, and nothing
+/// else.
 ///
 /// The body names the environment variable that holds the token and never
 /// holds the token (`WEAVE-token`), as a mailbox names its key's variable.
@@ -1138,6 +1193,10 @@ pub struct WeaveBody {
     pub token_env: Option<String>,
     /// Where the weave came from: always the person.
     pub source: Source,
+    /// That Thread Flow runs the weave, and how; none for a weave somebody
+    /// else started (`WEAVE-runs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<WeaveRuns>,
 }
 
 /// The result of a weave's last test (`WEAVE-settings`). The registry holds
@@ -1197,6 +1256,16 @@ impl WeaveBody {
                 "a weave's source is {}, and a weave is only the person's",
                 self.source.word()
             ));
+        }
+        if let Some(runs) = &self.runs {
+            runs.check()?;
+            if self.address != runs.address() {
+                return Err(format!(
+                    "a weave Thread Flow runs answers at {}, not at {}",
+                    runs.address(),
+                    self.address
+                ));
+            }
         }
         Ok(())
     }
@@ -1260,6 +1329,7 @@ pub struct Registry {
     knowledge: Vec<Knowledge>,
     weaves: Vec<WeaveBody>,
     weave_tests: BTreeMap<String, WeaveTest>,
+    weave_faults: BTreeMap<String, String>,
     roles: RoleAssignments,
 }
 
@@ -1286,6 +1356,7 @@ impl Registry {
             knowledge: Vec::new(),
             weaves: Vec::new(),
             weave_tests: BTreeMap::new(),
+            weave_faults: BTreeMap::new(),
             roles: RoleAssignments::default(),
         }
     }
@@ -1510,6 +1581,7 @@ impl Registry {
             knowledge,
             weaves,
             weave_tests: BTreeMap::new(),
+            weave_faults: BTreeMap::new(),
             roles,
         })
     }
@@ -2032,6 +2104,23 @@ impl Registry {
         Ok(())
     }
 
+    /// Why Thread Flow did not start one weave, or none: it runs, or Thread
+    /// Flow does not run it (`WEAVE-runs-fault`).
+    #[must_use]
+    pub fn weave_fault(&self, id: &str) -> Option<&str> {
+        self.weave_faults.get(id).map(String::as_str)
+    }
+
+    /// Keeps why Thread Flow did not start one weave, or with none lets the
+    /// last reason go, in memory only: a start changes no resource
+    /// (`WEAVE-runs-fault`). A weave the registry does not hold keeps none.
+    pub fn set_weave_fault(&mut self, id: &str, fault: Option<String>) {
+        match fault.filter(|_| self.weave(id).is_some()) {
+            Some(fault) => self.weave_faults.insert(id.to_owned(), fault),
+            None => self.weave_faults.remove(id),
+        };
+    }
+
     /// Adds one of the person's weaves (`WEAVE-validate`). A refused weave
     /// changes nothing.
     ///
@@ -2078,6 +2167,7 @@ impl Registry {
             .map_err(|err| format!("the weave: {err}"))?;
         self.weaves.retain(|one| one.id != id);
         self.weave_tests.remove(id);
+        self.weave_faults.remove(id);
         Ok(())
     }
 

@@ -95,6 +95,19 @@
         "text": "design-loop is running: build b1, weavecode 0.1",
         "at": "2026-11-21T12:00:00Z"
       }
+    },
+    {
+      "id": "mill",
+      "name": "The mill",
+      "address": "http://127.0.0.1:7714",
+      "runs": { "file": "/srv/weaves/mill.stol.json", "port": 7714 },
+      "fault": "the weave mill did not start: no stol binary is at /srv/data/stol/v0.1.0/stol; cargo xtask stol fetches it"
+    },
+    {
+      "id": "press",
+      "name": "The press",
+      "address": "http://127.0.0.1:7715",
+      "runs": { "file": "/srv/weaves/press.stol.json", "port": 7715 }
     }
   ],
   "folders": [

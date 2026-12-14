@@ -139,6 +139,7 @@ fn add_weave(address: &str) -> Intent {
                 name: String::from("The loop"),
                 address: address.to_owned(),
                 token_env: None,
+                runs: None,
             },
         },
     }

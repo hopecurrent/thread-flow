@@ -195,7 +195,8 @@ named, so the person can read what cannot be funneled away automatically.
 
 **`SET-view`.** The service MUST send a `Settings` view that holds every built-in and user provider
 profile, every character template and user character, every role assignment, every mailbox
-account, every weave (`WEAVE-settings` in [`specs/11-weaves.md`](11-weaves.md)), and every folder
+account, every weave (`WEAVE-settings` in [`specs/11-weaves.md`](11-weaves.md)) with, for one
+Thread Flow runs, its file, its port, and the fault of its start when it has one, and every folder
 with its location, default branch, gate, local scripts, and place root. The view MUST be the whole snapshot, as
 every view is.
 

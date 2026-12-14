@@ -37,6 +37,7 @@ import type { RestName } from "../../generated/RestName.ts";
 import type { WeaveRecordRow } from "../../generated/WeaveRecordRow.ts";
 import type { FolderRow } from "../../generated/FolderRow.ts";
 import type { WeaveRow } from "../../generated/WeaveRow.ts";
+import type { WeaveRuns } from "../../generated/WeaveRuns.ts";
 import type { WeaveStateRow } from "../../generated/WeaveStateRow.ts";
 import type { WeaveTestView } from "../../generated/WeaveTestView.ts";
 import type { WeaveView } from "../../generated/WeaveView.ts";
@@ -413,12 +414,15 @@ const mailboxRow = shape<MailboxRow>({
   enabled: flag,
 });
 const weaveTest = shape<WeaveTestView>({ ok: flag, text, at: text });
+const weaveRuns = shape<WeaveRuns>({ file: text, port: number });
 const weaveRow = shape<WeaveRow>({
   id: text,
   name: text,
   address: text,
   tokenEnv: maybe(text),
   lastTest: maybe(weaveTest),
+  runs: maybe(weaveRuns),
+  fault: maybe(text),
 });
 const folderRow = shape<FolderRow>({
   id: text,
@@ -692,6 +696,7 @@ const weaveView = shape<Kinded<"weave", WeaveView>>({
   start: maybe(text),
   states: many(weaveState),
   trouble: maybe(text),
+  fault: maybe(text),
 });
 const rosterCard = shape<RosterCard>({
   number,
@@ -755,6 +760,7 @@ export const inboxViewFixture = read("inbox", inboxView);
 export const threadViewFixture = read("thread", threadView);
 export const weaveViewFixture = read("weave", weaveView);
 export const weaveTroubleFixture = read("weave-trouble", weaveView);
+export const weaveFaultFixture = read("weave-fault", weaveView);
 
 /** Every recorded view, by its file's name. */
 export const ALL: Readonly<Record<string, Screen>> = {
@@ -792,6 +798,7 @@ export const ALL: Readonly<Record<string, Screen>> = {
   thread: threadViewFixture,
   weave: weaveViewFixture,
   "weave-trouble": weaveTroubleFixture,
+  "weave-fault": weaveFaultFixture,
 };
 
 /** The checker for any screen, for the test of the checker itself. */

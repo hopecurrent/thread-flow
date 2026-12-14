@@ -307,8 +307,16 @@ function mailboxRow(mailbox: MailboxRow, send: Send): VNode {
   );
 }
 
+/** A port as a person writes it: 1 to 65535, in digits. */
+const portOf = (text: string): number | undefined => {
+  const port = /^\d{1,5}$/.test(text) ? Number(text) : 0;
+  return port >= 1 && port <= 65535 ? port : undefined;
+};
+
 // The form names the variable that holds a weave's token and never takes the
 // token itself (`WEAVE-token`); a weave that asks no token leaves it empty.
+// Filling in the file or the port means Thread Flow runs the weave: both are
+// then needed, and the address is derived (`WEAVE-runs`).
 function weaveForm(send: Send): VNode {
   const submit: Handler = (event) => {
     event.preventDefault();
@@ -316,13 +324,27 @@ function weaveForm(send: Send): VNode {
     const id = line(form, "id");
     const name = line(form, "name");
     const address = line(form, "address");
-    if (!id || !name || !address) return;
+    const file = line(form, "file");
+    const port = line(form, "port");
+    const runs = file !== "" || port !== "";
+    if (!id || !name || (!runs && !address)) return;
+    const at = portOf(port);
+    if (runs && (!file || at === undefined)) {
+      named(form, file ? "port" : "file")[0]?.focus();
+      return;
+    }
     const tokenEnv = optional(line(form, "token_env"));
     send({
       kind: "settings",
       op: {
         kind: "add-weave",
-        weave: { id, name, address, ...(tokenEnv === undefined ? {} : { tokenEnv }) },
+        weave: {
+          id,
+          name,
+          address,
+          ...(tokenEnv === undefined ? {} : { tokenEnv }),
+          ...(at === undefined ? {} : { runs: { file, port: at } }),
+        },
       },
     });
   };
@@ -337,7 +359,10 @@ function weaveForm(send: Send): VNode {
       field("weave-name", "name", S.settings.label),
       field("weave-address", "address", S.settings.address),
       field("weave-token", "token_env", S.settings.weaveTokenEnv),
+      field("weave-file", "file", S.settings.weaveFile),
+      field("weave-port", "port", S.settings.weavePort),
     ),
+    h("p", { class: "quiet" }, S.settings.weaveRunsRule),
     h(
       "p",
       { class: "buttons" },
@@ -360,6 +385,15 @@ function weaveRow(weave: WeaveRow, send: Send): VNode {
     h("strong", {}, weave.name),
     h("span", { class: "quiet" }, weave.id),
     h("p", { class: "quiet" }, h("span", {}, weave.address), h("span", {}, token)),
+    // A weave Thread Flow runs says so, and why it did not start when it did
+    // not, as plain text (`WEAVE-runs`, `WEAVE-runs-fault`).
+    weave.runs !== undefined &&
+      h(
+        "p",
+        { class: "quiet" },
+        fill(S.settings.weaveRuns, { file: weave.runs.file, port: weave.runs.port }),
+      ),
+    weave.fault !== undefined && h("p", { class: "why" }, weave.fault),
     weave.lastTest &&
       h(
         "p",

@@ -27,6 +27,7 @@ use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -147,6 +148,9 @@ pub enum Why {
         /// The end of its standard error.
         said: String,
     },
+    /// The server began to stop before the process answered. The process
+    /// is stopped with the others.
+    Leaving,
 }
 
 impl fmt::Display for Fault {
@@ -172,6 +176,7 @@ impl fmt::Display for Fault {
                 "its health did not answer within {} seconds ({last}), and it was stopped: {said}",
                 ANSWER_WITHIN.as_secs()
             ),
+            Why::Leaving => write!(f, "Thread Flow began to stop before it answered"),
         }
     }
 }
@@ -280,6 +285,7 @@ pub struct Supervisor {
     clock: Box<dyn Clock + Send>,
     pause: Box<dyn Pause + Send>,
     env: Env,
+    leave: Arc<AtomicBool>,
     started: Vec<Started>,
 }
 
@@ -298,8 +304,20 @@ impl Supervisor {
             clock,
             pause,
             env,
+            leave: Arc::new(AtomicBool::new(false)),
             started: Vec::new(),
         }
+    }
+
+    /// The same supervisor, told through `leave` that the server has begun
+    /// to stop: a start that still waits for its weave's answer then gives
+    /// up at once with [`Why::Leaving`], and its process is stopped with the
+    /// others by [`Supervisor::stop`]. So a stop never waits out the thirty
+    /// seconds of a start (`WEAVE-stop`).
+    #[must_use]
+    pub fn leaving(mut self, leave: Arc<AtomicBool>) -> Supervisor {
+        self.leave = leave;
+        self
     }
 
     /// The time since `began`, by the clock; none when the clock went back.
@@ -390,6 +408,14 @@ impl Supervisor {
         let said = Said::of(child.stderr.take());
         let began = self.clock.now();
         loop {
+            if self.leave.load(Ordering::Relaxed) {
+                self.started.push(Started {
+                    id: start.id.clone(),
+                    child,
+                    said,
+                });
+                return Err(fault(Why::Leaving));
+            }
             if let Ok(Some(status)) = child.try_wait() {
                 return Err(fault(Why::Ended {
                     code: status.code(),
@@ -433,6 +459,18 @@ impl Supervisor {
     pub fn stop(&mut self) -> Vec<String> {
         let mut started = std::mem::take(&mut self.started);
         self.stop_these(&mut started)
+    }
+
+    /// Stops the one process started for the weave `id`, as
+    /// [`Supervisor::stop`] stops them all, and supervises it no longer: the
+    /// person removed the weave, or another weave answered in its place. A
+    /// weave that is not started stops nothing.
+    pub fn stop_one(&mut self, id: &str) -> Vec<String> {
+        let (mut these, rest) = std::mem::take(&mut self.started)
+            .into_iter()
+            .partition(|one| one.id == id);
+        self.started = rest;
+        self.stop_these(&mut these)
     }
 
     /// Stops `started` as [`Supervisor::stop`] says.

@@ -2976,15 +2976,21 @@ impl Core {
     /// One weave, as its running weave answers now (`WEAVE-view`). A weave
     /// the person has not added is a failure, not a view.
     fn weave_view(&self, id: &str) -> Result<thread_flow_protocol::WeaveView, Failed> {
-        let weave = self
+        let registry = self
             .settings
             .registry
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner);
+        let weave = registry
             .weave(id)
             .cloned()
             .ok_or_else(|| failed(ErrorKind::NoSuchWeave, &format!("there is no weave {id}")))?;
-        Ok(crate::weave_view::view(self.weave.as_ref(), &weave))
+        let fault = registry.weave_fault(id).map(str::to_owned);
+        drop(registry);
+        Ok(thread_flow_protocol::WeaveView {
+            fault,
+            ..crate::weave_view::view(self.weave.as_ref(), &weave)
+        })
     }
 
     /// Applies one Settings operation and sends the screen the new snapshot.
@@ -2997,6 +3003,16 @@ impl Core {
                 ErrorKind::SettingsFailed,
                 &format!("the folder {id} holds the place of card {card} and cannot be removed"),
             ));
+        }
+        // A weave Thread Flow runs is not running when it is added, so its
+        // file is read in place of the running weave's answer (`WEAVE-add`).
+        if let SettingsOp::AddWeave { weave } = &op
+            && weave.runs.is_some()
+        {
+            let body = crate::settings::weave_body(weave.clone());
+            body.check()
+                .and_then(|()| crate::weaves::read_file(self.files.as_ref(), &body))
+                .map_err(|text| failed(ErrorKind::SettingsFailed, &text))?;
         }
         let registry = Arc::clone(&self.settings.registry);
         let mut registry = registry.lock().unwrap_or_else(PoisonError::into_inner);

@@ -11,14 +11,16 @@ it already has. What the card does next follows the kind of rest the weave says,
 `thread_flow_server::weave::HttpWeave`; the fake is `thread_flow_testkit::weave::FakeWeave`; the one
 contract suite is `thread_flow_testkit::weave_contract`. The composition root makes the one
 adapter and hands it to the core, except in a session that keeps a tape, where every call of the
-port fails. The rest of the seam is not built.
+port fails. The root also starts each weave Thread Flow runs, with
+`thread_flow_server::weave_runs`, and stops it at its stop.
 
 The requirements are `WEAVE-*` in [`specs/11-weaves.md`](../../specs/11-weaves.md). ADR 0021
 has the decision and what is still open.
 
 ## What the seam owns
 
-- the resource kind `weave`: an address and the name of the token's variable
+- the resource kind `weave`: an address and the name of the token's variable, and, for a weave
+  Thread Flow runs, its file and its port
 - the port to a running weave, its messages, its sizes, its timeout, and its one error
 - the reading of a weave: its start, its states, and each state's `why` and kind of rest
 - the send of a card's words as one record, and the wait on that record
@@ -177,10 +179,18 @@ and asks its health until it answers (`WEAVE-start`), and stops every such proce
 (`WEAVE-stop`). A stopped weave keeps its records in its own data file.
 
 `thread_flow_server::supervisor` is that Supervisor. The composition root makes one, with the
-binary `thread_flow_server::stol::built` names, the clock, and a wait. At its start it calls `run`
-for each weave it runs, which writes the threading and starts the process; which weaves those are
-is the root's to say. At its stop it calls `stop`. A weave that does not start is a fault the call
-answers, for the root to show the person. The health it asks goes through the weave port, so the
+binary `thread_flow_server::stol::built` names, the clock, and a wait, and hands it to
+`thread_flow_server::weave_runs`, which keeps the processes in step with the registry on a thread
+of its own. A weave whose body holds `runs`, its file and a port, is one Thread Flow runs
+(`WEAVE-runs`); its address is loopback at that port, filled in when it is added. At the server's
+start, and after each Settings operation, the runner starts each such weave it has not tried and
+stops each it started that is gone (`WEAVE-runs-start`). A weave that does not start stops
+nothing: why is kept in the registry, in memory, and shown on the weave's row in Settings, on its
+own screen, and by its test (`WEAVE-runs-fault`). A weave that starts must be the one its file
+holds: the SHA-256 of its health is the file's, or another process answers at the port, the child
+is stopped, and that is the fault (`WEAVE-runs-same-weave`). A session that keeps a tape starts no
+weave. At its stop the root stops the runner, which stops every process before the server ends; a
+start that still waits gives up at once. The health it asks goes through the weave port, so the
 root hands in the HTTP adapter and a test hands in a double. A process is asked to stop first and
 killed five seconds later, with everything it started, so none remains after ten. The token is
 read from the server's environment and set in the process's environment under the name the weave
@@ -212,7 +222,8 @@ column, and holds no record and no weave as written.
 `WEAVE-ask-trouble`, `WEAVE-ask-gone`, `WEAVE-ask-moving`, `WEAVE-rest-finished`,
 `WEAVE-rest-failed`, `WEAVE-rest-returned`, `WEAVE-answer`, `WEAVE-answer-failed`,
 `WEAVE-rest-forwarded`, `WEAVE-rest-none`, `WEAVE-rest-not-done`, `WEAVE-shown-as-text`,
-`WEAVE-view`, `WEAVE-view-bounds`, `WEAVE-view-trouble`, `WEAVE-pin`, `WEAVE-threading`,
+`WEAVE-view`, `WEAVE-view-bounds`, `WEAVE-view-trouble`, `WEAVE-runs`, `WEAVE-runs-start`,
+`WEAVE-runs-fault`, `WEAVE-runs-same-weave`, `WEAVE-pin`, `WEAVE-threading`,
 `WEAVE-start`, and `WEAVE-stop`. Their tests are `WEAVE-tests`, `WEAVE-contract`,
-`WEAVE-property`, `WEAVE-ask-test`, `WEAVE-rest-test`, `WEAVE-stop-test`, and
+`WEAVE-property`, `WEAVE-ask-test`, `WEAVE-rest-test`, `WEAVE-stop-test`, `WEAVE-runs-test`, and
 `WEAVE-tests-mutation`.

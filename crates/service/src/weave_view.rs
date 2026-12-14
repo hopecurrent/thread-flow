@@ -19,6 +19,8 @@ use thread_flow_protocol::{RestName, WEAVE_RECORDS, WeaveRecordRow, WeaveStateRo
 /// The `Weave` view of `weave` (`WEAVE-view`, `WEAVE-view-bounds`). When the
 /// running weave does not answer, or its weave does not read, the view holds
 /// the id, the name and the reason, and no state (`WEAVE-view-trouble`).
+/// Why Thread Flow did not start a weave is the caller's to add
+/// (`WEAVE-runs-fault`).
 #[must_use]
 pub fn view(port: &dyn Weave, weave: &WeaveBody) -> WeaveView {
     match states(port, weave) {
@@ -29,6 +31,7 @@ pub fn view(port: &dyn Weave, weave: &WeaveBody) -> WeaveView {
             start: Some(reading.start().to_owned()),
             states,
             trouble: None,
+            fault: None,
         },
         Err(trouble) => WeaveView {
             id: weave.id.clone(),
@@ -37,6 +40,7 @@ pub fn view(port: &dyn Weave, weave: &WeaveBody) -> WeaveView {
             start: None,
             states: Vec::new(),
             trouble: Some(trouble),
+            fault: None,
         },
     }
 }

@@ -25,7 +25,6 @@ use thread_flow_ports::weave::Reason;
 use thread_flow_protocol::{
     DoerChoice, ErrorKind, Intent, SettingsOp, View, WaitName, WeaveRecordView,
 };
-use thread_flow_service::core::Settings;
 use thread_flow_service::resources::Registry;
 use thread_flow_service::weaves::{
     FIRST_CHECK, Sent, card_waiting_in, kept, last_sent, named, wait_name, wait_on, waited,
@@ -43,11 +42,7 @@ fn weave(id: &str) -> Intent {
 /// A core over a fake running weave, with the weaves `press` and `forge`
 /// added, a registry the test shares, and one card of the person's.
 fn desk() -> (Kit, FakeWeave, Arc<Mutex<Registry>>, u64) {
-    let registry = Arc::new(Mutex::new(Registry::default()));
-    let mut kit = common::kit_with(Settings {
-        registry: Arc::clone(&registry),
-        ..settings()
-    });
+    let (mut kit, registry) = common::kit_sharing();
     let fake = FakeWeave::following(WRITTEN);
     kit.core.set_weave(Box::new(fake.clone()));
     kit.intent(weave("press"));

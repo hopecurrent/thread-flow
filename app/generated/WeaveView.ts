@@ -34,4 +34,9 @@ states: Array<WeaveStateRow>,
  * Why the view holds no state: the running weave did not answer, or its
  * weave did not read.
  */
-trouble?: string, };
+trouble?: string, 
+/**
+ * Why Thread Flow did not start the weave, as plain text; none when it
+ * runs, or when Thread Flow does not run it (`WEAVE-runs-fault`).
+ */
+fault?: string, };

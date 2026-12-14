@@ -27,6 +27,7 @@ fn weave(id: &str, name: &str) -> WeaveBody {
         address: String::from("http://127.0.0.1:7711"),
         token_env: Some(String::from("LOOP_TOKEN")),
         source: Source::User,
+        runs: None,
     }
 }
 

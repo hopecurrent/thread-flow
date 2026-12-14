@@ -27,7 +27,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::host::Tool;
 use thread_flow_ports::{Clock, Files, Notify, Runner, Source};
@@ -86,6 +86,10 @@ pub const BAD_COMMAND_LINE: u8 = 2;
 
 /// The exit status when the program cannot start.
 pub const CANNOT_START: u8 = 3;
+
+/// The longest one ask of a started weave's health waits: short, so the
+/// last ask of a start that is told to leave ends soon (`WEAVE-stop`).
+const HEALTH_WAIT: Duration = Duration::from_secs(1);
 
 struct SystemClock;
 
@@ -244,6 +248,8 @@ struct Running {
     poll: Option<(Arc<AtomicBool>, thread::JoinHandle<()>)>,
     /// The loop that reads each waiting card's record (`WEAVE-ask-again`).
     asking: Option<crate::asking::Stop>,
+    /// The weaves Thread Flow runs, on their own thread (`WEAVE-runs-start`).
+    weaves: Option<Arc<crate::weave_runs::Runs>>,
     token: String,
 }
 
@@ -261,6 +267,9 @@ pub struct Door {
     /// Stops the loop that reads waiting cards' records when the door
     /// closes.
     asking: Option<crate::asking::Stop>,
+    /// Stops the weaves Thread Flow runs when the door closes
+    /// (`WEAVE-stop`).
+    weaves: Option<Arc<crate::weave_runs::Runs>>,
     token: String,
     handle: tokio::runtime::Handle,
     runtime: Mutex<Option<tokio::runtime::Runtime>>,
@@ -294,6 +303,17 @@ impl Door {
         &self.token
     }
 
+    /// Stops every `stol` process the server started, and returns once none
+    /// remains: none remains ten seconds after this began (`WEAVE-stop`,
+    /// `runtime-stop-stops-everything`). The server calls it when it is
+    /// told to stop, before its listener has let every open screen go, and
+    /// [`Door::close`] calls it again. A second call does nothing.
+    pub fn leave(&self) {
+        if let Some(weaves) = &self.weaves {
+            weaves.stop();
+        }
+    }
+
     /// Stops the core: its runs, its dispatcher, then its runtime. A second
     /// call does nothing.
     pub fn close(&self) {
@@ -319,6 +339,9 @@ impl Door {
         if dispatcher.join().is_err() {
             note(Level::Error, "the core's dispatcher panicked");
         }
+        // The dispatcher has ended, so no Settings operation starts another
+        // weave.
+        self.leave();
         if let Some(runtime) = self
             .runtime
             .lock()
@@ -365,6 +388,7 @@ pub fn open_with(
         dispatcher: Mutex::new(Some(running.dispatcher)),
         poll: running.poll,
         asking: running.asking,
+        weaves: running.weaves,
         token: running.token,
         handle,
         runtime: Mutex::new(Some(runtime)),
@@ -740,6 +764,53 @@ fn compose(
     if let Some(adapter) = &adapter {
         core.set_weave(Box::new(adapter.clone()));
     }
+    // The weaves Thread Flow runs (`WEAVE-runs-start`): each is started
+    // through the supervisor, on a thread of its own where a start may
+    // block, so the server's start waits for none of them. A weave that
+    // does not start stops nothing: why is kept in the registry and shown
+    // on its row. The health of a started weave is asked through the same
+    // adapter with a short wait, so one ask never holds a stop up. A
+    // session that keeps a tape has no adapter, and so starts no weave.
+    let weaves = match &adapter {
+        Some(adapter) => {
+            // A pin that does not read names a place no binary is at, and
+            // the fault then says to run `cargo xtask stol`.
+            let stol = crate::stol::built(&data)
+                .map_or_else(|_| data.join(crate::stol::FOLDER), |built| built.path);
+            let supervisor = crate::supervisor::Supervisor::new(
+                stol,
+                Box::new(SystemClock),
+                Box::new(crate::supervisor::Sleep),
+                Arc::clone(&env),
+            );
+            let views = views.clone();
+            let runner = crate::weave_runs::Runner::new(
+                supervisor,
+                Box::new(DiskFiles),
+                Box::new(adapter.clone().waiting_at_most(HEALTH_WAIT)),
+                &data,
+                Arc::clone(&registry),
+                Box::new(move |said| {
+                    for one in said {
+                        note(Level::Warn, one);
+                    }
+                    // No screen is listening when this fails, and a screen
+                    // asks for its view when it opens.
+                    let sent = views.send(Sent {
+                        screen: None,
+                        view: http::as_json(&View::Changed),
+                    });
+                    if sent.is_err() {
+                        note(Level::Verbose, "a weave changed with no screen to tell");
+                    }
+                }),
+            );
+            let started = crate::weave_runs::start(runner)
+                .map_err(|err| made("the thread that runs the weaves", err))?;
+            Some(Arc::new(started))
+        }
+        None => None,
+    };
     let core = Arc::new(Mutex::new(core));
     // The loop that reads each waiting card's record, over the same adapter
     // (`WEAVE-ask-again`). It asks the core who waits, reads outside the
@@ -777,6 +848,7 @@ fn compose(
         }
         None => None,
     };
+    let door_weaves = weaves.clone();
     let strands = Arc::new(Strands::new(runtime));
     let timers = Arc::new(Mutex::new(timers));
     let dispatcher = {
@@ -801,6 +873,12 @@ fn compose(
                     let views = views.clone();
                     let tracer = tracer.clone();
                     let taping = taping.clone();
+                    // A Settings operation may add or remove a weave Thread
+                    // Flow runs, so the runner looks again after each
+                    // (`WEAVE-runs-start`).
+                    let weaves = weaves
+                        .clone()
+                        .filter(|_| matches!(event, Event::Intent(Intent::Settings { .. })));
                     strands.submit(key, move || {
                         let handling = tracer.taken(&event);
                         let _inside = handling.enter();
@@ -819,6 +897,9 @@ fn compose(
                             }
                         };
                         drop(core);
+                        if let Some(weaves) = weaves {
+                            weaves.look();
+                        }
                         for view in shown {
                             let to = if matches!(view, View::Changed) {
                                 None
@@ -878,6 +959,7 @@ fn compose(
         dispatcher,
         poll,
         asking,
+        weaves: door_weaves,
         token,
     })
 }
@@ -907,6 +989,7 @@ async fn serve(options: &Options, door: &Arc<Door>) -> Result<(), String> {
         server.port = port,
         network.transport = "tcp",
     );
+    let leaving = Arc::clone(door);
     let served = axum::serve(listener, http::router(protocol, options.screens.clone()))
         .with_graceful_shutdown(async move {
             // A failure to listen for the signal ends the listener at once:
@@ -916,6 +999,16 @@ async fn serve(options: &Options, door: &Arc<Door>) -> Result<(), String> {
                     Level::Error,
                     &format!("the stop signal cannot be heard: {err}"),
                 );
+            }
+            // The stop began here. The listener goes on until every open
+            // screen has let its stream go, which may be long after, so
+            // the weaves are stopped now and not at the door's close
+            // (`WEAVE-stop`).
+            if tokio::task::spawn_blocking(move || leaving.leave())
+                .await
+                .is_err()
+            {
+                note(Level::Error, "stopping the weaves panicked");
             }
         });
     served
