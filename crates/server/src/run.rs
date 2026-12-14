@@ -596,7 +596,7 @@ fn compose(
                 script_reads.extend(sandbox::shell_folders(&shell, resolved.as_deref()));
             }
             let tell = events.clone();
-            Box::new(ScriptRunner::new(
+            let scripts = ScriptRunner::new(
                 node,
                 runtime,
                 data.join(runner::SETTINGS_FOLDER),
@@ -610,7 +610,11 @@ fn compose(
                         note(Level::Verbose, "a script ended after the core stopped");
                     }
                 }),
-            ))
+            );
+            // A weave's folder checks itself with `stol`, so a script may
+            // run the binary built at the pin (`PROG-script-stol`).
+            let kept = crate::stol::built(&data).ok().map(|built| built.path);
+            Box::new(scripts.with_stol(kept))
         }
         Scripts::Refused => Box::new(NoRunner),
     };

@@ -5,8 +5,14 @@
 //! person's home; it writes only in that folder; it reaches no
 //! network. It gets a clean environment, so no key reaches it, and a time
 //! limit. Its end comes back through `report`, on a thread of its own.
+//!
+//! One file outside those walls may be run: the `stol` binary built at the
+//! pin, when it is in the data folder, since a weave's folder checks itself
+//! with `stol check` and `stol test` (`PROG-script-stol`,
+//! `specs/04-server.md`; `design/seams/weaves.md`, "Running a weave").
 
 use serde_json::json;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -31,6 +37,10 @@ pub const OUTPUT_BYTES: usize = 16 * 1024;
 /// other name is left out.
 pub const KEPT: [&str; 6] = ["PATH", "HOME", "LANG", "CARGO_HOME", "RUSTUP_HOME", "TERM"];
 
+/// The status a shell ends with when it does not find the program it was
+/// asked for.
+const NOT_FOUND: i32 = 127;
+
 /// Where a script's end goes: the card, the question, and how it ended.
 pub type Report = Arc<dyn Fn(u64, u64, Outcome) + Send + Sync>;
 
@@ -49,6 +59,57 @@ pub fn settings(home: Option<&Path>, folder: &Path, reads: &[PathBuf]) -> serde_
             "allowWrite": [text(folder)],
             "denyWrite": [],
         },
+    })
+}
+
+/// The `stol` binary a script may run: the one kept at `kept`, when a file
+/// is there now (`PROG-script-stol`).
+#[must_use]
+pub fn stol_here(kept: Option<&Path>) -> Option<&Path> {
+    kept.filter(|kept| kept.is_file())
+}
+
+/// What a script may read: `reads`, and the one file `stol` when it is
+/// there (`PROG-script-stol`).
+#[must_use]
+pub fn reads_with(reads: &[PathBuf], stol: Option<&Path>) -> Vec<PathBuf> {
+    let mut reads = reads.to_vec();
+    reads.extend(stol.map(Path::to_path_buf));
+    reads
+}
+
+/// The `PATH` a script gets: the server's own, and at its end the folder
+/// that holds `stol` when it is there, so that the folder's own tools win
+/// (`PROG-script-stol`).
+#[must_use]
+pub fn path_with(path: Option<&OsStr>, stol: Option<&Path>) -> Option<OsString> {
+    let Some(folder) = stol.and_then(Path::parent) else {
+        return path.map(OsStr::to_os_string);
+    };
+    let mut with = path
+        .filter(|path| !path.is_empty())
+        .map(OsStr::to_os_string)
+        .unwrap_or_default();
+    if !with.is_empty() {
+        with.push(":");
+    }
+    with.push(folder);
+    Some(with)
+}
+
+/// What to do when a script asked for `stol` and the shell did not find it:
+/// one line, for the end of the script's output. None when `stol` is there,
+/// when the script named no `stol`, or when it ended another way.
+#[must_use]
+pub fn stol_note(words: &[String], code: Option<i32>, here: bool) -> Option<String> {
+    let asked = words
+        .iter()
+        .flat_map(|word| word.split_whitespace())
+        .any(|word| word == crate::stol::BINARY);
+    (asked && !here && code == Some(NOT_FOUND)).then(|| {
+        String::from(
+            "stol is not built on this device: run `cargo xtask stol`, then run the script again",
+        )
     })
 }
 
@@ -73,6 +134,9 @@ pub struct ScriptRunner {
     runtime: PathBuf,
     settings: PathBuf,
     reads: Vec<PathBuf>,
+    /// Where the `stol` binary built at the pin is kept, when there is a
+    /// pin. Each script looks there as it starts (`PROG-script-stol`).
+    stol: Option<PathBuf>,
     limit: Duration,
     report: Report,
 }
@@ -95,9 +159,18 @@ impl ScriptRunner {
             runtime,
             settings,
             reads,
+            stol: None,
             limit,
             report,
         }
+    }
+
+    /// The same runner, whose scripts may run the `stol` binary kept at
+    /// `kept` whenever a file is there (`PROG-script-stol`).
+    #[must_use]
+    pub fn with_stol(mut self, kept: Option<PathBuf>) -> ScriptRunner {
+        self.stol = kept;
+        self
     }
 }
 
@@ -182,7 +255,10 @@ fn drained(pipe: thread::JoinHandle<Drained>, name: &str, notes: &mut Vec<String
 impl Runner for ScriptRunner {
     fn start(&mut self, card: u64, id: u64, folder: &Path, words: &[String]) -> io::Result<()> {
         let home = std::env::var_os("HOME").map(PathBuf::from);
-        let walls = settings(home.as_deref(), folder, &self.reads);
+        let stol = stol_here(self.stol.as_deref());
+        let here = stol.is_some();
+        let walls = settings(home.as_deref(), folder, &reads_with(&self.reads, stol));
+        let path = path_with(std::env::var_os("PATH").as_deref(), stol);
         fs::create_dir_all(&self.settings)?;
         let file = self.settings.join(format!("card-{card}-{id}.json"));
         fs::write(&file, walls.to_string())?;
@@ -204,6 +280,9 @@ impl Runner for ScriptRunner {
                 command.env(name, value);
             }
         }
+        if let Some(path) = path {
+            command.env("PATH", path);
+        }
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
         let mut child = command.spawn()?;
@@ -211,6 +290,7 @@ impl Runner for ScriptRunner {
         let err = drain(child.stderr.take());
         let limit = self.limit;
         let report = Arc::clone(&self.report);
+        let words = words.to_vec();
         thread::spawn(move || {
             let mut notes = Vec::new();
             let (code, stopped) = wait(&mut child, limit, &mut notes);
@@ -223,6 +303,7 @@ impl Runner for ScriptRunner {
             if let Err(err) = fs::remove_file(&file) {
                 notes.push(format!("its sandbox settings stay on the device: {err}"));
             }
+            notes.extend(stol_note(&words, code, here));
             // What the system refused is told with the script's own output.
             for note in notes {
                 output.push_str(&format!("\n({note})"));

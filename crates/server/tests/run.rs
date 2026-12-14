@@ -735,6 +735,23 @@ fn a_sandboxed_start_fails_when_the_sandbox_runtime_does_not_exist() {
     assert!(why.starts_with("the sandbox runtime: "), "{why}");
 }
 
+/// A sandboxed start where everything named exists makes its runner, which
+/// looks for `stol` under the data folder (`PROG-script-stol`), and goes on
+/// until it would listen.
+#[test]
+fn a_sandboxed_start_with_everything_here_goes_on_to_the_port() {
+    let scratch = Scratch::new("run-sandbox-whole");
+    let held = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+    let port = held.local_addr().expect("its address").port();
+    let mut options = sandboxed(&scratch);
+    options.port = port;
+    let why = start_fails(options);
+    assert!(
+        why.starts_with(&format!("port {port} on this device: ")),
+        "{why}"
+    );
+}
+
 /// The log of a start over `data` that a port already taken stops, after
 /// the store has opened and the token is kept.
 fn started_on_a_taken_port(data: &Path) -> Vec<Value> {
