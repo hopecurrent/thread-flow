@@ -22,9 +22,9 @@ done
 # declaration file (*.d.ts) does not.
 no_spdx=$(printf '%s\n' "$staged" | grep -E '\.(py|js|ts|go|rs)$' \
   | grep -v '\.d\.ts$' | while IFS= read -r f; do
-  git show ":$f" | head -c 2000 | grep -q 'SPDX-License-Identifier:' \
-    || printf '%s\n' "$f"
-done)
+    git show ":$f" | head -c 2000 | grep -q 'SPDX-License-Identifier:' \
+      || printf '%s\n' "$f"
+  done)
 if [ -n "$no_spdx" ]; then
   printf '%s\n' "$no_spdx" | sed 's/^/commit-msg: no SPDX line (G-spdx): /' >&2
   fail=1
