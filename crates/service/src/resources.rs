@@ -8,6 +8,7 @@ use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::roles::Role;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -1083,6 +1084,19 @@ pub struct WeaveBody {
     pub source: Source,
 }
 
+/// The result of a weave's last test (`WEAVE-settings`). The registry holds
+/// it in memory and in no resource, because a test changes no resource
+/// (`WEAVE-test`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WeaveTest {
+    /// Whether the running weave answered.
+    pub ok: bool,
+    /// What the test said.
+    pub text: String,
+    /// When it ran.
+    pub at: String,
+}
+
 impl WeaveBody {
     /// The weave as JSON for the store.
     ///
@@ -1189,6 +1203,7 @@ pub struct Registry {
     folders: Vec<Folder>,
     knowledge: Vec<Knowledge>,
     weaves: Vec<WeaveBody>,
+    weave_tests: BTreeMap<String, WeaveTest>,
     roles: RoleAssignments,
 }
 
@@ -1214,6 +1229,7 @@ impl Registry {
             folders: Vec::new(),
             knowledge: Vec::new(),
             weaves: Vec::new(),
+            weave_tests: BTreeMap::new(),
             roles: RoleAssignments::default(),
         }
     }
@@ -1437,6 +1453,7 @@ impl Registry {
             folders,
             knowledge,
             weaves,
+            weave_tests: BTreeMap::new(),
             roles,
         })
     }
@@ -1938,6 +1955,27 @@ impl Registry {
         self.weaves.iter().find(|one| one.id == id)
     }
 
+    /// The result of one weave's last test, or none when it was not tested
+    /// since the registry was loaded.
+    #[must_use]
+    pub fn weave_test(&self, id: &str) -> Option<&WeaveTest> {
+        self.weave_tests.get(id)
+    }
+
+    /// Keeps the result of one weave's test, in memory only: a test changes
+    /// no resource (`WEAVE-test`).
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing weave.
+    pub fn set_weave_test(&mut self, id: &str, test: WeaveTest) -> Result<(), String> {
+        if self.weave(id).is_none() {
+            return Err(format!("there is no weave {id}"));
+        }
+        self.weave_tests.insert(id.to_owned(), test);
+        Ok(())
+    }
+
     /// Adds one of the person's weaves (`WEAVE-validate`). A refused weave
     /// changes nothing.
     ///
@@ -1983,6 +2021,7 @@ impl Registry {
             .remove_resource(Kind::Weave, id)
             .map_err(|err| format!("the weave: {err}"))?;
         self.weaves.retain(|one| one.id != id);
+        self.weave_tests.remove(id);
         Ok(())
     }
 

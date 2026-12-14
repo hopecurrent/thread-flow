@@ -440,6 +440,25 @@ pub struct CharacterInput {
     pub enabled: bool,
 }
 
+/// One weave as the person adds it (`specs/11-weaves.md`, `WEAVE-settings`).
+/// It names the variable that holds the token and never the token
+/// (`WEAVE-token`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WeaveInput {
+    /// Its stable id.
+    pub id: String,
+    /// The name a person reads.
+    pub name: String,
+    /// The `http` or `https` URL the running weave answers at.
+    pub address: String,
+    /// The environment variable that holds the token; none for a running
+    /// weave that asks no token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub token_env: Option<String>,
+}
+
 /// One settings change.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -504,6 +523,21 @@ pub enum SettingsOp {
     },
     /// Test one mailbox.
     TestMailbox {
+        /// Its id.
+        id: String,
+    },
+    /// Add one of the person's weaves.
+    AddWeave {
+        /// The weave.
+        weave: WeaveInput,
+    },
+    /// Test one weave.
+    TestWeave {
+        /// Its id.
+        id: String,
+    },
+    /// Remove one of the person's weaves.
+    RemoveWeave {
         /// Its id.
         id: String,
     },

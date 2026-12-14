@@ -6,19 +6,24 @@
 use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::probe::ProviderProbe;
-use crate::resources::{CharacterSpec, ProviderProfile, ProviderQuirks, Registry};
+use crate::resources::{CharacterSpec, ProviderProfile, ProviderQuirks, Registry, WeaveBody};
 use crate::roles::Role;
 use std::time::SystemTime;
 use thread_flow_domain::resource::Source;
 use thread_flow_ports::host::Tool;
-use thread_flow_ports::{Mail, MailAccount, MailKind, Store};
+use thread_flow_ports::{Mail, MailAccount, MailKind, Store, Weave};
 use thread_flow_protocol::{
     AttentionView, CharacterInput, CharacterRow, MailboxInput, MailboxKind, MailboxRow,
     ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp, SettingsView,
-    SourceName, TemplateRow,
+    SourceName, TemplateRow, WeaveInput,
 };
 
 /// Every provider, template, character, and role as one screen's snapshot.
+///
+/// The weave rows (`WEAVE-settings`) join here with the screens' checker of
+/// the view, item T14 of `design/notes/2026-12-14-weaves.md`: the registry
+/// already answers them, as [`Registry::weaves`] and
+/// [`Registry::weave_test`].
 #[must_use]
 pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
     SettingsView {
@@ -103,6 +108,7 @@ pub fn apply(
     store: &mut dyn Store,
     probe: &dyn ProviderProbe,
     mail: &dyn Mail,
+    weave: &dyn Weave,
     op: SettingsOp,
     now: SystemTime,
 ) -> Result<(), String> {
@@ -152,6 +158,24 @@ pub fn apply(
             let _ = mail.test(&account)?;
             Ok(())
         }
+        SettingsOp::AddWeave { weave: input } => {
+            let body = weave_body(input);
+            body.check()?;
+            crate::weaves::fetch(weave, &body)?;
+            registry.add_weave(store, body, now)
+        }
+        SettingsOp::TestWeave { id } => {
+            let body = registry
+                .weave(&id)
+                .cloned()
+                .ok_or_else(|| format!("there is no weave {id}"))?;
+            let test = crate::weaves::test(weave, &body, now);
+            registry.set_weave_test(&id, test)
+        }
+        // The refusal while a card waits on a record of the weave
+        // (`WEAVE-remove`) joins here with the card's wait, items T16 and
+        // T17 of `design/notes/2026-12-14-weaves.md`.
+        SettingsOp::RemoveWeave { id } => registry.remove_weave(store, &id),
         SettingsOp::AssignRole { role, character } => {
             registry.assign(store, role_of(role), &character)
         }
@@ -235,6 +259,16 @@ fn mail_account(input: MailboxInput) -> MailAccount {
         key_env: input.key_env,
         folder: input.folder,
         enabled: input.enabled,
+    }
+}
+
+fn weave_body(input: WeaveInput) -> WeaveBody {
+    WeaveBody {
+        id: input.id,
+        name: input.name,
+        address: input.address,
+        token_env: input.token_env,
+        source: Source::User,
     }
 }
 
