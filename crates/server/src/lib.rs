@@ -46,6 +46,7 @@ pub mod source;
 pub mod stol;
 pub mod strands;
 pub mod tapes;
+pub mod threading;
 pub mod trace;
 pub mod weave;
 pub mod writer;

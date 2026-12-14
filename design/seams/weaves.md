@@ -145,7 +145,9 @@ missing or empty variable is the error `NoToken`, an expected failure and not a 
 
 Thread Flow builds `stol` from one full commit id written in one place, `stol.pin` (`WEAVE-pin`):
 `cargo xtask stol` builds it, and `thread_flow_server::stol` says where the binary is. It writes
-one threading under the data folder (`WEAVE-threading`), starts one process for each weave it runs
+one threading under the data folder (`WEAVE-threading`), as `weaves/ID/threading.json`, with
+`thread_flow_server::threading`: a pure function makes the text, and the files port writes it. The
+threading names the token's variable and no adapter. It starts one process for each weave it runs
 and asks its health until it answers (`WEAVE-start`), and stops every such process when it stops
 (`WEAVE-stop`). A stopped weave keeps its records in its own data file.
 
