@@ -317,7 +317,7 @@ fn prog_script_stol_a_script_that_finds_no_stol_fails_as_the_shell_says_and_is_t
     assert_eq!(code, Some(127), "{output}");
     assert!(
         output.ends_with(
-            "\n(stol is not built on this device: run `cargo xtask stol`, then run the script again)"
+            "\n(stol is not on this device: run `cargo xtask stol`, then run the script again)"
         ),
         "{output}"
     );
@@ -396,7 +396,7 @@ fn real_stol(test: &str, words: &[&str]) -> (Option<i32>, String) {
 
 /// `PROG-script-stol`: the real `stol check` runs inside the sandbox.
 #[test]
-#[ignore = "needs the binary cargo xtask stol builds, in the data folder THREAD_FLOW_STOL_DATA names"]
+#[ignore = "needs the binary cargo xtask stol fetches, in the data folder THREAD_FLOW_STOL_DATA names"]
 fn prog_script_stol_the_real_stol_checks_a_weave_inside_the_sandbox() {
     let (code, output) = real_stol("runner-stol-check", &["stol", "check", "tiny.stol.json"]);
     println!("{output}");
@@ -405,7 +405,7 @@ fn prog_script_stol_the_real_stol_checks_a_weave_inside_the_sandbox() {
 
 /// `PROG-script-stol`: the real `stol test` runs a case inside the sandbox.
 #[test]
-#[ignore = "needs the binary cargo xtask stol builds, in the data folder THREAD_FLOW_STOL_DATA names"]
+#[ignore = "needs the binary cargo xtask stol fetches, in the data folder THREAD_FLOW_STOL_DATA names"]
 fn prog_script_stol_the_real_stol_runs_a_case_inside_the_sandbox() {
     let (code, output) = real_stol("runner-stol-test", &["stol", "test", "cases"]);
     println!("{output}");
@@ -436,7 +436,7 @@ fn prog_script_stol_a_missing_binary_is_named_only_when_the_shell_did_not_find_i
     assert_eq!(
         note,
         noted.then(|| String::from(
-            "stol is not built on this device: run `cargo xtask stol`, then run the script again"
+            "stol is not on this device: run `cargo xtask stol`, then run the script again"
         ))
     );
 }

@@ -5953,6 +5953,7 @@ name = "xtask"
 version = "0.0.3"
 dependencies = [
  "insta",
+ "sha2",
 ]
 
 [[package]]

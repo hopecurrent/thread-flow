@@ -607,7 +607,7 @@ fn weave_start_run_with_no_threading_is_a_fault_and_starts_nothing() {
 )]
 #[case(
     Why::NotBuilt(PathBuf::from("/d/stol")),
-    "the weave a did not start: no stol binary is at /d/stol; cargo xtask stol builds it"
+    "the weave a did not start: no stol binary is at /d/stol; cargo xtask stol fetches it"
 )]
 #[case(
     Why::NoThreading(String::from("no threading: why")),

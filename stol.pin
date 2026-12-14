@@ -1,5 +1,12 @@
-# The one commit of hopecurrent/stol that Thread Flow builds `stol` from
-# (`WEAVE-pin`, specs/11-weaves.md). A full commit id, 40 characters of 0-9
-# and a-f: never a branch, a tag, or a short id. `cargo xtask stol` builds
-# it; to move the pin, change the line below and run that again.
-96a5410544ad75823c7491718e2cd1e485d71c61
+# The one release of hopecurrent/stol that Thread Flow runs weaves with
+# (`WEAVE-pin`, specs/11-weaves.md). The first line is the release's tag:
+# never a branch or a bare commit. Each line after it is the SHA-256 of one
+# of the release's assets and that asset's name, as the release's own
+# SHA256SUMS writes them. `cargo xtask stol` fetches the asset for this
+# machine and keeps it only when its SHA-256 is the one written here. To
+# move the pin, change the tag and put that release's SHA256SUMS under it,
+# then run `cargo xtask stol` again.
+v0.1.0-rc.2
+6e865441105d0519ac2aec3ad3e679a606d0130026b0b04714b84cd20f20c0c2  stol-v0.1.0-rc.2-aarch64-apple-darwin.tar.gz
+79ebccd42c4f942da87cc5b2a87a22d8e8c69bbbf77700386121156f6bf7bc18  stol-v0.1.0-rc.2-aarch64-unknown-linux-musl.tar.gz
+1436359827de9403578d511415e230edc452c99d7b90298441e13797ef5a62ff  stol-v0.1.0-rc.2-x86_64-unknown-linux-musl.tar.gz

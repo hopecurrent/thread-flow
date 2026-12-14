@@ -70,11 +70,15 @@ fn each_plan_reads_as_kept() {
         .expect("the repo's root")
         .display()
         .to_string();
-    // The pin's own line of `stol.pin`: a moved pin changes no plan.
-    let pin = include_str!("../../../stol.pin")
+    // What `stol.pin` holds, named by words: a moved pin changes no plan,
+    // and the plan reads the same on every platform `stol` is fetched for.
+    let mut pinned = include_str!("../../../stol.pin")
         .lines()
-        .last()
-        .expect("the pin's line");
+        .filter(|line| !line.is_empty() && !line.starts_with('#'));
+    let pin = pinned.next().expect("the tag's line");
+    let assets: Vec<(&str, &str)> = pinned
+        .map(|line| line.split_once("  ").expect("a checksum and a name"))
+        .collect();
     let mut said = String::new();
     for line in LINES {
         let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
@@ -82,13 +86,16 @@ fn each_plan_reads_as_kept() {
             .env("HOME", "/home/p")
             .output()
             .expect("the binary runs");
-        let text = format!(
+        let mut text = format!(
             "{}{}",
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         )
-        .replace(&root, "<repo>")
-        .replace(pin, "<pin>");
+        .replace(&root, "<repo>");
+        for (sum, asset) in &assets {
+            text = text.replace(sum, "<sha256>").replace(asset, "<asset>");
+        }
+        let text = text.replace(pin, "<pin>");
         said.push_str(&format!(
             "$ cargo xtask {}\n{}[exit {}]\n\n",
             line.join(" "),

@@ -151,7 +151,7 @@ MUST NOT guess a near option. It MUST treat `--port 0`, an empty or over-long `-
 start with `http://` or `https://` or that ends with `/`, and a `--log` that names no level as
 errors.
 
-**`PROG-script-stol`.** When the `stol` binary built at the pin is in the data folder
+**`PROG-script-stol`.** When the `stol` binary of the pinned release is in the data folder
 (`WEAVE-pin`), the server MUST add the folder that holds it to the end of each script's `PATH` and
 MUST let the script read and run that one file, and it MUST change nothing else of what a script
 may read, write, or reach, and nothing at all when the binary is not there.
@@ -227,7 +227,7 @@ folder when absent.
 | `logs/` | the log, a file for each day in UTC, the newest seven kept |
 | `banty-outbox.jsonl` | every message a character sent, which went nowhere |
 | `work/` | the working folder, unless `--folder` names another |
-| `stol/COMMIT/stol` | the `stol` binary built at the pin by `cargo xtask stol` (`WEAVE-pin`) |
+| `stol/TAG/stol` | the `stol` binary of the pinned release TAG, fetched and checked by `cargo xtask stol` (`WEAVE-pin`) |
 | `weaves/ID/threading.json` | the threading of the weave ID that the server runs (`WEAVE-threading`) |
 | `weaves/ID/records.journal` | the records of that weave, which the running weave keeps (`WEAVE-stop`) |
 
