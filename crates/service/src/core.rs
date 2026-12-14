@@ -4564,6 +4564,16 @@ impl Core {
             .unwrap_or_default();
         let names: Vec<&str> = scripts.all().iter().map(Script::name).collect();
         let Some(script) = scripts.named(name) else {
+            // A script the card does not hold may be one of its folder's
+            // (`FOLD-scripts`); it starts as the card's own would.
+            let folders = self.folder_scripts(card);
+            if let Some((_, words)) = folders.iter().find(|(known, _)| known == name) {
+                return self.start_script(card, id, words);
+            }
+            let names: Vec<&str> = names
+                .into_iter()
+                .chain(folders.iter().map(|(known, _)| known.as_str()))
+                .collect();
             let reason = if names.is_empty() {
                 String::from("the card has no script")
             } else {
@@ -4582,12 +4592,38 @@ impl Core {
                 ),
             });
         }
+        self.start_script(card, id, script.words())
+    }
+
+    /// The local scripts of the folder the card's run has its place in, by
+    /// name (`FOLD-scripts`); none for a card with no place.
+    fn folder_scripts(&self, card: u64) -> Vec<(String, Vec<String>)> {
+        let Some(at) = self.run(card).and_then(|run| run.at.as_ref()) else {
+            return Vec::new();
+        };
+        let registry = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        registry.folder(&at.folder).map_or_else(Vec::new, |folder| {
+            folder
+                .scripts
+                .iter()
+                .map(|script| (script.name.clone(), script.words.clone()))
+                .collect()
+        })
+    }
+
+    /// Starts a local script's words where the card works. `None` once
+    /// started: the runner's end answers the question.
+    fn start_script(&mut self, card: u64, id: u64, words: &[String]) -> Option<Outcome> {
         let Some(folder) = self.source.workdir(card) else {
             return Some(Outcome::Refused {
                 reason: String::from("the card's source has no checkout to run a script in"),
             });
         };
-        let started = self.runner.start(card, id, &folder, script.words());
+        let started = self.runner.start(card, id, &folder, words);
         match started {
             Ok(()) => None,
             Err(err) => Some(device(&err)),

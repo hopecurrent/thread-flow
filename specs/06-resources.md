@@ -196,7 +196,7 @@ named, so the person can read what cannot be funneled away automatically.
 **`SET-view`.** The service MUST send a `Settings` view that holds every built-in and user provider
 profile, every character template and user character, every role assignment, every mailbox
 account, every weave (`WEAVE-settings` in [`specs/11-weaves.md`](11-weaves.md)), and every folder
-with its location, default branch, gate, and place root. The view MUST be the whole snapshot, as
+with its location, default branch, gate, local scripts, and place root. The view MUST be the whole snapshot, as
 every view is.
 
 **`SET-intent`.** The service MUST take one `Settings` intent whose operation is one of:
@@ -205,7 +205,7 @@ every view is.
 - clone, edit, or remove a character
 - add, edit, remove, or test a mailbox account
 - add, test, or remove a weave
-- add or remove a folder
+- add or remove a folder, or set a folder's gate and local scripts
 - assign a character to a role
 
 **`SET-refused`.** A settings operation that does not fit this spec MUST fail with a `Failed` view,
@@ -237,8 +237,8 @@ server MUST NOT invent a separate `repository` kind: a git repository is a folde
 three repositories is a goal over three folders.
 
 **`FOLD-body`.** A folder's body MUST hold its id, its name, its own location, an optional remote
-URL, its default branch, the gate's words, an optional place root, its merge policy, its patience
-in seconds, and its source. The merge policy MUST be `person` or `gate`. A folder with no place
+URL, its default branch, the gate's words, its local scripts, an optional place root, its merge
+policy, its patience in seconds, and its source. The merge policy MUST be `person` or `gate`. A folder with no place
 root MUST answer `Unsupported` when a card asks for a place; it MUST NOT copy itself so that a
 change looks possible.
 
@@ -250,8 +250,18 @@ none, and it MUST be read from the folder the card belongs to.
 
 **`FOLD-validate`.** The service MUST refuse a folder whose id or name is not a resource id or name,
 whose own location is not a folder that exists, whose remote is set without a default branch,
-whose gate words are not a `build` script's words (`TASK-scripts`), whose place root is not
+whose gate words are not a `build` script's words (`TASK-scripts`), whose scripts break
+`FOLD-scripts`, whose place root is not
 writable, or whose place root is inside the folder. A refused folder MUST change nothing.
+
+**`FOLD-scripts`.** A folder MAY hold local scripts beside its gate. Each MUST have a name and a
+command line as `TASK-scripts` bounds a `local` script's. The gate MUST count as the folder's one
+`build` script, named `gate`: a folder MUST hold at most 20 scripts with it, and no two with one
+name. The service MUST refuse a change of a folder's scripts that breaks any of these, or that
+holds a `build` script beside the gate, MUST say which in words, and MUST keep nothing of it. A run
+in a card's place MUST find a script by name among the card's scripts first and then among its
+folder's local scripts, and MUST start a folder's script as it starts the card's own
+(`RUN-forge-flow`).
 
 **`FOLD-place`.** A folder's place for a card MUST be a real location under the folder's place
 root, and its path MUST be a function of that root and the card number only. The place MUST be a
@@ -328,7 +338,8 @@ property that a card naming a doer is unchanged by a dispatch round.
 operation, and a restart that keeps the person's profiles, characters, roles, and mailboxes.
 
 **`FOLD-tests`.** The folder tests MUST cover `FOLD-kind`, `FOLD-body`, `FOLD-validate`,
-`FOLD-place`, `FOLD-calls`, `FOLD-one-card`, `FOLD-write`, `FOLD-remove`, and `FOLD-gone`. One
+`FOLD-scripts`, `FOLD-place`, `FOLD-calls`, `FOLD-one-card`, `FOLD-write`, `FOLD-remove`, and
+`FOLD-gone`. One
 contract suite MUST run against the real git adapter and the fake. The refusals MUST be tests: no
 location, a remote with no branch, two folders on one card, removal with an open card, a place root
 inside the folder, and a document set asked for a place.

@@ -37,6 +37,7 @@ fn folder(id: &str, path: &Path) -> Folder {
         gate: vec![String::from("true")],
         place_root: None,
         merge: MergePolicy::Person,
+        scripts: Vec::new(),
         patience: std::time::Duration::from_secs(86_400),
         source: Source::User,
     }

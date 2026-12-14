@@ -31,12 +31,12 @@ const words = (text: string): string[] =>
 // A command line as its words: the program, then its arguments.
 const commandWords = (text: string): string[] => text.split(/\s+/).filter((one) => one !== "");
 
-function field(id: string, name: string, label: string): VNode {
+function field(id: string, name: string, label: string, value?: string): VNode {
   return h(
     "span",
     { class: "field" },
     h("label", { for: id }, label),
-    h("input", { id, name, type: "text" }),
+    h("input", { id, name, type: "text", ...(value === undefined ? {} : { value }) }),
   );
 }
 
@@ -436,6 +436,65 @@ function folderForm(send: Send): VNode {
   );
 }
 
+// A folder's gate and its local scripts, set together (`FOLD-scripts`): one
+// name and one command line for each script, and one empty pair for a new
+// one. A pair left wholly empty is no script; the core checks the rest and
+// says in words what it refuses.
+function folderScriptsForm(folder: FolderRow, send: Send): VNode {
+  const submit: Handler = (event) => {
+    event.preventDefault();
+    const form = event.currentTarget as Fields;
+    const gate = commandWords(line(form, "gate"));
+    if (gate.length === 0) return;
+    const commands = named(form, "script_command");
+    const scripts = named(form, "script_name")
+      .map((name, at) => ({
+        name: name.value.trim(),
+        kind: "local" as const,
+        words: commandWords(commands[at]?.value ?? ""),
+      }))
+      .filter((one) => one.name !== "" || one.words.length > 0);
+    send({ kind: "settings", op: { kind: "set-folder-scripts", id: folder.id, gate, scripts } });
+  };
+  const pair = (at: number, name: string, command: string): VNode =>
+    h(
+      "p",
+      {},
+      field(`folder-script-name-${folder.id}-${at}`, "script_name", S.settings.scriptName, name),
+      field(
+        `folder-script-command-${folder.id}-${at}`,
+        "script_command",
+        S.settings.scriptCommand,
+        command,
+      ),
+    );
+  return h(
+    "form",
+    {
+      id: `folder-scripts-${folder.id}`,
+      class: "settings-form",
+      novalidate: true,
+      on: { submit },
+    },
+    h(
+      "p",
+      {},
+      field(`folder-gate-${folder.id}`, "gate", S.settings.folderGate, folder.gate.join(" ")),
+    ),
+    folder.scripts.map((one, at) => pair(at, one.name, one.words.join(" "))),
+    pair(folder.scripts.length, "", ""),
+    h(
+      "p",
+      { class: "buttons" },
+      h(
+        "button",
+        { type: "submit", id: `folder-scripts-send-${folder.id}` },
+        fill(S.settings.setFolderScripts, { name: folder.name }),
+      ),
+    ),
+  );
+}
+
 function folderRow(folder: FolderRow, send: Send): VNode {
   const remove: Handler = () =>
     send({ kind: "settings", op: { kind: "remove-folder", id: folder.id } });
@@ -443,6 +502,10 @@ function folderRow(folder: FolderRow, send: Send): VNode {
     folder.placeRoot === undefined
       ? S.settings.folderNoPlaces
       : fill(S.settings.folderPlaces, { path: folder.placeRoot });
+  const scripts =
+    folder.scripts.length === 0
+      ? S.settings.folderNoScript
+      : fill(S.settings.folderScripts, { names: folder.scripts.map((one) => one.name).join(", ") });
   return h(
     "li",
     { id: `folder-${folder.id}` },
@@ -455,7 +518,9 @@ function folderRow(folder: FolderRow, send: Send): VNode {
       h("span", {}, fill(S.settings.folderOnBranch, { branch: folder.branch })),
     ),
     h("p", { class: "quiet" }, fill(S.settings.folderGateIs, { command: folder.gate.join(" ") })),
+    h("p", { class: "quiet" }, scripts),
     h("p", { class: "quiet" }, places),
+    folderScriptsForm(folder, send),
     h(
       "p",
       { class: "buttons" },

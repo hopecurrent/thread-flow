@@ -43,6 +43,7 @@ fn body(id: &str, root: &Path, place_root: Option<&Path>) -> FolderBody {
         gate: vec![String::from("true")],
         place_root: place_root.map(thread_flow_ports::Location::local),
         merge: MergePolicy::Person,
+        scripts: Vec::new(),
         patience: std::time::Duration::from_secs(86_400),
         source: Source::User,
     }

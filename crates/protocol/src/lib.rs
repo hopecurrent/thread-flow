@@ -597,6 +597,16 @@ pub enum SettingsOp {
         /// Its id.
         id: String,
     },
+    /// Put this gate and these local scripts in place of a folder's
+    /// (`FOLD-scripts`).
+    SetFolderScripts {
+        /// The folder's id.
+        id: String,
+        /// The gate's words: the folder's one `build` script.
+        gate: Vec<String>,
+        /// The folder's local scripts, each of kind `local`.
+        scripts: Vec<ScriptView>,
+    },
     /// Assign a character to a role.
     AssignRole {
         /// The role.
@@ -832,6 +842,9 @@ pub struct FolderRow {
     pub branch: String,
     /// The gate's words: the `build` script a card's work must pass.
     pub gate: Vec<String>,
+    /// The folder's local scripts, which a run in one of its card's places
+    /// may start by name (`FOLD-scripts`).
+    pub scripts: Vec<ScriptView>,
     /// Where the folder's card places live; none for a folder that hosts no
     /// place.
     #[serde(skip_serializing_if = "Option::is_none")]

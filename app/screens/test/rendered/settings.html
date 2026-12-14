@@ -292,7 +292,29 @@
 <span>Branch: trunk</span>
 </p>
 <p class="quiet">Gate: true</p>
+<p class="quiet">No script</p>
 <p class="quiet">Hosts no card's place</p>
+<form id="folder-scripts-notes" class="settings-form" novalidate="">
+<p>
+<span class="field">
+<label for="folder-gate-notes">Gate: the command a card's work must pass</label>
+<input id="folder-gate-notes" name="gate" type="text" value="true">
+</span>
+</p>
+<p>
+<span class="field">
+<label for="folder-script-name-notes-0">Script name</label>
+<input id="folder-script-name-notes-0" name="script_name" type="text" value="">
+</span>
+<span class="field">
+<label for="folder-script-command-notes-0">Command</label>
+<input id="folder-script-command-notes-0" name="script_command" type="text" value="">
+</span>
+</p>
+<p class="buttons">
+<button type="submit" id="folder-scripts-send-notes">Set the scripts of Notes</button>
+</p>
+</form>
 <p class="buttons">
 <button type="button" id="folder-remove-notes">Remove the folder Notes</button>
 </p>
@@ -305,7 +327,49 @@
 <span>Branch: main</span>
 </p>
 <p class="quiet">Gate: stol test</p>
+<p class="quiet">Scripts: check, test</p>
 <p class="quiet">Cards' places: /srv/places</p>
+<form id="folder-scripts-weaves" class="settings-form" novalidate="">
+<p>
+<span class="field">
+<label for="folder-gate-weaves">Gate: the command a card's work must pass</label>
+<input id="folder-gate-weaves" name="gate" type="text" value="stol test">
+</span>
+</p>
+<p>
+<span class="field">
+<label for="folder-script-name-weaves-0">Script name</label>
+<input id="folder-script-name-weaves-0" name="script_name" type="text" value="check">
+</span>
+<span class="field">
+<label for="folder-script-command-weaves-0">Command</label>
+<input id="folder-script-command-weaves-0" name="script_command" type="text" value="stol check">
+</span>
+</p>
+<p>
+<span class="field">
+<label for="folder-script-name-weaves-1">Script name</label>
+<input id="folder-script-name-weaves-1" name="script_name" type="text" value="test">
+</span>
+<span class="field">
+<label for="folder-script-command-weaves-1">Command</label>
+<input id="folder-script-command-weaves-1" name="script_command" type="text" value="stol test">
+</span>
+</p>
+<p>
+<span class="field">
+<label for="folder-script-name-weaves-2">Script name</label>
+<input id="folder-script-name-weaves-2" name="script_name" type="text" value="">
+</span>
+<span class="field">
+<label for="folder-script-command-weaves-2">Command</label>
+<input id="folder-script-command-weaves-2" name="script_command" type="text" value="">
+</span>
+</p>
+<p class="buttons">
+<button type="submit" id="folder-scripts-send-weaves">Set the scripts of Weaves</button>
+</p>
+</form>
 <p class="buttons">
 <button type="button" id="folder-remove-weaves">Remove the folder Weaves</button>
 </p>

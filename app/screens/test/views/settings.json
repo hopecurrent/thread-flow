@@ -103,7 +103,8 @@
       "name": "Notes",
       "path": "/srv/notes",
       "branch": "trunk",
-      "gate": ["true"]
+      "gate": ["true"],
+      "scripts": []
     },
     {
       "id": "weaves",
@@ -111,6 +112,10 @@
       "path": "/srv/weaves",
       "branch": "main",
       "gate": ["stol", "test"],
+      "scripts": [
+        { "name": "check", "kind": "local", "words": ["stol", "check"] },
+        { "name": "test", "kind": "local", "words": ["stol", "test"] }
+      ],
       "placeRoot": "/srv/places"
     }
   ]
