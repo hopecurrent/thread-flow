@@ -244,6 +244,43 @@ pub fn returned(entries: &[Entry], ledger: &AssignmentLedger, card: TaskId) -> O
         .and_then(named)
 }
 
+/// The name of the field a person's answer to a returned record is patched
+/// in under, as text (`WEAVE-answer`).
+pub const ANSWER: &str = "answer";
+
+/// The name of the field that says a person answered: the patch sets it to
+/// `true`, so a way out of the weave can test it with a plain condition
+/// (`WEAVE-answer`).
+pub const ANSWERED: &str = "answered";
+
+/// The patch that carries a person's answer: the answer as text under
+/// [`ANSWER`], and `true` under [`ANSWERED`], and no other field. It is the
+/// same for every weave, so nothing here knows the weave (`WEAVE-answer`,
+/// `WEAVE-no-names`).
+#[must_use]
+pub fn answer_patch(answer: &str) -> Fields {
+    let mut patch = Fields::new();
+    patch.insert(ANSWER.to_owned(), answer.into());
+    patch.insert(ANSWERED.to_owned(), true.into());
+    patch
+}
+
+/// Sends a person's answer to a returned record: exactly one patch of that
+/// record, and no other call (`WEAVE-answer`). The answer is the record as
+/// it stands after the patch, which the next read shows again.
+///
+/// # Errors
+///
+/// The port's one error when the patch fails (`WEAVE-answer-failed`).
+pub fn answer(
+    port: &dyn Weave,
+    weave: &WeaveBody,
+    record: &str,
+    answer: &str,
+) -> Result<Record, WeaveError> {
+    port.patch(&running(weave), record, &answer_patch(answer))
+}
+
 /// A record's fields as text, for a view: each field's name and its value
 /// in words, [`WEAVE_FIELDS`] at most, and how many more the record holds.
 /// A value that is text is that text, and any other value is its JSON; a
@@ -268,16 +305,22 @@ pub fn fields_as_text(fields: &Fields) -> (Vec<WeaveFieldView>, u64) {
     (shown, u64::try_from(more).unwrap_or(u64::MAX))
 }
 
-/// A card that waits on a record in the weave `weave`, when one does:
-/// removing the weave is refused while it waits (`WEAVE-remove`).
+/// A card that waits on a record in the weave `weave`, or on the person's
+/// answer to a record that came back in it, when one does: removing the
+/// weave is refused while it waits (`WEAVE-remove`).
 #[must_use]
-pub fn card_waiting_in(ledger: &AssignmentLedger, weave: &str) -> Option<TaskId> {
+pub fn card_waiting_in(
+    entries: &[Entry],
+    ledger: &AssignmentLedger,
+    weave: &str,
+) -> Option<TaskId> {
     ledger
         .assignments()
         .find(|assignment| {
             assignment
                 .wait()
                 .and_then(|wait| named(wait.on()))
+                .or_else(|| returned(entries, ledger, assignment.card()))
                 .is_some_and(|sent| sent.weave == weave)
         })
         .map(|assignment| assignment.card())

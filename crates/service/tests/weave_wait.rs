@@ -347,7 +347,7 @@ fn weave_remove_a_weave_is_removed_once_the_cards_wait_has_ended() {
 fn weave_remove_the_card_that_waits_in_a_weave_is_found(#[case] weave: &str, #[case] found: bool) {
     let (kit, _fake, _registry, card) = waiting();
 
-    let waits = card_waiting_in(&ledger(&kit), weave);
+    let waits = card_waiting_in(&kit.store.appended(), &ledger(&kit), weave);
 
     assert_eq!(waits, found.then(|| TaskId::numbered(card)));
 }

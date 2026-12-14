@@ -182,7 +182,9 @@ pub fn apply(
         // (`WEAVE-remove`): the wait would name a weave nobody can reach.
         SettingsOp::RemoveWeave { id } => {
             let board = crate::cards::load(store).map_err(|broken| broken.text)?;
-            if let Some(card) = crate::weaves::card_waiting_in(&board.assignments, &id) {
+            if let Some(card) =
+                crate::weaves::card_waiting_in(&board.entries, &board.assignments, &id)
+            {
                 return Err(format!(
                     "the weave {id} is not removed while card {} waits on a record in it",
                     card.number()

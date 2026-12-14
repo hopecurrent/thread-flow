@@ -87,7 +87,8 @@ MUST mean the weave is running. A test MUST send no token and MUST change no res
 record.
 
 **`WEAVE-remove`.** The service MUST refuse to remove a weave while a card waits on a record in
-it. Removing a weave MUST send nothing to the running weave and MUST delete no record.
+it, or on the person's answer to a returned record in it. Removing a weave MUST send nothing to
+the running weave and MUST delete no record.
 
 **`WEAVE-settings`.** The `Settings` view MUST hold every weave: its id, its name, its address,
 its token variable, and the result of its last test or none. The `Settings` intent MUST take
@@ -286,9 +287,16 @@ view MUST show the state's `why` and the record's fields as the reasons. The ser
 reading the record while the card waits on the person.
 
 **`WEAVE-answer`.** The person's answer to a returned record MUST go to the running weave as
-exactly one patch of that record. After a patch that answers, the card's wait MUST be a `Work`
-wait on the same record again, and reading MUST start again as `WEAVE-ask-backoff` says. The
-service MUST NOT post a second record for an answer.
+exactly one patch of that record. The answer MUST come by the `Answer` intent that names the
+card. The patch MUST set exactly two fields, the same for every weave: `answer`, the person's
+answer as text, and `answered`, the boolean `true`. After a patch that answers, the card's wait
+MUST be a `Work` wait on the same record again, and reading MUST start again as
+`WEAVE-ask-backoff` says. The service MUST NOT post a second record for an answer.
+
+*Informative.* A weave meant to be used from Thread Flow reads those two fields. A way out of a
+state that says `returned` can test `answered` with a plain condition, and whatever the weave
+does next can read `answer`. Thread Flow sets nothing else, so it needs to know nothing of the
+weave. A record that still rests as returned at the next read asks the person again.
 
 **`WEAVE-answer-failed`.** A patch that fails MUST leave the card waiting on the person, MUST
 keep the person's answer in the card's view, and MUST show the reason of `WEAVE-error`.

@@ -349,6 +349,9 @@ struct RecordShown {
     /// The record as it came to rest, for what the card then does (items
     /// T19 to T22 of `design/notes/2026-12-14-weaves.md`).
     rested: Option<crate::weaves::Rested>,
+    /// The person's answer to a returned record, while the patch that
+    /// carried it has failed (`WEAVE-answer-failed`).
+    answer: Option<String>,
 }
 
 /// The card's view of its record: the two ids, what the running weave last
@@ -371,6 +374,7 @@ fn record_view(
         why: shown.why,
         trouble: shown.trouble,
         asks,
+        answer: shown.answer,
         fields,
         fields_more,
     }
@@ -2094,7 +2098,79 @@ impl Core {
                 view: ViewRef::Card { number: card },
             });
         }
+        if let Ok((board, id)) = self.board_of(card)
+            && let Some(sent) = crate::weaves::returned(&board.entries, &board.assignments, id)
+        {
+            return self.answer_record(board, id, &sent, text, request);
+        }
         self.answer_card(card, text, request)
+    }
+
+    /// Sends the person's answer to the record that came back: exactly one
+    /// patch of that record, and never a second record (`WEAVE-answer`).
+    /// After a patch that answers, the card waits on the same record again,
+    /// with a `Work` wait whose first read is two seconds on
+    /// (`WEAVE-ask-backoff`). A patch that fails leaves the card waiting on
+    /// the person, with the answer and the reason in its view
+    /// (`WEAVE-answer-failed`).
+    fn answer_record(
+        &mut self,
+        mut board: Board,
+        id: TaskId,
+        sent: &crate::weaves::Sent,
+        text: &str,
+        request: String,
+    ) -> Result<View, Failed> {
+        let card = id.number();
+        let body = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .weave(&sent.weave)
+            .cloned();
+        let patched = match body {
+            Some(body) => crate::weaves::answer(self.weave.as_ref(), &body, &sent.record, text)
+                .map(drop)
+                .map_err(|err| format!("{}: {}", err.reason(), err.text())),
+            None => Err(format!("no weave has the id {}", sent.weave)),
+        };
+        if let Err(why) = patched {
+            let shown = &mut self.card_mut(card).record;
+            shown.answer = Some(text.to_owned());
+            shown.trouble = Some(cut(&why, LIMITS.text_bytes));
+            return self.view(&ViewRef::Card { number: card });
+        }
+        let writer = assignments::writer_for(&board, id);
+        let now = self.clock.now();
+        assignments::wake(
+            self.store.as_mut(),
+            &mut board,
+            writer.clone(),
+            now,
+            id,
+            WakeTo::Running,
+        )?;
+        assignments::wait(
+            self.store.as_mut(),
+            &mut board,
+            writer,
+            now,
+            id,
+            crate::weaves::wait_on(sent),
+            None,
+            Some(crate::weaves::FIRST_CHECK),
+        )?;
+        // The record is on its way again: the view keeps the state it was
+        // last seen in until the next read, and no longer its fields.
+        let shown = &mut self.card_mut(card).record;
+        shown.rested = None;
+        shown.answer = None;
+        shown.trouble = None;
+        self.remember(request, card);
+        let entries = self.attention_entries(&board);
+        self.notice_transition(&entries);
+        self.view(&ViewRef::Card { number: card })
     }
 
     /// Records the answer and starts the character again, once the question

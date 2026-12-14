@@ -59,6 +59,9 @@ pub struct Answer {
 #[derive(Debug)]
 struct Asked {
     sent: Sent,
+    /// When the wait this serves was entered: a wait entered again, as
+    /// after a patch, is another wait.
+    since: SystemTime,
     next: SystemTime,
     backoff: Backoff,
     in_flight: bool,
@@ -80,19 +83,23 @@ impl Schedule {
     /// longer waits is forgotten, so no record is read that no card waits on
     /// (`WEAVE-ask-again`); a card met for the first time is read two
     /// seconds after its wait was entered (`WEAVE-ask-backoff`); a card with
-    /// a read in flight gets no second one.
+    /// a read in flight gets no second one. A wait entered again on the
+    /// same record, as after the patch that carries a person's answer, is
+    /// met for the first time too, so the time starts again at two seconds
+    /// when a patch is sent (`WEAVE-answer`, `WEAVE-ask-backoff`).
     pub fn due(&mut self, waits: &[Waiting], now: SystemTime) -> Vec<Ask> {
         self.cards.retain(|card, asked| {
             asked.in_flight
-                || waits
-                    .iter()
-                    .any(|wait| wait.card == *card && wait.sent == asked.sent)
+                || waits.iter().any(|wait| {
+                    wait.card == *card && wait.sent == asked.sent && wait.since == asked.since
+                })
         });
         waits
             .iter()
             .filter_map(|wait| {
                 let asked = self.cards.entry(wait.card).or_insert_with(|| Asked {
                     sent: wait.sent.clone(),
+                    since: wait.since,
                     next: wait.since.checked_add(FIRST_CHECK).unwrap_or(wait.since),
                     backoff: Backoff::default(),
                     in_flight: false,
@@ -102,7 +109,11 @@ impl Schedule {
                 });
                 // A read of the card's earlier record is still in flight
                 // when the sent differs; this wait is met once it answers.
-                if asked.in_flight || asked.sent != wait.sent || now < asked.next {
+                if asked.in_flight
+                    || asked.sent != wait.sent
+                    || asked.since != wait.since
+                    || now < asked.next
+                {
                     return None;
                 }
                 asked.in_flight = true;

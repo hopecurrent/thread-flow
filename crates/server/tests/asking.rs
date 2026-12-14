@@ -493,6 +493,47 @@ fn weave_ask_again_a_new_wait_of_the_same_card_starts_its_own_times() {
     assert_eq!(times, [2, 6]);
 }
 
+/// `WEAVE-answer`, `WEAVE-ask-backoff`: a patch that carries a person's
+/// answer enters the wait on the same record again, and the time starts
+/// again at two seconds from then, though the schedule never saw the card
+/// stop waiting.
+#[test]
+fn weave_answer_a_wait_entered_again_on_the_same_record_starts_at_two_seconds() {
+    let bench = bench();
+    bench.reads_over(30);
+    let since = bench.clock.now();
+    bench
+        .waits
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter_mut()
+        .for_each(|wait| wait.since = since);
+
+    let times = bench.reads_over(10);
+
+    assert_eq!(times, [2, 6]);
+}
+
+/// `WEAVE-answer`: a record that still rests as it did before the patch is
+/// told to the core again, since the wait is another wait.
+#[test]
+fn weave_answer_a_record_at_rest_again_after_a_patch_is_told_again() {
+    let bench = bench();
+    bench.fake.move_to(&bench.record, "rowan");
+    bench.reads_over(2);
+    let since = bench.clock.now();
+    bench
+        .waits
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter_mut()
+        .for_each(|wait| wait.since = since);
+
+    bench.reads_over(2);
+
+    assert_eq!(bench.told().len(), 2);
+}
+
 /// `WEAVE-ask-test`, `WEAVE-ask-again`: with a slow fake, a card whose read
 /// is in flight gets no second read, however late the clock says it is.
 #[test]

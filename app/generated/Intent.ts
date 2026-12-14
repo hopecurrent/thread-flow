@@ -106,7 +106,7 @@ card: number, } | { "kind": "later",
  */
 card: number, } | { "kind": "answer", 
 /**
- * The card whose character asked.
+ * The card whose character, or whose returned record, asked.
  */
 card: number, 
 /**

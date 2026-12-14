@@ -7,10 +7,11 @@ import { test } from "vitest";
 import type { CardView } from "../../generated/CardView.ts";
 import type { VNode } from "../src/h.ts";
 import { card } from "../src/screens/card.ts";
+import type { Send } from "../src/screens/send.ts";
 import { S, count, fill } from "../src/strings.ts";
 import { rendered } from "./draw.ts";
-import { byTag, REQUEST, textOf, texts } from "./tree.ts";
-import { cardPerson, cardRecordReturned, cardWaiting } from "./views.ts";
+import { byTag, field, fieldsOf, happening, recorder, REQUEST, textOf, texts } from "./tree.ts";
+import { cardPerson, cardRecordAnswerFailed, cardRecordReturned, cardWaiting } from "./views.ts";
 
 const drawn = (view: CardView): VNode => card(view, () => {}, REQUEST);
 const recordOf = (view: CardView): VNode | undefined =>
@@ -51,11 +52,16 @@ test("WEAVE-rest-returned: a record with no why, no state named and no field say
   const block = recordOf({ ...cardRecordReturned, weave: quiet })!;
   const reason = byTag(block, "p").find((p) => p.attrs.class === "reason")!;
   assert.equal(textOf(reason), S.card.record.noWhy);
-  assert.deepEqual(texts(block), [S.card.record.returned, S.card.record.noWhy]);
+  assert.deepEqual(texts(block), [
+    S.card.record.returned,
+    S.card.record.noWhy,
+    S.card.record.answer,
+    S.card.record.answerSend,
+  ]);
 });
 
 test("WEAVE-shown-as-text: the weave's words are text children, never markup, a link or a path to open", () => {
-  assert.deepEqual(byTag(returned, "a", "b", "img", "button", "input").length, 0);
+  assert.deepEqual(byTag(returned, "a", "b", "img").length, 0);
   const html = rendered(cardRecordReturned);
   assert.ok(html.includes("&lt;b&gt;see&lt;/b&gt; [the jig](file:///tmp/jig)"), html);
   assert.ok(!html.includes('href="file:'), html);
@@ -70,4 +76,72 @@ test("WEAVE-rest-returned: a card that was sent to no weave, or whose record doe
   assert.equal(recordOf(cardPerson), undefined);
   const moving = { weave: weave.weave, record: weave.record, fields_more: 0 };
   assert.equal(recordOf({ ...cardRecordReturned, weave: moving }), undefined);
+});
+
+// ------------------------------------------------- the answer goes back
+
+const answerBox = (view: CardView, send: Send = () => {}): VNode =>
+  byTag(card(view, send, REQUEST), "form").find(
+    (node) => node.attrs.id === `record-answer-${view.number}`,
+  )!;
+
+test("WEAVE-answer: answering sends the answer with the card and a request key, as any answer goes", () => {
+  const { sent, send } = recorder();
+  const form = answerBox(cardRecordReturned, send);
+  const fields = fieldsOf(form);
+  field(fields, `record-answer-text-${cardRecordReturned.number}`).value = "the coarse stone";
+  form.on.submit?.(happening(fields));
+  assert.deepEqual(sent, [
+    {
+      kind: "answer",
+      card: cardRecordReturned.number,
+      text: "the coarse stone",
+      request: REQUEST,
+    },
+  ]);
+});
+
+test("WEAVE-answer: a blank answer is not sent, and the box takes the focus back", () => {
+  const { sent, send } = recorder();
+  const form = answerBox(cardRecordReturned, send);
+  const fields = fieldsOf(form);
+  const text = field(fields, `record-answer-text-${cardRecordReturned.number}`);
+  text.value = "  ";
+  form.on.submit?.(happening(fields));
+  assert.deepEqual(sent, []);
+  assert.equal(text.focused, 1);
+});
+
+test("WEAVE-answer: the answer box has a label and a button of its own from the catalog", () => {
+  const form = answerBox(cardRecordReturned);
+  const box = byTag(form, "input")[0]!;
+  const label = byTag(form, "label")[0]!;
+  assert.equal(textOf(label), S.card.record.answer);
+  assert.equal(label.attrs.for, box.attrs.id);
+  assert.equal(box.attrs.value, undefined);
+  assert.equal(textOf(byTag(form, "button")[0]!), S.card.record.answerSend);
+});
+
+test("WEAVE-answer-failed: an answer that did not arrive stays in the box, and stays after it is sent again", () => {
+  const { sent, send } = recorder();
+  const form = answerBox(cardRecordAnswerFailed, send);
+  const fields = fieldsOf(form);
+  const text = field(fields, `record-answer-text-${cardRecordAnswerFailed.number}`);
+  assert.equal(text.value, cardRecordAnswerFailed.weave!.answer);
+  form.on.submit?.(happening(fields));
+  assert.equal(sent.length, 1);
+  assert.equal(text.value, cardRecordAnswerFailed.weave!.answer);
+});
+
+test("WEAVE-answer-failed: the card says the answer did not reach the weave, with the reason, as an alert", () => {
+  const block = recordOf(cardRecordAnswerFailed)!;
+  const alert = byTag(block, "p").find((p) => p.attrs.role === "alert")!;
+  assert.equal(
+    textOf(alert),
+    fill(S.card.record.answerFailed, { reason: cardRecordAnswerFailed.weave!.trouble! }),
+  );
+  assert.equal(
+    byTag(returned, "p").some((p) => p.attrs.role === "alert"),
+    false,
+  );
 });
