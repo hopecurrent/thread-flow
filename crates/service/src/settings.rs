@@ -7,8 +7,8 @@ use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::probe::ProviderProbe;
 use crate::resources::{
-    CharacterSpec, Folder, MergePolicy, ProviderProfile, ProviderQuirks, Registry, WeaveBody,
-    WeaveTest,
+    CharacterSpec, Folder, FolderScript, MergePolicy, ProviderProfile, ProviderQuirks, Registry,
+    WeaveBody, WeaveTest,
 };
 use crate::roles::Role;
 use std::time::SystemTime;
@@ -17,8 +17,9 @@ use thread_flow_ports::host::Tool;
 use thread_flow_ports::{Location, Mail, MailAccount, MailKind, Store, Weave};
 use thread_flow_protocol::{
     AttentionView, CharacterInput, CharacterRow, FolderInput, FolderRow, MailboxInput, MailboxKind,
-    MailboxRow, ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp,
-    SettingsView, SourceName, TemplateRow, WeaveInput, WeaveRow, WeaveTestView,
+    MailboxRow, ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, ScriptKindName,
+    ScriptView, SettingsOp, SettingsView, SourceName, TemplateRow, WeaveInput, WeaveRow,
+    WeaveTestView,
 };
 
 /// Every provider, template, character, role, mailbox, weave, and folder as
@@ -194,6 +195,14 @@ pub fn apply(
         // is the core's, which holds the cards and the folder port; it makes
         // it before this operation reaches here.
         SettingsOp::RemoveFolder { id } => registry.remove_folder(store, &id),
+        SettingsOp::SetFolderScripts { id, gate, scripts } => {
+            let folder = registry
+                .folder(&id)
+                .cloned()
+                .ok_or_else(|| format!("there is no folder {id}"))?;
+            let changed = folder.with_scripts(gate, folder_scripts(scripts)?)?;
+            registry.update_folder(store, changed, now)
+        }
         SettingsOp::AssignRole { role, character } => {
             registry.assign(store, role_of(role), &character)
         }
@@ -315,6 +324,15 @@ fn folder_row(folder: &Folder) -> FolderRow {
         path: folder.location.as_path().display().to_string(),
         branch: folder.branch.clone(),
         gate: folder.gate.clone(),
+        scripts: folder
+            .scripts
+            .iter()
+            .map(|script| ScriptView {
+                name: script.name.clone(),
+                kind: ScriptKindName::Local,
+                words: script.words.clone(),
+            })
+            .collect(),
         place_root: folder.places().map(|root| root.display().to_string()),
     }
 }
@@ -333,6 +351,25 @@ fn folder_body(input: FolderInput) -> Result<Folder, String> {
         MergePolicy::Person,
         Source::User,
     )
+}
+
+/// A folder's local scripts as a person sets them (`FOLD-scripts`). A
+/// `build` script among them is refused: the folder's one build script is
+/// its gate.
+fn folder_scripts(views: Vec<ScriptView>) -> Result<Vec<FolderScript>, String> {
+    views
+        .into_iter()
+        .map(|view| match view.kind {
+            ScriptKindName::Local => Ok(FolderScript {
+                name: view.name,
+                words: view.words,
+            }),
+            ScriptKindName::Build => Err(format!(
+                "the script {} is a build script, and a folder's one build script is its gate",
+                view.name
+            )),
+        })
+        .collect()
 }
 
 fn role_name(role: Role) -> RoleName {

@@ -517,7 +517,12 @@
     "folderPlaces": "Cards' places: {path}",
     "folderNoPlaces": "Hosts no card's place",
     "removeFolder": "Remove the folder {name}",
-    "openWeave": "Open the weave {name}"
+    "openWeave": "Open the weave {name}",
+    "folderScripts": "Scripts: {names}",
+    "folderNoScript": "No script",
+    "scriptName": "Script name",
+    "scriptCommand": "Command",
+    "setFolderScripts": "Set the scripts of {name}"
   },
   "weave": {
     "settings": "Back to Settings",

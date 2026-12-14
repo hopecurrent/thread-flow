@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // The Settings screen: adding a provider, cloning a character, testing a
 // provider, assigning a role, and adding, testing, and removing a mailbox or
-// a weave (`WEAVE-settings`), and adding and removing a folder (`SET-intent`,
-// `SET-view`), each one intent.
+// a weave (`WEAVE-settings`), adding and removing a folder (`SET-intent`,
+// `SET-view`), and setting a folder's gate and scripts (`FOLD-scripts`), each
+// one intent.
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { byTag, click, field, fieldsOf, happening, recorder, textOf, texts } from "./tree.ts";
@@ -360,16 +361,108 @@ test("SET-intent: a folder's remove button sends the removal", () => {
   assert.deepEqual(sent, [{ kind: "settings", op: { kind: "remove-folder", id: "weaves" } }]);
 });
 
-test("SET-view: a folder's row shows its name, id, path, branch, gate, and place root", () => {
-  assert.deepEqual(texts(folderItem("folder-weaves")), [
+test("SET-view: a folder's row shows its name, id, path, branch, gate, scripts, and place root", () => {
+  assert.deepEqual(texts(folderItem("folder-weaves")).slice(0, 7), [
     "Weaves",
     "weaves",
     "/srv/weaves",
     "Branch: main",
     "Gate: stol test",
+    "Scripts: check, test",
     "Cards' places: /srv/places",
-    "Remove the folder Weaves",
   ]);
+});
+
+test("FOLD-scripts: a folder with no script says so", () => {
+  assert.ok(texts(folderItem("folder-notes")).includes("No script"));
+});
+
+const sentByTheScriptsForm = (id: string, fill: (fields: ReturnType<typeof form>) => void) => {
+  const { sent, send } = recorder();
+  const fields = form(`folder-scripts-${id}`, send);
+  fill(fields);
+  const set = byTag(draw(settingsViewFixture, send), "form").find(
+    (one) => one.attrs.id === `folder-scripts-${id}`,
+  );
+  set?.on.submit?.(happening(fields));
+  return sent;
+};
+
+const setScripts = (id: string, gate: string[], scripts: [string, string[]][]) => [
+  {
+    kind: "settings",
+    op: {
+      kind: "set-folder-scripts",
+      id,
+      gate,
+      scripts: scripts.map(([name, words]) => ({ name, kind: "local", words })),
+    },
+  },
+];
+
+test("FOLD-scripts: the scripts form starts with the folder's gate and scripts and one empty pair", () => {
+  const fields = form("folder-scripts-weaves", recorder().send);
+  assert.deepEqual(
+    fields.elements.map((one) => [one.name, one.value]),
+    [
+      ["gate", "stol test"],
+      ["script_name", "check"],
+      ["script_command", "stol check"],
+      ["script_name", "test"],
+      ["script_command", "stol test"],
+      ["script_name", ""],
+      ["script_command", ""],
+    ],
+  );
+});
+
+test("FOLD-scripts: the scripts form sent as it stands sends the folder's gate and scripts", () => {
+  const sent = sentByTheScriptsForm("weaves", () => undefined);
+  assert.deepEqual(
+    sent,
+    setScripts(
+      "weaves",
+      ["stol", "test"],
+      [
+        ["check", ["stol", "check"]],
+        ["test", ["stol", "test"]],
+      ],
+    ),
+  );
+});
+
+test("FOLD-scripts: the scripts form sends a new script and a new gate as their words", () => {
+  const sent = sentByTheScriptsForm("notes", (fields) => {
+    field(fields, "folder-gate-notes").value = "stol  test --all";
+    field(fields, "folder-script-name-notes-0").value = "check";
+    field(fields, "folder-script-command-notes-0").value = "stol check";
+  });
+  assert.deepEqual(
+    sent,
+    setScripts("notes", ["stol", "test", "--all"], [["check", ["stol", "check"]]]),
+  );
+});
+
+test("FOLD-scripts: a script whose name and command are both cleared is left out", () => {
+  const sent = sentByTheScriptsForm("weaves", (fields) => {
+    field(fields, "folder-script-name-weaves-0").value = "";
+    field(fields, "folder-script-command-weaves-0").value = "";
+  });
+  assert.deepEqual(sent, setScripts("weaves", ["stol", "test"], [["test", ["stol", "test"]]]));
+});
+
+test("TASK-scripts: a script with a name and no command is sent for the core to refuse in words", () => {
+  const sent = sentByTheScriptsForm("notes", (fields) => {
+    field(fields, "folder-script-name-notes-0").value = "check";
+  });
+  assert.deepEqual(sent, setScripts("notes", ["true"], [["check", []]]));
+});
+
+test("FOLD-validate: the scripts form with no gate sends nothing", () => {
+  const sent = sentByTheScriptsForm("weaves", (fields) => {
+    field(fields, "folder-gate-weaves").value = " ";
+  });
+  assert.deepEqual(sent, []);
 });
 
 test("FOLD-body: a folder with no place root says it hosts no card's place", () => {

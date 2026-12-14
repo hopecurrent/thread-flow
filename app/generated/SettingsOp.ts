@@ -5,6 +5,7 @@ import type { FolderInput } from "./FolderInput.ts";
 import type { MailboxInput } from "./MailboxInput.ts";
 import type { ProviderInput } from "./ProviderInput.ts";
 import type { RoleName } from "./RoleName.ts";
+import type { ScriptView } from "./ScriptView.ts";
 import type { WeaveInput } from "./WeaveInput.ts";
 
 /**
@@ -90,7 +91,19 @@ folder: FolderInput, } | { "kind": "remove-folder",
 /**
  * Its id.
  */
-id: string, } | { "kind": "assign-role", 
+id: string, } | { "kind": "set-folder-scripts", 
+/**
+ * The folder's id.
+ */
+id: string, 
+/**
+ * The gate's words: the folder's one `build` script.
+ */
+gate: Array<string>, 
+/**
+ * The folder's local scripts, each of kind `local`.
+ */
+scripts: Array<ScriptView>, } | { "kind": "assign-role", 
 /**
  * The role.
  */

@@ -424,6 +424,7 @@ const folderRow = shape<FolderRow>({
   path: text,
   branch: text,
   gate: many(text),
+  scripts: many(script),
   placeRoot: maybe(text),
 });
 const settingsView = shape<Kinded<"settings", SettingsView>>({

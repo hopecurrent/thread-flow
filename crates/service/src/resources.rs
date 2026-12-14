@@ -15,7 +15,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 use thread_flow_domain::resource::{Kind, Resource, Source, check_id, check_name};
-use thread_flow_domain::scripts::{Script, ScriptKind};
+use thread_flow_domain::scripts::{BadScript, SCRIPTS_MOST, Script, ScriptKind, Scripts};
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Tool;
 use thread_flow_ports::knowledge::{FolderRev, IndexKind};
@@ -496,6 +496,10 @@ pub struct Folder {
     /// The gate's words: a `build` script's command line.
     #[serde(default, deserialize_with = "gate_words")]
     pub gate: Vec<String>,
+    /// The folder's local scripts, which a run in one of its card's places
+    /// may start by name (`FOLD-scripts`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scripts: Vec<FolderScript>,
     /// Where this folder's card places live; none means it cannot host a
     /// change.
     #[serde(
@@ -522,6 +526,19 @@ pub struct Folder {
     #[serde(default = "user_source")]
     pub source: Source,
 }
+
+/// One of a folder's local scripts: a name and a command line, as
+/// `TASK-scripts` bounds them (`FOLD-scripts`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderScript {
+    /// The name a run starts it by.
+    pub name: String,
+    /// The program, then its arguments.
+    pub words: Vec<String>,
+}
+
+/// The name the gate holds among a folder's scripts.
+pub const GATE_NAME: &str = "gate";
 
 /// How long a folder's card may wait when the folder names nothing.
 pub fn default_patience() -> Duration {
@@ -591,6 +608,7 @@ impl Folder {
             remote,
             branch: branch.to_owned(),
             gate,
+            scripts: Vec::new(),
             place_root,
             merge,
             patience: default_patience(),
@@ -658,8 +676,9 @@ impl Folder {
                 "a folder's remote is empty or holds a control character",
             ));
         }
-        Script::new("gate", ScriptKind::Build, self.gate.clone())
+        let gate = Script::new(GATE_NAME, ScriptKind::Build, self.gate.clone())
             .map_err(|err| format!("the gate words: {err}"))?;
+        self.checked_scripts(gate)?;
         if let Some(root) = &self.place_root {
             let Some(root) = root.path() else {
                 return Err(String::from(
@@ -669,6 +688,43 @@ impl Folder {
             check_place_root(location, root)?;
         }
         Ok(())
+    }
+}
+
+impl Folder {
+    /// The folder's scripts as `TASK-scripts` holds a list: the gate, its
+    /// one `build` script, then each local script (`FOLD-scripts`).
+    fn checked_scripts(&self, gate: Script) -> Result<Scripts, String> {
+        let mut all = vec![gate];
+        for script in &self.scripts {
+            all.push(
+                Script::new(&script.name, ScriptKind::Local, script.words.clone())
+                    .map_err(|err| format!("the folder's script {}: {err}", script.name))?,
+            );
+        }
+        Scripts::new(all).map_err(|err| match err {
+            BadScript::TooMany => {
+                format!("a folder holds at most {SCRIPTS_MOST} scripts with its gate")
+            }
+            other => format!("the folder's scripts: {other}"),
+        })
+    }
+
+    /// The same folder with another gate and other local scripts, when they
+    /// fit (`FOLD-scripts`).
+    ///
+    /// # Errors
+    ///
+    /// [`Folder::check`]'s words for the first part that does not fit.
+    pub fn with_scripts(
+        mut self,
+        gate: Vec<String>,
+        scripts: Vec<FolderScript>,
+    ) -> Result<Folder, String> {
+        self.gate = gate;
+        self.scripts = scripts;
+        self.check()?;
+        Ok(self)
     }
 }
 

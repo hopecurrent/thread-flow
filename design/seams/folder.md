@@ -8,7 +8,7 @@ place is a real location, not a cache and not a virtual path. The port is
 `thread_flow_ports::Folder`; the git adapter is in `thread_flow_server::folder`; the fake is in
 `thread_flow_testkit::folder`.
 
-The requirements are `FOLD-kind`, `FOLD-body`, `FOLD-patience`, `FOLD-validate`, `FOLD-place`,
+The requirements are `FOLD-kind`, `FOLD-body`, `FOLD-patience`, `FOLD-validate`, `FOLD-scripts`, `FOLD-place`,
 `FOLD-calls`, `FOLD-one-card`, `FOLD-write`, `FOLD-remove`, and `FOLD-gone` in
 [`specs/06-resources.md`](../../specs/06-resources.md).
 
@@ -33,7 +33,8 @@ accept. A card's commit and push happen in the place.
 ## The run that uses a place
 
 A run whose character may change a file opens its card's place through `open(folder, rev, card)`, and
-that place is the run's working folder (`RUN-forge-flow`). The card's `local` scripts run there; the
+that place is the run's working folder (`RUN-forge-flow`). The card's `local` scripts run there,
+and so do its folder's (`FOLD-scripts`); the
 folder's `build` script is the gate and is not a tool the character may run. When the run ends, it
 commits once with a message built from the card's number and brief, pushes the commit to one branch
 named from the card, and enters the assignment's one wait on the gate. It never reports the card
