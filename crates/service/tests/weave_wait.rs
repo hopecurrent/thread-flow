@@ -190,6 +190,7 @@ fn weave_wait_a_restart_shows_the_same_record() {
         Some(WeaveRecordView {
             weave: sent.weave,
             record: sent.record,
+            waits: true,
             ..WeaveRecordView::default()
         })
     );

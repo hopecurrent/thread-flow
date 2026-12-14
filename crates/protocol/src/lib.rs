@@ -1715,6 +1715,21 @@ pub struct WeaveRecordView {
     #[serde(default)]
     #[ts(type = "number")]
     pub fields_more: u64,
+    /// Whether the card's one wait is on this record now (`WEAVE-wait`), so
+    /// the screen says that the card waits on the weave and not on a reply
+    /// from outside (`WEAVE-ask-moving`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits: bool,
+}
+
+/// One weave a card can be sent to: the id the `SendToWeave` intent names,
+/// and the name a person reads (`WEAVE-send-intent`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WeaveChoice {
+    /// The weave's id.
+    pub id: String,
+    /// The name a person reads.
+    pub name: String,
 }
 
 /// The last outside fact a card saw, and whether the core applied it
@@ -1860,6 +1875,11 @@ pub struct CardView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub weave: Option<WeaveRecordView>,
+    /// The weaves the person has added, each one a weave the card can be
+    /// sent to (`WEAVE-send-intent`). A view written before a card could be
+    /// sent from its screen reads with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weaves: Vec<WeaveChoice>,
     /// The pointer the card carries for what its author said about it, when
     /// it carries one (`TASK-evidence`).
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -19,6 +19,7 @@ import {
   cardRecordForwarded,
   cardRecordNoRest,
   cardRecordReturned,
+  cardRecordWaiting,
   cardWaiting,
 } from "./views.ts";
 
@@ -233,4 +234,57 @@ test("WEAVE-rest-none: the card shows a why when the state says one, and never s
 
 test("WEAVE-rest-none: a record at rest with no kind of rest has no answer box", () => {
   assert.equal(byTag(recordOf(cardRecordNoRest)!, "form", "input", "button", "a").length, 0);
+});
+
+// ------------------------------------------- the card waits on the weave
+
+const moving = cardRecordWaiting.weave!;
+const waitsOf = (view: CardView): VNode | undefined =>
+  byTag(drawn(view), "section").find((node) => node.attrs.class === "record-waits");
+
+test("WEAVE-ask-moving: a card that waits on its record says it waits on the weave, by the weave's name", () => {
+  const said = texts(waitsOf(cardRecordWaiting)!);
+  assert.equal(said[0], fill(S.card.record.waiting, { weave: "The anvil" }));
+});
+
+test("WEAVE-ask-moving: a card that waits on its record does not say it waits for a reply from outside", () => {
+  assert.equal(texts(drawn(cardRecordWaiting)).includes(S.card.waiting), false);
+});
+
+test("WEAVE-ask-moving: the waiting card names the state the record was last read in, and the weave's why for it", () => {
+  assert.deepEqual(texts(waitsOf(cardRecordWaiting)!).slice(1), [
+    fill(S.card.record.waitingState, { state: moving.state! }),
+    moving.why,
+  ]);
+});
+
+test("WEAVE-ask-moving: before the first read the waiting card names the weave and no state", () => {
+  const unread = { weave: moving.weave, record: moving.record, fields_more: 0, waits: true };
+  assert.deepEqual(texts(waitsOf({ ...cardRecordWaiting, weave: unread })!), [
+    fill(S.card.record.waiting, { weave: "The anvil" }),
+  ]);
+});
+
+test("WEAVE-ask-moving: a weave the person has since removed is named by its id", () => {
+  const said = texts(waitsOf({ ...cardRecordWaiting, weaves: [] })!);
+  assert.equal(said[0], fill(S.card.record.waiting, { weave: moving.weave }));
+});
+
+test("WEAVE-ask-trouble: a read that failed shows its reason while the card waits", () => {
+  const troubled = { ...moving, trouble: "Unreachable: no connection" };
+  const said = texts(waitsOf({ ...cardRecordWaiting, weave: troubled })!);
+  assert.equal(said.at(-1), fill(S.card.record.readFailed, { reason: troubled.trouble }));
+});
+
+test("WEAVE-wait: a card sent to a weave before that now waits on something else waits for a reply from outside", () => {
+  const elsewhere = { ...cardRecordWaiting, weave: { ...moving, waits: false } };
+  assert.equal(waitsOf(elsewhere), undefined);
+  assert.equal(texts(drawn(elsewhere)).includes(S.card.waiting), true);
+});
+
+test("WEAVE-shown-as-text: the waiting card draws the weave's words as text, never as markup or a link", () => {
+  const sly = { ...moving, state: "<b>x</b>", why: "[go](file:///tmp/x)" };
+  const html = rendered({ ...cardRecordWaiting, weave: sly });
+  assert.ok(html.includes("&lt;b&gt;x&lt;/b&gt;"), html);
+  assert.ok(!html.includes('href="file:'), html);
 });

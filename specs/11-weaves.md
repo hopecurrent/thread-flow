@@ -210,7 +210,10 @@ record's state alone.
 weave's id, and MUST send that card to that weave: the card is given to the weave as it is given
 to a character. The service MUST refuse the intent, and post nothing, for a card that does not
 exist, a weave the registry does not hold, a card whose assignment waits, and a card whose
-character is at work.
+character is at work. A card's view MUST hold the id and the name of every weave the registry
+holds. The card's screen MUST offer the send, with a choice among those weaves, for a card that
+is not in draft, does not wait, and has no character at work, and MUST offer none when the
+registry holds no weave.
 
 **`WEAVE-send`.** Sending a card to a weave MUST make exactly one post, to the weave's start or
 to a state the send names. The record MUST hold the card's words. The service MUST keep the
@@ -270,7 +273,10 @@ the last two as `Unreadable`.
 fault that names the weave and the record id.
 
 **`WEAVE-ask-moving`.** A record in a state that is not a resting state MUST keep the card
-waiting. The card's view MUST show the state's name and its `why`.
+waiting. The card's view MUST show the state's name and its `why`. The card's view MUST say
+whether the card's one wait is on its record. For such a wait the card's screen MUST say that the
+card waits on the weave, by the weave's name, and MUST NOT say that it waits on a reply from
+outside.
 
 ### 2.6 What the card does when a record rests
 

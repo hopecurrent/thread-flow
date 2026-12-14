@@ -18,6 +18,7 @@ import type { RunState } from "./RunState.ts";
 import type { ScriptView } from "./ScriptView.ts";
 import type { StateName } from "./StateName.ts";
 import type { WaitView } from "./WaitView.ts";
+import type { WeaveChoice } from "./WeaveChoice.ts";
 import type { WeaveRecordView } from "./WeaveRecordView.ts";
 import type { Who } from "./Who.ts";
 
@@ -165,6 +166,12 @@ event?: OutsideView,
  * none.
  */
 weave?: WeaveRecordView, 
+/**
+ * The weaves the person has added, each one a weave the card can be
+ * sent to (`WEAVE-send-intent`). A view written before a card could be
+ * sent from its screen reads with none.
+ */
+weaves?: Array<WeaveChoice>, 
 /**
  * The pointer the card carries for what its author said about it, when
  * it carries one (`TASK-evidence`).

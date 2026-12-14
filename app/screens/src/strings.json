@@ -262,7 +262,15 @@
       "fieldsMore": {
         "one": "{n} more field is not shown.",
         "other": "{n} more fields are not shown."
-      }
+      },
+      "waiting": "Waiting on the weave {weave}. The card goes on when its record comes to rest.",
+      "waitingState": "The record is in the state {state}.",
+      "readFailed": "The last read of the record failed. {reason}"
+    },
+    "sendToWeave": {
+      "heading": "Send to a weave",
+      "weave": "Which weave",
+      "send": "Send the card"
     },
     "kind": "{kind}, with the tool {tool}",
     "decide": {

@@ -37,5 +37,9 @@
   "brief": "Find a room for sixty, with a kitchen.",
   "needs": ["books a room"],
   "attention": { "rows": [], "working": 0, "more": 0 },
-  "parts": []
+  "parts": [],
+  "weaves": [
+    { "id": "anvil", "name": "The anvil" },
+    { "id": "loom", "name": "The loom" }
+  ]
 }

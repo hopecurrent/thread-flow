@@ -68,4 +68,10 @@ fields?: Array<WeaveFieldView>,
 /**
  * How many more fields the record holds than the view shows.
  */
-fields_more: number, };
+fields_more: number, 
+/**
+ * Whether the card's one wait is on this record now (`WEAVE-wait`), so
+ * the screen says that the card waits on the weave and not on a reply
+ * from outside (`WEAVE-ask-moving`).
+ */
+waits?: boolean, };

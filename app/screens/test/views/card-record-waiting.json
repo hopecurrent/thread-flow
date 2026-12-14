@@ -1,0 +1,76 @@
+{
+  "kind": "card",
+  "number": 25,
+  "what": "Grind the blade",
+  "state": "requested",
+  "doer": {
+    "kind": "person"
+  },
+  "requester": {
+    "kind": "person"
+  },
+  "added": "2026-12-14T12:00:00Z",
+  "lineage": [],
+  "waits_on": [],
+  "waited_by": [],
+  "owed": "answer",
+  "ready": "ready",
+  "actions": ["promise", "decline", "withdraw"],
+  "reporting": "result",
+  "run": "idle",
+  "proposals": [],
+  "scripts": [],
+  "log": [],
+  "log_more": 0,
+  "explaining": false,
+  "history": [
+    {
+      "at": "2026-12-14T12:00:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "added"
+      },
+      "doer_event": false
+    }
+  ],
+  "history_more": 0,
+  "brief": "",
+  "needs": [],
+  "weave": {
+    "weave": "anvil",
+    "record": "1",
+    "state": "quench",
+    "why": "The blade cools in oil before the edge is set.",
+    "fields_more": 0,
+    "waits": true
+  },
+  "attention": {
+    "rows": [
+      {
+        "kind": "do-the-work",
+        "card": 25,
+        "rule": "ATTN-answer",
+        "what": "Grind the blade",
+        "unblocks": 0,
+        "group": 25
+      }
+    ],
+    "working": 0,
+    "more": 0
+  },
+  "parts": [],
+  "waiting": true,
+  "weaves": [
+    {
+      "id": "anvil",
+      "name": "The anvil"
+    }
+  ],
+  "wait": {
+    "on": "work",
+    "what": "weave anvil 1",
+    "since": "2026-12-14T09:00:02Z"
+  }
+}

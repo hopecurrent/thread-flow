@@ -95,6 +95,7 @@ fn card_view() -> CardView {
         last_event: None,
         event: None,
         weave: None,
+        weaves: Vec::new(),
         evidence: Some(String::from("folder/a.rs@abc:1-2")),
         draft: None,
         cost: None,
