@@ -73,5 +73,6 @@
       "path": "/mail/work",
       "enabled": true
     }
-  ]
+  ],
+  "weaves": []
 }

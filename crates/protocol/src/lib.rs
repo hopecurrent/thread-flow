@@ -646,7 +646,45 @@ pub struct RoleRow {
     pub character: Option<String>,
 }
 
-/// The Settings screen: every provider, template, character, and role.
+/// The result of a weave's last test as the screen reads it
+/// (`specs/11-weaves.md`, `WEAVE-settings`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WeaveTestView {
+    /// Whether the running weave answered.
+    pub ok: bool,
+    /// What the test said.
+    pub text: String,
+    /// When it ran.
+    pub at: String,
+}
+
+/// One weave in the Settings view (`specs/11-weaves.md`, `WEAVE-settings`).
+/// It names the variable that holds the token and never the token
+/// (`WEAVE-token`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WeaveRow {
+    /// Its id.
+    pub id: String,
+    /// The name a person reads.
+    pub name: String,
+    /// The `http` or `https` URL the running weave answers at.
+    pub address: String,
+    /// The environment variable that holds the token; none for a running
+    /// weave that asks no token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub token_env: Option<String>,
+    /// The result of its last test; none when it was not tested since the
+    /// server started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub last_test: Option<WeaveTestView>,
+}
+
+/// The Settings screen: every provider, template, character, role, mailbox,
+/// and weave (`SET-view`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {
@@ -660,6 +698,8 @@ pub struct SettingsView {
     pub roles: Vec<RoleRow>,
     /// The person's mailboxes.
     pub mailboxes: Vec<MailboxRow>,
+    /// The person's weaves, in name order.
+    pub weaves: Vec<WeaveRow>,
     /// What wants the person now, which the rail shows.
     pub attention: AttentionView,
 }
