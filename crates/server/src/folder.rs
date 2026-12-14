@@ -13,8 +13,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use thread_flow_ports::folder::{Committed, Cursor, Fact, Folder, Head, Location, Merge, Place};
+use thread_flow_service::resources::Registry;
 
 /// One registered folder, as the adapter reaches it.
 #[derive(Clone, Debug)]
@@ -24,12 +26,18 @@ struct Configured {
     branch: String,
     /// The root this folder's card places use. A place is `root/<card>`.
     place_root: Option<PathBuf>,
+    /// Whether a folder resource's body made this setting. Such a setting
+    /// stands only while the registry the adapter follows holds the folder.
+    resource: bool,
 }
 
 /// One git folder and the places it hands out.
 #[derive(Clone, Debug)]
 pub struct GitFolders {
     places: PathBuf,
+    /// The person's folders as Settings keeps them now, when the adapter
+    /// follows them (`FOLD-calls`).
+    registry: Option<Arc<Mutex<Registry>>>,
     folders: BTreeMap<String, Configured>,
     /// The folder a card already names, so one card has one folder.
     cards: BTreeMap<u64, String>,
@@ -59,6 +67,7 @@ impl GitFolders {
     pub fn new(places: impl Into<PathBuf>) -> GitFolders {
         GitFolders {
             places: places.into(),
+            registry: None,
             folders: BTreeMap::new(),
             cards: BTreeMap::new(),
             branches: BTreeMap::new(),
@@ -74,6 +83,15 @@ impl GitFolders {
         }
     }
 
+    /// The same adapter, following `registry`: each call reads the folder it
+    /// names there, so a folder added after the adapter was made is known at
+    /// once and a removed one is unknown at once (`FOLD-calls`).
+    #[must_use]
+    pub fn following(mut self, registry: Arc<Mutex<Registry>>) -> GitFolders {
+        self.registry = Some(registry);
+        self
+    }
+
     /// Registers a folder resource's body at this adapter.
     ///
     /// # Errors
@@ -84,24 +102,9 @@ impl GitFolders {
         folder
             .check()
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
-        let location = folder.location.path().ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::Unsupported,
-                format!("the folder {} has no path on this device", folder.id),
-            )
-        })?;
-        let place_root = folder
-            .place_root
-            .as_ref()
-            .and_then(Location::path)
-            .map(Path::to_path_buf);
-        self.put(
-            folder.id.clone(),
-            location.to_path_buf(),
-            folder.remote.clone(),
-            &folder.branch,
-            place_root,
-        )
+        let setting = of_body(folder)?;
+        self.folders.insert(folder.id.clone(), setting);
+        Ok(())
     }
 
     /// Registers a folder resource under its shorter name.
@@ -158,55 +161,39 @@ impl GitFolders {
         branch: &str,
         place_root: Option<PathBuf>,
     ) -> io::Result<()> {
-        if !location.is_dir() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("the folder {} is not at {}", id, location.display()),
-            ));
-        }
-        let real = fs::canonicalize(&location).map_err(|err| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("the folder {} cannot be read: {err}", location.display()),
-            )
-        })?;
-        let root = match place_root {
-            Some(root) => {
-                let root = fs::canonicalize(&root).or_else(|_| {
-                    fs::create_dir_all(&root)?;
-                    fs::canonicalize(&root)
-                })?;
-                if root.starts_with(&real) {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!(
-                            "the place root {} is inside the folder {}",
-                            root.display(),
-                            real.display()
-                        ),
-                    ));
-                }
-                Some(root)
-            }
-            None => None,
-        };
-        self.folders.insert(
-            id,
-            Configured {
-                location: real,
-                remote,
-                branch: branch.to_owned(),
-                place_root: root,
-            },
-        );
+        let setting = settle(&id, &location, remote, branch, place_root)?;
+        self.folders.insert(id, setting);
         Ok(())
+    }
+
+    /// The setting of the folder `folder` names, when the adapter knows one.
+    /// An adapter that follows a registry reads the folder there on every
+    /// call, and then a setting a resource's body made stands for nothing:
+    /// a folder the registry no longer holds is unknown (`FOLD-calls`).
+    fn known(&self, folder: &str) -> io::Result<Option<Configured>> {
+        let Some(registry) = &self.registry else {
+            return Ok(self.folders.get(folder).cloned());
+        };
+        let body = registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .folder(folder)
+            .cloned();
+        match body {
+            Some(body) => of_body(&body).map(Some),
+            None => Ok(self
+                .folders
+                .get(folder)
+                .filter(|setting| !setting.resource)
+                .cloned()),
+        }
     }
 
     /// The setting for `folder`, or an unregistered folder path as its own
     /// folder, rooted at the adapter's fallback root.
     fn configure(&mut self, folder: &str) -> io::Result<Configured> {
-        if let Some(found) = self.folders.get(folder) {
-            return Ok(found.clone());
+        if let Some(found) = self.known(folder)? {
+            return Ok(found);
         }
         let location = PathBuf::from(folder);
         if !location.is_dir() {
@@ -221,15 +208,13 @@ impl GitFolders {
             .unwrap_or("folder");
         let root = self.places.join(name);
         let branch = default_branch(&location)?;
-        self.put(folder.to_owned(), location, None, &branch, Some(root))?;
-        self.folders
-            .get(folder)
-            .cloned()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "the folder is gone"))
+        let setting = settle(folder, &location, None, &branch, Some(root))?;
+        self.folders.insert(folder.to_owned(), setting.clone());
+        Ok(setting)
     }
 
     fn place_path(&self, folder: &str, card: u64) -> io::Result<PathBuf> {
-        let setting = self.folders.get(folder).ok_or_else(|| {
+        let setting = self.known(folder)?.ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
                 format!("there is no folder {folder}"),
@@ -351,9 +336,10 @@ impl Folder for GitFolders {
             .get(&(folder.to_owned(), card))
             .cloned()
             .or_else(|| {
-                self.folders
-                    .get(folder)
-                    .map(|setting| setting.branch.clone())
+                self.known(folder)
+                    .ok()
+                    .flatten()
+                    .map(|setting| setting.branch)
             })
             .unwrap_or_default();
         Ok(Head { sha, branch })
@@ -520,6 +506,84 @@ impl Folder for GitFolders {
         }
         Ok((facts, total))
     }
+}
+
+/// A folder resource's body as the adapter reaches it. The body is one the
+/// service already checked (`FOLD-validate`), so a location that has since
+/// gone fails as `FOLD-gone` says.
+fn of_body(folder: &thread_flow_service::resources::Folder) -> io::Result<Configured> {
+    let location = folder.location.path().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("the folder {} has no path on this device", folder.id),
+        )
+    })?;
+    let place_root = folder
+        .place_root
+        .as_ref()
+        .and_then(Location::path)
+        .map(Path::to_path_buf);
+    let setting = settle(
+        &folder.id,
+        location,
+        folder.remote.clone(),
+        &folder.branch,
+        place_root,
+    )?;
+    Ok(Configured {
+        resource: true,
+        ..setting
+    })
+}
+
+/// One folder's setting from its parts, with its real location and a place
+/// root that exists and is outside it.
+fn settle(
+    id: &str,
+    location: &Path,
+    remote: Option<String>,
+    branch: &str,
+    place_root: Option<PathBuf>,
+) -> io::Result<Configured> {
+    if !location.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("the folder {} is not at {}", id, location.display()),
+        ));
+    }
+    let real = fs::canonicalize(location).map_err(|err| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("the folder {} cannot be read: {err}", location.display()),
+        )
+    })?;
+    let root = match place_root {
+        Some(root) => {
+            let root = fs::canonicalize(&root).or_else(|_| {
+                fs::create_dir_all(&root)?;
+                fs::canonicalize(&root)
+            })?;
+            if root.starts_with(&real) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!(
+                        "the place root {} is inside the folder {}",
+                        root.display(),
+                        real.display()
+                    ),
+                ));
+            }
+            Some(root)
+        }
+        None => None,
+    };
+    Ok(Configured {
+        location: real,
+        remote,
+        branch: branch.to_owned(),
+        place_root: root,
+        resource: false,
+    })
 }
 
 /// The output of git in `folder`, or the error git printed.

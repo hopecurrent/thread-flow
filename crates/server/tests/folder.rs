@@ -386,6 +386,97 @@ fn fold_calls_forget_keeps_another_cards_folder() {
         .expect_err("the second card still names the folder");
     assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
 }
+/// An adapter that follows a registry holding no folder yet, as the server's
+/// is when the person has registered none.
+fn following(test: &str) -> (Scratch, FolderBody, Arc<Mutex<Registry>>, GitFolders) {
+    let (scratch, root) = repo_with(test, &[("notes.txt", "before\n")]);
+    let folder = body("repo", &root, Some(&scratch.join("places")));
+    let registry = Registry::load(&MemoryStore::new(), Vec::new(), Vec::new()).expect("a registry");
+    let registry = Arc::new(Mutex::new(registry));
+    let folders = GitFolders::new(scratch.join("fallback")).following(Arc::clone(&registry));
+    (scratch, folder, registry, folders)
+}
+
+fn add_to(registry: &Mutex<Registry>, folder: FolderBody) {
+    registry
+        .lock()
+        .expect("the registry")
+        .add_folder(&mut MemoryStore::new(), folder, SystemTime::UNIX_EPOCH)
+        .expect("the folder registers");
+}
+
+#[test]
+fn fold_calls_a_folder_added_after_the_adapter_was_made_opens_at_once() {
+    let (scratch, folder, registry, mut folders) = following("fold-added");
+    add_to(&registry, folder);
+    let place = folders.open("repo", "main", 1).expect("open");
+    assert_eq!(place.root, scratch.join("places/1"));
+}
+
+#[test]
+fn fold_calls_a_folder_added_after_the_adapter_was_made_commits_and_reads_its_head() {
+    let (_scratch, folder, registry, mut folders) = following("fold-added-head");
+    add_to(&registry, folder);
+    let (_, sha) = committed(&mut folders);
+    let head = folders.head("repo", 1).expect("head");
+    assert_eq!((head.sha, head.branch.as_str()), (sha, "main"));
+}
+
+#[test]
+fn fold_calls_a_folder_removed_from_the_registry_is_unknown_at_once() {
+    let (_scratch, folder, registry, mut folders) = following("fold-removed");
+    folders.register(&folder).expect("known at the start");
+    let err = folders
+        .open("repo", "main", 1)
+        .expect_err("the registry holds no such folder");
+    assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+    assert_eq!(registry.lock().expect("the registry").folders().len(), 0);
+}
+
+#[test]
+fn fold_calls_head_of_a_place_another_adapter_opened_names_the_folders_branch() {
+    let (scratch, folder, registry, mut folders) = following("fold-head-later");
+    add_to(&registry, folder);
+    folders.open("repo", "main", 1).expect("open");
+    let later = GitFolders::new(scratch.join("fallback")).following(registry);
+    assert_eq!(later.head("repo", 1).expect("head").branch, "main");
+}
+
+#[test]
+fn fold_gone_a_followed_folder_whose_location_went_is_a_named_failure() {
+    let (_scratch, folder, registry, mut folders) = following("fold-followed-gone");
+    let root = folder.location.path().expect("a path").to_path_buf();
+    add_to(&registry, folder);
+    fs::remove_dir_all(&root).expect("the folder goes");
+    let err = folders
+        .open("repo", "main", 1)
+        .expect_err("the folder is gone");
+    assert_eq!(
+        (err.kind(), err.to_string()),
+        (
+            std::io::ErrorKind::NotFound,
+            format!("the folder repo is not at {}", root.display())
+        )
+    );
+}
+
+#[test]
+fn fold_calls_a_folder_path_still_opens_beside_a_registry() {
+    let (scratch, folder, _registry, mut folders) = following("fold-path");
+    let root = folder.location.path().expect("a path").to_path_buf();
+    let place = folders
+        .open(root.to_str().expect("a path"), "main", 1)
+        .expect("open");
+    assert_eq!(place.root, scratch.join("fallback/repo/1"));
+    assert_eq!(
+        folders
+            .head(root.to_str().expect("a path"), 1)
+            .expect("head")
+            .branch,
+        "main"
+    );
+}
+
 #[test]
 fn run_forge_flow_a_real_run_commits_and_pushes_one_branch_and_waits() {
     let (scratch, root) = repo_with("forge-run", &[("notes.txt", "before\n")]);
