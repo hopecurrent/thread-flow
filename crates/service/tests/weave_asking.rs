@@ -287,6 +287,20 @@ fn weave_ask_again_a_card_whose_wait_ended_is_no_longer_named() {
     assert_eq!(waits, []);
 }
 
+/// `WEAVE-ask-again`: who waits is kept only until the next event that may
+/// end a wait: a card named before the read that ended its wait is not
+/// named after it.
+#[test]
+fn weave_ask_again_who_waits_is_read_again_after_an_event_that_ends_a_wait() {
+    let (mut kit, fake, card) = waiting_card();
+    kit.core.weave_waits();
+    tell(&mut kit, &fake, card, Seen::Gone);
+
+    let waits = kit.core.weave_waits();
+
+    assert_eq!(waits, []);
+}
+
 /// `WEAVE-ask-again`: a store that cannot be read names no card.
 #[test]
 fn weave_ask_again_a_store_that_cannot_be_read_names_no_card() {
