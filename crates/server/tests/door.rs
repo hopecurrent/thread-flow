@@ -7,14 +7,17 @@
 //! The core in this process, behind its door, as the desktop shell holds it:
 //! the composition root opened with no listener, intents handed in, and the
 //! views read back, each to the screen it answers (`CORE-door`,
-//! `CORE-screen`).
+//! `CORE-screen`). The weave tests reach a stand-in weave on the loopback
+//! address through the adapter the root made (`WEAVE-adapter`); none uses a
+//! real `stol` or the network.
 
 mod common;
 
 use common::Scratch;
+use common::far::Far;
 use serde_json::Value;
 use std::time::Duration;
-use thread_flow_protocol::{DoerChoice, Intent, ViewRef};
+use thread_flow_protocol::{DoerChoice, Intent, SettingsOp, ViewRef, WeaveInput};
 use thread_flow_server::args::Options;
 use thread_flow_server::http::Sent;
 use thread_flow_server::log::FileSlot;
@@ -23,8 +26,14 @@ use tokio::sync::broadcast::Receiver;
 
 /// The core opened in a fresh data folder, with no model and no listener.
 fn door(test: &str) -> (Scratch, Door) {
+    door_keeping(test, false)
+}
+
+/// The same, keeping a tape of the session when `tape` says so.
+fn door_keeping(test: &str, tape: bool) -> (Scratch, Door) {
     let scratch = Scratch::new(test);
     let mut options = Options::with_defaults(scratch.join("data"));
+    options.tape = tape;
     options.folder = Some(scratch.join("work"));
     options.token = Some(String::from("a-door-test-token-0123456789abcdef"));
     let door = run::open(&options, &FileSlot::default()).expect("the core opens");
@@ -115,4 +124,138 @@ fn closing_twice_is_closing_once() {
     door.close();
     door.close();
     assert!(!door.send(show_list(), None));
+}
+
+/// The id of the weave these tests add.
+const LOOP: &str = "loop";
+
+/// The settings intent that adds a weave answering at `address`, asking no
+/// token.
+fn add_weave(address: &str) -> Intent {
+    Intent::Settings {
+        op: SettingsOp::AddWeave {
+            weave: WeaveInput {
+                id: String::from(LOOP),
+                name: String::from("The loop"),
+                address: address.to_owned(),
+                token_env: None,
+            },
+        },
+    }
+}
+
+fn test_weave() -> Intent {
+    Intent::Settings {
+        op: SettingsOp::TestWeave {
+            id: String::from(LOOP),
+        },
+    }
+}
+
+/// The real core behind its door, with a stand-in weave running on a runtime
+/// of its own and added to the core through a settings intent.
+struct Woven {
+    _scratch: Scratch,
+    door: Door,
+    views: Receiver<Sent>,
+    /// The stand-in's runtime: dropping it stops the stand-in.
+    far: tokio::runtime::Runtime,
+    address: String,
+    /// The weave's row in the Settings view the add answered with.
+    added: Value,
+}
+
+impl Woven {
+    fn up(test: &str) -> Woven {
+        let (scratch, door) = door(test);
+        let far = tokio::runtime::Runtime::new().expect("a runtime");
+        let (_, address) = Far::stand(&far, false);
+        let mut views = door.views();
+        door.send(add_weave(&address), Some(String::from("page-1")));
+        let (_, answered) = next_of(&door, &mut views, "settings");
+        Woven {
+            _scratch: scratch,
+            door,
+            views,
+            far,
+            address,
+            added: answered["weaves"][0].clone(),
+        }
+    }
+
+    /// Tests the weave through a settings intent, and gives the result in
+    /// the Settings view the core answers with.
+    fn tested(mut self) -> Value {
+        self.door.send(test_weave(), Some(String::from("page-1")));
+        let (_, answered) = next_of(&self.door, &mut self.views, "settings");
+        self.door.close();
+        answered["weaves"][0]["lastTest"].clone()
+    }
+}
+
+/// `WEAVE-adapter`, `WEAVE-add`: in the real server, adding a weave fetches
+/// it from the running weave and reads it, and the registry then holds it.
+/// The core calls the adapter on a thread where blocking is allowed, or no
+/// view would come.
+#[test]
+fn weave_adapter_the_root_adds_a_weave_it_fetched_from_the_running_weave() {
+    let woven = Woven::up("door-weave-add");
+    assert_eq!(
+        (&woven.added["id"], &woven.added["address"]),
+        (&Value::from(LOOP), &Value::from(woven.address.as_str())),
+        "{}",
+        woven.added
+    );
+    woven.door.close();
+}
+
+/// `WEAVE-adapter`, `WEAVE-test`: in the real server, testing a weave asks
+/// the running weave's health, and an answer is an ok result.
+#[test]
+fn weave_adapter_the_root_tests_a_weave_by_its_health() {
+    let woven = Woven::up("door-weave-test");
+    let result = woven.tested();
+    let text = result["text"].as_str().expect("a text");
+    assert_eq!(
+        (result["ok"].as_bool(), text.contains("is running")),
+        (Some(true), true),
+        "{result}"
+    );
+}
+
+/// `WEAVE-adapter`, `WEAVE-test`: with the running weave gone, the test's
+/// result is a failure that names the reason.
+#[test]
+fn weave_adapter_the_root_names_why_the_test_of_a_stopped_weave_failed() {
+    let mut woven = Woven::up("door-weave-gone");
+    drop(std::mem::replace(
+        &mut woven.far,
+        tokio::runtime::Runtime::new().expect("a runtime"),
+    ));
+    let result = woven.tested();
+    let text = result["text"].as_str().expect("a text");
+    assert_eq!(
+        (result["ok"].as_bool(), text.starts_with("Unreachable: ")),
+        (Some(false), true),
+        "{result}"
+    );
+}
+
+/// `WEAVE-adapter`: a session that keeps a tape is handed no adapter, so it
+/// sends a running weave nothing and the add fails, as its replay would.
+#[test]
+fn weave_adapter_a_session_that_keeps_a_tape_reaches_no_weave() {
+    let (_scratch, door) = door_keeping("door-weave-tape", true);
+    let far = tokio::runtime::Runtime::new().expect("a runtime");
+    let (stood, address) = Far::stand(&far, false);
+    let mut views = door.views();
+    door.send(add_weave(&address), Some(String::from("page-1")));
+    let (_, view) = next_of(&door, &mut views, "failed");
+    let asked = stood.seen.lock().expect("the stand-in's log").len();
+    assert_eq!(
+        (view["error"].as_str(), asked),
+        (Some("settings-failed"), 0),
+        "{view}"
+    );
+    door.close();
 }

@@ -21,6 +21,7 @@ use crate::source::FolderSource;
 use crate::strands::{Key, Strands};
 use crate::tapes::Recorder;
 use crate::trace::{TracedHost, TracedRunner, TracedSource, Tracer, wrote};
+use crate::weave::HttpWeave;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -702,7 +703,22 @@ fn compose(
     // The core behind one lock, reached from the strand of each card. The
     // lock waits on the ports taking `&self`; the strands already keep each
     // card's order and carry a panic away from its neighbours.
-    let core = Arc::new(Mutex::new(Core::new(ports, settings)));
+    let mut core = Core::new(ports, settings);
+    // The one adapter of the weave port (`WEAVE-adapter`), over a client of
+    // its own that follows no redirect. A call blocks its thread on the
+    // runtime, which a strand's work may do: it runs on the blocking pool,
+    // never on a worker ([`crate::strands`]). A session that keeps a tape
+    // gets no adapter, because the tape does not hold the port's calls and
+    // a replay could not answer them; there the core keeps the port that
+    // fails every call.
+    if taping.is_none() {
+        core.set_weave(Box::new(HttpWeave::new(
+            crate::weave::client()?,
+            runtime.clone(),
+            Arc::clone(&env),
+        )));
+    }
+    let core = Arc::new(Mutex::new(core));
     let strands = Arc::new(Strands::new(runtime));
     let timers = Arc::new(Mutex::new(timers));
     let dispatcher = {
