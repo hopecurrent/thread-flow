@@ -40,6 +40,8 @@ their own provider on the same runtime.
   `DATA/tapes/`, and `cargo xtask keep-tape [--name N] TAPE FIXTURE` keeps one for the server's
   tests to replay.
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
+- `cargo xtask setup` installs what lint needs and would otherwise skip; `--check` only says what
+  is here.
 - `cargo xtask check` is the full run: lint, every test, coverage, the mutation check, and one JUnit
   record outside the tree. Every build step measures itself against it.
 - `TESTING.md` says how to write a test here. Read it before writing one.

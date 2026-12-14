@@ -125,6 +125,10 @@ $ cargo xtask migrate --plan --data /d/one --data /d/two
    thread-flow-hub --data /d/two --migrate
 [exit 0]
 
+$ cargo xtask setup fly
+usage: cargo xtask setup [--check] [shfmt|shellcheck|jscpd|app/node_modules]...
+[exit 2]
+
 $ cargo xtask fly
-usage: cargo xtask build|test|lint|check [--fast]|live|app|migrate|keep-dump|keep-tape|release ...
+usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|migrate|keep-dump|keep-tape|release ...
 [exit 2]

@@ -2,7 +2,7 @@
 //! xtask: thread-flow's tooling as Rust commands. The
 //! build and the tests of each part, the lint, and the full run, each one
 //! command: `cargo xtask build`, `cargo xtask test`, `cargo xtask lint`,
-//! `cargo xtask check`. The full run leaves one JUnit record per run, as the
+//! `cargo xtask check`. `cargo xtask setup` installs what the lint needs. The full run leaves one JUnit record per run, as the
 //! shell scripts used to. `cargo xtask live` runs one hub from this worktree, and `cargo xtask app`
 //! the app over one.
 
@@ -15,11 +15,12 @@ mod migrate;
 mod record;
 mod release;
 mod run;
+mod setup;
 
 use std::process::ExitCode;
 
 /// The usage printed when no command is named.
-const USAGE: &str = "usage: cargo xtask build|test|lint|check [--fast]|live|app|migrate|keep-dump|keep-tape|release ...";
+const USAGE: &str = "usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|migrate|keep-dump|keep-tape|release ...";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -27,6 +28,7 @@ fn main() -> ExitCode {
         Some("build") => build::build(&args[1..]),
         Some("test") => build::test(&args[1..]),
         Some("lint") => lint::lint(&args[1..]),
+        Some("setup") => setup::setup(&args[1..]),
         Some("check") => check::check(&args[1..]),
         Some("live") => live::live(&args[1..]),
         Some("app") => live::app(&args[1..]),

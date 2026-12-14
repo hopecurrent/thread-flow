@@ -13,7 +13,7 @@ use std::path::Path;
 use std::process::Command;
 
 /// The command lines whose plans are kept.
-const LINES: [&[&str]; 15] = [
+const LINES: [&[&str]; 16] = [
     &["build", "--plan"],
     &["build", "--plan", "shell"],
     &["test", "--plan"],
@@ -54,6 +54,7 @@ const LINES: [&[&str]; 15] = [
     &["keep-dump", "--plan", "59"],
     &["migrate", "--plan"],
     &["migrate", "--plan", "--data", "/d/one", "--data", "/d/two"],
+    &["setup", "fly"],
     &["fly"],
 ];
 
