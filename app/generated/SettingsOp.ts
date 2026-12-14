@@ -4,6 +4,7 @@ import type { CharacterInput } from "./CharacterInput.ts";
 import type { MailboxInput } from "./MailboxInput.ts";
 import type { ProviderInput } from "./ProviderInput.ts";
 import type { RoleName } from "./RoleName.ts";
+import type { WeaveInput } from "./WeaveInput.ts";
 
 /**
  * One settings change.
@@ -65,6 +66,18 @@ mailbox: MailboxInput, } | { "kind": "remove-mailbox",
  * Its id.
  */
 id: string, } | { "kind": "test-mailbox", 
+/**
+ * Its id.
+ */
+id: string, } | { "kind": "add-weave", 
+/**
+ * The weave.
+ */
+weave: WeaveInput, } | { "kind": "test-weave", 
+/**
+ * Its id.
+ */
+id: string, } | { "kind": "remove-weave", 
 /**
  * Its id.
  */

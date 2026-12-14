@@ -44,7 +44,7 @@ use thread_flow_ports::host::{
 };
 use thread_flow_ports::{
     Banty, Clock, DoerInfo, DoerSource, Draft, Files, Forge, Landed, Mail, MailAccount, ModelHost,
-    NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store,
+    NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store, Weave,
 };
 use thread_flow_protocol::{
     Action, ActionKind, AdviceView, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault,
@@ -252,6 +252,7 @@ pub struct Core {
     doers: Vec<Box<dyn DoerSource + Send>>,
     probe: Box<dyn ProviderProbe + Send>,
     mail: Box<dyn Mail + Send>,
+    weave: Box<dyn Weave + Send>,
     notify: Box<dyn Notify + Send>,
     settings: Settings,
     /// What wanted the person at the last wake, and every notice already
@@ -455,6 +456,7 @@ impl Core {
             doers,
             probe,
             mail,
+            weave: Box::new(crate::weaves::NotWired),
             notify,
             settings,
             attention_seen: None,
@@ -684,6 +686,14 @@ impl Core {
             .values()
             .filter(|state| state.explaining.is_some())
             .count()
+    }
+
+    /// Puts `weave` in place of the port to the person's running weaves
+    /// (`WEAVE-port`). Until the composition root calls this, the core
+    /// holds [`crate::weaves::NotWired`], which fails every call; item T10
+    /// of `design/notes/2026-12-14-weaves.md` wires the HTTP adapter here.
+    pub fn set_weave(&mut self, weave: Box<dyn Weave + Send>) {
+        self.weave = weave;
     }
 
     /// Lets the dealer put its advice into words, or stops it. The setting is
@@ -2504,6 +2514,7 @@ impl Core {
             self.store.as_mut(),
             self.probe.as_ref(),
             self.mail.as_ref(),
+            self.weave.as_ref(),
             op,
             now,
         ) {
