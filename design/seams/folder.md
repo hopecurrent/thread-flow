@@ -58,6 +58,10 @@ branch; a failed or stopped run leaves both for the next try.
 `diff`, or `changed` call. `open` resolves the revision and fetches when it must; the place is a
 real directory; `commit` answering `Nothing` is the answer to whether anything changed.
 
+The server's adapter follows the registry Settings writes: it reads the folder a call names there
+on every call, so a folder added while the server runs has a place at once, and a removed one is
+unknown at once (`FOLD-calls`).
+
 The gate is not in this seam. It runs through the service's existing `Runner`, because a gate here
 would be the adapter's opinion about the bar. The gate's result is an entry the service keeps
 outside the folder, with the sha it ran on and the end of its output. The person's accept reads

@@ -283,6 +283,10 @@ git worktree of the folder's own repository. It MUST NOT be a cache or a virtual
   a fact that names no event to the adapter. The default MUST map a default-branch fact to
   `Merged` and another branch's fact to `Pushed`.
 
+Every call MUST read the folder it names as Settings holds it at that moment: a folder the person
+adds MUST answer at once, with no restart of the server, and a folder the person removes MUST be
+unknown at once.
+
 There MUST NOT be a `fetch`, a `diff`, or a `changed` call: `open` resolves the revision, the place
 is a real directory, and `commit` answering `Nothing` is the answer to "did anything change". The
 gate MUST run through the service's runner, never inside this seam.
