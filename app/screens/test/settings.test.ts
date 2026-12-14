@@ -473,3 +473,98 @@ test("SET-view: a settings view with no folder says there is none yet", () => {
   const root = draw({ ...settingsViewFixture, folders: [] });
   assert.ok(texts(root).includes("No folder yet. Add one above."));
 });
+
+// ---------------------------------------------- a weave Thread Flow runs
+
+test("WEAVE-runs: the weave form with a file and a port sends a weave Thread Flow runs, with no address needed", () => {
+  const sent = sentByTheWeaveForm((fields) => {
+    field(fields, "weave-id").value = "mill";
+    field(fields, "weave-name").value = "The mill";
+    field(fields, "weave-file").value = "/srv/weaves/mill.stol.json";
+    field(fields, "weave-port").value = "7714";
+  });
+  assert.deepEqual(sent, [
+    {
+      kind: "settings",
+      op: {
+        kind: "add-weave",
+        weave: {
+          id: "mill",
+          name: "The mill",
+          address: "",
+          runs: { file: "/srv/weaves/mill.stol.json", port: 7714 },
+        },
+      },
+    },
+  ]);
+});
+
+test.each([
+  ["a file and no port", "/srv/weaves/mill.stol.json", "", "weave-port"],
+  ["a port and no file", "", "7714", "weave-file"],
+  ["a port that is not a number", "/srv/weaves/mill.stol.json", "http", "weave-port"],
+  ["port 0", "/srv/weaves/mill.stol.json", "0", "weave-port"],
+  ["a port over 65535", "/srv/weaves/mill.stol.json", "65536", "weave-port"],
+])(
+  "WEAVE-runs: the weave form with %s sends nothing, and the field to fill takes the focus",
+  (_what, file, port, focused) => {
+    const { sent, send } = recorder();
+    const fields = form("weave-add", send);
+    field(fields, "weave-id").value = "mill";
+    field(fields, "weave-name").value = "The mill";
+    field(fields, "weave-file").value = file;
+    field(fields, "weave-port").value = port;
+    const add = byTag(draw(settingsViewFixture, send), "form").find(
+      (one) => one.attrs.id === "weave-add",
+    );
+    add?.on.submit?.(happening(fields));
+    assert.deepEqual([sent, field(fields, focused).focused], [[], 1]);
+  },
+);
+
+test("WEAVE-runs: the weave form says in plain words that filling the file and the port means Thread Flow runs the weave", () => {
+  const root = draw(settingsViewFixture);
+  const add = byTag(root, "form").find((one) => one.attrs.id === "weave-add")!;
+  const labels = byTag(add, "label").map((one) => [one.attrs.for, textOf(one)]);
+  assert.deepEqual(labels.slice(-2), [
+    ["weave-file", "The weave's file on this device"],
+    ["weave-port", "Port"],
+  ]);
+  assert.ok(
+    texts(add).includes(
+      "Fill in the file and the port and Thread Flow runs the weave itself, at that port on this device. The address is then not needed.",
+    ),
+  );
+});
+
+test("WEAVE-runs: the row of a weave Thread Flow runs says so, with its file and its port", () => {
+  assert.ok(
+    texts(weaveItem("weave-press")).includes(
+      "Thread Flow runs it, from /srv/weaves/press.stol.json at port 7715",
+    ),
+  );
+});
+
+test("WEAVE-runs: the row of a weave somebody else started does not say Thread Flow runs it", () => {
+  assert.equal(
+    texts(weaveItem("weave-loop")).some((one) => one.startsWith("Thread Flow runs it")),
+    false,
+  );
+});
+
+test("WEAVE-runs-fault: the row of a weave that did not start shows why, as plain text", () => {
+  const item = weaveItem("weave-mill");
+  const why = byTag(item, "p").find((one) => one.attrs.class === "why");
+  assert.equal(
+    why && textOf(why),
+    "the weave mill did not start: no stol binary is at /srv/data/stol/v0.1.0/stol; cargo xtask stol fetches it",
+  );
+});
+
+test("WEAVE-runs-fault: the row of a weave that started shows no fault", () => {
+  const item = weaveItem("weave-press");
+  assert.equal(
+    byTag(item, "p").some((one) => one.attrs.class === "why"),
+    false,
+  );
+});

@@ -133,3 +133,26 @@ Thread Flow names its states.
 - How two weaves are tied when one forwards a record.
 - A cap on what a character's runs spend, which this feature does not add.
 - Where the last reading of a record is kept across a restart. Today it is read again.
+
+## Amendment, 2026-12-14: which weaves Thread Flow runs
+
+"Thread Flow runs the weave it starts" did not say which weaves those are. This settles it; the
+requirements are `WEAVE-runs`, `WEAVE-runs-start`, `WEAVE-runs-fault`, and
+`WEAVE-runs-same-weave`.
+
+- **A weave says so itself.** A weave's body may hold `runs`: the weave's file, an absolute path
+  on this device to a `.stol.json` file, and a port. A weave without `runs` is one somebody else
+  started, as before. No second kind and no list beside the registry.
+- **The address is derived.** A weave Thread Flow runs answers on loopback at its port. The
+  Settings operation fills the address in, whatever was typed, where it could have refused an
+  address that disagrees: one rule fewer for the person, and the kept body is still checked.
+- **The root starts them, off its own start.** Once the adapter is wired, a thread of its own
+  starts each such weave through the supervisor, and again after a Settings operation adds or
+  removes one. A weave that does not start stops nothing: its fault is kept in memory and shown
+  on its row, on its own screen, and by its test.
+- **It checks that its own weave answered.** The SHA-256 a started weave's health answers is
+  compared with the weave file's. When they differ, another process holds the port; the child is
+  stopped and the fault says so.
+- **A session that keeps a tape starts no weave.** It has no adapter to ask a health with.
+- **The stop comes first.** At the server's stop the supervisor stops every process before the
+  server ends, and a start still waiting gives up at once (`runtime-stop-stops-everything`).

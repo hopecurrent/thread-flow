@@ -8,7 +8,7 @@ use crate::permissions::Permissions;
 use crate::probe::ProviderProbe;
 use crate::resources::{
     CharacterSpec, Folder, FolderScript, MergePolicy, ProviderProfile, ProviderQuirks, Registry,
-    WeaveBody, WeaveTest,
+    WeaveBody, WeaveRuns, WeaveTest,
 };
 use crate::roles::Role;
 use std::time::SystemTime;
@@ -90,7 +90,13 @@ pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
         weaves: registry
             .weaves()
             .iter()
-            .map(|one| weave_row(one, registry.weave_test(&one.id)))
+            .map(|one| {
+                weave_row(
+                    one,
+                    registry.weave_test(&one.id),
+                    registry.weave_fault(&one.id),
+                )
+            })
             .collect(),
         folders: registry.folders().iter().map(folder_row).collect(),
         roles: Role::ALL
@@ -164,10 +170,15 @@ pub fn apply(
             let _ = mail.test(&account)?;
             Ok(())
         }
+        // A weave somebody else started is asked for its weave. A weave
+        // Thread Flow runs is not running yet: its file was read before this
+        // operation reached here ([`crate::weaves::read_file`], `WEAVE-add`).
         SettingsOp::AddWeave { weave: input } => {
             let body = weave_body(input);
             body.check()?;
-            crate::weaves::fetch(weave, &body)?;
+            if body.runs.is_none() {
+                crate::weaves::fetch(weave, &body)?;
+            }
             registry.add_weave(store, body, now)
         }
         SettingsOp::TestWeave { id } => {
@@ -176,6 +187,17 @@ pub fn apply(
                 .cloned()
                 .ok_or_else(|| format!("there is no weave {id}"))?;
             let test = crate::weaves::test(weave, &body, now);
+            // A weave Thread Flow did not start fails its test with the
+            // reason it did not start, whatever answers at its address
+            // (`WEAVE-runs-fault`).
+            let test = match registry.weave_fault(&id) {
+                Some(fault) => WeaveTest {
+                    ok: false,
+                    text: fault.to_owned(),
+                    at: test.at,
+                },
+                None => test,
+            };
             registry.set_weave_test(&id, test)
         }
         // A weave is not removed while a card waits on a record in it
@@ -293,7 +315,7 @@ fn mail_account(input: MailboxInput) -> MailAccount {
 
 /// One weave as the Settings view holds it (`WEAVE-settings`): the name of
 /// its token's variable and never the token (`WEAVE-token`).
-fn weave_row(weave: &WeaveBody, last_test: Option<&WeaveTest>) -> WeaveRow {
+fn weave_row(weave: &WeaveBody, last_test: Option<&WeaveTest>, fault: Option<&str>) -> WeaveRow {
     WeaveRow {
         id: weave.id.clone(),
         name: weave.name.clone(),
@@ -304,16 +326,32 @@ fn weave_row(weave: &WeaveBody, last_test: Option<&WeaveTest>) -> WeaveRow {
             text: test.text.clone(),
             at: test.at.clone(),
         }),
+        runs: weave
+            .runs
+            .as_ref()
+            .map(|runs| thread_flow_protocol::WeaveRuns {
+                file: runs.file.clone(),
+                port: runs.port,
+            }),
+        fault: fault.map(str::to_owned),
     }
 }
 
-fn weave_body(input: WeaveInput) -> WeaveBody {
+/// The body of a weave as the person adds it. A weave Thread Flow runs has
+/// its address filled in, loopback at its port, whatever the input's address
+/// says (`WEAVE-runs`).
+pub(crate) fn weave_body(input: WeaveInput) -> WeaveBody {
+    let runs = input.runs.map(|runs| WeaveRuns {
+        file: runs.file,
+        port: runs.port,
+    });
     WeaveBody {
         id: input.id,
         name: input.name,
-        address: input.address,
+        address: runs.as_ref().map_or(input.address, WeaveRuns::address),
         token_env: input.token_env,
         source: Source::User,
+        runs,
     }
 }
 

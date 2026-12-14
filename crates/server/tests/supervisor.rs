@@ -17,18 +17,18 @@
 
 mod common;
 
-use common::{Scratch, WAIT};
+use common::{AnswersHealth, HealthOnly, Scratch, WAIT};
 use rstest::rstest;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 use thread_flow_ports::Clock;
-use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running, Weave, WeaveError};
+use thread_flow_ports::weave::{Health, Reason, Running, WeaveError};
 use thread_flow_server::disk::DiskFiles;
 use thread_flow_server::registry::Env;
 use thread_flow_server::supervisor::{
@@ -176,12 +176,12 @@ struct Stub {
 
 impl Stub {
     /// A stub for the stand-in started by `start`, answering `answer`.
-    fn of(start: &Start, answer: Result<Health, Reason>) -> Stub {
-        Stub {
+    fn of(start: &Start, answer: Result<Health, Reason>) -> HealthOnly<Stub> {
+        HealthOnly(Stub {
             ready: start.threading.with_file_name("ready"),
             answer,
             asked: AtomicUsize::new(0),
-        }
+        })
     }
 
     fn asked(&self) -> usize {
@@ -189,11 +189,7 @@ impl Stub {
     }
 }
 
-fn not_served<T>() -> Result<T, WeaveError> {
-    Err(WeaveError::new(Reason::Refused, "the stub serves health"))
-}
-
-impl Weave for Stub {
+impl AnswersHealth for Stub {
     fn health(&self, _at: &Running) -> Result<Health, WeaveError> {
         let began = Instant::now();
         while !self.ready.exists() {
@@ -204,26 +200,6 @@ impl Weave for Stub {
         self.answer
             .clone()
             .map_err(|reason| WeaveError::new(reason, "the stub"))
-    }
-
-    fn weave(&self, _at: &Running) -> Result<Vec<u8>, WeaveError> {
-        not_served()
-    }
-
-    fn post(&self, _at: &Running, _post: &Post) -> Result<String, WeaveError> {
-        not_served()
-    }
-
-    fn record(&self, _at: &Running, _id: &str) -> Result<Record, WeaveError> {
-        not_served()
-    }
-
-    fn patch(&self, _at: &Running, _id: &str, _patch: &Fields) -> Result<Record, WeaveError> {
-        not_served()
-    }
-
-    fn records(&self, _at: &Running, _state: &str) -> Result<Vec<Record>, WeaveError> {
-        not_served()
     }
 }
 
@@ -252,7 +228,7 @@ fn beside(start: &Start, name: &str) -> String {
 
 /// A supervisor on the test's clock that has started the stand-in that
 /// waits, as the weave `a` in `scratch`, with that start and its stub.
-fn waiting(scratch: &Scratch) -> (Supervisor, Start, Stub) {
+fn waiting(scratch: &Scratch) -> (Supervisor, Start, HealthOnly<Stub>) {
     let start = start_of(scratch, "a", None);
     let stub = Stub::of(&start, Ok(health()));
     let mut supervisor = quick(stand_in(scratch, WAITS), &Quick::new(), no_env());
@@ -633,6 +609,10 @@ fn weave_start_run_with_no_threading_is_a_fault_and_starts_nothing() {
     Why::NoAnswer { last: Reason::Unreachable, said: String::from("words") },
     "the weave a did not start: its health did not answer within 30 seconds (Unreachable), and it was stopped: words"
 )]
+#[case(
+    Why::Leaving,
+    "the weave a did not start: Thread Flow began to stop before it answered"
+)]
 fn weave_start_fault_says_why(#[case] why: Why, #[case] words: &str) {
     let fault = Fault {
         weave: String::from("a"),
@@ -704,6 +684,78 @@ fn weave_stop_test_no_process_remains_ten_seconds_after_the_stop_began() {
         took >= ASK_TO_STOP && took < STOP_WITHIN,
         "it took {took:?}"
     );
+}
+
+/// `WEAVE-stop`: a start that still waits for its weave's answer when the
+/// server begins to stop gives up at once, and its process is stopped with
+/// the others, so a stop never waits out a start.
+#[test]
+fn weave_stop_a_start_told_to_leave_gives_up_at_once_and_its_process_is_stopped() {
+    let scratch = Scratch::new("supervisor-leaving");
+    let start = start_of(&scratch, "a", None);
+    let time = Quick::new();
+    let leave = Arc::new(AtomicBool::new(true));
+    let mut supervisor =
+        quick(stand_in(&scratch, WAITS), &time, no_env()).leaving(Arc::clone(&leave));
+    let fault = supervisor.start(&unreachable(), &start);
+    let ids: Vec<String> = supervisor
+        .started()
+        .into_iter()
+        .map(|one| one.1.to_string())
+        .collect();
+    supervisor.stop();
+    let left: Vec<&String> = ids.iter().filter(|id| remains(id)).collect();
+    assert_eq!(
+        (fault, ids.len(), left, time.passed()),
+        (
+            Err(Fault {
+                weave: String::from("a"),
+                why: Why::Leaving,
+            }),
+            1,
+            Vec::new(),
+            Duration::ZERO
+        )
+    );
+}
+
+/// `WEAVE-stop`: one weave is stopped by itself, as when the person removes
+/// it, and the others go on.
+#[test]
+fn weave_stop_of_one_weave_stops_that_process_and_leaves_the_others() {
+    let scratch = Scratch::new("supervisor-one");
+    let (one, two) = (
+        start_of(&scratch, "one", None),
+        start_of(&scratch, "two", None),
+    );
+    let mut supervisor = quick(stand_in(&scratch, WAITS), &Quick::new(), no_env());
+    supervisor
+        .start(&Stub::of(&one, Ok(health())), &one)
+        .expect("the first weave starts");
+    supervisor
+        .start(&Stub::of(&two, Ok(health())), &two)
+        .expect("the second weave starts");
+    let first = supervisor
+        .started()
+        .first()
+        .expect("the first process")
+        .1
+        .to_string();
+    let notes = supervisor.stop_one("one");
+    let still: Vec<String> = supervisor.started().into_iter().map(|one| one.0).collect();
+    assert_eq!(
+        (notes, remains(&first), still),
+        (Vec::new(), false, vec![String::from("two")])
+    );
+}
+
+/// `WEAVE-stop`: stopping a weave that is not started stops nothing.
+#[test]
+fn weave_stop_of_a_weave_that_is_not_started_stops_nothing() {
+    let scratch = Scratch::new("supervisor-none");
+    let (mut supervisor, _start, _stub) = waiting(&scratch);
+    let notes = supervisor.stop_one("absent");
+    assert_eq!((notes, supervisor.started().len()), (Vec::new(), 1));
 }
 
 /// `WEAVE-stop`: a stopped weave keeps its records in its data file.

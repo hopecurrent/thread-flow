@@ -51,4 +51,5 @@ pub mod tapes;
 pub mod threading;
 pub mod trace;
 pub mod weave;
+pub mod weave_runs;
 pub mod writer;

@@ -51,6 +51,9 @@ export function weave(view: WeaveView): VNode {
       {},
       h("a", { id: "weave-settings", href: toFragment({ kind: "settings" }) }, S.weave.settings),
     ),
+    // Why Thread Flow did not start the weave, as plain text
+    // (`WEAVE-runs-fault`).
+    view.fault !== undefined && h("p", { class: "why" }, view.fault),
     view.why === undefined
       ? view.trouble === undefined && h("p", { class: "quiet" }, S.weave.noWhy)
       : h("p", {}, view.why),

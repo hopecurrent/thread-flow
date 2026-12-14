@@ -4550,6 +4550,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "sha2",
  "thread-flow-channels",
  "thread-flow-domain",
  "thread-flow-inference",

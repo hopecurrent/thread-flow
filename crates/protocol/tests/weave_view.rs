@@ -61,6 +61,7 @@ fn answered() -> View {
             },
         ],
         trouble: None,
+        fault: None,
     }))
 }
 
@@ -91,6 +92,7 @@ fn troubled() -> View {
         start: None,
         states: Vec::new(),
         trouble: Some(String::from("TimedOut: no answer")),
+        fault: None,
     }))
 }
 

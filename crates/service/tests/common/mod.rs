@@ -467,6 +467,7 @@ pub fn add_weave(id: &str, address: &str, token_env: Option<&str>) -> Intent {
                 name: id.to_uppercase(),
                 address: address.to_owned(),
                 token_env: token_env.map(str::to_owned),
+                runs: None,
             },
         },
     }
@@ -480,6 +481,19 @@ pub fn kit() -> Kit {
 /// A core with these settings and an empty store.
 pub fn kit_with(settings: Settings) -> Kit {
     kit_over(settings, &[])
+}
+
+/// A core with the usual settings, with the registry it shares with the
+/// test.
+pub fn kit_sharing() -> (Kit, Arc<Mutex<thread_flow_service::resources::Registry>>) {
+    let registry = Arc::new(Mutex::new(
+        thread_flow_service::resources::Registry::default(),
+    ));
+    let kit = kit_with(Settings {
+        registry: Arc::clone(&registry),
+        ..settings()
+    });
+    (kit, registry)
 }
 
 /// A core with the usual settings whose host has said it is ready.

@@ -209,7 +209,16 @@
 <label for="weave-token">Name of the environment variable that holds the token, never the token itself</label>
 <input id="weave-token" name="token_env" type="text">
 </span>
+<span class="field">
+<label for="weave-file">The weave's file on this device</label>
+<input id="weave-file" name="file" type="text">
+</span>
+<span class="field">
+<label for="weave-port">Port</label>
+<input id="weave-port" name="port" type="text">
+</span>
 </p>
+<p class="quiet">Fill in the file and the port and Thread Flow runs the weave itself, at that port on this device. The address is then not needed.</p>
 <p class="buttons">
 <button type="submit" id="weave-add-send">Add a weave</button>
 </p>
@@ -245,6 +254,39 @@
 <p class="buttons">
 <button type="button" id="weave-test-loop">Test the weave Design loop</button>
 <button type="button" id="weave-remove-loop">Remove the weave Design loop</button>
+</p>
+</li>
+<li id="weave-mill">
+<strong>The mill</strong>
+<span class="quiet">mill</span>
+<p class="quiet">
+<span>http://127.0.0.1:7714</span>
+<span>Asks no token</span>
+</p>
+<p class="quiet">Thread Flow runs it, from /srv/weaves/mill.stol.json at port 7714</p>
+<p class="why">the weave mill did not start: no stol binary is at /srv/data/stol/v0.1.0/stol; cargo xtask stol fetches it</p>
+<p>
+<a id="weave-open-mill" href="#weave/mill">Open the weave The mill</a>
+</p>
+<p class="buttons">
+<button type="button" id="weave-test-mill">Test the weave The mill</button>
+<button type="button" id="weave-remove-mill">Remove the weave The mill</button>
+</p>
+</li>
+<li id="weave-press">
+<strong>The press</strong>
+<span class="quiet">press</span>
+<p class="quiet">
+<span>http://127.0.0.1:7715</span>
+<span>Asks no token</span>
+</p>
+<p class="quiet">Thread Flow runs it, from /srv/weaves/press.stol.json at port 7715</p>
+<p>
+<a id="weave-open-press" href="#weave/press">Open the weave The press</a>
+</p>
+<p class="buttons">
+<button type="button" id="weave-test-press">Test the weave The press</button>
+<button type="button" id="weave-remove-press">Remove the weave The press</button>
 </p>
 </li>
 </ul>

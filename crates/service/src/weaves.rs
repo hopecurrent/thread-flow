@@ -40,6 +40,27 @@ pub fn fetch(port: &dyn Weave, weave: &WeaveBody) -> Result<(), String> {
         .map_err(|err| format!("the weave {} cannot be read: {err}", weave.id))
 }
 
+/// Reads the file of a weave Thread Flow runs, as adding one must: the
+/// weave is not running yet, so its file stands in for what a running weave
+/// would answer (`WEAVE-add`, `WEAVE-read`). A weave somebody else started
+/// has no file to read, and passes.
+///
+/// # Errors
+///
+/// Words that name the file the device did not give, or the reason the
+/// reading refused.
+pub fn read_file(files: &dyn thread_flow_ports::Files, weave: &WeaveBody) -> Result<(), String> {
+    let Some(runs) = &weave.runs else {
+        return Ok(());
+    };
+    let written = files
+        .read(std::path::Path::new(&runs.file))
+        .map_err(|err| format!("the weave's file {} was not read: {err}", runs.file))?;
+    crate::weave_reading::read(&written)
+        .map(drop)
+        .map_err(|err| format!("the weave {} cannot be read: {err}", weave.id))
+}
+
 /// Tests one weave: the port's health call and no other, to the weave's
 /// address with no token variable named, so no token can be sent
 /// (`WEAVE-test`). An answer means the weave is running; a call that fails is

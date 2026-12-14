@@ -13,7 +13,12 @@ import { weave } from "../src/screens/weave.ts";
 import { fill, S, when } from "../src/strings.ts";
 import { rendered } from "./draw.ts";
 import { byTag, draw, READ_ATTRS, textOf, texts, walk } from "./tree.ts";
-import { settingsViewFixture, weaveTroubleFixture, weaveViewFixture } from "./views.ts";
+import {
+  settingsViewFixture,
+  weaveFaultFixture,
+  weaveTroubleFixture,
+  weaveViewFixture,
+} from "./views.ts";
 
 type WeaveScreen = Extract<View, { kind: "weave" }>;
 
@@ -204,4 +209,23 @@ test("WEAVE-view: a weave's row in Settings has a link, named for the weave, to 
       { kind: "weave", id: one.id },
     ]),
   );
+});
+
+test("WEAVE-runs-fault: a weave Thread Flow did not start shows why on its own screen, as plain text", () => {
+  const drawn = weave(weaveFaultFixture);
+  const why = byTag(drawn, "p").filter((one) => one.attrs.class === "why");
+  assert.deepEqual(why.map(textOf), [
+    weaveFaultFixture.fault,
+    fill(S.weave.trouble, { reason: weaveFaultFixture.trouble! }),
+  ]);
+});
+
+test("WEAVE-runs-fault: a weave with no fault shows none on its own screen", () => {
+  assert.equal(texts(weave(weaveTroubleFixture)).includes(weaveFaultFixture.fault!), false);
+});
+
+test("WEAVE-shown-as-text: a fault's words are text, never markup or a link", () => {
+  const html = rendered({ ...weaveFaultFixture, fault: "<b>x</b> [go](file:///tmp/x)" });
+  assert.ok(html.includes("&lt;b&gt;x&lt;/b&gt;"), html);
+  assert.ok(!html.includes('href="file:'), html);
 });

@@ -113,6 +113,7 @@ fn input(id: &str, name: &str) -> WeaveInput {
         name: name.to_owned(),
         address: String::from(ADDRESS),
         token_env: Some(String::from("LOOP_TOKEN")),
+        runs: None,
     }
 }
 
@@ -135,6 +136,7 @@ fn the_loop() -> WeaveBody {
         address: String::from(ADDRESS),
         token_env: Some(String::from("LOOP_TOKEN")),
         source: Source::User,
+        runs: None,
     }
 }
 
@@ -199,6 +201,8 @@ fn the_loop_row() -> WeaveRow {
         address: String::from(ADDRESS),
         token_env: Some(String::from("LOOP_TOKEN")),
         last_test: None,
+        runs: None,
+        fault: None,
     }
 }
 
