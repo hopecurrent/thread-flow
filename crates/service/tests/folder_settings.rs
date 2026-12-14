@@ -6,8 +6,9 @@
 )]
 //! The Settings operations on a folder (`specs/06-resources.md`,
 //! `SET-intent`, `SET-refused`, `FOLD-body`, `FOLD-validate`, `FOLD-remove`):
-//! add and remove, what the registry and the store then hold, and the
-//! refusal while a card has a place in the folder.
+//! add and remove, what the registry and the store then hold, the refusal
+//! while a card has a place in the folder, and the folder rows the Settings
+//! view holds (`SET-view`).
 //!
 //! Every folder is made in a scratch folder under the temporary directory.
 
@@ -15,12 +16,13 @@ mod common;
 
 use common::{Scratch, at, code_card, failure, folder_kit};
 use rstest::rstest;
+use serde_json::json;
 use std::fs;
 use std::time::Duration;
 use thread_flow_domain::resource::{Kind, Resource, Source};
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::{Location, Store};
-use thread_flow_protocol::{ErrorKind, FolderInput, Intent, SettingsOp, View};
+use thread_flow_protocol::{ErrorKind, FolderInput, FolderRow, Intent, SettingsOp, View};
 use thread_flow_service::fakes::{FakeMail, FakeProbe};
 use thread_flow_service::resources::{Folder, MergePolicy, Registry};
 use thread_flow_service::weaves::NotWired;
@@ -99,6 +101,30 @@ fn settings(op: SettingsOp) -> Intent {
 
 fn answered_with_settings(views: &[View]) -> bool {
     views.iter().any(|view| matches!(view, View::Settings(_)))
+}
+
+/// The folder rows of the Settings view among `views`.
+fn folder_rows_of(views: Vec<View>) -> Vec<FolderRow> {
+    views
+        .into_iter()
+        .find_map(|view| match view {
+            View::Settings(settings) => Some(settings.folders),
+            _ => None,
+        })
+        .expect("the Settings view")
+}
+
+/// A second folder under `scratch`, with no place root.
+fn second(scratch: &Scratch) -> FolderInput {
+    fs::create_dir_all(scratch.join("second")).expect("the folder");
+    FolderInput {
+        id: String::from("second"),
+        name: String::from("Another"),
+        path: scratch.join("second").display().to_string(),
+        branch: String::from("trunk"),
+        gate: vec![String::from("stol"), String::from("check")],
+        place_root: None,
+    }
 }
 
 #[test]
@@ -334,17 +360,8 @@ fn fold_remove_the_core_removes_a_folder_no_card_has_a_place_in() {
 #[test]
 fn set_intent_the_core_answers_an_added_folder_with_the_settings_view() {
     let (scratch, mut kit) = folder_kit("folder-settings-core-add", &["true"]);
-    fs::create_dir_all(scratch.join("second")).expect("the folder");
-    let input = FolderInput {
-        id: String::from("second"),
-        name: String::from("Second"),
-        path: scratch.join("second").display().to_string(),
-        branch: String::from("main"),
-        gate: vec![String::from("true")],
-        place_root: None,
-    };
 
-    let views = kit.intent(settings(add(input)));
+    let views = kit.intent(settings(add(second(&scratch))));
 
     assert!(answered_with_settings(&views));
 }
@@ -353,16 +370,105 @@ fn set_intent_the_core_answers_an_added_folder_with_the_settings_view() {
 fn set_refused_the_core_answers_a_refused_folder_with_a_failed_view() {
     let (scratch, mut kit) = folder_kit("folder-settings-core-refused", &["true"]);
     let input = FolderInput {
-        id: String::from("second"),
-        name: String::from("Second"),
         path: scratch.join("absent").display().to_string(),
-        branch: String::from("main"),
-        gate: vec![String::from("true")],
-        place_root: None,
+        ..second(&scratch)
     };
 
     let views = kit.intent(settings(add(input)));
 
     let refusal = failure(&views).expect("a Failed view");
     assert_eq!(refusal.error, ErrorKind::SettingsFailed);
+}
+
+#[test]
+fn set_view_the_settings_view_holds_an_added_folder_with_its_parts() {
+    let (scratch, mut kit) = folder_kit("folder-settings-view-parts", &["true"]);
+
+    let views = kit.intent(settings(add(second(&scratch))));
+
+    let row = folder_rows_of(views).remove(0);
+    assert_eq!(
+        (row.id.as_str(), row.name.as_str(), row.branch.as_str()),
+        ("second", "Another", "trunk")
+    );
+    assert_eq!(row.path, scratch.join("second").display().to_string());
+    assert_eq!(row.gate, ["stol", "check"]);
+    assert_eq!(row.place_root, None);
+}
+
+#[test]
+fn set_view_the_settings_view_holds_every_folder_in_name_order() {
+    let (scratch, mut kit) = folder_kit("folder-settings-view-order", &["true"]);
+
+    let views = kit.intent(settings(add(second(&scratch))));
+
+    let ids: Vec<String> = folder_rows_of(views)
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(ids, ["second", "repo"]);
+}
+
+#[test]
+fn set_view_the_settings_view_holds_a_folders_place_root_when_it_has_one() {
+    let (scratch, mut kit) = folder_kit("folder-settings-view-root", &["true"]);
+
+    let views = kit.intent(settings(add(second(&scratch))));
+
+    assert_eq!(
+        folder_rows_of(views)[1].place_root,
+        Some(scratch.join("places").display().to_string())
+    );
+}
+
+#[test]
+fn set_view_the_settings_view_holds_no_folder_once_it_is_removed() {
+    let (_scratch, mut kit) = folder_kit("folder-settings-view-removed", &["true"]);
+
+    let views = kit.intent(settings(remove("repo")));
+
+    assert_eq!(folder_rows_of(views), []);
+}
+
+#[test]
+fn set_view_a_folder_row_crosses_with_its_gate_and_its_place_root() {
+    common::round_trip(
+        &FolderRow {
+            id: String::from("weaves"),
+            name: String::from("Weaves"),
+            path: String::from("/srv/weaves"),
+            branch: String::from("main"),
+            gate: vec![String::from("stol"), String::from("check")],
+            place_root: Some(String::from("/srv/places")),
+        },
+        &json!({
+            "id": "weaves",
+            "name": "Weaves",
+            "path": "/srv/weaves",
+            "branch": "main",
+            "gate": ["stol", "check"],
+            "placeRoot": "/srv/places",
+        }),
+    );
+}
+
+#[test]
+fn set_view_a_folder_row_leaves_out_the_place_root_it_does_not_have() {
+    common::round_trip(
+        &FolderRow {
+            id: String::from("notes"),
+            name: String::from("Notes"),
+            path: String::from("/srv/notes"),
+            branch: String::from("main"),
+            gate: vec![String::from("true")],
+            place_root: None,
+        },
+        &json!({
+            "id": "notes",
+            "name": "Notes",
+            "path": "/srv/notes",
+            "branch": "main",
+            "gate": ["true"],
+        }),
+    );
 }

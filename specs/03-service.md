@@ -104,7 +104,7 @@ reach the service through the door alone.
 | `Card` | one card |
 | `New` | the new-card form |
 | `Help` | the help |
-| `Settings` | every provider, character, template, mailbox, weave, and role assignment |
+| `Settings` | every provider, character, template, mailbox, weave, folder, and role assignment |
 | `Roster` | who exists, what each can do, what is running, and why dispatch chose |
 | `Inbox` | the connected mailboxes and their threads |
 | `Thread` | one email thread and its messages |

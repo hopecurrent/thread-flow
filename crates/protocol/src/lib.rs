@@ -817,8 +817,30 @@ pub struct WeaveView {
     pub trouble: Option<String>,
 }
 
+/// One folder in the Settings view (`specs/06-resources.md`, `SET-view`,
+/// `FOLD-body`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderRow {
+    /// Its id.
+    pub id: String,
+    /// The name a person reads.
+    pub name: String,
+    /// The folder's own location: a path on this device.
+    pub path: String,
+    /// The folder's default branch.
+    pub branch: String,
+    /// The gate's words: the `build` script a card's work must pass.
+    pub gate: Vec<String>,
+    /// Where the folder's card places live; none for a folder that hosts no
+    /// place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub place_root: Option<String>,
+}
+
 /// The Settings screen: every provider, template, character, role, mailbox,
-/// and weave (`SET-view`).
+/// weave, and folder (`SET-view`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {
@@ -834,6 +856,8 @@ pub struct SettingsView {
     pub mailboxes: Vec<MailboxRow>,
     /// The person's weaves, in name order.
     pub weaves: Vec<WeaveRow>,
+    /// The person's folders, in name order.
+    pub folders: Vec<FolderRow>,
     /// What wants the person now, which the rail shows.
     pub attention: AttentionView,
 }

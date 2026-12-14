@@ -195,8 +195,9 @@ named, so the person can read what cannot be funneled away automatically.
 
 **`SET-view`.** The service MUST send a `Settings` view that holds every built-in and user provider
 profile, every character template and user character, every role assignment, every mailbox
-account, and every weave (`WEAVE-settings` in [`specs/11-weaves.md`](11-weaves.md)). The view MUST
-be the whole snapshot, as every view is.
+account, every weave (`WEAVE-settings` in [`specs/11-weaves.md`](11-weaves.md)), and every folder
+with its location, default branch, gate, and place root. The view MUST be the whole snapshot, as
+every view is.
 
 **`SET-intent`.** The service MUST take one `Settings` intent whose operation is one of:
 

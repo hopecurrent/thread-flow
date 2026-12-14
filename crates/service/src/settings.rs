@@ -16,13 +16,13 @@ use thread_flow_domain::resource::Source;
 use thread_flow_ports::host::Tool;
 use thread_flow_ports::{Location, Mail, MailAccount, MailKind, Store, Weave};
 use thread_flow_protocol::{
-    AttentionView, CharacterInput, CharacterRow, FolderInput, MailboxInput, MailboxKind,
+    AttentionView, CharacterInput, CharacterRow, FolderInput, FolderRow, MailboxInput, MailboxKind,
     MailboxRow, ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp,
     SettingsView, SourceName, TemplateRow, WeaveInput, WeaveRow, WeaveTestView,
 };
 
-/// Every provider, template, character, role, mailbox, and weave as one
-/// screen's snapshot (`SET-view`, `WEAVE-settings`).
+/// Every provider, template, character, role, mailbox, weave, and folder as
+/// one screen's snapshot (`SET-view`, `WEAVE-settings`).
 #[must_use]
 pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
     SettingsView {
@@ -91,6 +91,7 @@ pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
             .iter()
             .map(|one| weave_row(one, registry.weave_test(&one.id)))
             .collect(),
+        folders: registry.folders().iter().map(folder_row).collect(),
         roles: Role::ALL
             .into_iter()
             .map(|role| RoleRow {
@@ -302,6 +303,19 @@ fn weave_body(input: WeaveInput) -> WeaveBody {
         address: input.address,
         token_env: input.token_env,
         source: Source::User,
+    }
+}
+
+/// One folder as the Settings view holds it (`SET-view`): its location, its
+/// default branch, its gate, and its place root when it has one.
+fn folder_row(folder: &Folder) -> FolderRow {
+    FolderRow {
+        id: folder.id.clone(),
+        name: folder.name.clone(),
+        path: folder.location.as_path().display().to_string(),
+        branch: folder.branch.clone(),
+        gate: folder.gate.clone(),
+        place_root: folder.places().map(|root| root.display().to_string()),
     }
 }
 

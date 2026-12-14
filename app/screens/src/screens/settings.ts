@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // The Settings screen: providers, character templates, the person's
-// characters, the roles they fill, the mailboxes, and the weaves
-// (`WEAVE-settings`). Every change is one settings intent; the core answers
-// with the whole screen again.
+// characters, the roles they fill, the mailboxes, the weaves
+// (`WEAVE-settings`), and the folders (`SET-view`, `FOLD-body`). Every change
+// is one settings intent; the core answers with the whole screen again.
 import type { CharacterRow } from "../../../generated/CharacterRow.ts";
+import type { FolderRow } from "../../../generated/FolderRow.ts";
 import type { MailboxKind } from "../../../generated/MailboxKind.ts";
 import type { MailboxRow } from "../../../generated/MailboxRow.ts";
 import type { ProviderRow } from "../../../generated/ProviderRow.ts";
@@ -25,6 +26,9 @@ const words = (text: string): string[] =>
     .split(",")
     .map((one) => one.trim())
     .filter((one) => one !== "");
+
+// A command line as its words: the program, then its arguments.
+const commandWords = (text: string): string[] => text.split(/\s+/).filter((one) => one !== "");
 
 function field(id: string, name: string, label: string): VNode {
   return h(
@@ -378,6 +382,82 @@ function weaveRow(weave: WeaveRow, send: Send): VNode {
   );
 }
 
+// A folder is added with its gate: the command a card's work must pass
+// before it lands (`FOLD-validate`). A folder with no place root hosts no
+// card's place.
+function folderForm(send: Send): VNode {
+  const submit: Handler = (event) => {
+    event.preventDefault();
+    const form = event.currentTarget as Fields;
+    const id = line(form, "id");
+    const name = line(form, "name");
+    const path = line(form, "path");
+    const branch = line(form, "branch");
+    const gate = commandWords(line(form, "gate"));
+    if (!id || !name || !path || !branch || gate.length === 0) return;
+    const placeRoot = optional(line(form, "place_root"));
+    send({
+      kind: "settings",
+      op: {
+        kind: "add-folder",
+        folder: { id, name, path, branch, gate, ...(placeRoot === undefined ? {} : { placeRoot }) },
+      },
+    });
+  };
+  return h(
+    "form",
+    { id: "folder-add", class: "settings-form", novalidate: true, on: { submit } },
+    h("h3", {}, S.settings.addFolder),
+    h(
+      "p",
+      {},
+      field("folder-id", "id", S.settings.id),
+      field("folder-name", "name", S.settings.label),
+      field("folder-path", "path", S.settings.folderPath),
+      field("folder-branch", "branch", S.settings.folderBranch),
+      field("folder-gate", "gate", S.settings.folderGate),
+      field("folder-places", "place_root", S.settings.folderPlaceRoot),
+    ),
+    h(
+      "p",
+      { class: "buttons" },
+      h("button", { type: "submit", id: "folder-add-send" }, S.settings.addFolder),
+    ),
+  );
+}
+
+function folderRow(folder: FolderRow, send: Send): VNode {
+  const remove: Handler = () =>
+    send({ kind: "settings", op: { kind: "remove-folder", id: folder.id } });
+  const places =
+    folder.placeRoot === undefined
+      ? S.settings.folderNoPlaces
+      : fill(S.settings.folderPlaces, { path: folder.placeRoot });
+  return h(
+    "li",
+    { id: `folder-${folder.id}` },
+    h("strong", {}, folder.name),
+    h("span", { class: "quiet" }, folder.id),
+    h(
+      "p",
+      { class: "quiet" },
+      h("span", {}, folder.path),
+      h("span", {}, fill(S.settings.folderOnBranch, { branch: folder.branch })),
+    ),
+    h("p", { class: "quiet" }, fill(S.settings.folderGateIs, { command: folder.gate.join(" ") })),
+    h("p", { class: "quiet" }, places),
+    h(
+      "p",
+      { class: "buttons" },
+      h(
+        "button",
+        { type: "button", id: `folder-remove-${folder.id}`, on: { click: remove } },
+        fill(S.settings.removeFolder, { name: folder.name }),
+      ),
+    ),
+  );
+}
+
 function roleButton(character: CharacterRow, role: RoleName, send: Send): VNode {
   const assign: Handler = () =>
     send({
@@ -501,6 +581,19 @@ export function settings(view: SettingsView, send: Send): VNode {
             "ul",
             {},
             view.weaves.map((one) => weaveRow(one, send)),
+          ),
+    ),
+    h(
+      "section",
+      {},
+      h("h2", {}, S.settings.folders),
+      folderForm(send),
+      view.folders.length === 0
+        ? h("p", { class: "quiet" }, S.settings.noFolder)
+        : h(
+            "ul",
+            {},
+            view.folders.map((one) => folderRow(one, send)),
           ),
     ),
   );
