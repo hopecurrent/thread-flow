@@ -17,13 +17,13 @@ use common::Kit;
 use rstest::rstest;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, PoisonError};
-use thread_flow_domain::assignment::{AssignmentLedger, WaitOn};
+use thread_flow_domain::assignment::{AssignmentLedger, AssignmentState, WaitOn};
 use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::TaskId;
 use thread_flow_ports::weave::{Fields, Reason};
 use thread_flow_protocol::{
-    ATTN_WAIT_ENDED, DoerChoice, Intent, Part, View, WEAVE_FIELDS, WaitName, WeaveFieldView,
-    WeaveRecordView,
+    ATTN_WAIT_ENDED, DoerChoice, Intent, Part, RestName, StateName, View, WEAVE_FIELDS, WaitName,
+    WeaveFieldView, WeaveRecordView,
 };
 use thread_flow_service::core::{Event, Settings};
 use thread_flow_service::resources::Registry;
@@ -34,14 +34,17 @@ use thread_flow_service::weaves::{
 };
 use thread_flow_testkit::weave::{Call, FakeWeave};
 
-/// A weave of made-up states: one a record moves through, and one that says
-/// a record resting there came back.
+/// A weave of made-up states: one a record moves through, and one for each
+/// kind of rest.
 const WRITTEN: &[u8] = br#"{
   "weavecode": 0.1,
   "start": "quillon",
   "state": {
     "quillon": { "move": [{ "completed": "fuller" }] },
-    "fuller": { "why": "The edge is not true.", "rests": "returned" }
+    "fuller": { "why": "The edge is not true.", "rests": "returned" },
+    "tang": { "why": "The blade holds an edge.", "rests": "finished" },
+    "ricasso": { "why": "The steel cracked.", "rests": "failed" },
+    "pommel": { "why": "It goes to the polisher.", "rests": "forwarded" }
   }
 }"#;
 
@@ -206,6 +209,8 @@ fn weave_rest_returned_the_view_shows_the_why_and_the_fields_as_the_reasons() {
             state: Some(String::from("fuller")),
             why: Some(String::from(WHY)),
             asks: true,
+            rested: true,
+            rest: Some(RestName::Returned),
             fields: vec![
                 field("burr", "on the left side"),
                 field("passes", "3"),
@@ -685,4 +690,196 @@ fn weave_answer_an_answer_nobody_asked_for_sends_no_patch() {
 
     assert!(common::failure(&views).is_some(), "{views:?}");
     assert_eq!(patches(&fake), Vec::new());
+}
+
+/// The three fields of [`held`], as the view shows them.
+fn held_as_text() -> Vec<WeaveFieldView> {
+    vec![
+        field("burr", "on the left side"),
+        field("passes", "3"),
+        field("statement", "grind the blade"),
+    ]
+}
+
+fn assignment_of(kit: &Kit, card: u64) -> Option<AssignmentState> {
+    AssignmentLedger::replay(&kit.store.appended())
+        .expect("the ledger")
+        .assignment(TaskId::numbered(card))
+        .map(thread_flow_domain::assignment::Assignment::state)
+}
+
+/// `WEAVE-rest-finished`, `WEAVE-rest-test`: a record that rests as finished
+/// wakes the assignment to `finished`.
+#[test]
+fn weave_rest_finished_wakes_the_assignment_to_finished() {
+    let (kit, _fake, card) = rested_as(at_rest("tang", Some(Rest::Finished), None));
+
+    assert_eq!(assignment_of(&kit, card), Some(AssignmentState::Finished));
+}
+
+/// `WEAVE-rest-finished`: the card's view shows the record's fields as the
+/// result, with the state's name and its `why`.
+#[test]
+fn weave_rest_finished_the_view_shows_the_fields_as_the_result() {
+    let why = "The blade holds an edge.";
+    let (mut kit, fake, card) = rested_as(at_rest("tang", Some(Rest::Finished), Some(why)));
+
+    let shown = record_of(&mut kit, card);
+
+    assert_eq!(
+        shown,
+        WeaveRecordView {
+            weave: String::from("anvil"),
+            record: the_record(&fake),
+            state: Some(String::from("tang")),
+            why: Some(String::from(why)),
+            rested: true,
+            rest: Some(RestName::Finished),
+            fields: held_as_text(),
+            ..WeaveRecordView::default()
+        }
+    );
+}
+
+/// `WEAVE-rest-failed`, `WEAVE-rest-test`: a record that rests as failed
+/// wakes the assignment to `failed`.
+#[test]
+fn weave_rest_failed_wakes_the_assignment_to_failed() {
+    let (kit, _fake, card) = rested_as(at_rest("ricasso", Some(Rest::Failed), None));
+
+    assert_eq!(assignment_of(&kit, card), Some(AssignmentState::Failed));
+}
+
+/// `WEAVE-rest-failed`: the fault is among the card's faults and holds the
+/// state's name, its `why`, and the record id.
+#[test]
+fn weave_rest_failed_the_fault_holds_the_state_its_why_and_the_record_id() {
+    let why = "The steel cracked.";
+    let (mut kit, fake, card) = rested_as(at_rest("ricasso", Some(Rest::Failed), Some(why)));
+
+    let faults = kit.faults();
+
+    assert_eq!(
+        faults,
+        [(
+            Part::Run,
+            Some(card),
+            format!(
+                "the record {} failed in the weave anvil, in the state ricasso: {why}",
+                the_record(&fake)
+            )
+        )]
+    );
+}
+
+/// `WEAVE-rest-failed`: a state that says no `why` still makes a fault with
+/// the state's name and the record id.
+#[test]
+fn weave_rest_failed_a_state_with_no_why_still_makes_the_fault() {
+    let (mut kit, fake, _card) = rested_as(at_rest("ricasso", Some(Rest::Failed), None));
+
+    let (_part, _card, text) = kit.faults().remove(0);
+
+    assert_eq!(
+        text,
+        format!(
+            "the record {} failed in the weave anvil, in the state ricasso",
+            the_record(&fake)
+        )
+    );
+}
+
+/// `WEAVE-rest-failed`: the view says the record rests as failed, with what
+/// it holds.
+#[test]
+fn weave_rest_failed_the_view_says_the_record_failed() {
+    let (mut kit, _fake, card) = rested_as(at_rest("ricasso", Some(Rest::Failed), None));
+
+    let shown = record_of(&mut kit, card);
+
+    assert_eq!(
+        (shown.rested, shown.rest, shown.fields),
+        (true, Some(RestName::Failed), held_as_text())
+    );
+}
+
+/// `WEAVE-rest-failed`: a wake the store refuses is a fault, and the card
+/// keeps waiting on the record.
+#[test]
+fn weave_rest_failed_a_wake_the_store_refuses_keeps_the_card_waiting() {
+    let (mut kit, fake, card) = sent_card();
+    kit.store.fail_appends_after(0);
+
+    read_shows(
+        &mut kit,
+        &fake,
+        card,
+        at_rest("ricasso", Some(Rest::Failed), None),
+    );
+
+    assert_eq!(assignment_of(&kit, card), Some(AssignmentState::Waiting));
+}
+
+/// `WEAVE-rest-forwarded`, `WEAVE-rest-test`: a record that rests as
+/// forwarded wakes the assignment to `finished`.
+#[test]
+fn weave_rest_forwarded_wakes_the_assignment_to_finished() {
+    let (kit, _fake, card) = rested_as(at_rest("pommel", Some(Rest::Forwarded), None));
+
+    assert_eq!(assignment_of(&kit, card), Some(AssignmentState::Finished));
+}
+
+/// `WEAVE-rest-forwarded`: the card's view says that the weave forwarded the
+/// record, with the state's name and its `why`.
+#[test]
+fn weave_rest_forwarded_the_view_says_the_weave_forwarded_the_record() {
+    let why = "It goes to the polisher.";
+    let (mut kit, _fake, card) = rested_as(at_rest("pommel", Some(Rest::Forwarded), Some(why)));
+
+    let shown = record_of(&mut kit, card);
+
+    assert_eq!(
+        (shown.rest, shown.state.as_deref(), shown.why.as_deref()),
+        (Some(RestName::Forwarded), Some("pommel"), Some(why))
+    );
+}
+
+/// `WEAVE-rest-forwarded`: the service posts the record nowhere by itself:
+/// the running weave gets no call when a record rests as forwarded.
+#[test]
+fn weave_rest_forwarded_the_record_is_posted_nowhere() {
+    let (mut kit, fake, card) = sent_card();
+    let before = fake.calls();
+
+    read_shows(
+        &mut kit,
+        &fake,
+        card,
+        at_rest("pommel", Some(Rest::Forwarded), None),
+    );
+
+    assert_eq!(fake.calls(), before);
+}
+
+/// `WEAVE-rest-not-done`: no kind of rest moves the card to `accepted`: it
+/// stays in the state it was sent in, with the moves it had.
+#[rstest]
+#[case("tang", Some(Rest::Finished))]
+#[case("ricasso", Some(Rest::Failed))]
+#[case("fuller", Some(Rest::Returned))]
+#[case("pommel", Some(Rest::Forwarded))]
+fn weave_rest_not_done_a_record_at_rest_does_not_accept_the_card(
+    #[case] state: &str,
+    #[case] rest: Option<Rest>,
+) {
+    let (mut kit, fake, card) = sent_card();
+    let before = kit.card(card);
+
+    read_shows(&mut kit, &fake, card, at_rest(state, rest, None));
+
+    let after = kit.card(card);
+    assert_eq!(
+        (after.state, after.result, after.actions),
+        (StateName::Requested, None, before.actions)
+    );
 }

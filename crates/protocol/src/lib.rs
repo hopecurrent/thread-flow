@@ -1686,6 +1686,19 @@ pub struct WeaveRecordView {
     /// then the reasons.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asks: bool,
+    /// Whether the running weave last answered the record at rest. A
+    /// record at rest never accepts the card (`WEAVE-rest-not-done`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rested: bool,
+    /// The kind of rest of the state the record rests in, when the weave
+    /// says one: `finished` shows the fields as the result
+    /// (`WEAVE-rest-finished`), `failed` what went wrong
+    /// (`WEAVE-rest-failed`), and `forwarded` says that the weave forwarded
+    /// the record, which Thread Flow posts nowhere by itself
+    /// (`WEAVE-rest-forwarded`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rest: Option<RestName>,
     /// The person's answer, kept while the patch that carries it has
     /// failed, with the reason under `trouble` (`WEAVE-answer-failed`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

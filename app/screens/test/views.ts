@@ -546,6 +546,7 @@ const outsideView = shape<OutsideView>({
   log_tail: maybe(text),
   who: maybe(text),
 });
+const restOf = oneOf<RestName>({ finished: true, failed: true, returned: true, forwarded: true });
 const weaveFieldView = shape<WeaveFieldView>({ name: text, text });
 const weaveRecordView = shape<WeaveRecordView>({
   weave: text,
@@ -554,6 +555,8 @@ const weaveRecordView = shape<WeaveRecordView>({
   why: maybe(text),
   trouble: maybe(text),
   asks: maybe(bool),
+  rested: maybe(bool),
+  rest: maybe(restOf),
   answer: maybe(text),
   fields: maybe(many(weaveFieldView)),
   fields_more: number,
@@ -668,7 +671,7 @@ const rosterDoer = shape<RosterDoer>({
   cost: text,
   running: many(number),
 });
-const rest = oneOf<RestName>({ finished: true, failed: true, returned: true, forwarded: true });
+const rest = restOf;
 const weaveRecord = shape<WeaveRecordRow>({ id: text, since: text });
 const weaveState = shape<WeaveStateRow>({
   name: text,
@@ -730,6 +733,9 @@ export const cardDraftParts = read("card-draft-parts", cardView);
 export const cardWaiting = read("card-waiting", cardView);
 export const cardRecordReturned = read("card-record-returned", cardView);
 export const cardRecordAnswerFailed = read("card-record-answer-failed", cardView);
+export const cardRecordFinished = read("card-record-finished", cardView);
+export const cardRecordFailed = read("card-record-failed", cardView);
+export const cardRecordForwarded = read("card-record-forwarded", cardView);
 export const newModel = read("new-model", newView);
 export const newNoModel = read("new-no-model", newView);
 export const helpModel = read("help", helpView);
@@ -762,6 +768,9 @@ export const ALL: Readonly<Record<string, Screen>> = {
   "card-waiting": cardWaiting,
   "card-record-returned": cardRecordReturned,
   "card-record-answer-failed": cardRecordAnswerFailed,
+  "card-record-finished": cardRecordFinished,
+  "card-record-failed": cardRecordFailed,
+  "card-record-forwarded": cardRecordForwarded,
   "new-model": newModel,
   "new-no-model": newNoModel,
   help: helpModel,

@@ -11,7 +11,15 @@ import type { Send } from "../src/screens/send.ts";
 import { S, count, fill } from "../src/strings.ts";
 import { rendered } from "./draw.ts";
 import { byTag, field, fieldsOf, happening, recorder, REQUEST, textOf, texts } from "./tree.ts";
-import { cardPerson, cardRecordAnswerFailed, cardRecordReturned, cardWaiting } from "./views.ts";
+import {
+  cardPerson,
+  cardRecordAnswerFailed,
+  cardRecordFailed,
+  cardRecordFinished,
+  cardRecordForwarded,
+  cardRecordReturned,
+  cardWaiting,
+} from "./views.ts";
 
 const drawn = (view: CardView): VNode => card(view, () => {}, REQUEST);
 const recordOf = (view: CardView): VNode | undefined =>
@@ -21,7 +29,7 @@ assert.ok(returned, "the card shows the record that came back");
 const weave = cardRecordReturned.weave!;
 
 test("WEAVE-rest-returned: the card says the weave sent the record back", () => {
-  assert.equal(textOf(byTag(returned, "h2")[0]!), S.card.record.returned);
+  assert.equal(textOf(byTag(returned, "h2")[0]!), S.card.record.rest.returned);
 });
 
 test("WEAVE-rest-returned: the card shows the state's why as the reason", () => {
@@ -30,6 +38,7 @@ test("WEAVE-rest-returned: the card shows the state's why as the reason", () => 
 });
 
 test("WEAVE-rest-returned: the card shows each field of the record, its name beside its value", () => {
+  assert.ok(texts(returned).includes(S.card.record.fields.returned));
   const list = byTag(returned, "dl")[0]!;
   assert.deepEqual(
     byTag(list, "dt").map(textOf),
@@ -53,7 +62,7 @@ test("WEAVE-rest-returned: a record with no why, no state named and no field say
   const reason = byTag(block, "p").find((p) => p.attrs.class === "reason")!;
   assert.equal(textOf(reason), S.card.record.noWhy);
   assert.deepEqual(texts(block), [
-    S.card.record.returned,
+    S.card.record.rest.returned,
     S.card.record.noWhy,
     S.card.record.answer,
     S.card.record.answerSend,
@@ -144,4 +153,61 @@ test("WEAVE-answer-failed: the card says the answer did not reach the weave, wit
     byTag(returned, "p").some((p) => p.attrs.role === "alert"),
     false,
   );
+});
+
+// ------------------------------------------- finished, failed, forwarded
+
+const AT_REST = [
+  ["finished", cardRecordFinished],
+  ["failed", cardRecordFailed],
+  ["forwarded", cardRecordForwarded],
+] as const;
+
+test.each(AT_REST)(
+  "WEAVE-rest-%s: the card says how the record rests, the state, the why, and the fields as text",
+  (rest, view) => {
+    const block = recordOf(view)!;
+    const shown = view.weave!;
+    const said = texts(block);
+    assert.equal(textOf(byTag(block, "h2")[0]!), S.card.record.rest[rest]);
+    assert.ok(said.includes(fill(S.card.record.state, { state: shown.state! })), said.join("|"));
+    assert.ok(said.includes(shown.why!), said.join("|"));
+    assert.ok(said.includes(S.card.record.fields[rest]), said.join("|"));
+    assert.deepEqual(
+      byTag(block, "dd").map(textOf),
+      shown.fields!.map((one) => one.text),
+    );
+  },
+);
+
+test.each(AT_REST)(
+  "WEAVE-rest-%s: a record at rest that does not ask has no answer box, and no control at all",
+  (_rest, view) => {
+    assert.equal(byTag(recordOf(view)!, "form", "input", "button", "a").length, 0);
+  },
+);
+
+test("WEAVE-rest-forwarded: the card says in words that the weave forwarded the record, and only then", () => {
+  assert.ok(texts(recordOf(cardRecordForwarded)!).includes(S.card.record.forwarded));
+  assert.equal(texts(recordOf(cardRecordFinished)!).includes(S.card.record.forwarded), false);
+});
+
+test("WEAVE-rest-not-done: a record at rest leaves the card's own state and moves as they were", () => {
+  const root = drawn(cardRecordFinished);
+  assert.ok(texts(root).includes(S.state.requested));
+  assert.ok(byTag(root, "button").map(textOf).includes(S.card.move.promise));
+});
+
+test("WEAVE-shown-as-text: a failed record's words with markup and a path are drawn as text", () => {
+  const html = rendered(cardRecordFailed);
+  assert.ok(html.includes("&lt;i&gt;near&lt;/i&gt; the tang, see ./photos/crack.png"), html);
+  assert.equal(byTag(recordOf(cardRecordFailed)!, "i", "a", "img").length, 0);
+});
+
+test("WEAVE-rest-finished: a record whose rest the view does not say shows no record section", () => {
+  const shown = cardRecordFinished.weave!;
+  const unsaid = { weave: shown.weave, record: shown.record, rested: true, fields_more: 0 };
+  const moving = { weave: shown.weave, record: shown.record, rest: shown.rest!, fields_more: 0 };
+  assert.equal(recordOf({ ...cardRecordFinished, weave: unsaid }), undefined);
+  assert.equal(recordOf({ ...cardRecordFinished, weave: moving }), undefined);
 });

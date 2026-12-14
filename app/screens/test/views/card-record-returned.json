@@ -49,6 +49,8 @@
     "state": "fuller",
     "why": "The edge is not true.",
     "asks": true,
+    "rested": true,
+    "rest": "returned",
     "fields": [
       {
         "name": "burr",

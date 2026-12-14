@@ -244,6 +244,21 @@ pub fn returned(entries: &[Entry], ledger: &AssignmentLedger, card: TaskId) -> O
         .and_then(named)
 }
 
+/// The words of the fault for a record that rests as failed: the state's
+/// name, its `why` when the weave says one, and the record id
+/// (`WEAVE-rest-failed`). The weave's words are quoted as text.
+#[must_use]
+pub fn failed_words(sent: &Sent, rested: &Rested) -> String {
+    let why = rested
+        .why
+        .as_deref()
+        .map_or_else(String::new, |why| format!(": {why}"));
+    format!(
+        "the record {} failed in the weave {}, in the state {}{why}",
+        sent.record, sent.weave, rested.state
+    )
+}
+
 /// The name of the field a person's answer to a returned record is patched
 /// in under, as text (`WEAVE-answer`).
 pub const ANSWER: &str = "answer";
