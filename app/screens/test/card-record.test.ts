@@ -17,6 +17,7 @@ import {
   cardRecordFailed,
   cardRecordFinished,
   cardRecordForwarded,
+  cardRecordNoRest,
   cardRecordReturned,
   cardWaiting,
 } from "./views.ts";
@@ -204,10 +205,32 @@ test("WEAVE-shown-as-text: a failed record's words with markup and a path are dr
   assert.equal(byTag(recordOf(cardRecordFailed)!, "i", "a", "img").length, 0);
 });
 
-test("WEAVE-rest-finished: a record whose rest the view does not say shows no record section", () => {
+test("WEAVE-rest-finished: a record the view does not say is at rest shows no record section", () => {
   const shown = cardRecordFinished.weave!;
-  const unsaid = { weave: shown.weave, record: shown.record, rested: true, fields_more: 0 };
   const moving = { weave: shown.weave, record: shown.record, rest: shown.rest!, fields_more: 0 };
-  assert.equal(recordOf({ ...cardRecordFinished, weave: unsaid }), undefined);
   assert.equal(recordOf({ ...cardRecordFinished, weave: moving }), undefined);
+});
+
+// ------------------------------------------------------------ no `rests`
+
+test("WEAVE-rest-none: a record at rest in a state that says no rests shows the state's name and the fields as they are", () => {
+  const block = recordOf(cardRecordNoRest)!;
+  const shown = cardRecordNoRest.weave!;
+  assert.deepEqual(texts(block), [
+    S.card.record.rest.none,
+    fill(S.card.record.state, { state: shown.state! }),
+    S.card.record.fields.none,
+    ...shown.fields!.flatMap((one) => [one.name, one.text]),
+  ]);
+});
+
+test("WEAVE-rest-none: the card shows a why when the state says one, and never says one is missing", () => {
+  const withWhy = { ...cardRecordNoRest.weave!, why: "It is set aside." };
+  const said = texts(recordOf({ ...cardRecordNoRest, weave: withWhy })!);
+  assert.ok(said.includes("It is set aside."), said.join("|"));
+  assert.equal(texts(recordOf(cardRecordNoRest)!).includes(S.card.record.noWhy), false);
+});
+
+test("WEAVE-rest-none: a record at rest with no kind of rest has no answer box", () => {
+  assert.equal(byTag(recordOf(cardRecordNoRest)!, "form", "input", "button", "a").length, 0);
 });

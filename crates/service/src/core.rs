@@ -1415,8 +1415,10 @@ impl Core {
     /// finished, and the view says which (`WEAVE-rest-finished`,
     /// `WEAVE-rest-forwarded`). A forwarded record is posted nowhere from
     /// here: where it goes next is not the weave's to say. No arm moves the
-    /// card: only the person's accept does (`WEAVE-rest-not-done`). Item T22
-    /// of `design/notes/2026-12-14-weaves.md` says what no `rests` shows.
+    /// card: only the person's accept does (`WEAVE-rest-not-done`). A
+    /// resting state that says no `rests` wakes the assignment to finished
+    /// too, and the view shows the state's name and the fields as they are,
+    /// with no kind of rest (`WEAVE-rest-none`).
     fn record_rests(
         &mut self,
         board: &mut Board,

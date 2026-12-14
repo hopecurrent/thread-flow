@@ -1687,7 +1687,10 @@ pub struct WeaveRecordView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asks: bool,
     /// Whether the running weave last answered the record at rest. A
-    /// record at rest never accepts the card (`WEAVE-rest-not-done`).
+    /// record at rest never accepts the card (`WEAVE-rest-not-done`). At
+    /// rest with no kind of rest, the state says no `rests`, and the view
+    /// shows the state's name and the fields as they are
+    /// (`WEAVE-rest-none`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rested: bool,
     /// The kind of rest of the state the record rests in, when the weave
