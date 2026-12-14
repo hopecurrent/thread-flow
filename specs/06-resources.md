@@ -11,8 +11,8 @@ marked *Informative* is informative too, and so is every example.
 
 ## Summary
 
-A resource is one provider profile, one character, one mailbox account, one folder, or one knowledge
-base the person owns or may use. Resources live in persistence, not in a compiled-in setting. A built-in provider profile and a
+A resource is one provider profile, one character, one mailbox account, one folder, one knowledge
+base, or one weave the person owns or may use. Resources live in persistence, not in a compiled-in setting. A built-in provider profile and a
 built-in character template ship with the server and are not resource rows. A clone and a mailbox
 account are the person's resources.
 
@@ -31,8 +31,8 @@ define keeps its meaning here. This spec's own words follow.
 
 | word | meaning here |
 |---|---|
-| resource | one provider profile, character, mailbox account, folder, or knowledge base stored as a record |
-| kind | what a resource is: `provider`, `character`, `mailbox`, `folder`, or `knowledge` |
+| resource | one provider profile, character, mailbox account, folder, knowledge base, or weave stored as a record |
+| kind | what a resource is: `provider`, `character`, `mailbox`, `folder`, `knowledge`, or `weave` |
 | source | where a resource comes from: `builtin` or `user` |
 | provider profile | what one model host states about itself and how to reach it |
 | character template | a built-in definition a person may clone |
@@ -50,9 +50,9 @@ define keeps its meaning here. This spec's own words follow.
 
 **`RES-store`.** Persistence MUST keep resources in a table of its shape 6, with columns `kind`,
 `id`, `name`, `source`, `body`, `created_at`, and `updated_at`. A resource's kind MUST be
-`provider`, `character`, `mailbox`, `folder`, or `knowledge`. The pair `kind` and `id` MUST be the
-key. The pair `kind` and `name` MUST be unique. The newest shape step MUST index resources by
-kind, so one kind is listed without walking every other kind.
+`provider`, `character`, `mailbox`, `folder`, `knowledge`, or `weave`. The pair `kind` and `id`
+MUST be the key. The pair `kind` and `name` MUST be unique. The newest shape step MUST index
+resources by kind, so one kind is listed without walking every other kind.
 
 **`RES-id`.** A resource id MUST be 1 to 64 bytes of lowercase ASCII letters, digits, and `-`,
 MUST start with a letter, and MUST NOT end with `-`.
@@ -192,14 +192,16 @@ named, so the person can read what cannot be funneled away automatically.
 ### 2.5 The Settings screen
 
 **`SET-view`.** The service MUST send a `Settings` view that holds every built-in and user provider
-profile, every character template and user character, every role assignment, and every mailbox
-account. The view MUST be the whole snapshot, as every view is.
+profile, every character template and user character, every role assignment, every mailbox
+account, and every weave (`WEAVE-settings` in [`specs/11-weaves.md`](11-weaves.md)). The view MUST
+be the whole snapshot, as every view is.
 
 **`SET-intent`.** The service MUST take one `Settings` intent whose operation is one of:
 
 - add, edit, remove, or test a provider profile
 - clone, edit, or remove a character
 - add, edit, remove, or test a mailbox account
+- add, test, or remove a weave
 - assign a character to a role
 
 **`SET-refused`.** A settings operation that does not fit this spec MUST fail with a `Failed` view,

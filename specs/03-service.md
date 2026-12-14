@@ -162,7 +162,7 @@ doer and MUST carry the reason no doer could take the card (`DSP-blocked`).
 
 **`ASG-wait`.** A wait MUST be entered only from `running`, and MUST name a `WaitOn` and a
 deadline or a next check. A `WaitOn` MUST be exactly one of three cases: `Work`, which names a
-run, build, or script to poll; `Person`, which names a reviewer, the owner, or someone outside;
+run, build, script, or weave's record to poll; `Person`, which names a reviewer, the owner, or someone outside;
 and `World`, which names what it waits on and has a deadline only. The name a wait carries MUST
 hold 1 to 200 bytes of UTF-8 with no control character. A next check MUST be longer than zero. A
 `World` wait MUST have a deadline and MUST NOT have a next check. The service MUST refuse a wait

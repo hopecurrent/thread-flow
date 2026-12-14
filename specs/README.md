@@ -37,6 +37,7 @@ requirements, and every question for the owner, go in a report.
 | [07-channels.md](07-channels.md) | email as the first channel: mailbox accounts, the mail port, normalized threads and messages, and the Inbox | `MAIL-` |
 | [09-practice.md](09-practice.md) | a practice and its routines: the model, the expansion into cards, import, clone, and the shipped forge | `PRAC-` |
 | [10-knowledge.md](10-knowledge.md) | knowledge bases: an indexed, rebuildable reading surface over one or more folders | `KB-` |
+| [11-weaves.md](11-weaves.md) | weaves: the weave resource, the port to a running weave, reading a weave, and the card's wait on a weave's record | `WEAVE-` |
 
 ## Where this departs from the org's rules
 
