@@ -23,7 +23,7 @@ use thread_flow_domain::graph::TaskId;
 use thread_flow_ports::Store;
 use thread_flow_ports::weave::Reason;
 use thread_flow_protocol::{
-    DoerChoice, ErrorKind, Intent, SettingsOp, View, WaitName, WeaveInput, WeaveRecordView,
+    DoerChoice, ErrorKind, Intent, SettingsOp, View, WaitName, WeaveRecordView,
 };
 use thread_flow_service::core::Settings;
 use thread_flow_service::resources::Registry;
@@ -37,16 +37,7 @@ const WRITTEN: &[u8] =
     br#"{"weavecode":0.1,"start":"sorrel","state":{"sorrel":{"move":[{"completed":"tansy"}]},"tansy":{"rests":"finished"}}}"#;
 
 fn weave(id: &str) -> Intent {
-    Intent::Settings {
-        op: SettingsOp::AddWeave {
-            weave: WeaveInput {
-                id: id.to_owned(),
-                name: id.to_uppercase(),
-                address: format!("http://127.0.0.1:7733/{id}"),
-                token_env: None,
-            },
-        },
-    }
+    common::add_weave(id, &format!("http://127.0.0.1:7733/{id}"), None)
 }
 
 /// A core over a fake running weave, with the weaves `press` and `forge`
@@ -199,6 +190,9 @@ fn weave_wait_a_restart_shows_the_same_record() {
         Some(WeaveRecordView {
             weave: sent.weave,
             record: sent.record,
+            state: None,
+            why: None,
+            trouble: None,
         })
     );
 }

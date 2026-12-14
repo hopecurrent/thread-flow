@@ -449,6 +449,29 @@ fn an_alarm_that_goes_off_is_traced_on_its_run_at_verbose() {
     assert_eq!(line["trace"], json!(trace));
 }
 
+/// `WEAVE-ask-again`, `LOG-events`: a read of a waiting card's record is a
+/// verbose line with its card and what it showed by its fixed word, and
+/// never a weave's own words.
+#[test]
+fn a_read_of_a_waiting_record_is_a_verbose_line_with_its_card_and_never_the_states_name() {
+    let (tracer, kept) = tracer(Level::Verbose);
+    let _handled = tracer.taken(&Event::Record(thread_flow_service::weaves::RecordRead {
+        card: 3,
+        weave: String::from("mill"),
+        record: String::from("r1"),
+        seen: thread_flow_service::weaves::Seen::Moving {
+            state: String::from("larch"),
+            why: Some(String::from("It dries.")),
+        },
+    }));
+    let line = last(&kept);
+    assert_eq!(line["event"], "weave.read");
+    assert_eq!(line["level"], "DEBUG");
+    assert_eq!(line["card"], 3);
+    assert_eq!(line["seen"], "moving");
+    assert!(!line.to_string().contains("larch"), "{line}");
+}
+
 // The spans.
 
 /// The names of a line's spans, outermost first.

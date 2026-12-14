@@ -2,10 +2,12 @@
 //! The service's side of a running weave (`specs/11-weaves.md`, sections 2.1
 //! and 2.4): which running weave a body names, what Settings asks of the
 //! port when a weave is added or tested, the send of a card's words as one
-//! record, the wait that names that record, and the port that stands in
-//! until the composition root wires the HTTP adapter.
+//! record, the wait that names that record, what one read of a waiting
+//! card's record showed and the time to the next read (section 2.5), and the
+//! port that stands in until the composition root wires the HTTP adapter.
 
 use crate::resources::{WeaveBody, WeaveTest};
+use crate::weave_reading::{Reading, Rest};
 use std::time::Duration;
 use std::time::SystemTime;
 use thread_flow_domain::assignment::{AssignmentLedger, WaitOn};
@@ -218,6 +220,194 @@ pub fn card_waiting_in(ledger: &AssignmentLedger, weave: &str) -> Option<TaskId>
                 .is_some_and(|sent| sent.weave == weave)
         })
         .map(|assignment| assignment.card())
+}
+
+/// One card's wait on a record, as the server's asking loop needs it: the
+/// card, the two ids its wait names, the running weave to ask, and when the
+/// wait was entered (`WEAVE-ask-again`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Waiting {
+    /// The card.
+    pub card: u64,
+    /// The weave's id and the record id the wait names.
+    pub sent: Sent,
+    /// The running weave that holds the record.
+    pub at: Running,
+    /// When the wait was entered.
+    pub since: SystemTime,
+}
+
+/// A record at rest, as the running weave last answered it: everything a
+/// card needs to do what its kind of rest asks (section 2.6).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Rested {
+    /// The state's name.
+    pub state: String,
+    /// The state's kind of rest, or none when it says no `rests`.
+    pub rest: Option<Rest>,
+    /// What the weave says the state is for, or none.
+    pub why: Option<String>,
+    /// The record's fields.
+    pub fields: Fields,
+}
+
+/// Every wait on a record, with the running weave the registry names for
+/// it. A wait whose weave the registry does not hold is left out: there is
+/// no address to ask (`WEAVE-ask-again`).
+#[must_use]
+pub fn waiting(ledger: &AssignmentLedger, registry: &crate::resources::Registry) -> Vec<Waiting> {
+    ledger
+        .assignments()
+        .filter_map(|assignment| {
+            let wait = assignment.wait()?;
+            let sent = named(wait.on())?;
+            let at = running(registry.weave(&sent.weave)?);
+            Some(Waiting {
+                card: assignment.card().number(),
+                sent,
+                at,
+                since: wait.since(),
+            })
+        })
+        .collect()
+}
+
+/// What one read of a waiting card's record showed (`WEAVE-ask-moving`,
+/// `WEAVE-ask-trouble`, `WEAVE-ask-gone`). A state's name, a `why`, and the
+/// fields are the running weave's words: text to show, never to follow
+/// (`WEAVE-shown-as-text`).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Seen {
+    /// The record is in a state that is not a resting state.
+    Moving {
+        /// The state's name.
+        state: String,
+        /// What the weave says the state is for, or none.
+        why: Option<String>,
+    },
+    /// The record is in a resting state.
+    Resting(Rested),
+    /// The read failed, and the card keeps waiting.
+    Trouble {
+        /// The reason of `WEAVE-error`, by its word.
+        reason: String,
+        /// The error's text.
+        text: String,
+    },
+    /// The running weave no longer holds the record.
+    Gone,
+}
+
+impl Seen {
+    /// The fixed word of the case, for a trace.
+    #[must_use]
+    pub fn word(&self) -> &'static str {
+        match self {
+            Seen::Moving { .. } => "moving",
+            Seen::Resting(_) => "resting",
+            Seen::Trouble { .. } => "trouble",
+            Seen::Gone => "gone",
+        }
+    }
+}
+
+/// One read of one waiting card's record, as the server tells the core.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RecordRead {
+    /// The card that waits.
+    pub card: u64,
+    /// The weave's id the read went to.
+    pub weave: String,
+    /// The record id that was read.
+    pub record: String,
+    /// What the read showed.
+    pub seen: Seen,
+}
+
+/// What a record that was read shows, by the reading of its weave and the
+/// record's state alone (`WEAVE-no-names`): at rest in a resting state, and
+/// moving in any other. A state the reading does not hold is trouble: the
+/// weave changed under the card.
+#[must_use]
+pub fn seen(reading: &Reading, record: &Record) -> Seen {
+    let Some(state) = reading.state(&record.state) else {
+        return Seen::Trouble {
+            reason: Reason::Unreadable.word().to_owned(),
+            text: String::from("the weave as written has no state the record is in"),
+        };
+    };
+    let why = state.why().map(str::to_owned);
+    if state.is_resting() {
+        Seen::Resting(Rested {
+            state: record.state.clone(),
+            rest: state.rest(),
+            why,
+            fields: record.fields.clone(),
+        })
+    } else {
+        Seen::Moving {
+            state: record.state.clone(),
+            why,
+        }
+    }
+}
+
+/// What a read that failed shows: the record is gone when the running weave
+/// no longer holds it (`WEAVE-ask-gone`), and any other reason is trouble
+/// that keeps the card waiting (`WEAVE-ask-trouble`).
+#[must_use]
+pub fn failed_read(err: &WeaveError) -> Seen {
+    if err.reason() == Reason::NotHeld {
+        return Seen::Gone;
+    }
+    trouble(err.reason(), err.text())
+}
+
+/// Trouble with `reason`, in `text`.
+#[must_use]
+pub fn trouble(reason: Reason, text: &str) -> Seen {
+    Seen::Trouble {
+        reason: reason.word().to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+/// The longest time between two reads of one record (`WEAVE-ask-backoff`).
+pub const LONGEST_CHECK: Duration = Duration::from_secs(60);
+
+/// The time to the next read of one waiting card's record
+/// (`WEAVE-ask-backoff`): two seconds at first, doubled after each read that
+/// shows no change, sixty seconds at most, and two seconds again after a
+/// change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Backoff {
+    wait: Duration,
+}
+
+impl Default for Backoff {
+    fn default() -> Backoff {
+        Backoff { wait: FIRST_CHECK }
+    }
+}
+
+impl Backoff {
+    /// The time from now to the next read.
+    #[must_use]
+    pub fn wait(self) -> Duration {
+        self.wait
+    }
+
+    /// A read showed no change, or failed: the time doubles, up to the cap.
+    pub fn unchanged(&mut self) {
+        self.wait = self.wait.saturating_mul(2).min(LONGEST_CHECK);
+    }
+
+    /// The record's state or fields changed, or a patch was sent: the time
+    /// starts again at two seconds.
+    pub fn changed(&mut self) {
+        self.wait = FIRST_CHECK;
+    }
 }
 
 /// The weave port before the composition root wires the adapter: every call

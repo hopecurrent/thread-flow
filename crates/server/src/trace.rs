@@ -196,6 +196,7 @@ impl Tracer {
             Event::Due { card } => (String::from("due"), Some(run_id(*card))),
             Event::Outside(event) => (event.kind.word().to_owned(), None),
             Event::Poll => (String::from("poll"), None),
+            Event::Record(_) => (String::from("weave-read"), None),
         };
         let parent = run
             .as_deref()
@@ -227,6 +228,16 @@ impl Tracer {
             }
             Event::Poll => {
                 wrote!(debug, target: CORE, event = "outside.polled");
+            }
+            Event::Record(read) => {
+                // The state's name and the fields are a weave's words, and
+                // stay out of the line.
+                wrote!(debug,
+                    target: CORE,
+                    event = "weave.read",
+                    card = read.card,
+                    seen = read.seen.word(),
+                );
             }
             Event::Ran { card, id, outcome } => {
                 let ms = state.scripts.remove(&(*card, *id)).map(millis);

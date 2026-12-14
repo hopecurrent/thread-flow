@@ -22,8 +22,7 @@ use thread_flow_domain::graph::TaskId;
 use thread_flow_ports::Store;
 use thread_flow_ports::weave::{Post, Reason, Running};
 use thread_flow_protocol::{
-    DoerChoice, ErrorKind, Failed, Intent, Part, SettingsOp, View, WeaveInput, WeaveRecordView,
-    parse_intent,
+    DoerChoice, ErrorKind, Failed, Intent, Part, View, WeaveRecordView, parse_intent,
 };
 use thread_flow_service::assignments;
 use thread_flow_service::core::Event;
@@ -43,16 +42,7 @@ const WRITTEN: &[u8] =
 fn desk_over(mut kit: Kit) -> (Kit, FakeWeave, u64) {
     let fake = FakeWeave::following(WRITTEN);
     kit.core.set_weave(Box::new(fake.clone()));
-    kit.intent(Intent::Settings {
-        op: SettingsOp::AddWeave {
-            weave: WeaveInput {
-                id: String::from("mill"),
-                name: String::from("Mill"),
-                address: String::from(ADDRESS),
-                token_env: Some(String::from(TOKEN)),
-            },
-        },
-    });
+    kit.intent(common::add_weave("mill", ADDRESS, Some(TOKEN)));
     let card = kit.new_card(WORDS, DoerChoice::Person, &[]);
     (kit, fake, card)
 }
@@ -196,6 +186,9 @@ fn weave_send_keeps_the_weaves_id_and_the_record_id() {
         Some(WeaveRecordView {
             weave: String::from("mill"),
             record: fake.held().remove(0).id,
+            state: None,
+            why: None,
+            trouble: None,
         })
     );
 }

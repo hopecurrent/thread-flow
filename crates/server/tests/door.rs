@@ -193,6 +193,57 @@ impl Woven {
     }
 }
 
+impl Woven {
+    /// Makes a card, sends it to the weave, and gives the card's view once
+    /// it shows the state the running weave answered the record in.
+    fn sent_and_read(mut self) -> Value {
+        let page = || Some(String::from("page-1"));
+        let card = Intent::NewCard {
+            what: String::from("Weigh the parcel"),
+            doer: DoerChoice::Person,
+            waits_on: Vec::new(),
+            request: String::from("door-weave-1"),
+        };
+        self.door.send(card, page());
+        next_of(&self.door, &mut self.views, "go");
+        let send = Intent::SendToWeave {
+            card: 0,
+            weave: String::from(LOOP),
+        };
+        self.door.send(send, page());
+        next_of(&self.door, &mut self.views, "card");
+        let show = Intent::Show {
+            view: ViewRef::Card { number: 0 },
+        };
+        let shown = loop {
+            next_of(&self.door, &mut self.views, "changed");
+            self.door.send(show.clone(), page());
+            let (_, view) = next_of(&self.door, &mut self.views, "card");
+            if view["weave"]["state"].is_string() {
+                break view;
+            }
+        };
+        self.door.close();
+        shown
+    }
+}
+
+/// `WEAVE-ask-again`, `WEAVE-ask-tell`: in the real server, the loop the
+/// root started reads the record of a card that waits, through the adapter,
+/// and tells the core, so the card's view shows the state the running weave
+/// answered. The stand-in's weave rests where a record starts, so the wait
+/// ends too.
+#[test]
+fn weave_ask_again_the_root_reads_the_record_of_a_card_that_waits() {
+    let woven = Woven::up("door-weave-read");
+    let card = woven.sent_and_read();
+    assert_eq!(
+        (&card["weave"]["state"], &card["wait"]),
+        (&Value::from("alpha"), &Value::Null),
+        "{card}"
+    );
+}
+
 /// `WEAVE-adapter`, `WEAVE-add`: in the real server, adding a weave fetches
 /// it from the running weave and reads it, and the registry then holds it.
 /// The core calls the adapter on a thread where blocking is allowed, or no

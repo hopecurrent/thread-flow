@@ -244,14 +244,25 @@ port's get call. There MUST be at most one read in flight for each waiting card:
 MUST start only after the last one answered or failed. The server MUST read no record no card
 waits on.
 
+**`WEAVE-ask-tell`.** The server MUST tell the service what each read showed, as the event
+`Record` on the card's strand, naming the card, the weave's id, and the record id. The service
+MUST change nothing for a read whose card no longer waits on that record. To say whether a
+record's state is a resting state, the server MUST fetch the weave as written at most once for
+each wait and keep it in memory, and MUST fetch it again only after a read whose record is in a
+state that weave does not hold.
+
 **`WEAVE-ask-backoff`.** The first read MUST come two seconds after the wait is entered. The time
 to the next read MUST double after each read that shows no change, up to a cap of sixty seconds.
-It MUST start again at two seconds when the record's state or fields change, and when a patch is
-sent. The time MUST come from the clock port.
+The first read of a wait MUST count as showing no change. The time MUST start again at two
+seconds when the record's state or fields change, and when a patch is sent. The time MUST come
+from the clock port.
 
 **`WEAVE-ask-trouble`.** A read that fails as `NoToken`, `Unreachable`, `TimedOut`,
 `Unauthorized`, `TooLarge`, or `Unreadable` MUST keep the card waiting, MUST count as no change
-for `WEAVE-ask-backoff`, and MUST show its reason in the card's view until a read answers.
+for `WEAVE-ask-backoff`, and MUST show its reason in the card's view until a read answers. A read
+that fails for any other reason but `NotHeld` MUST do the same. A weave as written that cannot
+be fetched or does not read, and a record in a state that weave does not hold, MUST do the same,
+the last two as `Unreadable`.
 
 **`WEAVE-ask-gone`.** A read that fails as `NotHeld` MUST wake the assignment to `failed`, with a
 fault that names the weave and the record id.

@@ -242,6 +242,8 @@ struct Running {
     dispatcher: thread::JoinHandle<()>,
     /// The outside's poller: the flag that stops it and its thread.
     poll: Option<(Arc<AtomicBool>, thread::JoinHandle<()>)>,
+    /// The loop that reads each waiting card's record (`WEAVE-ask-again`).
+    asking: Option<crate::asking::Stop>,
     token: String,
 }
 
@@ -256,6 +258,9 @@ pub struct Door {
     dispatcher: Mutex<Option<thread::JoinHandle<()>>>,
     /// Stops the outside's poller when the door closes.
     poll: Option<(Arc<AtomicBool>, thread::JoinHandle<()>)>,
+    /// Stops the loop that reads waiting cards' records when the door
+    /// closes.
+    asking: Option<crate::asking::Stop>,
     token: String,
     handle: tokio::runtime::Handle,
     runtime: Mutex<Option<tokio::runtime::Runtime>>,
@@ -303,6 +308,9 @@ impl Door {
         if let Some((stop, poll)) = &self.poll {
             stop.store(true, Ordering::Relaxed);
             poll.thread().unpark();
+        }
+        if let Some(asking) = &self.asking {
+            asking.stop();
         }
         self.host.close();
         if self.events.send(Message::Stop).is_err() {
@@ -356,6 +364,7 @@ pub fn open_with(
         host: running.host,
         dispatcher: Mutex::new(Some(running.dispatcher)),
         poll: running.poll,
+        asking: running.asking,
         token: running.token,
         handle,
         runtime: Mutex::new(Some(runtime)),
@@ -711,14 +720,55 @@ fn compose(
     // gets no adapter, because the tape does not hold the port's calls and
     // a replay could not answer them; there the core keeps the port that
     // fails every call.
-    if taping.is_none() {
-        core.set_weave(Box::new(HttpWeave::new(
+    let adapter = if taping.is_none() {
+        Some(HttpWeave::new(
             crate::weave::client()?,
             runtime.clone(),
             Arc::clone(&env),
-        )));
+        ))
+    } else {
+        None
+    };
+    if let Some(adapter) = &adapter {
+        core.set_weave(Box::new(adapter.clone()));
     }
     let core = Arc::new(Mutex::new(core));
+    // The loop that reads each waiting card's record, over the same adapter
+    // (`WEAVE-ask-again`). It asks the core who waits, reads outside the
+    // core's lock, and tells the core what a read showed as an event on the
+    // card's strand. A session that keeps a tape has no adapter, and so no
+    // loop.
+    let asking = match adapter {
+        Some(adapter) => {
+            let waiting = Arc::clone(&core);
+            let tell = events.clone();
+            let asking = crate::asking::Asking::new(
+                Box::new(move || {
+                    waiting
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .weave_waits()
+                }),
+                Box::new(adapter),
+                Box::new(SystemClock),
+                Box::new(move |read| {
+                    // The core's thread is gone only when the program is
+                    // stopping, and then the read has no reader.
+                    if tell
+                        .send(Message::Event(Event::Record(read), None))
+                        .is_err()
+                    {
+                        note(Level::Verbose, "a record was read after the core stopped");
+                    }
+                }),
+            );
+            let started =
+                crate::asking::start(Arc::new(asking), runtime.clone(), crate::asking::TURN)
+                    .map_err(|err| made("the loop that reads waiting records", err))?;
+            Some(started)
+        }
+        None => None,
+    };
     let strands = Arc::new(Strands::new(runtime));
     let timers = Arc::new(Mutex::new(timers));
     let dispatcher = {
@@ -819,6 +869,7 @@ fn compose(
         host,
         dispatcher,
         poll,
+        asking,
         token,
     })
 }
