@@ -25,6 +25,7 @@ pub mod folders {
 }
 pub mod scenario;
 pub mod weave;
+pub mod weave_contract;
 
 pub use folder::{FakeFolder, FakeFolders, FakeForge, FakePlaces, Trouble};
 pub use knowledge::{FakeBases, FakeIndex, FakeKnowledge};
