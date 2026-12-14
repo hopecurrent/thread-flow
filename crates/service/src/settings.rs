@@ -7,17 +7,18 @@ use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::probe::ProviderProbe;
 use crate::resources::{
-    CharacterSpec, ProviderProfile, ProviderQuirks, Registry, WeaveBody, WeaveTest,
+    CharacterSpec, Folder, MergePolicy, ProviderProfile, ProviderQuirks, Registry, WeaveBody,
+    WeaveTest,
 };
 use crate::roles::Role;
 use std::time::SystemTime;
 use thread_flow_domain::resource::Source;
 use thread_flow_ports::host::Tool;
-use thread_flow_ports::{Mail, MailAccount, MailKind, Store, Weave};
+use thread_flow_ports::{Location, Mail, MailAccount, MailKind, Store, Weave};
 use thread_flow_protocol::{
-    AttentionView, CharacterInput, CharacterRow, MailboxInput, MailboxKind, MailboxRow,
-    ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp, SettingsView,
-    SourceName, TemplateRow, WeaveInput, WeaveRow, WeaveTestView,
+    AttentionView, CharacterInput, CharacterRow, FolderInput, MailboxInput, MailboxKind,
+    MailboxRow, ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, SettingsOp,
+    SettingsView, SourceName, TemplateRow, WeaveInput, WeaveRow, WeaveTestView,
 };
 
 /// Every provider, template, character, role, mailbox, and weave as one
@@ -187,6 +188,11 @@ pub fn apply(
             }
             registry.remove_weave(store, &id)
         }
+        SettingsOp::AddFolder { folder } => registry.add_folder(store, folder_body(folder)?, now),
+        // The refusal while a card has a place in the folder (`FOLD-remove`)
+        // is the core's, which holds the cards and the folder port; it makes
+        // it before this operation reaches here.
+        SettingsOp::RemoveFolder { id } => registry.remove_folder(store, &id),
         SettingsOp::AssignRole { role, character } => {
             registry.assign(store, role_of(role), &character)
         }
@@ -297,6 +303,22 @@ fn weave_body(input: WeaveInput) -> WeaveBody {
         token_env: input.token_env,
         source: Source::User,
     }
+}
+
+/// The folder a person adds, checked as `FOLD-validate` has it: no remote,
+/// the person's accept as the merge policy, and a day's patience.
+fn folder_body(input: FolderInput) -> Result<Folder, String> {
+    Folder::new(
+        &input.id,
+        &input.name,
+        Location::local(input.path),
+        None,
+        &input.branch,
+        input.gate,
+        input.place_root.map(Location::local),
+        MergePolicy::Person,
+        Source::User,
+    )
 }
 
 fn role_name(role: Role) -> RoleName {

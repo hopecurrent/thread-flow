@@ -2593,6 +2593,14 @@ impl Core {
     /// Applies one Settings operation and sends the screen the new snapshot.
     fn settings(&mut self, op: SettingsOp) -> Result<View, Failed> {
         let now = self.clock.now();
+        if let SettingsOp::RemoveFolder { id } = &op
+            && let Some(card) = self.card_placed_in(id)?
+        {
+            return Err(failed(
+                ErrorKind::SettingsFailed,
+                &format!("the folder {id} holds the place of card {card} and cannot be removed"),
+            ));
+        }
         let registry = Arc::clone(&self.settings.registry);
         let mut registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
         if let Err(text) = crate::settings::apply(
@@ -2608,6 +2616,16 @@ impl Core {
         }
         drop(registry);
         self.view(&ViewRef::Settings)
+    }
+
+    /// The first card that has a place in the folder `id`, which is what
+    /// keeps the folder from being removed (`FOLD-remove`).
+    fn card_placed_in(&self, id: &str) -> Result<Option<u64>, Failed> {
+        let board = cards::load(self.store.as_ref())?;
+        let cards = 0..board.added.len() as u64;
+        Ok(cards
+            .into_iter()
+            .find(|card| self.forge.head(id, *card).is_ok()))
     }
 
     /// Every provider, template, character, and role, with the rail's rows.
