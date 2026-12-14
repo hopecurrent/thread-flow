@@ -136,6 +136,20 @@ fn notify_restart_a_state_that_was_already_true_is_silent() {
     assert!(again.notify.frees().is_empty());
 }
 
+/// `NOTIFY-restart`: an event that cannot change what wants the person
+/// reads no board for a baseline before it: the first such event of a core
+/// reads the store as often as the same event after it.
+#[test]
+fn notify_restart_a_first_event_that_changes_no_attention_reads_no_baseline() {
+    let mut kit = common::kit();
+    kit.intent(Intent::Advise);
+    let first = kit.store.reads();
+
+    kit.intent(Intent::Advise);
+
+    assert_eq!(kit.store.reads() - first, first);
+}
+
 #[test]
 fn notify_wait_a_wait_on_work_is_silent() {
     let entries = waiting_on(
