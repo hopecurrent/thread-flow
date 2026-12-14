@@ -19,7 +19,7 @@ The service's door is intents down and views up. A wrapper sends an intent and r
 that come back. A wrapper carries the door over whatever transport fits: a Rust call, Tauri's
 commands, or HTTP. The service does not know which one.
 
-The service knows seventeen intents and thirteen views. It checks an intent's shape and sizes at the
+The service knows seventeen intents and fourteen views. It checks an intent's shape and sizes at the
 door. A view is a whole snapshot of one screen. The service checks every action before it
 happens, writes an entry for every move the person makes, and runs each card's character.
 
@@ -96,7 +96,7 @@ reach the service through the door alone.
 | `Settings` | add, edit, remove, or test a provider; clone, edit, or remove a character; add, edit, remove, or test a mailbox; assign a role |
 | `SendToWeave` | send a card's words down to a weave as one record (`WEAVE-send-intent`) |
 
-**`CORE-views`.** The service MUST send these thirteen views.
+**`CORE-views`.** The service MUST send these fourteen views.
 
 | view | what it holds |
 |---|---|
@@ -108,6 +108,7 @@ reach the service through the door alone.
 | `Roster` | who exists, what each can do, what is running, and why dispatch chose |
 | `Inbox` | the connected mailboxes and their threads |
 | `Thread` | one email thread and its messages |
+| `Weave` | one weave: its states, and the records in each (`WEAVE-view`) |
 | `Status` | every card and where it stands, and what the models cost |
 | `Advice` | the dealer's order, each card's legal move or wait, and one sentence beside it |
 | `Go` | go to another screen, as the answer to an intent that moved the person |

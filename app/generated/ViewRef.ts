@@ -16,4 +16,8 @@ account: string,
 /**
  * The thread's external id.
  */
-id: string, } | { "kind": "status" };
+id: string, } | { "kind": "status" } | { "kind": "weave", 
+/**
+ * The weave's id.
+ */
+id: string, };

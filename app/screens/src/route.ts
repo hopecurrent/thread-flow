@@ -14,6 +14,7 @@ import {
   SETTINGS_FRAGMENT,
   STATUS_FRAGMENT,
   THREAD_FRAGMENT,
+  WEAVE_FRAGMENT,
 } from "./names.ts";
 
 const NUMBER = /^(0|[1-9][0-9]*)$/;
@@ -31,6 +32,10 @@ export function toRef(fragment: string): ViewRef {
     const [account, ...rest] = fragment.slice(THREAD_FRAGMENT.length).split("/");
     const id = rest.join("/");
     if (account && id) return { kind: "thread", account, id };
+  }
+  if (fragment.startsWith(WEAVE_FRAGMENT)) {
+    const id = fragment.slice(WEAVE_FRAGMENT.length);
+    if (id) return { kind: "weave", id };
   }
   if (fragment.startsWith(CARD_FRAGMENT)) {
     const digits = fragment.slice(CARD_FRAGMENT.length);
@@ -61,6 +66,8 @@ export function toFragment(ref: ViewRef): string {
       return INBOX_FRAGMENT;
     case "thread":
       return `${THREAD_FRAGMENT}${ref.account}/${ref.id}`;
+    case "weave":
+      return `${WEAVE_FRAGMENT}${ref.id}`;
     case "card":
       return `${CARD_FRAGMENT}${ref.number}`;
   }
@@ -72,6 +79,7 @@ export function shows(ref: ViewRef, view: View): boolean {
   if (ref.kind === "thread") {
     return view.kind === "thread" && view.account === ref.account && view.id === ref.id;
   }
+  if (ref.kind === "weave") return view.kind === "weave" && view.id === ref.id;
   // The home screen and the cards screen are two drawings of one view.
   if (ref.kind === "home") return view.kind === "list";
   return view.kind === ref.kind;

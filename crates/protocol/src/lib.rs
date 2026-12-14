@@ -55,6 +55,13 @@ pub const LIMITS: Limits = Limits {
 /// The longest name an intent carries, in bytes.
 pub const NAME_BYTES: usize = 200;
 
+/// The most states the `Weave` view holds (`WEAVE-view-bounds`).
+pub const WEAVE_STATES: usize = 1_000;
+
+/// The most records the `Weave` view holds for one state
+/// (`WEAVE-view-bounds`).
+pub const WEAVE_RECORDS: usize = 1_000;
+
 /// A screen, named by what it shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -88,6 +95,12 @@ pub enum ViewRef {
     },
     /// Every card, ended ones too, each with one status.
     Status,
+    /// One weave: its states, and the records in each (`specs/11-weaves.md`,
+    /// `WEAVE-view`).
+    Weave {
+        /// The weave's id.
+        id: String,
+    },
 }
 
 /// Who does a new card.
@@ -724,6 +737,84 @@ pub struct WeaveRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub last_test: Option<WeaveTestView>,
+}
+
+/// How a record held in a state has come to rest, in a weave's own word
+/// (`specs/11-weaves.md`, `WEAVE-read-rest`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum RestName {
+    /// The record's work is done.
+    Finished,
+    /// The record's work went wrong.
+    Failed,
+    /// The record came back to whoever sent it, with a question.
+    Returned,
+    /// The record goes on to somewhere else.
+    Forwarded,
+}
+
+/// One record held in a state of a weave, in the `Weave` view: its id and
+/// the time it entered the state, and never its fields (`WEAVE-view`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WeaveRecordRow {
+    /// The id the running weave holds the record under.
+    pub id: String,
+    /// When the record entered the state.
+    pub since: String,
+}
+
+/// One state of a weave in the `Weave` view (`WEAVE-view`,
+/// `WEAVE-view-bounds`). Its name and its `why` are the weave's words, shown
+/// as text only (`WEAVE-shown-as-text`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WeaveStateRow {
+    /// The state's name.
+    pub name: String,
+    /// The weave's sentence on what the state is for; none when it says none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub why: Option<String>,
+    /// How a record held here has come to rest; none when the state says none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rest: Option<RestName>,
+    /// The records held in the state, in the order each was first held: at
+    /// most [`WEAVE_RECORDS`].
+    pub records: Vec<WeaveRecordRow>,
+    /// Whether the state holds more records than `records` shows.
+    pub more: bool,
+}
+
+/// One weave, opened (`WEAVE-view`): what the running weave last answered,
+/// as a whole snapshot. When the running weave did not answer, or its weave
+/// did not read, the view holds the id, the name and `trouble`, and no state
+/// (`WEAVE-view-trouble`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WeaveView {
+    /// The weave's id.
+    pub id: String,
+    /// The name a person reads.
+    pub name: String,
+    /// The weave's sentence on what it is for; none when it says none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub why: Option<String>,
+    /// The name of the state a record starts in; none in trouble.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start: Option<String>,
+    /// Each state, in the order the weave writes them: at most
+    /// [`WEAVE_STATES`].
+    pub states: Vec<WeaveStateRow>,
+    /// Why the view holds no state: the running weave did not answer, or its
+    /// weave did not read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub trouble: Option<String>,
 }
 
 /// The Settings screen: every provider, template, character, role, mailbox,
@@ -1927,6 +2018,8 @@ pub enum ErrorKind {
     SettingsFailed,
     /// A mailbox could not be read.
     MailFailed,
+    /// The intent names a weave the person has not added.
+    NoSuchWeave,
 }
 
 /// A failure, sent as a normal view in the one error shape.
@@ -2027,6 +2120,8 @@ pub enum View {
     Inbox(InboxView),
     /// One email thread.
     Thread(Box<ThreadView>),
+    /// One weave: its states, and the records in each.
+    Weave(Box<WeaveView>),
     /// Every card and where it stands.
     Status(StatusView),
     /// What the dealer says about the board.
@@ -2098,6 +2193,13 @@ pub fn parse_intent(bytes: &[u8]) -> Result<Intent, Failed> {
             }
             if request.is_empty() || request.len() > LIMITS.request_bytes {
                 return Err(failed(ErrorKind::BadIntent, "the request key"));
+            }
+        }
+        Intent::Show {
+            view: ViewRef::Weave { id },
+        } => {
+            if id.is_empty() || id.len() > NAME_BYTES {
+                return Err(failed(ErrorKind::BadIntent, "the weave's id"));
             }
         }
         Intent::Report { result, .. } => check_text(result)?,

@@ -573,7 +573,7 @@ fn c_generated_types_every_intent_keeps_its_value_and_its_kebab_case_tag() {
     );
 }
 
-/// The service sends these thirteen views, and each keeps its tag (`CORE-views`).
+/// The service sends these fourteen views, and each keeps its tag (`CORE-views`).
 #[test]
 fn c_generated_types_every_view_ref_keeps_its_tag() {
     round_trip(&ViewRef::List, &json!({ "kind": "list" }));

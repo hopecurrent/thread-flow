@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ViewRef } from "../../generated/ViewRef.ts";
 import { shows, toFragment, toRef } from "../src/route.ts";
-import { ALL, cardPerson, helpModel, listEmpty, newModel } from "./views.ts";
+import { ALL, cardPerson, helpModel, listEmpty, newModel, weaveViewFixture } from "./views.ts";
 
 const REFS: ViewRef[] = [
   { kind: "home" },
@@ -16,6 +16,7 @@ const REFS: ViewRef[] = [
   { kind: "card", number: Number.MAX_SAFE_INTEGER },
   { kind: "inbox" },
   { kind: "thread", account: "work", id: "bridge" },
+  { kind: "weave", id: "tallier" },
 ];
 
 test("every screen's fragment names that screen again", () => {
@@ -34,6 +35,7 @@ test("the fragments name each screen again", () => {
     "#card/9007199254740991",
     "#inbox",
     "#thread/work/bridge",
+    "#weave/tallier",
   ]);
 });
 
@@ -61,6 +63,8 @@ test("a malformed fragment falls back to the home screen", () => {
     "#thread/",
     "#thread/work",
     "#thread/work/",
+    "#weave",
+    "#weave/",
     "new",
     "#nothing",
   ];
@@ -86,6 +90,13 @@ test("a view does not show on another screen", () => {
   assert.ok(!shows({ kind: "new" }, listEmpty));
   assert.ok(!shows({ kind: "card", number: 8 }, listEmpty));
   assert.ok(!shows({ kind: "list" }, cardPerson));
+});
+
+// `WEAVE-view`: the view of one weave is asked for by the weave's id.
+test("a weave's view shows on its own weave's screen and on no other", () => {
+  assert.ok(shows({ kind: "weave", id: weaveViewFixture.id }, weaveViewFixture));
+  assert.ok(!shows({ kind: "weave", id: "other" }, weaveViewFixture));
+  assert.ok(!shows({ kind: "settings" }, weaveViewFixture));
 });
 
 test("a card's view does not show on another card's screen", () => {

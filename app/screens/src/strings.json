@@ -398,7 +398,8 @@
     "broke": "This screen failed. Open it again.",
     "more": "Details",
     "settings-failed": "That settings change was refused.",
-    "mail-failed": "That mailbox could not be read."
+    "mail-failed": "That mailbox could not be read.",
+    "no-such-weave": "That weave is not one you added."
   },
   "shell": {
     "down": "Thread Flow could not start.",

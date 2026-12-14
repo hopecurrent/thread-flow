@@ -136,6 +136,15 @@ A running weave tries the ways out of a record's state again after a patch, so a
 moves on when the person's answer opens one. A record at rest never accepts a card; only the
 person does (`WEAVE-rest-not-done`).
 
+## The view of one weave
+
+`thread_flow_service::weave_view` builds the `Weave` view (`WEAVE-view`): one call for the weave
+as written, the reading, and one call for the records of each state, in the order written, so at
+most 1,001 calls. It stops at the first call that fails, and the view then holds the reason and no
+state (`WEAVE-view-trouble`). A record's fields never enter the view. The port refuses the records
+of a state over 1,000 records or 2 MiB, so such a state shows none and says it has more
+(`WEAVE-view-bounds`).
+
 ## The token
 
 The body names the variable; the token is read from the environment at each call and is in no

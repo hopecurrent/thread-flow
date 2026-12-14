@@ -33,8 +33,12 @@ import type { ThreadMessageView } from "../../generated/ThreadMessageView.ts";
 import type { ThreadView } from "../../generated/ThreadView.ts";
 import type { SourceName } from "../../generated/SourceName.ts";
 import type { TemplateRow } from "../../generated/TemplateRow.ts";
+import type { RestName } from "../../generated/RestName.ts";
+import type { WeaveRecordRow } from "../../generated/WeaveRecordRow.ts";
 import type { WeaveRow } from "../../generated/WeaveRow.ts";
+import type { WeaveStateRow } from "../../generated/WeaveStateRow.ts";
 import type { WeaveTestView } from "../../generated/WeaveTestView.ts";
+import type { WeaveView } from "../../generated/WeaveView.ts";
 
 import type { CostView } from "../../generated/CostView.ts";
 import type { DoerSuggestion } from "../../generated/DoerSuggestion.ts";
@@ -644,6 +648,24 @@ const rosterDoer = shape<RosterDoer>({
   cost: text,
   running: many(number),
 });
+const rest = oneOf<RestName>({ finished: true, failed: true, returned: true, forwarded: true });
+const weaveRecord = shape<WeaveRecordRow>({ id: text, since: text });
+const weaveState = shape<WeaveStateRow>({
+  name: text,
+  why: maybe(text),
+  rest: maybe(rest),
+  records: many(weaveRecord),
+  more: flag,
+});
+const weaveView = shape<Kinded<"weave", WeaveView>>({
+  kind: oneOf({ weave: true }),
+  id: text,
+  name: text,
+  why: maybe(text),
+  start: maybe(text),
+  states: many(weaveState),
+  trouble: maybe(text),
+});
 const rosterCard = shape<RosterCard>({
   number,
   what: text,
@@ -697,6 +719,7 @@ export const rosterFixture = read("roster", rosterView);
 export const settingsViewFixture = read("settings", settingsView);
 export const inboxViewFixture = read("inbox", inboxView);
 export const threadViewFixture = read("thread", threadView);
+export const weaveViewFixture = read("weave", weaveView);
 
 /** Every recorded view, by its file's name. */
 export const ALL: Readonly<Record<string, Screen>> = {
