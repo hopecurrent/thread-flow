@@ -225,7 +225,9 @@ card has entered before it. A send tried again MUST carry the same key, and a ne
 same card MUST carry a different key.
 
 **`WEAVE-send-failed`.** A send whose post fails MUST enter no wait and MUST keep no record id.
-It MUST become a fault among the card's faults that names the reason of `WEAVE-error`.
+It MUST become a fault among the card's faults that names the reason of `WEAVE-error`. A post
+that answers a record id that is empty, is over its largest size, or holds a control character
+MUST fail the send as `Unreadable`, since no wait's name can hold that id.
 
 **`WEAVE-wait`.** After a send, the card's assignment MUST enter a wait whose `WaitOn` is `Work`.
 The wait's name MUST hold the weave's id and the record id, and the service MUST find both from

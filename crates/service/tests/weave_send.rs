@@ -122,9 +122,8 @@ fn enter_a_wait(kit: &Kit, card: u64) {
     .expect("the wait");
 }
 
-/// The card's assignment enters a wait and leaves it finished.
-fn wait_and_wake(kit: &Kit, card: u64) {
-    enter_a_wait(kit, card);
+/// The card's wait ends: its assignment wakes to finished.
+fn wake(kit: &Kit, card: u64) {
     let mut store = kit.store.clone();
     let wake = Change::Wake {
         card: TaskId::numbered(card),
@@ -184,7 +183,8 @@ fn weave_send_posts_to_the_running_weave_the_weave_names() {
     assert_eq!(last.at, Running::at(ADDRESS, Some(TOKEN)));
 }
 
-/// `WEAVE-send`: the service keeps the weave's id and the record id.
+/// `WEAVE-send`: the service keeps the weave's id and the record id, and the
+/// card's view shows them.
 #[test]
 fn weave_send_keeps_the_weaves_id_and_the_record_id() {
     let (mut kit, fake, card) = sent();
@@ -215,7 +215,7 @@ fn weave_record_outside_a_send_writes_only_assignment_entries() {
             .iter()
             .map(Change::is_assignment)
             .collect::<Vec<_>>(),
-        [true, true, true]
+        [true, true, true, true]
     );
 }
 
@@ -250,7 +250,7 @@ fn weave_send_key_a_send_tried_again_carries_the_same_key() {
 #[test]
 fn weave_send_key_a_new_send_of_the_same_card_carries_a_different_key() {
     let (mut kit, fake, card) = sent();
-    wait_and_wake(&kit, card);
+    wake(&kit, card);
 
     send(&mut kit, card, "mill");
 
