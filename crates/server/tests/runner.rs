@@ -23,6 +23,7 @@ use std::time::Duration;
 use thread_flow_ports::Runner;
 use thread_flow_ports::host::Outcome;
 use thread_flow_server::runner::{self, KEPT, NoRunner, OUTPUT_BYTES, ScriptRunner, tail};
+use thread_flow_server::stol;
 
 /// The sandbox runtime `cargo xtask build packages` installs.
 fn runtime() -> PathBuf {
@@ -43,6 +44,17 @@ fn node() -> PathBuf {
 /// Runs `words` in a new folder of `scratch` with `limit`, and gives the
 /// card, the question, and the outcome the runner reported.
 fn run_in(scratch: &Scratch, words: &[&str], limit: Duration) -> (u64, u64, Outcome) {
+    run_with(scratch, words, limit, None)
+}
+
+/// The same, by a runner whose scripts may run the `stol` binary kept at
+/// `kept`.
+fn run_with(
+    scratch: &Scratch,
+    words: &[&str],
+    limit: Duration,
+    kept: Option<PathBuf>,
+) -> (u64, u64, Outcome) {
     let folder = scratch.join("card");
     fs::create_dir_all(&folder).expect("the folder");
     let (sent, got) = mpsc::channel();
@@ -59,7 +71,8 @@ fn run_in(scratch: &Scratch, words: &[&str], limit: Duration) -> (u64, u64, Outc
         Arc::new(move |card, id, outcome| {
             let _ = sent.lock().expect("the lock").send((card, id, outcome));
         }),
-    );
+    )
+    .with_stol(kept);
     let words: Vec<String> = words.iter().map(|w| (*w).to_owned()).collect();
     runner.start(3, 7, &folder, &words).expect("it starts");
     got.recv_timeout(Duration::from_secs(60))
@@ -200,6 +213,232 @@ fn the_settings_close_the_home_and_open_only_the_folder_to_writing() {
         serde_json::json!(["/data/scratch/card-1"])
     );
     assert_eq!(walls["network"]["allowedDomains"], serde_json::json!([]));
+}
+
+/// A data folder, and where it keeps the `stol` binary of this tree's pin:
+/// the folder is there and the binary is not.
+fn kept_stol(test: &str) -> (Scratch, PathBuf) {
+    let scratch = Scratch::new(test);
+    let kept = stol::built(scratch.path()).expect("a pin").path;
+    fs::create_dir_all(kept.parent().expect("a folder")).expect("the folder");
+    (scratch, kept)
+}
+
+/// The same, with a stand-in file where the binary is kept.
+fn stand_in_stol(test: &str) -> (Scratch, PathBuf) {
+    let (scratch, kept) = kept_stol(test);
+    fs::write(&kept, "a stand-in").expect("the stand-in");
+    (scratch, kept)
+}
+
+/// `PROG-script-stol`: with the binary there, its folder ends the `PATH`.
+#[test]
+fn prog_script_stol_the_path_ends_with_the_binarys_folder_when_it_is_there() {
+    let (_scratch, kept) = stand_in_stol("runner-stol-path");
+    let path = runner::path_with(
+        Some(std::ffi::OsStr::new("/own/bin:/usr/bin")),
+        runner::stol_here(Some(&kept)),
+    );
+    let folder = kept.parent().expect("a folder").display().to_string();
+    assert_eq!(
+        path,
+        Some(std::ffi::OsString::from(format!(
+            "/own/bin:/usr/bin:{folder}"
+        )))
+    );
+}
+
+/// `PROG-script-stol`: with no binary there, the `PATH` is the server's own.
+#[test]
+fn prog_script_stol_the_path_is_unchanged_when_the_binary_is_not_there() {
+    let (_scratch, kept) = kept_stol("runner-stol-no-path");
+    let path = runner::path_with(
+        Some(std::ffi::OsStr::new("/own/bin:/usr/bin")),
+        runner::stol_here(Some(&kept)),
+    );
+    assert_eq!(path, Some(std::ffi::OsString::from("/own/bin:/usr/bin")));
+}
+
+/// `PROG-script-stol`: a server with no `PATH` gives the binary's folder.
+#[test]
+fn prog_script_stol_the_path_is_the_binarys_folder_when_the_server_has_none() {
+    let path = runner::path_with(None, Some(Path::new("/data/stol/abc/stol")));
+    assert_eq!(path, Some(std::ffi::OsString::from("/data/stol/abc")));
+}
+
+/// `PROG-script-stol`: the sandbox's settings name that one file to read,
+/// and open nothing more to writing or to the network.
+#[test]
+fn prog_script_stol_the_settings_name_the_one_file_and_nothing_else_new() {
+    let (_scratch, kept) = stand_in_stol("runner-stol-walls");
+    let reads = [PathBuf::from("/opt/node")];
+    let walls = runner::settings(
+        Some(Path::new("/Users/someone")),
+        Path::new("/data/place/1"),
+        &runner::reads_with(&reads, runner::stol_here(Some(&kept))),
+    );
+    assert_eq!(
+        walls,
+        serde_json::json!({
+            "network": { "allowedDomains": [], "deniedDomains": [] },
+            "filesystem": {
+                "denyRead": ["/Users/someone"],
+                "allowRead": ["/data/place/1", "/opt/node", kept.display().to_string()],
+                "allowWrite": ["/data/place/1"],
+                "denyWrite": [],
+            },
+        })
+    );
+}
+
+/// `PROG-script-stol`: with no binary there, the settings are as before.
+#[test]
+fn prog_script_stol_the_settings_are_unchanged_when_the_binary_is_not_there() {
+    let (_scratch, kept) = kept_stol("runner-stol-no-walls");
+    let reads = [PathBuf::from("/opt/node")];
+    assert_eq!(
+        runner::reads_with(&reads, runner::stol_here(Some(&kept))),
+        reads
+    );
+}
+
+/// `PROG-script-stol`: a script that asks for `stol` where none is built
+/// gets the shell's own answer, and one line on what to do.
+#[test]
+fn prog_script_stol_a_script_that_finds_no_stol_fails_as_the_shell_says_and_is_told_what_to_do() {
+    let (scratch, kept) = kept_stol("runner-stol-missing");
+    let (_, _, outcome) = run_with(
+        &scratch,
+        &["stol", "check", "tiny.stol.json"],
+        runner::TIME_LIMIT,
+        Some(kept),
+    );
+    let (code, output) = ran(outcome);
+    assert_eq!(code, Some(127), "{output}");
+    assert!(
+        output.ends_with(
+            "\n(stol is not built on this device: run `cargo xtask stol`, then run the script again)"
+        ),
+        "{output}"
+    );
+}
+
+/// `PROG-script-stol`: a script finds the binary by its bare name, after
+/// the server's own `PATH`, and runs it inside the sandbox.
+#[test]
+fn prog_script_stol_a_script_runs_the_kept_binary_by_its_name() {
+    use std::os::unix::fs::PermissionsExt;
+    let (scratch, kept) = kept_stol("runner-stol-runs");
+    fs::write(&kept, "#!/bin/sh\necho the stand-in ran \"$@\"\n").expect("the stand-in");
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o755)).expect("it may be run");
+    let (_, _, outcome) = run_with(
+        &scratch,
+        &["stol", "check", "tiny.stol.json"],
+        runner::TIME_LIMIT,
+        Some(kept),
+    );
+    assert_eq!(
+        ran(outcome),
+        (
+            Some(0),
+            String::from("the stand-in ran check tiny.stol.json\n")
+        )
+    );
+}
+
+/// A weave of one way through, and one case that takes it, in the folder a
+/// script runs in.
+fn tiny_weave(scratch: &Scratch) {
+    let folder = scratch.join("card");
+    fs::create_dir_all(folder.join("cases")).expect("the folder");
+    fs::write(
+        folder.join("tiny.stol.json"),
+        r#"{
+  "weavecode": 0.1,
+  "start": "posted",
+  "state": {
+    "posted": {
+      "run": "validate",
+      "move": [{ "completed": "accepted" }, { "failed": "rejected" }]
+    },
+    "accepted": {},
+    "rejected": {}
+  }
+}
+"#,
+    )
+    .expect("the weave");
+    fs::write(
+        folder.join("cases/01-a-valid-post-is-accepted.json"),
+        r#"{
+  "why": "A post that validates is accepted.",
+  "weave": "../tiny.stol.json",
+  "post": [{ "id": "p1" }],
+  "answers": { "validate": { "p1": [{ "set": {} }] } },
+  "expect": { "p1": { "trace": ["posted", "accepted"] } }
+}
+"#,
+    )
+    .expect("the case");
+}
+
+/// Runs `stol` with `words` on the tiny weave, inside the sandbox, with the
+/// binary `cargo xtask stol` kept in the data folder `THREAD_FLOW_STOL_DATA`
+/// names.
+fn real_stol(test: &str, words: &[&str]) -> (Option<i32>, String) {
+    let data = std::env::var("THREAD_FLOW_STOL_DATA").expect("THREAD_FLOW_STOL_DATA");
+    let kept = stol::built(Path::new(&data)).expect("a pin").path;
+    let scratch = Scratch::new(test);
+    tiny_weave(&scratch);
+    let (_, _, outcome) = run_with(&scratch, words, runner::TIME_LIMIT, Some(kept));
+    ran(outcome)
+}
+
+/// `PROG-script-stol`: the real `stol check` runs inside the sandbox.
+#[test]
+#[ignore = "needs the binary cargo xtask stol builds, in the data folder THREAD_FLOW_STOL_DATA names"]
+fn prog_script_stol_the_real_stol_checks_a_weave_inside_the_sandbox() {
+    let (code, output) = real_stol("runner-stol-check", &["stol", "check", "tiny.stol.json"]);
+    println!("{output}");
+    assert_eq!((code, output.as_str()), (Some(0), ""));
+}
+
+/// `PROG-script-stol`: the real `stol test` runs a case inside the sandbox.
+#[test]
+#[ignore = "needs the binary cargo xtask stol builds, in the data folder THREAD_FLOW_STOL_DATA names"]
+fn prog_script_stol_the_real_stol_runs_a_case_inside_the_sandbox() {
+    let (code, output) = real_stol("runner-stol-test", &["stol", "test", "cases"]);
+    println!("{output}");
+    assert_eq!(code, Some(0), "{output}");
+    assert!(output.contains("1 passed, 0 failed"), "{output}");
+}
+
+fn words(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+/// `PROG-script-stol`: a script that asked for a `stol` the shell did not
+/// find is told what to do, in one line.
+#[rstest::rstest]
+#[case::not_found(&["stol", "check", "a.weave"], Some(127), false, true)]
+#[case::in_a_shell_line(&["sh", "-c", "stol test a.weave"], Some(127), false, true)]
+#[case::the_binary_is_there(&["stol", "check", "a.weave"], Some(127), true, false)]
+#[case::another_program(&["cargo", "test"], Some(127), false, false)]
+#[case::another_end(&["stol", "check", "a.weave"], Some(1), false, false)]
+#[case::stopped(&["stol", "check", "a.weave"], None, false, false)]
+fn prog_script_stol_a_missing_binary_is_named_only_when_the_shell_did_not_find_it(
+    #[case] line: &[&str],
+    #[case] code: Option<i32>,
+    #[case] here: bool,
+    #[case] noted: bool,
+) {
+    let note = runner::stol_note(&words(line), code, here);
+    assert_eq!(
+        note,
+        noted.then(|| String::from(
+            "stol is not built on this device: run `cargo xtask stol`, then run the script again"
+        ))
+    );
 }
 
 #[test]

@@ -176,6 +176,15 @@ read from the server's environment and set in the process's environment under th
 gives; it is in no argument. The process gets the rest of the server's environment too, since the
 commands a weave runs find their own keys there.
 
+A weave's folder checks itself with `stol check` and `stol test`, as its `local` scripts and its
+gate, and those run in the sandbox every script runs in. So the runner looks for the binary
+`thread_flow_server::stol::built` names each time a script starts. When it is there, the folder
+that holds it goes at the end of the script's `PATH`, after the folder's own tools, and the
+sandbox lets the script read and run that one file (`PROG-script-stol`). Nothing else of the
+sandbox changes: both commands run their cases in process, and need no network and no write
+outside the working folder. When it is not there, the script gets the shell's own "not found",
+and the end of its output says to run `cargo xtask stol`.
+
 ## No new table
 
 A weave is a new value in the resource table's `kind` column. Persistence gains no table and no

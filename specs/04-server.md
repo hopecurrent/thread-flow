@@ -151,6 +151,11 @@ MUST NOT guess a near option. It MUST treat `--port 0`, an empty or over-long `-
 start with `http://` or `https://` or that ends with `/`, and a `--log` that names no level as
 errors.
 
+**`PROG-script-stol`.** When the `stol` binary built at the pin is in the data folder
+(`WEAVE-pin`), the server MUST add the folder that holds it to the end of each script's `PATH` and
+MUST let the script read and run that one file, and it MUST change nothing else of what a script
+may read, write, or reach, and nothing at all when the binary is not there.
+
 **`PROG-env`.** The server MUST read the model's name from `--model`, and without it from
 `THREAD_FLOW_MODEL`. It MUST read the protocol's token from `--data`'s `protocol.token`, or from
 `THREAD_FLOW_TOKEN` when that holds 32 characters or more of letters, digits, `-`, and `_`. It
