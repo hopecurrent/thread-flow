@@ -305,6 +305,27 @@ fn c_actions_checked_a_tool_the_check_does_not_know_is_never() {
     assert_eq!(it.reason, "the permissions name no such tool");
 }
 
+/// Asking the person needs no permission of its own (`CORE-ask`).
+#[test]
+fn core_ask_the_question_tool_is_alone_with_no_kind_whatever_the_permissions_say() {
+    let files = MemoryFiles::new();
+    let it = checked(
+        &Permissions::none(),
+        &files,
+        "ask",
+        &json!({ "question": "which day?" }),
+    );
+    assert_eq!(
+        it,
+        Checked {
+            permission: Permission::Alone,
+            action: None,
+            summary: String::from("ask"),
+            reason: String::new(),
+        }
+    );
+}
+
 #[test]
 fn c_actions_checked_an_unknown_tools_long_name_is_cut_in_the_summary() {
     let files = MemoryFiles::new();

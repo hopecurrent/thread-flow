@@ -150,6 +150,10 @@ pub struct Checked {
     pub reason: String,
 }
 
+/// The question tool's name. It has no kind of action, and the check lets it
+/// through whatever the permissions say (`CORE-ask`).
+const ASK: &str = "ask";
+
 /// The kind of action a tool is. A tool the check does not know has no
 /// kind, and never runs.
 #[must_use]
@@ -190,9 +194,10 @@ pub fn inside(files: &dyn Files, folder: &Path, path: &str) -> Result<PathBuf, S
     }
 }
 
-/// Checks one tool call (`C-actions-checked`). The order: a tool the check
-/// does not know is *never*; a file tool whose path is outside the working
-/// folder is *never*; otherwise the permissions decide.
+/// Checks one tool call (`C-actions-checked`). The order: the question tool
+/// is *alone*, since asking the person is no action of its own (`CORE-ask`);
+/// a tool the check does not know is *never*; a file tool whose path is
+/// outside the working folder is *never*; otherwise the permissions decide.
 #[must_use]
 pub fn check(
     permissions: &Permissions,
@@ -201,6 +206,14 @@ pub fn check(
     tool: &str,
     args: &Value,
 ) -> Checked {
+    if tool == ASK {
+        return Checked {
+            permission: Permission::Alone,
+            action: None,
+            summary: String::from(ASK),
+            reason: String::new(),
+        };
+    }
     let Some(mut action) = kind_of(tool) else {
         return Checked {
             permission: Permission::Never,
