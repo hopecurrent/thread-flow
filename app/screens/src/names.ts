@@ -32,13 +32,14 @@ export const ALERT_ID = "alert";
 export const RAIL_ID = "rail";
 export const MAIN_ID = "main";
 
-/** The fragments. A card's is `#card/<number>`. */
+/** The fragments. A card's is `#card/<number>`, and a weave's is `#weave/<id>`. */
 export const HOME_FRAGMENT = "#home";
 export const CARDS_FRAGMENT = "#cards";
 export const NEW_FRAGMENT = "#new";
 export const HELP_FRAGMENT = "#help";
 export const INBOX_FRAGMENT = "#inbox";
 export const THREAD_FRAGMENT = "#thread/";
+export const WEAVE_FRAGMENT = "#weave/";
 export const STATUS_FRAGMENT = "#status";
 export const SETTINGS_FRAGMENT = "#settings";
 export const ROSTER_FRAGMENT = "#roster";

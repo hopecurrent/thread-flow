@@ -302,10 +302,13 @@ address, or a permission.
 weave's id and name, the weave's `why`, its start, and each state in the order the weave writes
 them. Each state MUST hold its name, its `why`, its kind of rest, and the records held in it, each
 with its id and the time it entered the state. The view MUST be the whole snapshot, as every view
-is.
+is. A `Show` intent MUST ask for it by the weave's id, and a weave the person has not added MUST
+be refused with a `Failed` view. A state the running weave answers `NoSuchState` for MUST hold no
+record.
 
 **`WEAVE-view-bounds`.** The `Weave` view MUST hold at most 1,000 states and at most 1,000
-records for each state. A state with more MUST say so in the view.
+records for each state. A state with more MUST say so in the view. A state whose records the
+port refuses as `TooLarge` MUST hold no record and MUST say that it has more.
 
 **`WEAVE-view-trouble`.** When the running weave does not answer, or its weave does not read, the
 `Weave` view MUST hold the weave's id and name and the reason, and no state.

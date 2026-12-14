@@ -86,6 +86,10 @@ export function start(world: World): Protocol {
       case "status":
         if (shows(here(), view)) world.draw(view);
         break;
+      case "weave":
+        // The view of one weave has no screen yet (`specs/11-weaves.md`,
+        // `WEAVE-view`), so it changes none.
+        break;
       case "advice":
         // The advice is drawn on the board, and the rail reads the board's
         // copy. Asking for it alone changes no screen.

@@ -1,0 +1,35 @@
+{
+  "kind": "weave",
+  "id": "tallier",
+  "name": "The tallier",
+  "why": "Turns a murmur into a tally.",
+  "start": "murmur",
+  "states": [
+    {
+      "name": "murmur",
+      "why": "A murmur waits to be heard.",
+      "records": [
+        { "id": "7", "since": "2026-11-21T12:00:00Z" },
+        { "id": "9", "since": "2026-11-21T12:01:30Z" }
+      ],
+      "more": false
+    },
+    { "name": "sift", "records": [], "more": true },
+    {
+      "name": "tally",
+      "why": "The tally is made.",
+      "rest": "finished",
+      "records": [{ "id": "3", "since": "2026-11-20T09:15:00Z" }],
+      "more": false
+    },
+    { "name": "spill", "rest": "failed", "records": [], "more": false },
+    {
+      "name": "ponder",
+      "why": "Someone must say more.",
+      "rest": "returned",
+      "records": [],
+      "more": false
+    },
+    { "name": "yonder", "rest": "forwarded", "records": [], "more": false }
+  ]
+}

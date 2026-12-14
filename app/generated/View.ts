@@ -12,11 +12,12 @@ import type { SettingsView } from "./SettingsView.ts";
 import type { StatusView } from "./StatusView.ts";
 import type { ThreadView } from "./ThreadView.ts";
 import type { ViewRef } from "./ViewRef.ts";
+import type { WeaveView } from "./WeaveView.ts";
 
 /**
  * What goes up to the screens.
  */
-export type View = { "kind": "list" } & ListView | { "kind": "card" } & CardView | { "kind": "new" } & NewView | { "kind": "help" } & HelpView | { "kind": "settings" } & SettingsView | { "kind": "roster" } & RosterView | { "kind": "inbox" } & InboxView | { "kind": "thread" } & ThreadView | { "kind": "status" } & StatusView | { "kind": "advice" } & AdviceView | { "kind": "go", 
+export type View = { "kind": "list" } & ListView | { "kind": "card" } & CardView | { "kind": "new" } & NewView | { "kind": "help" } & HelpView | { "kind": "settings" } & SettingsView | { "kind": "roster" } & RosterView | { "kind": "inbox" } & InboxView | { "kind": "thread" } & ThreadView | { "kind": "weave" } & WeaveView | { "kind": "status" } & StatusView | { "kind": "advice" } & AdviceView | { "kind": "go", 
 /**
  * Where to.
  */

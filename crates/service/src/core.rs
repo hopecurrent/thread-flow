@@ -2411,6 +2411,7 @@ impl Core {
             }
             ViewRef::Inbox => View::Inbox(self.inbox(&mut board)?),
             ViewRef::Thread { account, id } => View::Thread(Box::new(self.thread(account, id)?)),
+            ViewRef::Weave { id } => View::Weave(Box::new(self.weave_view(id)?)),
             ViewRef::Status => {
                 let mut status = cards::status(
                     &board,
@@ -2588,6 +2589,20 @@ impl Core {
                 })
                 .collect(),
         })
+    }
+
+    /// One weave, as its running weave answers now (`WEAVE-view`). A weave
+    /// the person has not added is a failure, not a view.
+    fn weave_view(&self, id: &str) -> Result<thread_flow_protocol::WeaveView, Failed> {
+        let weave = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .weave(id)
+            .cloned()
+            .ok_or_else(|| failed(ErrorKind::NoSuchWeave, &format!("there is no weave {id}")))?;
+        Ok(crate::weave_view::view(self.weave.as_ref(), &weave))
     }
 
     /// Applies one Settings operation and sends the screen the new snapshot.

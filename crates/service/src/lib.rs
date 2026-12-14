@@ -61,4 +61,5 @@ pub mod sessions;
 pub mod settings;
 pub mod tape;
 pub mod weave_reading;
+pub mod weave_view;
 pub mod weaves;
