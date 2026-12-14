@@ -2,11 +2,13 @@
 //! The service's side of a running weave (`specs/11-weaves.md`, sections 2.1
 //! and 2.4): which running weave a body names, what Settings asks of the
 //! port when a weave is added or tested, the send of a card's words as one
-//! record, and the port that stands in until the composition root wires the
-//! HTTP adapter (item T10 of `design/notes/2026-12-14-weaves.md`).
+//! record, the wait that names that record, and the port that stands in
+//! until the composition root wires the HTTP adapter.
 
 use crate::resources::{WeaveBody, WeaveTest};
+use std::time::Duration;
 use std::time::SystemTime;
+use thread_flow_domain::assignment::{AssignmentLedger, WaitOn};
 use thread_flow_domain::entry::{Change, Entry};
 use thread_flow_domain::graph::TaskId;
 use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running};
@@ -118,10 +120,104 @@ pub fn send(
 ) -> Result<Sent, WeaveError> {
     let post = Post::to_start(words(statement), &send_key(card, nth));
     let record = port.post(&running(weave), &post)?;
+    kept(&weave.id, record)
+}
+
+/// What the service keeps of the record a post answered: the weave's id and
+/// the record id, when a wait's name can hold the id (`WEAVE-wait`).
+///
+/// # Errors
+///
+/// [`Reason::Unreadable`] for a record id that is empty, is over its size, or
+/// holds a control character: no wait could name it, so the send has failed
+/// (`WEAVE-send-failed`).
+pub fn kept(weave: &str, record: String) -> Result<Sent, WeaveError> {
+    let named = !record.is_empty()
+        && thread_flow_ports::weave::id_fits(&record).is_ok()
+        && !record.chars().any(char::is_control);
+    if !named {
+        return Err(WeaveError::new(
+            Reason::Unreadable,
+            "the record id the post answered cannot be kept",
+        ));
+    }
     Ok(Sent {
-        weave: weave.id.clone(),
+        weave: weave.to_owned(),
         record,
     })
+}
+
+/// The word a wait's name begins with when it names a weave's record.
+const WAIT_WORD: &str = "weave ";
+
+/// How long after a wait on a record is entered the record is first read:
+/// the wait's next check (`WEAVE-wait`, `WEAVE-ask-backoff`).
+pub const FIRST_CHECK: Duration = Duration::from_secs(2);
+
+/// The name of the wait on a sent record: the weave's id, then the record
+/// id. A weave's id holds no space, so the first space after it ends it, and
+/// both ids are found from the name alone (`WEAVE-wait`). The longest name
+/// is 199 bytes, within a wait's 200.
+#[must_use]
+pub fn wait_name(sent: &Sent) -> String {
+    format!("{WAIT_WORD}{} {}", sent.weave, sent.record)
+}
+
+/// The wait a card's assignment enters after a send: `Work`, naming the
+/// weave and the record (`WEAVE-wait`).
+#[must_use]
+pub fn wait_on(sent: &Sent) -> WaitOn {
+    WaitOn::Work {
+        run: wait_name(sent),
+    }
+}
+
+/// The weave's id and the record id a wait names, from the wait alone; none
+/// for a wait on anything else (`WEAVE-wait`).
+#[must_use]
+pub fn named(on: &WaitOn) -> Option<Sent> {
+    let WaitOn::Work { run } = on else {
+        return None;
+    };
+    let (weave, record) = run.strip_prefix(WAIT_WORD)?.split_once(' ')?;
+    (!weave.is_empty() && !record.is_empty()).then(|| Sent {
+        weave: weave.to_owned(),
+        record: record.to_owned(),
+    })
+}
+
+/// The record a card waits on now, when its one wait names one.
+#[must_use]
+pub fn waited(ledger: &AssignmentLedger, card: TaskId) -> Option<Sent> {
+    ledger.wait(card).and_then(|wait| named(wait.on()))
+}
+
+/// The record a card was last sent as, from its entries alone: the one its
+/// newest wait on a record names. It outlasts the wait, so a card whose
+/// record came to rest still has the two ids to show.
+#[must_use]
+pub fn last_sent(entries: &[Entry], card: TaskId) -> Option<Sent> {
+    entries.iter().rev().find_map(|entry| match &entry.change {
+        Change::Wait {
+            card: waits, on, ..
+        } if *waits == card => named(on),
+        _ => None,
+    })
+}
+
+/// A card that waits on a record in the weave `weave`, when one does:
+/// removing the weave is refused while it waits (`WEAVE-remove`).
+#[must_use]
+pub fn card_waiting_in(ledger: &AssignmentLedger, weave: &str) -> Option<TaskId> {
+    ledger
+        .assignments()
+        .find(|assignment| {
+            assignment
+                .wait()
+                .and_then(|wait| named(wait.on()))
+                .is_some_and(|sent| sent.weave == weave)
+        })
+        .map(|assignment| assignment.card())
 }
 
 /// The weave port before the composition root wires the adapter: every call

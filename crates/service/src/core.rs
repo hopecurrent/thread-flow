@@ -322,10 +322,6 @@ struct CardState {
     /// The gate this core started for the card's place, until the runner
     /// answers with its end.
     gate: Option<GateRun>,
-    /// The record the card was last sent to a weave as: the two ids, and
-    /// nothing else of the record (`WEAVE-send`). Memory only until the
-    /// card's wait names it, item T17 of `design/notes/2026-12-14-weaves.md`.
-    sent: Option<crate::weaves::Sent>,
 }
 
 /// The identity of one thing that wants the person: the card, the rule, and
@@ -2119,8 +2115,10 @@ impl Core {
     }
 
     /// Sends a card's words down to a weave: one post to the weave's start,
-    /// under the key of this send, and the two ids kept (`WEAVE-send`,
-    /// `WEAVE-send-intent`). Nothing is written before the post answers, so
+    /// under the key of this send, and then the card's assignment waits,
+    /// its wait naming the weave and the record (`WEAVE-send`,
+    /// `WEAVE-send-intent`, `WEAVE-wait`). Nothing is written before the
+    /// post answers, so
     /// a post that fails leaves the card as it stood, and the failure is a
     /// fault among the card's faults that names the reason
     /// (`WEAVE-send-failed`).
@@ -2175,10 +2173,20 @@ impl Core {
                 return Err(failed(ErrorKind::Refused, &cut(&text, LIMITS.text_bytes)));
             }
         };
+        // The wait is what keeps the two ids: its name holds them, and it
+        // has a next check, when the record is first read (`WEAVE-wait`).
         let writer = assignments::writer_for(&board, id);
-        assignments::ensure_running(self.store.as_mut(), &mut board, writer, now, id)?;
-        self.card_mut(card).sent = Some(sent);
-        Ok(())
+        assignments::ensure_running(self.store.as_mut(), &mut board, writer.clone(), now, id)?;
+        assignments::wait(
+            self.store.as_mut(),
+            &mut board,
+            writer,
+            now,
+            id,
+            crate::weaves::wait_on(&sent),
+            None,
+            Some(crate::weaves::FIRST_CHECK),
+        )
     }
 
     /// The person agrees the read-back: the doer chosen goes in, then the
@@ -2377,13 +2385,12 @@ impl Core {
                     card.branch = Some(branch);
                     card.head = Some(head);
                 }
-                card.weave = self
-                    .card(*number)
-                    .and_then(|state| state.sent.as_ref())
-                    .map(|sent| thread_flow_protocol::WeaveRecordView {
-                        weave: sent.weave.clone(),
-                        record: sent.record.clone(),
-                    });
+                card.weave = crate::weaves::last_sent(&board.entries, id).map(|sent| {
+                    thread_flow_protocol::WeaveRecordView {
+                        weave: sent.weave,
+                        record: sent.record,
+                    }
+                });
                 View::Card(Box::new(card))
             }
             ViewRef::New => {

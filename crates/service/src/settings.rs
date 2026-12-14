@@ -175,10 +175,18 @@ pub fn apply(
             let test = crate::weaves::test(weave, &body, now);
             registry.set_weave_test(&id, test)
         }
-        // The refusal while a card waits on a record of the weave
-        // (`WEAVE-remove`) joins here with the card's wait, items T16 and
-        // T17 of `design/notes/2026-12-14-weaves.md`.
-        SettingsOp::RemoveWeave { id } => registry.remove_weave(store, &id),
+        // A weave is not removed while a card waits on a record in it
+        // (`WEAVE-remove`): the wait would name a weave nobody can reach.
+        SettingsOp::RemoveWeave { id } => {
+            let board = crate::cards::load(store).map_err(|broken| broken.text)?;
+            if let Some(card) = crate::weaves::card_waiting_in(&board.assignments, &id) {
+                return Err(format!(
+                    "the weave {id} is not removed while card {} waits on a record in it",
+                    card.number()
+                ));
+            }
+            registry.remove_weave(store, &id)
+        }
         SettingsOp::AssignRole { role, character } => {
             registry.assign(store, role_of(role), &character)
         }
