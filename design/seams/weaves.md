@@ -152,6 +152,17 @@ threading names the token's variable and no adapter. It starts one process for e
 and asks its health until it answers (`WEAVE-start`), and stops every such process when it stops
 (`WEAVE-stop`). A stopped weave keeps its records in its own data file.
 
+`thread_flow_server::supervisor` is that Supervisor. The composition root makes one, with the
+binary `thread_flow_server::stol::built` names, the clock, and a wait. At its start it calls `run`
+for each weave it runs, which writes the threading and starts the process; which weaves those are
+is the root's to say. At its stop it calls `stop`. A weave that does not start is a fault the call
+answers, for the root to show the person. The health it asks goes through the weave port, so the
+root hands in the HTTP adapter and a test hands in a double. A process is asked to stop first and
+killed five seconds later, with everything it started, so none remains after ten. The token is
+read from the server's environment and set in the process's environment under the name the weave
+gives; it is in no argument. The process gets the rest of the server's environment too, since the
+commands a weave runs find their own keys there.
+
 ## No new table
 
 A weave is a new value in the resource table's `kind` column. Persistence gains no table and no

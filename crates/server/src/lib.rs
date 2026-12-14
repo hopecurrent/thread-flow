@@ -45,6 +45,7 @@ pub mod serve;
 pub mod source;
 pub mod stol;
 pub mod strands;
+pub mod supervisor;
 pub mod tapes;
 pub mod threading;
 pub mod trace;

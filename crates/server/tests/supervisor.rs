@@ -1,0 +1,759 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
+//! The supervisor of the `stol` processes Thread Flow starts
+//! (`crates/server/src/supervisor.rs`): `WEAVE-start`, `WEAVE-stop`,
+//! `WEAVE-stop-test`, and `WEAVE-token`, `specs/11-weaves.md`.
+//!
+//! No test here starts the real `stol` or reaches the network. The process
+//! is a small shell script that stands in for `stol`: it is started as
+//! `stol` is, with `--host` and the threading, and writes what it was
+//! handed beside the threading. The time is a clock of the test's own, so
+//! thirty seconds pass at once; only the tests that say so use the real
+//! clock.
+
+mod common;
+
+use common::{Scratch, WAIT};
+use rstest::rstest;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+use thread_flow_ports::Clock;
+use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running, Weave, WeaveError};
+use thread_flow_server::disk::DiskFiles;
+use thread_flow_server::registry::Env;
+use thread_flow_server::supervisor::{
+    ANSWER_WITHIN, ASK_EVERY, ASK_TO_STOP, Fault, Pause, SAID_BYTES, STOP_WITHIN, Sleep, Start,
+    Supervisor, Why,
+};
+use thread_flow_server::threading::{self, Run};
+use thread_flow_testkit::weave::FakeWeave;
+
+// The stand-ins for `stol`. Each is handed `--host THREADING`, and `here`
+// is the threading's folder.
+
+/// Says what it was handed, says it is ready, and then waits to be stopped.
+const WAITS: &str = r#"here=$(dirname "$2")
+printf '%s\n' "$*" > "$here/args"
+printf '%s\n' "${STAND_IN_TOKEN-unset}" > "$here/token"
+printf 'a record\n' >> "$here/records.journal"
+: > "$here/ready"
+exec sleep 600
+"#;
+
+/// Ends by itself when asked to stop, and says it was asked.
+const POLITE: &str = r#"here=$(dirname "$2")
+trap ': > "$here/asked"; kill $!; exit 0' TERM
+: > "$here/ready"
+while :; do sleep 600 & wait $!; done
+"#;
+
+/// Ignores the stop signal, as does the process it starts.
+const DEAF: &str = r#"here=$(dirname "$2")
+trap '' TERM
+: > "$here/ready"
+while :; do sleep 1; done
+"#;
+
+/// Ends at once with a status and words on its standard error.
+const ENDS: &str = r#"echo "the weave has a fault" >&2
+exit 3
+"#;
+
+/// Ends at once after more words than a fault keeps.
+const SAYS_MUCH: &str = r#"head -c 5000 /dev/zero | tr '\0' 'a' >&2
+echo "the end" >&2
+exit 3
+"#;
+
+/// Writes the stand-in `body` in `scratch` as a program, and gives its
+/// place.
+fn stand_in(scratch: &Scratch, body: &str) -> PathBuf {
+    let file = scratch.join("stand-in");
+    fs::write(&file, format!("#!/bin/sh\n{body}")).expect("the stand-in is written");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("it may run");
+    file
+}
+
+/// The start of the weave `id` in a folder of its own in `scratch`, with
+/// the token variable `token_env`.
+fn start_of(scratch: &Scratch, id: &str, token_env: Option<&str>) -> Start {
+    fs::create_dir_all(scratch.join(id)).expect("the weave's folder");
+    Start {
+        id: id.to_owned(),
+        threading: scratch.join(id).join("threading.json"),
+        running: Running::at("http://127.0.0.1:1", token_env),
+    }
+}
+
+/// A clock of the test's own, which is also the wait: a wait moves the
+/// clock on and takes no time.
+#[derive(Clone)]
+struct Quick(Arc<Mutex<SystemTime>>);
+
+impl Quick {
+    fn new() -> Quick {
+        Quick(Arc::new(Mutex::new(SystemTime::UNIX_EPOCH)))
+    }
+
+    /// How far the clock has moved.
+    fn passed(&self) -> Duration {
+        self.now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("the clock only moves on")
+    }
+}
+
+impl Clock for Quick {
+    fn now(&self) -> SystemTime {
+        *self.0.lock().expect("the clock")
+    }
+}
+
+impl Pause for Quick {
+    fn pause(&self, by: Duration) {
+        *self.0.lock().expect("the clock") += by;
+    }
+}
+
+/// The real clock.
+struct Real;
+
+impl Clock for Real {
+    fn now(&self) -> SystemTime {
+        SystemTime::now()
+    }
+}
+
+/// An environment that holds nothing.
+fn no_env() -> Env {
+    Arc::new(|_| None)
+}
+
+/// An environment that holds `value` under every name.
+fn env_of(value: &str) -> Env {
+    let value = value.to_owned();
+    Arc::new(move |_| Some(value.clone()))
+}
+
+/// A supervisor of `stol` on the test's clock.
+fn quick(stol: PathBuf, time: &Quick, env: Env) -> Supervisor {
+    Supervisor::new(stol, Box::new(time.clone()), Box::new(time.clone()), env)
+}
+
+/// A supervisor of `stol` on the real clock.
+fn real(stol: PathBuf) -> Supervisor {
+    Supervisor::new(stol, Box::new(Real), Box::new(Sleep), no_env())
+}
+
+/// What a health call answers when the weave runs.
+fn health() -> Health {
+    Health {
+        build: String::from("0.1.0"),
+        weavecode: String::from("0.1"),
+        name: String::from("stand-in"),
+        sha256: "0".repeat(64),
+    }
+}
+
+/// A running weave for a stand-in: its health waits, in real time, until
+/// the stand-in says it is ready, counts the ask, and then answers what the
+/// test set. It serves no other call.
+struct Stub {
+    ready: PathBuf,
+    answer: Result<Health, Reason>,
+    asked: AtomicUsize,
+}
+
+impl Stub {
+    /// A stub for the stand-in started by `start`, answering `answer`.
+    fn of(start: &Start, answer: Result<Health, Reason>) -> Stub {
+        Stub {
+            ready: start.threading.with_file_name("ready"),
+            answer,
+            asked: AtomicUsize::new(0),
+        }
+    }
+
+    fn asked(&self) -> usize {
+        self.asked.load(Ordering::SeqCst)
+    }
+}
+
+fn not_served<T>() -> Result<T, WeaveError> {
+    Err(WeaveError::new(Reason::Refused, "the stub serves health"))
+}
+
+impl Weave for Stub {
+    fn health(&self, _at: &Running) -> Result<Health, WeaveError> {
+        let began = Instant::now();
+        while !self.ready.exists() {
+            assert!(began.elapsed() < WAIT, "the stand-in never said ready");
+            thread::sleep(Duration::from_millis(2));
+        }
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.answer
+            .clone()
+            .map_err(|reason| WeaveError::new(reason, "the stub"))
+    }
+
+    fn weave(&self, _at: &Running) -> Result<Vec<u8>, WeaveError> {
+        not_served()
+    }
+
+    fn post(&self, _at: &Running, _post: &Post) -> Result<String, WeaveError> {
+        not_served()
+    }
+
+    fn record(&self, _at: &Running, _id: &str) -> Result<Record, WeaveError> {
+        not_served()
+    }
+
+    fn patch(&self, _at: &Running, _id: &str, _patch: &Fields) -> Result<Record, WeaveError> {
+        not_served()
+    }
+
+    fn records(&self, _at: &Running, _state: &str) -> Result<Vec<Record>, WeaveError> {
+        not_served()
+    }
+}
+
+/// A fake weave that no one reaches.
+fn unreachable() -> FakeWeave {
+    let fake = FakeWeave::following(b"{}");
+    fake.trouble(Reason::Unreachable);
+    fake
+}
+
+/// Whether the system still has a process, or with a `-` before it a
+/// process group, of this id.
+fn remains(id: &str) -> bool {
+    Command::new("/bin/kill")
+        .args(["-0", "--", id])
+        .stderr(Stdio::null())
+        .status()
+        .expect("kill runs")
+        .success()
+}
+
+/// What a file beside the threading of `start` holds.
+fn beside(start: &Start, name: &str) -> String {
+    fs::read_to_string(start.threading.with_file_name(name)).unwrap_or_default()
+}
+
+/// A supervisor on the test's clock that has started the stand-in that
+/// waits, as the weave `a` in `scratch`, with that start and its stub.
+fn waiting(scratch: &Scratch) -> (Supervisor, Start, Stub) {
+    let start = start_of(scratch, "a", None);
+    let stub = Stub::of(&start, Ok(health()));
+    let mut supervisor = quick(stand_in(scratch, WAITS), &Quick::new(), no_env());
+    supervisor.start(&stub, &start).expect("the weave starts");
+    (supervisor, start, stub)
+}
+
+// Start.
+
+/// `WEAVE-start`: one process is started from the weave's threading, and
+/// the weave's health is the answer.
+#[test]
+fn weave_start_starts_one_process_from_the_threading_and_answers_its_health() {
+    let scratch = Scratch::new("supervisor-start");
+    let start = start_of(&scratch, "a", None);
+    let stub = Stub::of(&start, Ok(health()));
+    let mut supervisor = quick(stand_in(&scratch, WAITS), &Quick::new(), no_env());
+    let answer = supervisor.start(&stub, &start);
+    let ids: Vec<String> = supervisor.started().into_iter().map(|one| one.0).collect();
+    assert_eq!(
+        (answer, ids, beside(&start, "args")),
+        (
+            Ok(health()),
+            vec![String::from("a")],
+            format!("--host {}\n", start.threading.display())
+        )
+    );
+}
+
+/// `WEAVE-start`, `WEAVE-token`: the token reaches the process in the
+/// variable the weave names, and in no argument.
+#[test]
+fn weave_start_hands_the_token_only_through_the_token_variable() {
+    let scratch = Scratch::new("supervisor-token");
+    let start = start_of(&scratch, "a", Some("STAND_IN_TOKEN"));
+    let stub = Stub::of(&start, Ok(health()));
+    let mut supervisor = quick(
+        stand_in(&scratch, WAITS),
+        &Quick::new(),
+        env_of("the-secret"),
+    );
+    supervisor.start(&stub, &start).expect("the weave starts");
+    assert_eq!(
+        (beside(&start, "token"), beside(&start, "args")),
+        (
+            String::from("the-secret\n"),
+            format!("--host {}\n", start.threading.display())
+        )
+    );
+}
+
+/// `WEAVE-start`: a weave that names no token variable is handed none.
+#[test]
+fn weave_start_hands_no_token_to_a_weave_that_names_no_variable() {
+    let scratch = Scratch::new("supervisor-no-token");
+    let start = start_of(&scratch, "a", None);
+    let stub = Stub::of(&start, Ok(health()));
+    let mut supervisor = quick(
+        stand_in(&scratch, WAITS),
+        &Quick::new(),
+        env_of("the-secret"),
+    );
+    supervisor.start(&stub, &start).expect("the weave starts");
+    assert_eq!(beside(&start, "token"), "unset\n");
+}
+
+/// `WEAVE-start`: a weave whose token variable is not set, or is empty, is
+/// a fault, and no process is started.
+#[rstest]
+#[case::not_set(no_env())]
+#[case::empty(env_of(""))]
+fn weave_start_with_no_token_in_the_variable_is_a_fault_and_starts_nothing(#[case] env: Env) {
+    let scratch = Scratch::new("supervisor-token-missing");
+    let start = start_of(&scratch, "a", Some("STAND_IN_TOKEN"));
+    let mut supervisor = quick(stand_in(&scratch, WAITS), &Quick::new(), env);
+    let answer = supervisor.start(&unreachable(), &start);
+    assert_eq!(
+        (answer, supervisor.started(), beside(&start, "args")),
+        (
+            Err(Fault {
+                weave: String::from("a"),
+                why: Why::NoToken(String::from("STAND_IN_TOKEN")),
+            }),
+            Vec::new(),
+            String::new()
+        )
+    );
+}
+
+/// `WEAVE-start`: with no `stol` binary built, the fault says where it
+/// would be.
+#[test]
+fn weave_start_with_no_binary_is_a_fault_that_names_its_place() {
+    let scratch = Scratch::new("supervisor-not-built");
+    let start = start_of(&scratch, "a", None);
+    let mut supervisor = quick(scratch.join("stol"), &Quick::new(), no_env());
+    let answer = supervisor.start(&unreachable(), &start);
+    assert_eq!(
+        answer,
+        Err(Fault {
+            weave: String::from("a"),
+            why: Why::NotBuilt(scratch.join("stol")),
+        })
+    );
+}
+
+/// `WEAVE-start`: a binary the system does not start is a fault.
+#[test]
+fn weave_start_of_a_binary_the_system_refuses_is_a_fault() {
+    let scratch = Scratch::new("supervisor-not-started");
+    let start = start_of(&scratch, "a", None);
+    fs::write(scratch.join("stol"), "not a program").expect("the file");
+    let mut supervisor = quick(scratch.join("stol"), &Quick::new(), no_env());
+    let answer = supervisor.start(&unreachable(), &start);
+    assert!(matches!(
+        answer,
+        Err(Fault {
+            why: Why::NotStarted(_),
+            ..
+        })
+    ));
+}
+
+/// `WEAVE-start`: one process for each weave: a second start of the same
+/// weave is a fault, and the first process goes on.
+#[test]
+fn weave_start_of_a_weave_already_started_is_a_fault() {
+    let scratch = Scratch::new("supervisor-twice");
+    let (mut supervisor, start, stub) = waiting(&scratch);
+    let again = supervisor.start(&stub, &start);
+    assert_eq!(
+        (again, supervisor.started().len()),
+        (
+            Err(Fault {
+                weave: String::from("a"),
+                why: Why::AlreadyStarted,
+            }),
+            1
+        )
+    );
+}
+
+/// `WEAVE-start`: a process that ends before it answers is a fault with
+/// its status and what it said. On the real clock: the process ends in a
+/// moment, and the second look finds it ended.
+#[test]
+fn weave_start_of_a_process_that_ends_is_a_fault_with_its_status_and_its_words() {
+    let scratch = Scratch::new("supervisor-ends");
+    let start = start_of(&scratch, "a", None);
+    let mut supervisor = real(stand_in(&scratch, ENDS));
+    let answer = supervisor.start(&unreachable(), &start);
+    assert_eq!(
+        (answer, supervisor.started()),
+        (
+            Err(Fault {
+                weave: String::from("a"),
+                why: Why::Ended {
+                    code: Some(3),
+                    said: String::from("the weave has a fault"),
+                },
+            }),
+            Vec::new()
+        )
+    );
+}
+
+/// `WEAVE-start`: a fault keeps only the end of what the process said. On
+/// the real clock, as the test before.
+#[test]
+fn weave_start_fault_keeps_only_the_end_of_what_the_process_said() {
+    let scratch = Scratch::new("supervisor-says-much");
+    let start = start_of(&scratch, "a", None);
+    let mut supervisor = real(stand_in(&scratch, SAYS_MUCH));
+    let answer = supervisor.start(&unreachable(), &start);
+    let Err(Fault {
+        why: Why::Ended { said, .. },
+        ..
+    }) = answer
+    else {
+        panic!("the process ended: {answer:?}");
+    };
+    assert_eq!(
+        (said.len(), said.ends_with("aaathe end")),
+        (SAID_BYTES - 1, true)
+    );
+}
+
+/// `WEAVE-start`: health is asked until thirty seconds pass; a weave that
+/// has not answered by then is stopped and is a fault.
+#[test]
+fn weave_start_asks_health_for_thirty_seconds_then_stops_the_process_and_faults() {
+    let scratch = Scratch::new("supervisor-no-answer");
+    let start = start_of(&scratch, "a", None);
+    let stub = Stub::of(&start, Err(Reason::Unreachable));
+    let time = Quick::new();
+    let mut supervisor = quick(stand_in(&scratch, DEAF), &time, no_env());
+    let answer = supervisor.start(&stub, &start);
+    assert_eq!(
+        (answer, supervisor.started(), stub.asked()),
+        (
+            Err(Fault {
+                weave: String::from("a"),
+                why: Why::NoAnswer {
+                    last: Reason::Unreachable,
+                    said: String::new(),
+                },
+            }),
+            Vec::new(),
+            121
+        )
+    );
+    assert!(time.passed() >= ANSWER_WITHIN);
+}
+
+/// `WEAVE-start`: the asks are a quarter of a second apart, so thirty
+/// seconds hold 121 of them.
+#[test]
+fn weave_start_asks_every_quarter_of_a_second() {
+    assert_eq!(
+        (ANSWER_WITHIN, ASK_EVERY),
+        (Duration::from_secs(30), Duration::from_millis(250))
+    );
+}
+
+/// `WEAVE-start`: a weave that answers late, within the thirty seconds, is
+/// started.
+#[test]
+fn weave_start_goes_on_asking_until_the_weave_answers() {
+    let scratch = Scratch::new("supervisor-late");
+    let start = start_of(&scratch, "a", None);
+    let fake = unreachable();
+    let time = Quick::new();
+    let calm = fake.clone();
+    let late = time.clone();
+    let mut supervisor = Supervisor::new(
+        stand_in(&scratch, WAITS),
+        Box::new(time.clone()),
+        Box::new(CalmsAt {
+            time: late,
+            at: Duration::from_secs(29),
+            fake: calm,
+        }),
+        no_env(),
+    );
+    let answer = supervisor.start(&fake, &start);
+    assert_eq!(
+        (answer.is_ok(), time.passed(), supervisor.started().len()),
+        (true, Duration::from_secs(29), 1)
+    );
+}
+
+/// A wait on the test's clock that ends a fake weave's trouble once the
+/// clock has moved `at`.
+struct CalmsAt {
+    time: Quick,
+    at: Duration,
+    fake: FakeWeave,
+}
+
+impl Pause for CalmsAt {
+    fn pause(&self, by: Duration) {
+        self.time.pause(by);
+        if self.time.passed() >= self.at {
+            self.fake.calm();
+        }
+    }
+}
+
+/// `WEAVE-start`: the start of a run is its threading's place and the
+/// loopback address at its port, with the name of its token's variable.
+#[test]
+fn weave_start_of_a_run_is_its_threading_and_its_loopback_address() {
+    let run = Run {
+        id: String::from("design-loop"),
+        weave: PathBuf::from("/weaves/design-loop.stol.json"),
+        port: 4250,
+        token_env: Some(String::from("DESIGN_LOOP_TOKEN")),
+    };
+    assert_eq!(
+        Start::of(Path::new("/data"), &run),
+        Start {
+            id: String::from("design-loop"),
+            threading: PathBuf::from("/data/weaves/design-loop/threading.json"),
+            running: Running::at("http://127.0.0.1:4250", Some("DESIGN_LOOP_TOKEN")),
+        }
+    );
+}
+
+/// `WEAVE-threading`, `WEAVE-start`: running a weave writes its threading
+/// and starts its process from it.
+#[test]
+fn weave_start_run_writes_the_threading_and_starts_the_process_from_it() {
+    let scratch = Scratch::new("supervisor-run");
+    let data = scratch.join("data");
+    let run = Run {
+        id: String::from("a"),
+        weave: scratch.join("a.stol.json"),
+        port: 4250,
+        token_env: None,
+    };
+    let start = Start::of(&data, &run);
+    let stub = Stub::of(&start, Ok(health()));
+    let mut supervisor = quick(stand_in(&scratch, WAITS), &Quick::new(), no_env());
+    let answer = supervisor.run(&mut DiskFiles, &stub, &data, &run);
+    assert_eq!(
+        (
+            answer,
+            beside(&start, "args"),
+            beside(&start, "threading.json")
+        ),
+        (
+            Ok(health()),
+            format!("--host {}\n", start.threading.display()),
+            threading::of(&data, &run).expect("a threading").text()
+        )
+    );
+}
+
+/// `WEAVE-threading`, `WEAVE-start`: a run with no threading is a fault,
+/// and no process is started.
+#[test]
+fn weave_start_run_with_no_threading_is_a_fault_and_starts_nothing() {
+    let scratch = Scratch::new("supervisor-run-refused");
+    let run = Run {
+        id: String::from("a"),
+        weave: scratch.join("a.stol.json"),
+        port: 0,
+        token_env: None,
+    };
+    let mut supervisor = quick(stand_in(&scratch, WAITS), &Quick::new(), no_env());
+    let answer = supervisor.run(&mut DiskFiles, &unreachable(), &scratch.join("data"), &run);
+    assert_eq!(
+        (answer, supervisor.started()),
+        (
+            Err(Fault {
+                weave: String::from("a"),
+                why: Why::NoThreading(String::from(
+                    "no threading: a weave's port is 1 to 65535, never 0"
+                )),
+            }),
+            Vec::new()
+        )
+    );
+}
+
+/// `WEAVE-start`, `WEAVE-token`: each fault says why in words, with no
+/// token in them.
+#[rstest]
+#[case(
+    Why::AlreadyStarted,
+    "the weave a did not start: it is already started"
+)]
+#[case(
+    Why::NotBuilt(PathBuf::from("/d/stol")),
+    "the weave a did not start: no stol binary is at /d/stol; cargo xtask stol builds it"
+)]
+#[case(
+    Why::NoThreading(String::from("no threading: why")),
+    "the weave a did not start: no threading: why"
+)]
+#[case(
+    Why::NoToken(String::from("A_TOKEN")),
+    "the weave a did not start: its token variable A_TOKEN is not set, or is empty"
+)]
+#[case(
+    Why::NotStarted(String::from("refused")),
+    "the weave a did not start: the system did not start stol: refused"
+)]
+#[case(
+    Why::Ended { code: Some(3), said: String::from("a fault") },
+    "the weave a did not start: stol ended with status 3: a fault"
+)]
+#[case(
+    Why::Ended { code: None, said: String::from("words") },
+    "the weave a did not start: a signal ended stol: words"
+)]
+#[case(
+    Why::NoAnswer { last: Reason::Unreachable, said: String::from("words") },
+    "the weave a did not start: its health did not answer within 30 seconds (Unreachable), and it was stopped: words"
+)]
+fn weave_start_fault_says_why(#[case] why: Why, #[case] words: &str) {
+    let fault = Fault {
+        weave: String::from("a"),
+        why,
+    };
+    assert_eq!(fault.to_string(), words);
+}
+
+// Stop.
+
+/// `WEAVE-stop`: a process is asked first, and one that ends when asked is
+/// not killed. On the real clock: the process ends in a moment.
+#[test]
+fn weave_stop_asks_the_process_first_and_it_ends_by_itself() {
+    let scratch = Scratch::new("supervisor-polite");
+    let start = start_of(&scratch, "a", None);
+    let stub = Stub::of(&start, Ok(health()));
+    let mut supervisor = real(stand_in(&scratch, POLITE));
+    supervisor.start(&stub, &start).expect("the weave starts");
+    let process = supervisor
+        .started()
+        .first()
+        .expect("one process")
+        .1
+        .to_string();
+    let began = Instant::now();
+    let notes = supervisor.stop();
+    assert_eq!(
+        (
+            notes,
+            supervisor.started(),
+            start.threading.with_file_name("asked").exists(),
+            remains(&process)
+        ),
+        (Vec::new(), Vec::new(), true, false)
+    );
+    assert!(began.elapsed() < ASK_TO_STOP);
+}
+
+/// `WEAVE-stop-test`, `WEAVE-stop`: with two children that ignore the stop
+/// signal, every process started, and what each started, is gone within
+/// ten seconds of the stop's start. On the real
+/// clock, with real processes.
+#[test]
+fn weave_stop_test_no_process_remains_ten_seconds_after_the_stop_began() {
+    let scratch = Scratch::new("supervisor-deaf");
+    let (one, two) = (
+        start_of(&scratch, "one", None),
+        start_of(&scratch, "two", None),
+    );
+    let mut supervisor = real(stand_in(&scratch, DEAF));
+    supervisor
+        .start(&Stub::of(&one, Ok(health())), &one)
+        .expect("the first weave starts");
+    supervisor
+        .start(&Stub::of(&two, Ok(health())), &two)
+        .expect("the second weave starts");
+    let ids: Vec<String> = supervisor
+        .started()
+        .into_iter()
+        .flat_map(|one| [one.1.to_string(), format!("-{}", one.1)])
+        .collect();
+    let began = Instant::now();
+    supervisor.stop();
+    let took = began.elapsed();
+    let left: Vec<&String> = ids.iter().filter(|id| remains(id)).collect();
+    assert_eq!((left, supervisor.started()), (Vec::new(), Vec::new()));
+    assert!(
+        took >= ASK_TO_STOP && took < STOP_WITHIN,
+        "it took {took:?}"
+    );
+}
+
+/// `WEAVE-stop`: a stopped weave keeps its records in its data file.
+#[test]
+fn weave_stop_leaves_the_records_in_the_data_file() {
+    let scratch = Scratch::new("supervisor-records");
+    let (mut supervisor, start, _stub) = waiting(&scratch);
+    supervisor.stop();
+    assert_eq!(beside(&start, threading::RECORDS), "a record\n");
+}
+
+/// `WEAVE-stop`: a supervisor that is dropped stops what it started.
+#[test]
+fn weave_stop_happens_when_the_supervisor_is_dropped() {
+    let scratch = Scratch::new("supervisor-drop");
+    let (supervisor, _start, _stub) = waiting(&scratch);
+    let process = supervisor
+        .started()
+        .first()
+        .expect("one process")
+        .1
+        .to_string();
+    drop(supervisor);
+    assert!(!remains(&process));
+}
+
+/// `WEAVE-stop`: a stop with nothing started does nothing.
+#[test]
+fn weave_stop_with_nothing_started_does_nothing() {
+    let time = Quick::new();
+    let mut supervisor = quick(PathBuf::from("/nowhere/stol"), &time, no_env());
+    assert_eq!(
+        (supervisor.stop(), time.passed()),
+        (Vec::new(), Duration::ZERO)
+    );
+}
+
+/// `WEAVE-stop`: asking and killing fit in the ten seconds.
+#[test]
+fn weave_stop_asks_for_half_of_the_ten_seconds() {
+    assert_eq!(
+        (ASK_TO_STOP, STOP_WITHIN),
+        (Duration::from_secs(5), Duration::from_secs(10))
+    );
+}
+
+/// `WEAVE-start`: the real wait waits.
+#[test]
+fn weave_start_real_wait_waits() {
+    let began = Instant::now();
+    Sleep.pause(Duration::from_millis(5));
+    assert!(began.elapsed() >= Duration::from_millis(5));
+}
