@@ -13,7 +13,9 @@ use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
 use thread_flow_server::registry::{builtin_providers, id_for, seed, templates};
 use thread_flow_service::model_table::Preferences;
-use thread_flow_service::resources::{BOOTSTRAP, ProviderProfile, ProviderQuirks, Registry};
+use thread_flow_service::resources::{
+    BOOTSTRAP, CharacterTemplate, ProviderProfile, ProviderQuirks, Registry,
+};
 use thread_flow_service::roles::Role;
 
 fn at(secs: u64) -> SystemTime {
@@ -39,7 +41,7 @@ fn the_builtin_profiles_are_the_chat_hosts_and_omit_the_decisions_wire() {
     assert!(profiles.iter().all(|one| one.enabled));
 }
 
-/// The program ships `assistant`, `auditor`, and `coder` at version 1
+/// The program ships `assistant`, `auditor`, `coder`, and `weaver` at version 1
 /// (`CHAR-builtin`).
 #[test]
 fn the_builtin_templates_load_and_pass_their_checks() {
@@ -49,7 +51,7 @@ fn the_builtin_templates_load_and_pass_their_checks() {
             .iter()
             .map(|one| one.id.as_str())
             .collect::<Vec<_>>(),
-        vec!["assistant", "auditor", "coder"]
+        vec!["assistant", "auditor", "coder", "weaver"]
     );
     assert!(templates.iter().all(|one| one.version == 1));
     assert!(
@@ -58,6 +60,52 @@ fn the_builtin_templates_load_and_pass_their_checks() {
             .find(|one| one.id == "coder")
             .is_some_and(|one| one.capabilities.iter().any(|c| c == "write code"))
     );
+}
+
+/// The template with the id `id`, as shipped.
+fn shipped(id: &str) -> CharacterTemplate {
+    templates()
+        .expect("templates")
+        .into_iter()
+        .find(|one| one.id == id)
+        .expect("the template")
+}
+
+/// `weaver` carries `coder`'s tools and permissions, and adds the weaves capability
+/// (`CHAR-builtin`).
+#[test]
+fn the_weaver_has_the_coders_kit_and_writes_weaves() {
+    let coder = shipped("coder");
+
+    let weaver = shipped("weaver");
+
+    assert_eq!(weaver.tools, coder.tools);
+    assert_eq!(weaver.permissions, coder.permissions);
+    assert!(weaver.capabilities.iter().any(|one| one == "write weaves"));
+}
+
+/// `weaver`'s prompt names the two scripts that say a weave is right, refuses the gate, and
+/// holds the weavecode reference with `why`, `rests`, and the four kinds of rest
+/// (`CHAR-builtin`).
+#[rstest::rstest]
+#[case("`.stol.json`")]
+#[case("`check` script")]
+#[case("`test` script")]
+#[case("`run` tool")]
+#[case("Never run the gate")]
+#[case("# Weavecode")]
+#[case("`why`")]
+#[case("`rests`")]
+#[case("`finished`")]
+#[case("`failed`")]
+#[case("`returned`")]
+#[case("`forwarded`")]
+#[case("\"otherwise\"")]
+#[case("`says`")]
+fn the_weavers_prompt_says(#[case] words: &str) {
+    let weaver = shipped("weaver");
+
+    assert!(weaver.prompt.contains(words), "{}", weaver.prompt.len());
 }
 
 #[test]

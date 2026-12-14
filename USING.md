@@ -150,8 +150,9 @@ table.
 
 **Start:** Settings → Characters.
 
-1. The templates are `assistant` and `coder`. Choose **Clone**: pick a template, an id, a name, a
-   provider, and a model. The character appears under Characters with its provider and model.
+1. The templates are `assistant`, `auditor`, `coder`, and `weaver`. Choose **Clone**: pick a
+   template, an id, a name, a provider, and a model. The character appears under Characters with its
+   provider and model.
 2. Each character has three role buttons: **Card maker**, **Doer**, **Explainer**. Press one to give
    the character that role; the button shows it is pressed. A role with no character named falls
    back to the first enabled character in name order.
