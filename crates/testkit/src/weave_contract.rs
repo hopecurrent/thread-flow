@@ -57,15 +57,24 @@ impl Bench for FakeWeave {
     }
 }
 
-fn fields(value: Value) -> Fields {
+/// The JSON object `value` as a record's fields.
+///
+/// # Panics
+///
+/// When `value` is not a JSON object: a test that hands another is wrong.
+#[must_use]
+pub fn fields(value: Value) -> Fields {
     value.as_object().expect("an object").clone()
 }
 
-fn words(text: &str) -> Fields {
+/// A record's fields that hold `text` as its words.
+#[must_use]
+pub fn words(text: &str) -> Fields {
     fields(json!({ "words": text }))
 }
 
-fn reason<T>(result: Result<T, WeaveError>) -> Option<Reason> {
+/// The reason `result` failed with, or none when it answered.
+pub fn reason<T>(result: Result<T, WeaveError>) -> Option<Reason> {
     result.err().map(|error| error.reason())
 }
 
@@ -260,17 +269,27 @@ pub fn weave_error_a_state_the_weave_does_not_have_is_no_such_state(bench: &dyn 
     );
 }
 
-/// `WEAVE-error`: with the weave in the trouble of `trouble`, a call fails
+/// A call that fails, for its error.
+type Failing = fn(&dyn Bench, &str) -> Option<WeaveError>;
+
+/// A patch of the record under `id`, for its error.
+fn a_patch(bench: &dyn Bench, id: &str) -> Option<WeaveError> {
+    bench.port().patch(&bench.at(), id, &words("again")).err()
+}
+
+/// The records of a state the weave has, for the error.
+fn the_records(bench: &dyn Bench, _: &str) -> Option<WeaveError> {
+    bench.port().records(&bench.at(), "alpha").err()
+}
+
+/// `WEAVE-error`: with the weave in the trouble of `trouble`, `call` fails
 /// with exactly that reason, and its text is within its size and holds no
 /// control character.
-fn in_trouble_a_call_fails_as(bench: &dyn Bench, trouble: Reason) {
+fn in_trouble_a_call_fails_as(bench: &dyn Bench, trouble: Reason, call: Failing) {
     let id = posted(bench, words("hello"), "k1");
     bench.trouble(trouble);
 
-    let error = bench
-        .port()
-        .patch(&bench.at(), &id, &words("again"))
-        .expect_err("a call in trouble fails");
+    let error = call(bench, &id).expect("a call in trouble fails");
 
     assert_eq!(
         (
@@ -284,55 +303,55 @@ fn in_trouble_a_call_fails_as(bench: &dyn Bench, trouble: Reason) {
 
 /// `WEAVE-error`: `NoToken`, when the token variable is not set or is empty.
 pub fn weave_error_in_trouble_a_call_fails_as_no_token(bench: &dyn Bench) {
-    in_trouble_a_call_fails_as(bench, Reason::NoToken);
+    in_trouble_a_call_fails_as(bench, Reason::NoToken, a_patch);
 }
 
 /// `WEAVE-error`: `Unreachable`, when there is no connection to the address.
 pub fn weave_error_in_trouble_a_call_fails_as_unreachable(bench: &dyn Bench) {
-    in_trouble_a_call_fails_as(bench, Reason::Unreachable);
+    in_trouble_a_call_fails_as(bench, Reason::Unreachable, a_patch);
 }
 
 /// `WEAVE-error`: `TimedOut`, when no answer comes within the longest wait.
 pub fn weave_error_in_trouble_a_call_fails_as_timed_out(bench: &dyn Bench) {
-    in_trouble_a_call_fails_as(bench, Reason::TimedOut);
+    in_trouble_a_call_fails_as(bench, Reason::TimedOut, a_patch);
 }
 
 /// `WEAVE-error`: `Unauthorized`, when the running weave refuses the token.
 pub fn weave_error_in_trouble_a_call_fails_as_unauthorized(bench: &dyn Bench) {
-    in_trouble_a_call_fails_as(bench, Reason::Unauthorized);
+    in_trouble_a_call_fails_as(bench, Reason::Unauthorized, a_patch);
 }
 
 /// `WEAVE-error`: `NotHeld`, when the running weave holds no such record.
 pub fn weave_error_in_trouble_a_call_fails_as_not_held(bench: &dyn Bench) {
-    in_trouble_a_call_fails_as(bench, Reason::NotHeld);
+    in_trouble_a_call_fails_as(bench, Reason::NotHeld, a_patch);
 }
 
 /// `WEAVE-error`: `NoSuchState`, when the weave has no state of that name.
 pub fn weave_error_in_trouble_a_call_fails_as_no_such_state(bench: &dyn Bench) {
-    in_trouble_a_call_fails_as(bench, Reason::NoSuchState);
+    in_trouble_a_call_fails_as(bench, Reason::NoSuchState, the_records);
 }
 
 /// `WEAVE-error`: `Busy`, when a patch arrives while the command of the
 /// record's state is running.
 pub fn weave_error_in_trouble_a_call_fails_as_busy(bench: &dyn Bench) {
-    in_trouble_a_call_fails_as(bench, Reason::Busy);
+    in_trouble_a_call_fails_as(bench, Reason::Busy, a_patch);
 }
 
 /// `WEAVE-error`: `Refused`, when the running weave refuses the request for
 /// any other reason.
 pub fn weave_error_in_trouble_a_call_fails_as_refused(bench: &dyn Bench) {
-    in_trouble_a_call_fails_as(bench, Reason::Refused);
+    in_trouble_a_call_fails_as(bench, Reason::Refused, a_patch);
 }
 
 /// `WEAVE-error`: `TooLarge`, when a message is over its largest size.
 pub fn weave_error_in_trouble_a_call_fails_as_too_large(bench: &dyn Bench) {
-    in_trouble_a_call_fails_as(bench, Reason::TooLarge);
+    in_trouble_a_call_fails_as(bench, Reason::TooLarge, a_patch);
 }
 
 /// `WEAVE-error`: `Unreadable`, when the answer is not what the call
 /// answers.
 pub fn weave_error_in_trouble_a_call_fails_as_unreadable(bench: &dyn Bench) {
-    in_trouble_a_call_fails_as(bench, Reason::Unreadable);
+    in_trouble_a_call_fails_as(bench, Reason::Unreadable, a_patch);
 }
 
 /// `WEAVE-timeout`: a call with no answer in time fails as `TimedOut`, the
