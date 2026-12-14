@@ -303,6 +303,17 @@ fn weave_validate_a_file_path_over_its_largest_size_is_refused() {
     );
 }
 
+/// `WEAVE-validate`: a file's path of exactly its largest size is taken.
+#[test]
+fn weave_validate_a_file_path_of_exactly_its_largest_size_is_taken() {
+    let end = ".stol.json";
+    let longest = format!("/{}{end}", "w".repeat(WEAVE_FILE_BYTES - 1 - end.len()));
+
+    let checked = body(&longest, PORT, DERIVED).check();
+
+    assert_eq!((longest.len(), checked), (WEAVE_FILE_BYTES, Ok(())));
+}
+
 /// `WEAVE-validate`: a kept body whose address is not loopback at its port
 /// is refused.
 #[test]
