@@ -27,7 +27,8 @@ state?: string,
 why?: string, 
 /**
  * Why the last read of the record failed, until a read answers
- * (`WEAVE-ask-trouble`).
+ * (`WEAVE-ask-trouble`); or, while the card asks, why the patch that
+ * carried the person's answer failed (`WEAVE-answer-failed`).
  */
 trouble?: string, 
 /**
@@ -36,6 +37,11 @@ trouble?: string,
  * then the reasons.
  */
 asks?: boolean, 
+/**
+ * The person's answer, kept while the patch that carries it has
+ * failed, with the reason under `trouble` (`WEAVE-answer-failed`).
+ */
+answer?: string, 
 /**
  * The fields of the record as it came to rest, as text,
  * [`WEAVE_FIELDS`] at most (`WEAVE-shown-as-text`).

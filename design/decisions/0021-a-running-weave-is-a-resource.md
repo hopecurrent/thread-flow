@@ -126,6 +126,9 @@ Thread Flow names its states.
 
 - The exact shapes of the port's messages, beyond what a running weave's routes give.
 - Which fields of a record a person's answer sets, and how a weave tells Thread Flow so.
+  Settled with item T20 (`WEAVE-answer`): the patch sets two fields, the same for every weave,
+  `answer` with the person's answer as text and `answered` with `true`. A weave does not tell
+  Thread Flow anything: a weave meant to be used from Thread Flow reads those two fields.
 - Where the design loop's weave is kept: shipped as data, or named by a pinned version.
 - How two weaves are tied when one forwards a record.
 - A cap on what a character's runs spend, which this feature does not add.

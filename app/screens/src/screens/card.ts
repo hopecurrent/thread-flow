@@ -591,12 +591,15 @@ function failed(card: CardView, send: Send): Child {
   );
 }
 
-/** The question the card's character stopped on, with the box that answers
- *  it: the answer starts the character again. */
-function asked(view: CardView, send: Send, request: string): Child {
-  if (view.asked === undefined) return null;
-  const form = `answer-${view.number}`;
-  const line = `answer-text-${view.number}`;
+/** One box that answers what a card asks: its ids' prefix, its label, its
+ *  button, and the answer to start from, when one is kept. */
+type AnswerBox = { prefix: string; label: string; button: string; kept?: string };
+
+/** The form that sends the person's answer for a card, under a request key
+ *  that changes once it is sent. A box that starts from a kept answer keeps
+ *  its text after sending, so an answer that did not arrive is not lost. */
+function answerForm(view: CardView, send: Send, request: string, box: AnswerBox): VNode {
+  const line = `${box.prefix}-text-${view.number}`;
   const submit: Handler = (event) => {
     event.preventDefault();
     const fields = event.currentTarget as Fields;
@@ -608,25 +611,47 @@ function asked(view: CardView, send: Send, request: string): Child {
     }
     const key = fields.dataset?.request ?? request;
     send({ kind: "answer", card: view.number, text: text.value, request: key });
-    text.value = "";
+    if (box.prefix === "answer") text.value = "";
     if (fields.dataset) fields.dataset.request = crypto.randomUUID();
   };
+  return h(
+    "form",
+    {
+      id: `${box.prefix}-${view.number}`,
+      novalidate: true,
+      "data-request": request,
+      on: { submit },
+    },
+    h("label", { for: line }, box.label),
+    h("input", {
+      id: line,
+      name: "text",
+      type: "text",
+      "aria-required": "true",
+      value: box.kept,
+    }),
+    h(
+      "p",
+      { class: "buttons" },
+      h("button", { type: "submit", id: `${box.prefix}-send-${view.number}` }, box.button),
+    ),
+  );
+}
+
+/** The question the card's character stopped on, with the box that answers
+ *  it: the answer starts the character again. */
+function asked(view: CardView, send: Send, request: string): Child {
+  if (view.asked === undefined) return null;
   return h(
     "section",
     { class: "asked" },
     h("h2", {}, S.card.asked),
     h("p", { class: "question" }, view.asked),
-    h(
-      "form",
-      { id: form, novalidate: true, "data-request": request, on: { submit } },
-      h("label", { for: line }, S.card.answer),
-      h("input", { id: line, name: "text", type: "text", "aria-required": "true" }),
-      h(
-        "p",
-        { class: "buttons" },
-        h("button", { type: "submit", id: `answer-send-${view.number}` }, S.card.answerSend),
-      ),
-    ),
+    answerForm(view, send, request, {
+      prefix: "answer",
+      label: S.card.answer,
+      button: S.card.answerSend,
+    }),
   );
 }
 
@@ -634,8 +659,11 @@ function asked(view: CardView, send: Send, request: string): Child {
  *  answer: the state it rests in, the weave's `why` for that state, and the
  *  record's fields, as the reasons. Every word of it is the running weave's,
  *  so it is drawn as text and never as markup, a link or a path
- *  (`WEAVE-rest-returned`, `WEAVE-shown-as-text`). */
-function record(view: CardView): Child {
+ *  (`WEAVE-rest-returned`, `WEAVE-shown-as-text`). The box under them sends
+ *  the person's answer, which goes back to the weave as a patch; an answer
+ *  that did not arrive stays in the box, with the reason (`WEAVE-answer`,
+ *  `WEAVE-answer-failed`). */
+function record(view: CardView, send: Send, request: string): Child {
   const record = view.weave;
   if (record === undefined || record.asks !== true) return null;
   const fields = record.fields ?? [];
@@ -654,6 +682,18 @@ function record(view: CardView): Child {
       ),
     record.fields_more > 0 &&
       h("p", { class: "quiet" }, count(S.card.record.fieldsMore, record.fields_more)),
+    record.trouble !== undefined &&
+      h(
+        "p",
+        { class: "trouble", role: "alert" },
+        fill(S.card.record.answerFailed, { reason: record.trouble }),
+      ),
+    answerForm(view, send, request, {
+      prefix: "record-answer",
+      label: S.card.record.answer,
+      button: S.card.record.answerSend,
+      ...(record.answer === undefined ? {} : { kept: record.answer }),
+    }),
   );
 }
 
@@ -698,7 +738,7 @@ export function card(view: CardView, send: Send, request: string): VNode {
     h("h1", {}, view.what),
     view.owed && h("p", {}, h("strong", { class: "owed" }, S.owed[view.owed])),
     asked(view, send, request),
-    record(view),
+    record(view, send, request),
     view.waiting && view.weave?.asks !== true && h("p", { class: "quiet" }, S.card.waiting),
     failed(view, send),
     brief(view),

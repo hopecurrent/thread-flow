@@ -554,6 +554,7 @@ const weaveRecordView = shape<WeaveRecordView>({
   why: maybe(text),
   trouble: maybe(text),
   asks: maybe(bool),
+  answer: maybe(text),
   fields: maybe(many(weaveFieldView)),
   fields_more: number,
 });
@@ -728,6 +729,7 @@ export const cardDraftPlain = read("card-draft-plain", cardView);
 export const cardDraftParts = read("card-draft-parts", cardView);
 export const cardWaiting = read("card-waiting", cardView);
 export const cardRecordReturned = read("card-record-returned", cardView);
+export const cardRecordAnswerFailed = read("card-record-answer-failed", cardView);
 export const newModel = read("new-model", newView);
 export const newNoModel = read("new-no-model", newView);
 export const helpModel = read("help", helpView);
@@ -759,6 +761,7 @@ export const ALL: Readonly<Record<string, Screen>> = {
   "card-draft-parts": cardDraftParts,
   "card-waiting": cardWaiting,
   "card-record-returned": cardRecordReturned,
+  "card-record-answer-failed": cardRecordAnswerFailed,
   "new-model": newModel,
   "new-no-model": newNoModel,
   help: helpModel,

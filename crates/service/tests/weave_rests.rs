@@ -16,20 +16,23 @@ mod common;
 use common::Kit;
 use rstest::rstest;
 use serde_json::{Value, json};
+use std::sync::{Arc, Mutex, PoisonError};
 use thread_flow_domain::assignment::{AssignmentLedger, WaitOn};
 use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::TaskId;
-use thread_flow_ports::weave::Fields;
+use thread_flow_ports::weave::{Fields, Reason};
 use thread_flow_protocol::{
     ATTN_WAIT_ENDED, DoerChoice, Intent, Part, View, WEAVE_FIELDS, WaitName, WeaveFieldView,
     WeaveRecordView,
 };
-use thread_flow_service::core::Event;
+use thread_flow_service::core::{Event, Settings};
+use thread_flow_service::resources::Registry;
 use thread_flow_service::weave_reading::Rest;
 use thread_flow_service::weaves::{
-    OWNER, RecordRead, Rested, Seen, Sent, fields_as_text, returned, wait_on_owner,
+    ANSWER, ANSWERED, OWNER, RecordRead, Rested, Seen, Sent, answer_patch, fields_as_text,
+    returned, wait_name, wait_on_owner,
 };
-use thread_flow_testkit::weave::FakeWeave;
+use thread_flow_testkit::weave::{Call, FakeWeave};
 
 /// A weave of made-up states: one a record moves through, and one that says
 /// a record resting there came back.
@@ -83,10 +86,20 @@ fn came_back() -> Seen {
 /// A core over a fake running weave added as `anvil`, whose one card was
 /// sent to it and waits on the record.
 fn sent_card() -> (Kit, FakeWeave, u64) {
-    let mut kit = common::kit();
+    sent_card_with(common::settings())
+}
+
+/// The fake running weave, added to `kit` under the id `anvil`.
+fn anvil(kit: &mut Kit) -> FakeWeave {
     let fake = FakeWeave::following(WRITTEN);
     kit.core.set_weave(Box::new(fake.clone()));
     kit.intent(common::add_weave("anvil", "http://127.0.0.1:7755", None));
+    fake
+}
+
+fn sent_card_with(settings: Settings) -> (Kit, FakeWeave, u64) {
+    let mut kit = common::kit_with(settings);
+    let fake = anvil(&mut kit);
     let card = kit.new_card("grind the blade", DoerChoice::Person, &[]);
     kit.intent(Intent::SendToWeave {
         card,
@@ -369,4 +382,307 @@ fn weave_shown_as_text_fields_past_the_most_are_counted() {
     let (shown, more) = fields_as_text(&many);
 
     assert_eq!((shown.len(), more), (WEAVE_FIELDS, 4));
+}
+
+const SAID: &str = "true it on the coarse stone first";
+
+/// The person's answer to what the card asks, under the request key `key`.
+fn answer(kit: &mut Kit, card: u64, key: &str) -> Vec<View> {
+    kit.intent(Intent::Answer {
+        card,
+        text: String::from(SAID),
+        request: key.to_owned(),
+    })
+}
+
+/// A desk whose card's record came back and whose person answered.
+fn answered() -> (Kit, FakeWeave, u64) {
+    let (mut kit, fake, card) = rested_as(came_back());
+    answer(&mut kit, card, "key-1");
+    (kit, fake, card)
+}
+
+/// A desk whose card's record came back, and whose person's answer went as
+/// a patch that failed as `reason`.
+fn answer_failed(reason: Reason) -> (Kit, FakeWeave, u64) {
+    let (mut kit, fake, card) = rested_as(came_back());
+    fake.trouble(reason);
+    answer(&mut kit, card, "key-1");
+    (kit, fake, card)
+}
+
+fn patches(fake: &FakeWeave) -> Vec<Call> {
+    fake.calls()
+        .into_iter()
+        .filter(|call| matches!(call, Call::Patch { .. }))
+        .collect()
+}
+
+fn posts(fake: &FakeWeave) -> usize {
+    fake.calls()
+        .iter()
+        .filter(|call| matches!(call, Call::Post(_)))
+        .count()
+}
+
+/// `WEAVE-answer`: the patch sets the person's answer as text under one
+/// fixed name, and `true` under a second, and nothing else.
+#[test]
+fn weave_answer_the_patch_holds_the_answer_as_text_and_that_one_was_given() {
+    let patch = answer_patch(SAID);
+
+    assert_eq!(
+        patch,
+        fields_of(&[("answer", json!(SAID)), ("answered", json!(true))])
+    );
+    assert_eq!((ANSWER, ANSWERED), ("answer", "answered"));
+}
+
+/// `WEAVE-answer`: the person's answer goes to the running weave as exactly
+/// one patch of the record that came back.
+#[test]
+fn weave_answer_the_answer_goes_as_exactly_one_patch_of_that_record() {
+    let (_kit, fake, _card) = answered();
+
+    assert_eq!(
+        patches(&fake),
+        [Call::Patch {
+            id: the_record(&fake),
+            patch: answer_patch(SAID),
+        }]
+    );
+}
+
+/// `WEAVE-answer`: no second record is posted for an answer.
+#[test]
+fn weave_answer_no_second_record_is_posted() {
+    let (_kit, fake, _card) = answered();
+
+    assert_eq!((posts(&fake), fake.held().len()), (1, 1));
+}
+
+/// `WEAVE-answer`: after a patch that answers, the card's wait is a `Work`
+/// wait on the same record again.
+#[test]
+fn weave_answer_the_card_waits_on_the_same_record_again() {
+    let (mut kit, fake, card) = answered();
+
+    let wait = kit.card(card).wait.expect("the wait");
+
+    let record = Sent {
+        weave: String::from("anvil"),
+        record: the_record(&fake),
+    };
+    assert_eq!((wait.on, wait.what), (WaitName::Work, wait_name(&record)));
+}
+
+/// `WEAVE-answer`, `WEAVE-ask-backoff`: reading starts again: the card is
+/// named to the asking loop, in a wait entered when the patch was sent, with
+/// a next check of two seconds.
+#[test]
+fn weave_answer_reading_starts_again_at_two_seconds() {
+    let (mut kit, _fake, card) = rested_as(came_back());
+    kit.clock.tick(std::time::Duration::from_secs(90));
+    let sent_at = thread_flow_ports::Clock::now(kit.clock.as_ref());
+
+    answer(&mut kit, card, "key-1");
+
+    let waiting: Vec<(u64, std::time::SystemTime)> = kit
+        .core
+        .weave_waits()
+        .into_iter()
+        .map(|wait| (wait.card, wait.since))
+        .collect();
+    let next = AssignmentLedger::replay(&kit.store.appended())
+        .expect("the ledger")
+        .wait(TaskId::numbered(card))
+        .and_then(thread_flow_domain::assignment::Wait::next_check);
+    assert_eq!(waiting, [(card, sent_at)]);
+    assert_eq!(next, Some(std::time::Duration::from_secs(2)));
+}
+
+/// `WEAVE-answer`: once answered, the card no longer asks, no wait of its
+/// own wants the person, and its view no longer holds the record's fields.
+#[test]
+fn weave_answer_the_card_no_longer_asks() {
+    let (mut kit, fake, card) = answered();
+
+    let view = kit.card(card);
+
+    let rules: Vec<&str> = view.attention.rows.iter().map(|row| &*row.rule).collect();
+    assert!(!rules.contains(&ATTN_WAIT_ENDED), "{rules:?}");
+    assert_eq!(
+        view.weave,
+        Some(WeaveRecordView {
+            weave: String::from("anvil"),
+            record: the_record(&fake),
+            state: Some(String::from("fuller")),
+            why: Some(String::from(WHY)),
+            ..WeaveRecordView::default()
+        })
+    );
+}
+
+/// `WEAVE-answer`: the same answer sent twice under one request key is one
+/// patch.
+#[test]
+fn weave_answer_an_answer_sent_twice_under_one_key_is_one_patch() {
+    let (mut kit, fake, card) = answered();
+
+    answer(&mut kit, card, "key-1");
+
+    assert_eq!(patches(&fake).len(), 1);
+}
+
+/// `WEAVE-answer`: after a restart the entries still say which record the
+/// answer goes to.
+#[test]
+fn weave_answer_after_a_restart_the_answer_still_goes_to_the_record() {
+    let (kit, before, card) = rested_as(came_back());
+    let mut again = common::reopened(common::settings(), &kit);
+    let fake = anvil(&mut again);
+
+    answer(&mut again, card, "key-1");
+
+    assert_eq!(
+        patches(&fake),
+        [Call::Patch {
+            id: the_record(&before),
+            patch: answer_patch(SAID),
+        }]
+    );
+}
+
+/// `WEAVE-answer-failed`: a patch that fails leaves the card waiting on the
+/// person, keeps the answer in the card's view, and shows the reason: busy
+/// while a command runs, unreachable, and refused.
+#[rstest]
+#[case(Reason::Busy)]
+#[case(Reason::Unreachable)]
+#[case(Reason::Refused)]
+#[case(Reason::TimedOut)]
+fn weave_answer_failed_the_card_keeps_asking_with_the_answer_and_the_reason(
+    #[case] reason: Reason,
+) {
+    let (mut kit, _fake, card) = answer_failed(reason);
+
+    let view = kit.card(card);
+
+    let shown = view.weave.expect("the record");
+    let trouble = shown.trouble.unwrap_or_default();
+    assert_eq!(view.wait.map(|wait| wait.on), Some(WaitName::Person));
+    assert_eq!((shown.asks, shown.answer.as_deref()), (true, Some(SAID)));
+    assert!(trouble.starts_with(reason.word()), "{trouble}");
+}
+
+/// `WEAVE-answer-failed`: a patch of a record whose state's command is
+/// running fails as busy, as the running weave answers it.
+#[test]
+fn weave_answer_failed_a_patch_while_a_command_runs_shows_busy() {
+    let (mut kit, fake, card) = rested_as(came_back());
+    fake.set_busy(&the_record(&fake), true);
+
+    answer(&mut kit, card, "key-1");
+
+    let trouble = record_of(&mut kit, card).trouble.unwrap_or_default();
+    assert!(trouble.starts_with(Reason::Busy.word()), "{trouble}");
+}
+
+/// `WEAVE-answer-failed`: a patch that fails writes no entry, and the
+/// reasons stay in the view.
+#[test]
+fn weave_answer_failed_a_failed_patch_writes_nothing_and_keeps_the_reasons() {
+    let (mut kit, fake, card) = rested_as(came_back());
+    let before = kit.store.changes();
+    fake.trouble(Reason::Unreachable);
+
+    answer(&mut kit, card, "key-1");
+
+    let shown = record_of(&mut kit, card);
+    assert_eq!(kit.store.changes(), before);
+    assert_eq!((shown.why.as_deref(), shown.fields.len()), (Some(WHY), 3));
+}
+
+/// `WEAVE-answer-failed`, `WEAVE-answer`: the answer sent again once the
+/// weave answers goes as a patch, and the kept answer and the reason leave
+/// the view.
+#[test]
+fn weave_answer_failed_the_answer_sent_again_goes_once_the_weave_answers() {
+    let (mut kit, fake, card) = answer_failed(Reason::Unreachable);
+    fake.calm();
+
+    answer(&mut kit, card, "key-2");
+
+    let shown = record_of(&mut kit, card);
+    assert_eq!(
+        (shown.asks, shown.answer, shown.trouble),
+        (false, None, None)
+    );
+}
+
+/// `WEAVE-answer-failed`: an answer for a record whose weave the registry no
+/// longer holds fails, with the weave's id as the reason, and sends nothing.
+#[test]
+fn weave_answer_failed_a_weave_the_registry_does_not_hold_is_the_reason() {
+    let registry = Arc::new(Mutex::new(Registry::default()));
+    let (mut kit, fake, card) = sent_card_with(Settings {
+        registry: Arc::clone(&registry),
+        ..common::settings()
+    });
+    read_shows(&mut kit, &fake, card, came_back());
+    registry
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove_weave(&mut kit.store.clone(), "anvil")
+        .expect("the weave is removed behind the core's back");
+
+    answer(&mut kit, card, "key-1");
+
+    let shown = record_of(&mut kit, card);
+    assert_eq!(patches(&fake), Vec::new());
+    assert_eq!(
+        (shown.asks, shown.trouble.as_deref()),
+        (true, Some("no weave has the id anvil"))
+    );
+}
+
+/// `WEAVE-answer`: a wake or a wait the store refuses after the patch is a
+/// failure the person sees, and the card still asks.
+#[rstest]
+#[case(0)]
+#[case(1)]
+fn weave_answer_an_entry_the_store_refuses_is_a_failure(#[case] appends: usize) {
+    let (mut kit, _fake, card) = rested_as(came_back());
+    kit.store.fail_appends_after(appends);
+
+    let views = answer(&mut kit, card, "key-1");
+
+    assert!(common::failure(&views).is_some(), "{views:?}");
+}
+
+/// `WEAVE-remove`: a weave is not removed while a card waits on the person's
+/// answer to a record that came back in it.
+#[test]
+fn weave_remove_is_refused_while_a_card_asks_about_a_record_in_the_weave() {
+    let (mut kit, _fake, _card) = rested_as(came_back());
+
+    let views = kit.intent(Intent::Settings {
+        op: thread_flow_protocol::SettingsOp::RemoveWeave {
+            id: String::from("anvil"),
+        },
+    });
+
+    assert!(common::failure(&views).is_some(), "{views:?}");
+}
+
+/// `WEAVE-answer`: an answer for a card whose record has not come back is
+/// refused as an answer nobody asked for, and no patch is sent.
+#[test]
+fn weave_answer_an_answer_nobody_asked_for_sends_no_patch() {
+    let (mut kit, fake, card) = sent_card();
+
+    let views = answer(&mut kit, card, "key-1");
+
+    assert!(common::failure(&views).is_some(), "{views:?}");
+    assert_eq!(patches(&fake), Vec::new());
 }

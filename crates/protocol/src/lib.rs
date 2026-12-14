@@ -251,9 +251,11 @@ pub enum Intent {
         card: u64,
     },
     /// Answer the question a card's character stopped on. The character starts
-    /// again with the answer.
+    /// again with the answer. For a card whose record came back from a
+    /// weave, the answer goes to the weave as one patch of that record
+    /// (`WEAVE-answer`).
     Answer {
-        /// The card whose character asked.
+        /// The card whose character, or whose returned record, asked.
         #[ts(type = "number")]
         card: u64,
         /// The person's answer, 1 to 1,000 bytes.
@@ -1674,7 +1676,8 @@ pub struct WeaveRecordView {
     #[ts(optional)]
     pub why: Option<String>,
     /// Why the last read of the record failed, until a read answers
-    /// (`WEAVE-ask-trouble`).
+    /// (`WEAVE-ask-trouble`); or, while the card asks, why the patch that
+    /// carried the person's answer failed (`WEAVE-answer-failed`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub trouble: Option<String>,
@@ -1683,6 +1686,11 @@ pub struct WeaveRecordView {
     /// then the reasons.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asks: bool,
+    /// The person's answer, kept while the patch that carries it has
+    /// failed, with the reason under `trouble` (`WEAVE-answer-failed`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub answer: Option<String>,
     /// The fields of the record as it came to rest, as text,
     /// [`WEAVE_FIELDS`] at most (`WEAVE-shown-as-text`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
