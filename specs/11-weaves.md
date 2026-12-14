@@ -125,6 +125,7 @@ nothing kept:
 | a state's name | 200 bytes |
 | a `why` | 500 bytes |
 | the build, the weavecode version, and the weave's name in a health answer | 200 bytes each |
+| the weave's SHA-256 in a health answer | 64 bytes |
 | the records of one state | 1,000 records |
 | an error's text | 2,000 bytes |
 

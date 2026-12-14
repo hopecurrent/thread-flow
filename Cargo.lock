@@ -4501,6 +4501,7 @@ dependencies = [
 name = "thread-flow-ports"
 version = "0.0.3"
 dependencies = [
+ "rstest",
  "serde",
  "serde_json",
  "thread-flow-domain",

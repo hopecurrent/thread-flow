@@ -11,6 +11,7 @@ pub mod mail;
 pub mod notify;
 pub mod port;
 pub mod store;
+pub mod weave;
 
 /// The folder seam under its other names, for a caller that asks the seam by
 /// a different word.
@@ -46,3 +47,4 @@ pub use port::{
     Banty, Clock, DoerId, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
 };
 pub use store::Store;
+pub use weave::{Weave, WeaveError};
