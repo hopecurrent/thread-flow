@@ -10,6 +10,7 @@
     reason = "each test file uses its own part of these helpers"
 )]
 
+pub mod far;
 pub mod tape;
 
 use serde_json::json;

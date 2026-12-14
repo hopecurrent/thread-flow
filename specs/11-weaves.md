@@ -173,6 +173,11 @@ The adapter MUST send `Authorization: Bearer <token>` with every request but `GE
 the weave names a token variable. It MUST send requests only to the weave's address. It MUST NOT
 write the token, a header, or a body to the log.
 
+The composition root MUST hand the adapter to the core, over an HTTP client that follows no
+redirect. A session that keeps a tape (`--tape`) MUST NOT be handed the adapter: a tape holds no
+call of this port, so a replay could not answer one. In such a session every call of the port
+MUST fail as `Unreachable`, with nothing sent.
+
 ### 2.3 Reading a weave
 
 **`WEAVE-read`.** Reading a weave MUST be a pure function from the weave as written to a reading

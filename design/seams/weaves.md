@@ -9,8 +9,9 @@ reads the weave as written with a pure function, and lets a card wait on one rec
 it already has. What the card does next follows the kind of rest the weave says, `finished`,
 `failed`, `returned`, or `forwarded`. The port is `thread_flow_ports::Weave`; the HTTP adapter is
 `thread_flow_server::weave::HttpWeave`; the fake is `thread_flow_testkit::weave::FakeWeave`; the one
-contract suite is `thread_flow_testkit::weave_contract`. The composition root does not make the
-adapter yet, and the rest of the seam is not built.
+contract suite is `thread_flow_testkit::weave_contract`. The composition root makes the one
+adapter and hands it to the core, except in a session that keeps a tape, where every call of the
+port fails. The rest of the seam is not built.
 
 The requirements are `WEAVE-*` in [`specs/11-weaves.md`](../../specs/11-weaves.md). ADR 0021
 has the decision and what is still open.
