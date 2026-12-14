@@ -13,6 +13,7 @@ import type { SettingsView } from "../../../generated/SettingsView.ts";
 import type { WeaveRow } from "../../../generated/WeaveRow.ts";
 import { named, type Fields } from "../form.ts";
 import { h, type Handler, type VNode } from "../h.ts";
+import { toFragment } from "../route.ts";
 import { fill, S } from "../strings.ts";
 import type { Send } from "./send.ts";
 
@@ -365,6 +366,15 @@ function weaveRow(weave: WeaveRow, send: Send): VNode {
         { class: weave.lastTest.ok ? "quiet" : "why" },
         fill(S.settings.tested, { text: weave.lastTest.text }),
       ),
+    h(
+      "p",
+      {},
+      h(
+        "a",
+        { id: `weave-open-${weave.id}`, href: toFragment({ kind: "weave", id: weave.id }) },
+        fill(S.settings.openWeave, { name: weave.name }),
+      ),
+    ),
     h(
       "p",
       { class: "buttons" },

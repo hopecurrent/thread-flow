@@ -13,6 +13,7 @@ import { newCard } from "../src/screens/new.ts";
 import { roster } from "../src/screens/roster.ts";
 import { settings } from "../src/screens/settings.ts";
 import { status } from "../src/screens/status.ts";
+import { weave } from "../src/screens/weave.ts";
 import type { Send } from "../src/screens/send.ts";
 import type { Screen } from "../src/transport.ts";
 
@@ -141,6 +142,8 @@ export function draw(view: Screen, send: Send = () => {}): VNode {
       return inbox(view);
     case "thread":
       return thread(view, send, REQUEST);
+    case "weave":
+      return weave(view);
     case "status":
       return status(view);
   }

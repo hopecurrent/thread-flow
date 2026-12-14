@@ -14,6 +14,7 @@ import type { Send } from "./screens/send.ts";
 import { settings } from "./screens/settings.ts";
 import { status } from "./screens/status.ts";
 import { thread } from "./screens/thread.ts";
+import { weave } from "./screens/weave.ts";
 import type { Screen } from "./transport.ts";
 
 /** The screen `view` names, drawn with `send` and the fragment the page is on. */
@@ -36,6 +37,8 @@ export function draw(view: Screen, send: Send, fragment: string): VNode {
       return inbox(view);
     case "thread":
       return thread(view, send, crypto.randomUUID());
+    case "weave":
+      return weave(view);
     case "status":
       return status(view);
   }

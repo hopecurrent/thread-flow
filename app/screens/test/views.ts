@@ -730,6 +730,7 @@ export const settingsViewFixture = read("settings", settingsView);
 export const inboxViewFixture = read("inbox", inboxView);
 export const threadViewFixture = read("thread", threadView);
 export const weaveViewFixture = read("weave", weaveView);
+export const weaveTroubleFixture = read("weave-trouble", weaveView);
 
 /** Every recorded view, by its file's name. */
 export const ALL: Readonly<Record<string, Screen>> = {
@@ -758,6 +759,8 @@ export const ALL: Readonly<Record<string, Screen>> = {
   settings: settingsViewFixture,
   inbox: inboxViewFixture,
   thread: threadViewFixture,
+  weave: weaveViewFixture,
+  "weave-trouble": weaveTroubleFixture,
 };
 
 /** The checker for any screen, for the test of the checker itself. */
@@ -771,6 +774,7 @@ export function checkScreen(value: unknown): Screen {
   if (kind === "settings") return settingsView(value, "settings");
   if (kind === "inbox") return inboxView(value, "inbox");
   if (kind === "thread") return threadView(value, "thread");
+  if (kind === "weave") return weaveView(value, "weave");
   return helpView(value, "help");
 }
 
