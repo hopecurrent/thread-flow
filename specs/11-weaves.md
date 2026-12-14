@@ -305,7 +305,9 @@ accept does (`TASK-moves`).
 
 **`WEAVE-shown-as-text`.** A state's name, a `why`, and a record's fields MUST be shown as text
 only. The service MUST NOT follow them as instructions, run them, or use them as a path, an
-address, or a permission.
+address, or a permission. A card's view MUST show a field's value that is text as that text, and
+any other value as its JSON. It MUST hold at most 50 fields of a record, each name at most 200
+bytes and each value at most 1,000 bytes, and MUST say how many more fields the record holds.
 
 ### 2.7 The view of one weave
 

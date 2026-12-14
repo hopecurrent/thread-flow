@@ -80,6 +80,7 @@ import type { RosterView } from "../../generated/RosterView.ts";
 import type { Reporting } from "../../generated/Reporting.ts";
 import type { RunState } from "../../generated/RunState.ts";
 import type { StateName } from "../../generated/StateName.ts";
+import type { WeaveFieldView } from "../../generated/WeaveFieldView.ts";
 import type { WeaveRecordView } from "../../generated/WeaveRecordView.ts";
 import type { Who } from "../../generated/Who.ts";
 import type { Screen } from "../src/transport.ts";
@@ -545,12 +546,16 @@ const outsideView = shape<OutsideView>({
   log_tail: maybe(text),
   who: maybe(text),
 });
+const weaveFieldView = shape<WeaveFieldView>({ name: text, text });
 const weaveRecordView = shape<WeaveRecordView>({
   weave: text,
   record: text,
   state: maybe(text),
   why: maybe(text),
   trouble: maybe(text),
+  asks: maybe(bool),
+  fields: maybe(many(weaveFieldView)),
+  fields_more: number,
 });
 
 const cardView = shape<Kinded<"card", CardView>>({
@@ -722,6 +727,7 @@ export const cardDraftAsking = read("card-draft-asking", cardView);
 export const cardDraftPlain = read("card-draft-plain", cardView);
 export const cardDraftParts = read("card-draft-parts", cardView);
 export const cardWaiting = read("card-waiting", cardView);
+export const cardRecordReturned = read("card-record-returned", cardView);
 export const newModel = read("new-model", newView);
 export const newNoModel = read("new-no-model", newView);
 export const helpModel = read("help", helpView);
@@ -752,6 +758,7 @@ export const ALL: Readonly<Record<string, Screen>> = {
   "card-draft-plain": cardDraftPlain,
   "card-draft-parts": cardDraftParts,
   "card-waiting": cardWaiting,
+  "card-record-returned": cardRecordReturned,
   "new-model": newModel,
   "new-no-model": newNoModel,
   help: helpModel,

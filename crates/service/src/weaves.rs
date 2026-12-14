@@ -15,6 +15,7 @@ use thread_flow_domain::entry::{Change, Entry};
 use thread_flow_domain::graph::TaskId;
 use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running};
 use thread_flow_ports::{Weave, WeaveError};
+use thread_flow_protocol::{LIMITS, NAME_BYTES, WEAVE_FIELDS, WeaveFieldView, cut};
 
 /// The running weave a body names: its address and its token variable.
 #[must_use]
@@ -205,6 +206,66 @@ pub fn last_sent(entries: &[Entry], card: TaskId) -> Option<Sent> {
         } if *waits == card => named(on),
         _ => None,
     })
+}
+
+/// Who a card waits on while its record has come back for an answer: the
+/// owner, the person whose card it is (`WEAVE-rest-returned`).
+pub const OWNER: &str = "the owner";
+
+/// The wait a card enters when its record rests as returned: `Person`, on
+/// the owner (`WEAVE-rest-returned`).
+#[must_use]
+pub fn wait_on_owner() -> WaitOn {
+    WaitOn::Person {
+        who: OWNER.to_owned(),
+    }
+}
+
+/// The record a card asks the person about now, when it asks: the card
+/// waits on the owner, and the wait it was in before that one names the
+/// record. Both come from the entries and the ledger alone, so a restart
+/// still knows which record the person's answer goes to
+/// (`WEAVE-rest-returned`, `ASG-derived`).
+#[must_use]
+pub fn returned(entries: &[Entry], ledger: &AssignmentLedger, card: TaskId) -> Option<Sent> {
+    if ledger.wait(card)?.on() != &wait_on_owner() {
+        return None;
+    }
+    entries
+        .iter()
+        .rev()
+        .filter_map(|entry| match &entry.change {
+            Change::Wait {
+                card: waits, on, ..
+            } if *waits == card => Some(on),
+            _ => None,
+        })
+        .nth(1)
+        .and_then(named)
+}
+
+/// A record's fields as text, for a view: each field's name and its value
+/// in words, [`WEAVE_FIELDS`] at most, and how many more the record holds.
+/// A value that is text is that text, and any other value is its JSON; a
+/// name and a value are cut to the view's sizes. They are words to show and
+/// nothing else (`WEAVE-shown-as-text`).
+#[must_use]
+pub fn fields_as_text(fields: &Fields) -> (Vec<WeaveFieldView>, u64) {
+    let shown = fields
+        .iter()
+        .take(WEAVE_FIELDS)
+        .map(|(name, value)| WeaveFieldView {
+            name: cut(name, NAME_BYTES),
+            text: cut(
+                &value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_owned),
+                LIMITS.text_bytes,
+            ),
+        })
+        .collect();
+    let more = fields.len().saturating_sub(WEAVE_FIELDS);
+    (shown, u64::try_from(more).unwrap_or(u64::MAX))
 }
 
 /// A card that waits on a record in the weave `weave`, when one does:

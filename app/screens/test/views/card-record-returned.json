@@ -1,0 +1,89 @@
+{
+  "kind": "card",
+  "number": 23,
+  "what": "Grind the blade",
+  "state": "requested",
+  "doer": {
+    "kind": "person"
+  },
+  "requester": {
+    "kind": "person"
+  },
+  "added": "2026-12-14T12:00:00Z",
+  "lineage": [],
+  "waits_on": [],
+  "waited_by": [],
+  "owed": "wait",
+  "ready": "ready",
+  "actions": ["promise", "decline", "withdraw"],
+  "reporting": "result",
+  "run": "idle",
+  "proposals": [],
+  "scripts": [],
+  "log": [],
+  "log_more": 0,
+  "explaining": false,
+  "history": [
+    {
+      "at": "2026-12-14T12:00:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "added"
+      },
+      "doer_event": false
+    }
+  ],
+  "history_more": 0,
+  "brief": "",
+  "needs": [],
+  "wait": {
+    "on": "person",
+    "what": "the owner",
+    "since": "2026-12-14T12:03:00Z"
+  },
+  "weave": {
+    "weave": "anvil",
+    "record": "1",
+    "state": "fuller",
+    "why": "The edge is not true.",
+    "asks": true,
+    "fields": [
+      {
+        "name": "burr",
+        "text": "on the left side"
+      },
+      {
+        "name": "note",
+        "text": "<b>see</b> [the jig](file:///tmp/jig) at ./jig/setup.md"
+      },
+      {
+        "name": "passes",
+        "text": "3"
+      },
+      {
+        "name": "statement",
+        "text": "Grind the blade"
+      }
+    ],
+    "fields_more": 2
+  },
+  "attention": {
+    "rows": [
+      {
+        "kind": "wait",
+        "card": 23,
+        "rule": "ATTN-wait-ended",
+        "what": "Grind the blade",
+        "summary": "the owner",
+        "unblocks": 0,
+        "group": 23
+      }
+    ],
+    "working": 0,
+    "more": 0
+  },
+  "parts": [],
+  "waiting": true
+}
