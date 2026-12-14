@@ -233,7 +233,8 @@ MUST fail the send as `Unreadable`, since no wait's name can hold that id.
 **`WEAVE-wait`.** After a send, the card's assignment MUST enter a wait whose `WaitOn` is `Work`.
 The wait's name MUST hold the weave's id and the record id, and the service MUST find both from
 the name alone. The wait MUST have a next check. The service MUST add no card state and no
-assignment state for a weave.
+assignment state for a weave. An outside fact (`OUT-event`) MUST NOT be taken as about a card
+for the reason alone that the card waits on a weave's record, or on the person's answer to one.
 
 **`WEAVE-record-outside`.** Persistence MUST NOT hold a record's fields, a record's state, or a
 weave as written. A view that shows them MUST show what the running weave last answered.
@@ -309,7 +310,10 @@ state's name and its `why`. The service MUST NOT post the record to another weav
 to `finished`. The card's view MUST show the state's name and the record's fields as they are.
 
 **`WEAVE-rest-not-done`.** A record at rest MUST NOT move a card to `accepted`. Only the person's
-accept does (`TASK-moves`).
+accept does (`TASK-moves`). The accept of a card that waits on a weave's record, or on the
+person's answer to one, MUST be allowed or refused by `TASK-moves` alone: it MUST NOT read a gate
+and MUST NOT merge, since `GATE-fresh` and `MERGE-once` are for a card that waits on its folder's
+gate. The accept MUST leave the card's wait as it is.
 
 **`WEAVE-shown-as-text`.** A state's name, a `why`, and a record's fields MUST be shown as text
 only. The service MUST NOT follow them as instructions, run them, or use them as a path, an
