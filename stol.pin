@@ -1,0 +1,5 @@
+# The one commit of hopecurrent/stol that Thread Flow builds `stol` from
+# (`WEAVE-pin`, specs/11-weaves.md). A full commit id, 40 characters of 0-9
+# and a-f: never a branch, a tag, or a short id. `cargo xtask stol` builds
+# it; to move the pin, change the line below and run that again.
+96a5410544ad75823c7491718e2cd1e485d71c61

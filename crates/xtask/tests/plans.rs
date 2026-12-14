@@ -5,15 +5,15 @@
     reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
 )]
 //! Baselines of what the tooling would run: each command line's `--plan`,
-//! and its usage when it is refused, with the repo's root and the home
-//! folder named by words. A change in what a command runs is a diff a person
+//! and its usage when it is refused, with the repo's root, the home
+//! folder, and `stol`'s pin named by words. A change in what a command runs is a diff a person
 //! reviews (`cargo insta review`).
 
 use std::path::Path;
 use std::process::Command;
 
 /// The command lines whose plans are kept.
-const LINES: [&[&str]; 16] = [
+const LINES: [&[&str]; 20] = [
     &["build", "--plan"],
     &["build", "--plan", "shell"],
     &["test", "--plan"],
@@ -54,6 +54,10 @@ const LINES: [&[&str]; 16] = [
     &["keep-dump", "--plan", "59"],
     &["migrate", "--plan"],
     &["migrate", "--plan", "--data", "/d/one", "--data", "/d/two"],
+    &["stol", "--plan"],
+    &["stol", "--plan", "--name", "demo"],
+    &["stol", "--plan", "--data", "/d/one"],
+    &["stol", "main"],
     &["setup", "fly"],
     &["fly"],
 ];
@@ -66,6 +70,11 @@ fn each_plan_reads_as_kept() {
         .expect("the repo's root")
         .display()
         .to_string();
+    // The pin's own line of `stol.pin`: a moved pin changes no plan.
+    let pin = include_str!("../../../stol.pin")
+        .lines()
+        .last()
+        .expect("the pin's line");
     let mut said = String::new();
     for line in LINES {
         let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
@@ -78,7 +87,8 @@ fn each_plan_reads_as_kept() {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         )
-        .replace(&root, "<repo>");
+        .replace(&root, "<repo>")
+        .replace(pin, "<pin>");
         said.push_str(&format!(
             "$ cargo xtask {}\n{}[exit {}]\n\n",
             line.join(" "),

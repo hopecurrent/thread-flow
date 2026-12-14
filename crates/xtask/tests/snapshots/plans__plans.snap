@@ -125,10 +125,42 @@ $ cargo xtask migrate --plan --data /d/one --data /d/two
    thread-flow-hub --data /d/two --migrate
 [exit 0]
 
+$ cargo xtask stol --plan
+== stol at <pin>
+   gh repo clone hopecurrent/stol /home/p/thread-flow-data/stol/<pin>.build -- --no-checkout
+   git -C /home/p/thread-flow-data/stol/<pin>.build -c advice.detachedHead=false checkout --quiet <pin>
+   (in /home/p/thread-flow-data/stol/<pin>.build) cargo build --release --locked --bin stol
+   keep /home/p/thread-flow-data/stol/<pin>.build/target/release/stol as /home/p/thread-flow-data/stol/<pin>/stol
+/home/p/thread-flow-data/stol/<pin>/stol
+[exit 0]
+
+$ cargo xtask stol --plan --name demo
+== stol at <pin>
+   gh repo clone hopecurrent/stol /home/p/thread-flow-data-demo/stol/<pin>.build -- --no-checkout
+   git -C /home/p/thread-flow-data-demo/stol/<pin>.build -c advice.detachedHead=false checkout --quiet <pin>
+   (in /home/p/thread-flow-data-demo/stol/<pin>.build) cargo build --release --locked --bin stol
+   keep /home/p/thread-flow-data-demo/stol/<pin>.build/target/release/stol as /home/p/thread-flow-data-demo/stol/<pin>/stol
+/home/p/thread-flow-data-demo/stol/<pin>/stol
+[exit 0]
+
+$ cargo xtask stol --plan --data /d/one
+== stol at <pin>
+   gh repo clone hopecurrent/stol /d/one/stol/<pin>.build -- --no-checkout
+   git -C /d/one/stol/<pin>.build -c advice.detachedHead=false checkout --quiet <pin>
+   (in /d/one/stol/<pin>.build) cargo build --release --locked --bin stol
+   keep /d/one/stol/<pin>.build/target/release/stol as /d/one/stol/<pin>/stol
+/d/one/stol/<pin>/stol
+[exit 0]
+
+$ cargo xtask stol main
+xtask stol: no option 'main'
+usage: cargo xtask stol [--name N] [--data DIR] [--plan]
+[exit 2]
+
 $ cargo xtask setup fly
 usage: cargo xtask setup [--check] [shfmt|shellcheck|jscpd|app/node_modules]...
 [exit 2]
 
 $ cargo xtask fly
-usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|migrate|keep-dump|keep-tape|release ...
+usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|stol|migrate|keep-dump|keep-tape|release ...
 [exit 2]

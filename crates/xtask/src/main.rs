@@ -4,7 +4,7 @@
 //! command: `cargo xtask build`, `cargo xtask test`, `cargo xtask lint`,
 //! `cargo xtask check`. `cargo xtask setup` installs what the lint needs. The full run leaves one JUnit record per run, as the
 //! shell scripts used to. `cargo xtask live` runs one hub from this worktree, and `cargo xtask app`
-//! the app over one.
+//! the app over one. `cargo xtask stol` builds the `stol` binary at the pin.
 
 mod build;
 mod check;
@@ -12,15 +12,19 @@ mod keep;
 mod lint;
 mod live;
 mod migrate;
+/// The pin and the binary's path, as the server reads them: its own module.
+#[path = "../../server/src/stol.rs"]
+mod pin;
 mod record;
 mod release;
 mod run;
 mod setup;
+mod stol;
 
 use std::process::ExitCode;
 
 /// The usage printed when no command is named.
-const USAGE: &str = "usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|migrate|keep-dump|keep-tape|release ...";
+const USAGE: &str = "usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|stol|migrate|keep-dump|keep-tape|release ...";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -36,6 +40,7 @@ fn main() -> ExitCode {
         Some("keep-tape") => keep::keep_tape(&args[1..]),
         Some("release") => release::release(&args[1..]),
         Some("migrate") => migrate::migrate(&args[1..]),
+        Some("stol") => stol::stol(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
