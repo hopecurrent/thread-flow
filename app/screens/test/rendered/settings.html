@@ -188,4 +188,59 @@
 </li>
 </ul>
 </section>
+<section>
+<h2>Weaves</h2>
+<form id="weave-add" class="settings-form" novalidate="">
+<h3>Add a weave</h3>
+<p>
+<span class="field">
+<label for="weave-id">Id</label>
+<input id="weave-id" name="id" type="text">
+</span>
+<span class="field">
+<label for="weave-name">Name</label>
+<input id="weave-name" name="name" type="text">
+</span>
+<span class="field">
+<label for="weave-address">Address</label>
+<input id="weave-address" name="address" type="text">
+</span>
+<span class="field">
+<label for="weave-token">Name of the environment variable that holds the token, never the token itself</label>
+<input id="weave-token" name="token_env" type="text">
+</span>
+</p>
+<p class="buttons">
+<button type="submit" id="weave-add-send">Add a weave</button>
+</p>
+</form>
+<ul>
+<li id="weave-angles">
+<strong>Angles</strong>
+<span class="quiet">angles</span>
+<p class="quiet">
+<span>http://127.0.0.1:7712</span>
+<span>Asks no token</span>
+</p>
+<p class="why">Last test: Unreachable: no answer at the address</p>
+<p class="buttons">
+<button type="button" id="weave-test-angles">Test the weave Angles</button>
+<button type="button" id="weave-remove-angles">Remove the weave Angles</button>
+</p>
+</li>
+<li id="weave-loop">
+<strong>Design loop</strong>
+<span class="quiet">loop</span>
+<p class="quiet">
+<span>http://127.0.0.1:7711</span>
+<span>Token variable: LOOP_TOKEN</span>
+</p>
+<p class="quiet">Last test: design-loop is running: build b1, weavecode 0.1</p>
+<p class="buttons">
+<button type="button" id="weave-test-loop">Test the weave Design loop</button>
+<button type="button" id="weave-remove-loop">Remove the weave Design loop</button>
+</p>
+</li>
+</ul>
+</section>
 </div>

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // The Settings screen: providers, character templates, the person's
-// characters, and the roles they fill. Every change is one settings intent;
-// the core answers with the whole screen again.
+// characters, the roles they fill, the mailboxes, and the weaves
+// (`WEAVE-settings`). Every change is one settings intent; the core answers
+// with the whole screen again.
 import type { CharacterRow } from "../../../generated/CharacterRow.ts";
 import type { MailboxKind } from "../../../generated/MailboxKind.ts";
 import type { MailboxRow } from "../../../generated/MailboxRow.ts";
 import type { ProviderRow } from "../../../generated/ProviderRow.ts";
 import type { RoleName } from "../../../generated/RoleName.ts";
 import type { SettingsView } from "../../../generated/SettingsView.ts";
+import type { WeaveRow } from "../../../generated/WeaveRow.ts";
 import { named, type Fields } from "../form.ts";
 import { h, type Handler, type VNode } from "../h.ts";
 import { fill, S } from "../strings.ts";
@@ -300,6 +302,82 @@ function mailboxRow(mailbox: MailboxRow, send: Send): VNode {
   );
 }
 
+// The form names the variable that holds a weave's token and never takes the
+// token itself (`WEAVE-token`); a weave that asks no token leaves it empty.
+function weaveForm(send: Send): VNode {
+  const submit: Handler = (event) => {
+    event.preventDefault();
+    const form = event.currentTarget as Fields;
+    const id = line(form, "id");
+    const name = line(form, "name");
+    const address = line(form, "address");
+    if (!id || !name || !address) return;
+    const tokenEnv = optional(line(form, "token_env"));
+    send({
+      kind: "settings",
+      op: {
+        kind: "add-weave",
+        weave: { id, name, address, ...(tokenEnv === undefined ? {} : { tokenEnv }) },
+      },
+    });
+  };
+  return h(
+    "form",
+    { id: "weave-add", class: "settings-form", novalidate: true, on: { submit } },
+    h("h3", {}, S.settings.addWeave),
+    h(
+      "p",
+      {},
+      field("weave-id", "id", S.settings.id),
+      field("weave-name", "name", S.settings.label),
+      field("weave-address", "address", S.settings.address),
+      field("weave-token", "token_env", S.settings.weaveTokenEnv),
+    ),
+    h(
+      "p",
+      { class: "buttons" },
+      h("button", { type: "submit", id: "weave-add-send" }, S.settings.addWeave),
+    ),
+  );
+}
+
+function weaveRow(weave: WeaveRow, send: Send): VNode {
+  const test: Handler = () => send({ kind: "settings", op: { kind: "test-weave", id: weave.id } });
+  const remove: Handler = () =>
+    send({ kind: "settings", op: { kind: "remove-weave", id: weave.id } });
+  const token =
+    weave.tokenEnv === undefined
+      ? S.settings.weaveNoToken
+      : fill(S.settings.weaveToken, { name: weave.tokenEnv });
+  return h(
+    "li",
+    { id: `weave-${weave.id}` },
+    h("strong", {}, weave.name),
+    h("span", { class: "quiet" }, weave.id),
+    h("p", { class: "quiet" }, h("span", {}, weave.address), h("span", {}, token)),
+    weave.lastTest &&
+      h(
+        "p",
+        { class: weave.lastTest.ok ? "quiet" : "why" },
+        fill(S.settings.tested, { text: weave.lastTest.text }),
+      ),
+    h(
+      "p",
+      { class: "buttons" },
+      h(
+        "button",
+        { type: "button", id: `weave-test-${weave.id}`, on: { click: test } },
+        fill(S.settings.testWeave, { name: weave.name }),
+      ),
+      h(
+        "button",
+        { type: "button", id: `weave-remove-${weave.id}`, on: { click: remove } },
+        fill(S.settings.removeWeave, { name: weave.name }),
+      ),
+    ),
+  );
+}
+
 function roleButton(character: CharacterRow, role: RoleName, send: Send): VNode {
   const assign: Handler = () =>
     send({
@@ -410,6 +488,19 @@ export function settings(view: SettingsView, send: Send): VNode {
             "ul",
             {},
             view.mailboxes.map((one) => mailboxRow(one, send)),
+          ),
+    ),
+    h(
+      "section",
+      {},
+      h("h2", {}, S.settings.weaves),
+      weaveForm(send),
+      view.weaves.length === 0
+        ? h("p", { class: "quiet" }, S.settings.noWeave)
+        : h(
+            "ul",
+            {},
+            view.weaves.map((one) => weaveRow(one, send)),
           ),
     ),
   );
