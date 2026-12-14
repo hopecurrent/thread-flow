@@ -24,7 +24,9 @@ pub mod folders {
     pub use crate::folder::*;
 }
 pub mod scenario;
+pub mod weave;
 
 pub use folder::{FakeFolder, FakeFolders, FakeForge, FakePlaces, Trouble};
 pub use knowledge::{FakeBases, FakeIndex, FakeKnowledge};
 pub use notify::FakeNotify;
+pub use weave::FakeWeave;

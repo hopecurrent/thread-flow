@@ -27,3 +27,6 @@ thread-flow-persistence.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 globset.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true

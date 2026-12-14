@@ -4614,6 +4614,7 @@ name = "thread-flow-testkit"
 version = "0.0.3"
 dependencies = [
  "globset",
+ "rstest",
  "serde",
  "serde_json",
  "thread-flow-domain",
