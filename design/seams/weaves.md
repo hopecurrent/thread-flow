@@ -145,6 +145,10 @@ state (`WEAVE-view-trouble`). A record's fields never enter the view. The port r
 of a state over 1,000 records or 2 MiB, so such a state shows none and says it has more
 (`WEAVE-view-bounds`).
 
+The screen is `app/screens/src/screens/weave.ts`, at the fragment `#weave/<id>`, reached from the
+weave's row in Settings. It shows every word of the weave as a text child, never as a link, an
+attribute, or markup (`WEAVE-shown-as-text`).
+
 ## The token
 
 The body names the variable; the token is read from the environment at each call and is in no

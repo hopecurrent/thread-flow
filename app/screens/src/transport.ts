@@ -12,7 +12,19 @@ import { shows, toFragment, toRef } from "./route.ts";
 /** A view that is a screen. */
 export type Screen = Extract<
   View,
-  { kind: "list" | "card" | "new" | "help" | "settings" | "roster" | "inbox" | "thread" | "status" }
+  {
+    kind:
+      | "list"
+      | "card"
+      | "new"
+      | "help"
+      | "settings"
+      | "roster"
+      | "inbox"
+      | "thread"
+      | "weave"
+      | "status";
+  }
 >;
 
 /** What a stream of views tells the protocol. */
@@ -83,12 +95,9 @@ export function start(world: World): Protocol {
       case "roster":
       case "inbox":
       case "thread":
+      case "weave":
       case "status":
         if (shows(here(), view)) world.draw(view);
-        break;
-      case "weave":
-        // The view of one weave has no screen yet (`specs/11-weaves.md`,
-        // `WEAVE-view`), so it changes none.
         break;
       case "advice":
         // The advice is drawn on the board, and the rail reads the board's

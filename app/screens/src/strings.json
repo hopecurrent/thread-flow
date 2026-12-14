@@ -516,7 +516,25 @@
     "folderGateIs": "Gate: {command}",
     "folderPlaces": "Cards' places: {path}",
     "folderNoPlaces": "Hosts no card's place",
-    "removeFolder": "Remove the folder {name}"
+    "removeFolder": "Remove the folder {name}",
+    "openWeave": "Open the weave {name}"
+  },
+  "weave": {
+    "settings": "Back to Settings",
+    "noWhy": "This weave does not say what it is for.",
+    "trouble": "This weave cannot be shown now. {reason}",
+    "states": "States",
+    "start": "A record starts here.",
+    "rest": {
+      "finished": "A record that rests here is finished.",
+      "failed": "A record that rests here has failed.",
+      "returned": "A record that rests here has come back for an answer.",
+      "forwarded": "A record that rests here goes on to somewhere else."
+    },
+    "noRest": "The weave does not say how a record rests here.",
+    "noRecord": "No record is here.",
+    "since": "here since",
+    "more": "More records are here than this screen shows."
   },
   "inbox": {
     "heading": "Inbox",

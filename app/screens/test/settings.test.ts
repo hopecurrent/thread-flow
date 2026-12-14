@@ -240,6 +240,7 @@ test("WEAVE-settings: a weave's row shows its name, id, address, token variable,
     "http://127.0.0.1:7711",
     "Token variable: LOOP_TOKEN",
     "Last test: design-loop is running: build b1, weavecode 0.1",
+    "Open the weave Design loop",
     "Test the weave Design loop",
     "Remove the weave Design loop",
   ]);

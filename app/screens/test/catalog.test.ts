@@ -53,6 +53,9 @@ test("every text on every recorded view is the catalog's or the view's own", () 
       data.push(view.participants.join(", "));
       data.push(...view.messages.map((message) => message.to.join(", ")));
     }
+    if (view.kind === "weave") {
+      data.push(...view.states.flatMap((state) => state.records.map((one) => when(one.since))));
+    }
     const root = draw(view);
     assert.ok(texts(root).length > 0, name);
     assertOneCatalog(root, data, name);
