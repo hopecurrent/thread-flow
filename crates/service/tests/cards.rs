@@ -512,6 +512,7 @@ fn card_shows_a_new_card_of_the_persons_own() {
             wait: None,
             last_event: None,
             event: None,
+            weave: None,
             evidence: None,
             draft: None,
             cost: None,

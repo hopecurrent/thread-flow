@@ -205,14 +205,24 @@ record's state alone.
 
 ### 2.4 A card sends
 
+**`WEAVE-send-intent`.** The service MUST take a `SendToWeave` intent that names one card and one
+weave's id, and MUST send that card to that weave: the card is given to the weave as it is given
+to a character. The service MUST refuse the intent, and post nothing, for a card that does not
+exist, a weave the registry does not hold, a card whose assignment waits, and a card whose
+character is at work.
+
 **`WEAVE-send`.** Sending a card to a weave MUST make exactly one post, to the weave's start or
 to a state the send names. The record MUST hold the card's words. The service MUST keep the
 record id the post answers, with the weave's id, and MUST keep nothing else of the record in
 persistence.
 
+**`WEAVE-send-words`.** The record of a send MUST hold exactly one field, `statement`, and its
+value MUST be the card's work in the person's words.
+
 **`WEAVE-send-key`.** The idempotency key of a send MUST be a function of the card and of which
-of the card's sends it is, and of nothing else. A send tried again MUST carry the same key, and a
-new send of the same card MUST carry a different key.
+of the card's sends it is, and of nothing else. Which send it is MUST be the number of waits the
+card has entered before it. A send tried again MUST carry the same key, and a new send of the
+same card MUST carry a different key.
 
 **`WEAVE-send-failed`.** A send whose post fails MUST enter no wait and MUST keep no record id.
 It MUST become a fault among the card's faults that names the reason of `WEAVE-error`.

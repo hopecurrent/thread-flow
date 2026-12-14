@@ -18,6 +18,7 @@ import type { RunState } from "./RunState.ts";
 import type { ScriptView } from "./ScriptView.ts";
 import type { StateName } from "./StateName.ts";
 import type { WaitView } from "./WaitView.ts";
+import type { WeaveRecordView } from "./WeaveRecordView.ts";
 import type { Who } from "./Who.ts";
 
 /**
@@ -158,6 +159,12 @@ last_event?: OutsideView,
  * The same fact under the shorter name a reader may use.
  */
 event?: OutsideView, 
+/**
+ * The record the card was sent to a weave as, when it was
+ * (`WEAVE-send`). A view written before a card could be sent reads with
+ * none.
+ */
+weave?: WeaveRecordView, 
 /**
  * The pointer the card carries for what its author said about it, when
  * it carries one (`TASK-evidence`).

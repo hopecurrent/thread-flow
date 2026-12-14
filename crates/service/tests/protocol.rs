@@ -94,6 +94,7 @@ fn card_view() -> CardView {
         wait: None,
         last_event: None,
         event: None,
+        weave: None,
         evidence: Some(String::from("folder/a.rs@abc:1-2")),
         draft: None,
         cost: None,

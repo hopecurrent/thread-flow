@@ -138,4 +138,12 @@ request: string, } | { "kind": "settings",
 /**
  * What to change or test.
  */
-op: SettingsOp, };
+op: SettingsOp, } | { "kind": "send-to-weave", 
+/**
+ * The card.
+ */
+card: number, 
+/**
+ * The weave's id, from the Settings view.
+ */
+weave: string, };
