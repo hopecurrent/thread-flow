@@ -362,6 +362,7 @@ fn record_view(
     sent: crate::weaves::Sent,
     shown: RecordShown,
     asks: bool,
+    waits: bool,
 ) -> thread_flow_protocol::WeaveRecordView {
     let rest = shown
         .rested
@@ -385,6 +386,7 @@ fn record_view(
         answer: shown.answer,
         fields,
         fields_more,
+        waits,
     }
 }
 
@@ -2472,6 +2474,22 @@ impl Core {
         Ok(())
     }
 
+    /// The weaves a card can be sent to: every weave the person has added,
+    /// in the registry's order, by id and name (`WEAVE-send-intent`).
+    fn weave_choices(&self) -> Vec<thread_flow_protocol::WeaveChoice> {
+        self.settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .weaves()
+            .iter()
+            .map(|weave| thread_flow_protocol::WeaveChoice {
+                id: weave.id.clone(),
+                name: weave.name.clone(),
+            })
+            .collect()
+    }
+
     /// Sends a card's words down to a weave: one post to the weave's start,
     /// under the key of this send, and then the card's assignment waits,
     /// its wait naming the weave and the record (`WEAVE-send`,
@@ -2749,8 +2767,12 @@ impl Core {
                     .unwrap_or_default();
                 let asks =
                     crate::weaves::returned(&board.entries, &board.assignments, id).is_some();
-                card.weave = crate::weaves::last_sent(&board.entries, id)
-                    .map(|sent| record_view(sent, shown, asks));
+                let waited = crate::weaves::waited(&board.assignments, id);
+                card.weave = crate::weaves::last_sent(&board.entries, id).map(|sent| {
+                    let waits = waited.as_ref() == Some(&sent);
+                    record_view(sent, shown, asks, waits)
+                });
+                card.weaves = self.weave_choices();
                 View::Card(Box::new(card))
             }
             ViewRef::New => {

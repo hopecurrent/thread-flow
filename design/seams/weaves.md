@@ -132,6 +132,12 @@ state (`WEAVE-wait`, `ASG-wait`).
 | resting, no `rests` | the wait ends `finished`; shows the name and the fields as they are | `WEAVE-rest-none` |
 | no longer held | the wait ends `failed`, with a fault | `WEAVE-ask-gone` |
 
+A person sends a card from the card's own screen: the card's view holds the id and name of each
+weave the person has added, and the screen offers the send for a card that is past its draft,
+does not wait, and has no character at work (`WEAVE-send-intent`). While the card waits on its
+record, the view says so, and the screen says that the card waits on the weave, with the state
+the record was last read in (`WEAVE-ask-moving`).
+
 A running weave tries the ways out of a record's state again after a patch, so a returned record
 moves on when the person's answer opens one. A record at rest never accepts a card; only the
 person does (`WEAVE-rest-not-done`).

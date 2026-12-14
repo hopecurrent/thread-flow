@@ -80,6 +80,7 @@ import type { RosterView } from "../../generated/RosterView.ts";
 import type { Reporting } from "../../generated/Reporting.ts";
 import type { RunState } from "../../generated/RunState.ts";
 import type { StateName } from "../../generated/StateName.ts";
+import type { WeaveChoice } from "../../generated/WeaveChoice.ts";
 import type { WeaveFieldView } from "../../generated/WeaveFieldView.ts";
 import type { WeaveRecordView } from "../../generated/WeaveRecordView.ts";
 import type { Who } from "../../generated/Who.ts";
@@ -560,7 +561,9 @@ const weaveRecordView = shape<WeaveRecordView>({
   answer: maybe(text),
   fields: maybe(many(weaveFieldView)),
   fields_more: number,
+  waits: maybe(bool),
 });
+const weaveChoice = shape<WeaveChoice>({ id: text, name: text });
 
 const cardView = shape<Kinded<"card", CardView>>({
   kind: oneOf({ card: true }),
@@ -597,6 +600,7 @@ const cardView = shape<Kinded<"card", CardView>>({
   last_event: maybe(outsideView),
   event: maybe(outsideView),
   weave: maybe(weaveRecordView),
+  weaves: maybe(many(weaveChoice)),
   evidence: maybe(text),
   draft: maybe(draftView),
   cost: maybe(costView),
@@ -737,6 +741,7 @@ export const cardRecordFinished = read("card-record-finished", cardView);
 export const cardRecordFailed = read("card-record-failed", cardView);
 export const cardRecordForwarded = read("card-record-forwarded", cardView);
 export const cardRecordNoRest = read("card-record-no-rest", cardView);
+export const cardRecordWaiting = read("card-record-waiting", cardView);
 export const newModel = read("new-model", newView);
 export const newNoModel = read("new-no-model", newView);
 export const helpModel = read("help", helpView);
@@ -773,6 +778,7 @@ export const ALL: Readonly<Record<string, Screen>> = {
   "card-record-failed": cardRecordFailed,
   "card-record-forwarded": cardRecordForwarded,
   "card-record-no-rest": cardRecordNoRest,
+  "card-record-waiting": cardRecordWaiting,
   "new-model": newModel,
   "new-no-model": newNoModel,
   help: helpModel,

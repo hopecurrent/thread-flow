@@ -22,7 +22,7 @@ use thread_flow_domain::graph::TaskId;
 use thread_flow_ports::Store;
 use thread_flow_ports::weave::{Post, Reason, Running};
 use thread_flow_protocol::{
-    DoerChoice, ErrorKind, Failed, Intent, Part, View, WeaveRecordView, parse_intent,
+    DoerChoice, ErrorKind, Failed, Intent, Part, View, WeaveChoice, WeaveRecordView, parse_intent,
 };
 use thread_flow_service::assignments;
 use thread_flow_service::core::Event;
@@ -186,9 +186,63 @@ fn weave_send_keeps_the_weaves_id_and_the_record_id() {
         Some(WeaveRecordView {
             weave: String::from("mill"),
             record: fake.held().remove(0).id,
+            waits: true,
             ..WeaveRecordView::default()
         })
     );
+}
+
+/// `WEAVE-send-intent`: the card's view holds every weave the person has
+/// added, by id and name, so the card's screen can offer the send.
+#[test]
+fn weave_send_intent_the_cards_view_holds_each_weave_the_person_added() {
+    let (mut kit, _fake, card) = desk();
+    kit.intent(common::add_weave("kiln", "http://127.0.0.1:7723", None));
+
+    let weaves = kit.card(card).weaves;
+
+    assert_eq!(
+        weaves,
+        [
+            WeaveChoice {
+                id: String::from("kiln"),
+                name: String::from("KILN"),
+            },
+            WeaveChoice {
+                id: String::from("mill"),
+                name: String::from("MILL"),
+            },
+        ]
+    );
+}
+
+/// `WEAVE-send-intent`: with no weave added, the card's view holds none, and
+/// its JSON says nothing of weaves.
+#[test]
+fn weave_send_intent_a_card_with_no_weave_added_names_none() {
+    let mut kit = kit();
+    let card = kit.new_card(WORDS, DoerChoice::Person, &[]);
+
+    let view = kit.card(card);
+
+    let json = serde_json::to_value(&view).expect("the view as JSON");
+    assert_eq!((view.weaves, json.get("weaves")), (Vec::new(), None));
+}
+
+/// `WEAVE-wait`: a card whose wait is on something else does not say it
+/// waits on the record it was sent as before.
+#[test]
+fn weave_wait_a_card_that_waits_on_something_else_does_not_wait_on_its_record() {
+    let (mut kit, _fake, card) = sent();
+    wake(&kit, card);
+    enter_a_wait(&kit, card);
+
+    let record = kit
+        .card(card)
+        .weave
+        .expect("the record the card was sent as");
+
+    assert!(!record.waits);
 }
 
 /// `WEAVE-record-outside`: a send writes assignment entries and nothing of

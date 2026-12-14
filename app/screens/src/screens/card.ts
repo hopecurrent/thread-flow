@@ -711,6 +711,78 @@ function record(view: CardView, send: Send, request: string): Child {
   );
 }
 
+/** The name a person reads for a weave, from the weaves the view holds; the
+ *  id itself for a weave the person has since removed. */
+const weaveName = (view: CardView, id: string): string =>
+  view.weaves?.find((one) => one.id === id)?.name ?? id;
+
+/** What a card that waits says. A card that waits on its record in a weave
+ *  waits on the weave: it names the weave, the state the record was last
+ *  read in with the weave's `why` for it, and why the last read failed, each
+ *  when known and each as text (`WEAVE-ask-moving`, `WEAVE-ask-trouble`,
+ *  `WEAVE-shown-as-text`). A card that asks the person about its record says
+ *  so in the record's own block. Any other wait is on a reply from outside. */
+function waits(view: CardView): Child {
+  if (!view.waiting || view.weave?.asks === true) return null;
+  const record = view.weave;
+  if (record?.waits !== true) return h("p", { class: "quiet" }, S.card.waiting);
+  return h(
+    "section",
+    { class: "record-waits" },
+    h(
+      "p",
+      { class: "quiet" },
+      fill(S.card.record.waiting, { weave: weaveName(view, record.weave) }),
+    ),
+    record.state !== undefined &&
+      h("p", { class: "quiet" }, fill(S.card.record.waitingState, { state: record.state })),
+    record.why !== undefined && h("p", { class: "reason" }, record.why),
+    record.trouble !== undefined &&
+      h("p", { class: "trouble" }, fill(S.card.record.readFailed, { reason: record.trouble })),
+  );
+}
+
+/** The control that sends the card to one of the weaves the person has
+ *  added (`WEAVE-send-intent`). It shows only when there is a weave and the
+ *  view knows no reason the send would be refused: the card does not wait,
+ *  and no character is at work on it. */
+function sendToWeave(view: CardView, send: Send): Child {
+  const weaves = view.weaves ?? [];
+  const busy = view.waiting || view.run === "working" || view.run === "asks";
+  if (weaves.length === 0 || busy) return null;
+  const pick = `send-weave-pick-${view.number}`;
+  const submit: Handler = (event) => {
+    event.preventDefault();
+    const [weave] = named(event.currentTarget as Fields, "weave");
+    if (!weave || isBlank(weave)) return;
+    send({ kind: "send-to-weave", card: view.number, weave: weave.value });
+  };
+  return h(
+    "section",
+    { class: "send-to-weave" },
+    h("h2", {}, S.card.sendToWeave.heading),
+    h(
+      "form",
+      { id: `send-weave-${view.number}`, novalidate: true, on: { submit } },
+      h("label", { for: pick }, S.card.sendToWeave.weave),
+      h(
+        "select",
+        { id: pick, name: "weave" },
+        weaves.map((one) => h("option", { value: one.id }, one.name)),
+      ),
+      h(
+        "p",
+        { class: "buttons" },
+        h(
+          "button",
+          { type: "submit", id: `send-weave-send-${view.number}` },
+          S.card.sendToWeave.send,
+        ),
+      ),
+    ),
+  );
+}
+
 /** The parts a card broke into, with how many are accepted: the rollup the
  *  person returns to after answering a fan-out. */
 function rollup(parts: readonly CardLink[]): VNode {
@@ -753,7 +825,7 @@ export function card(view: CardView, send: Send, request: string): VNode {
     view.owed && h("p", {}, h("strong", { class: "owed" }, S.owed[view.owed])),
     asked(view, send, request),
     record(view, send, request),
-    view.waiting && view.weave?.asks !== true && h("p", { class: "quiet" }, S.card.waiting),
+    waits(view),
     failed(view, send),
     brief(view),
     needs(view),
@@ -764,6 +836,7 @@ export function card(view: CardView, send: Send, request: string): VNode {
     words(S.card.offer, view.offer),
     moves(view, send),
     report(view, send),
+    sendToWeave(view, send),
     proposals(view, send),
     links(
       S.card.waitsOn,

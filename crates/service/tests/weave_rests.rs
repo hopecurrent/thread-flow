@@ -524,6 +524,7 @@ fn weave_answer_the_card_no_longer_asks() {
             record: the_record(&fake),
             state: Some(String::from("fuller")),
             why: Some(String::from(WHY)),
+            waits: true,
             ..WeaveRecordView::default()
         })
     );
