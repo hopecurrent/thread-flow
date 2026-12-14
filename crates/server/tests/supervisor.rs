@@ -809,3 +809,37 @@ fn weave_start_real_wait_waits() {
     Sleep.pause(Duration::from_millis(5));
     assert!(began.elapsed() >= Duration::from_millis(5));
 }
+
+/// A wait of five milliseconds of real time, whatever is asked for.
+struct Brief;
+
+impl Pause for Brief {
+    fn pause(&self, _by: Duration) {
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// `WEAVE-start`: what a process that ended said is read to the pipe's end
+/// and told then, well inside the one second a fault waits for words that
+/// have not ended. On the real clock, with a short wait between looks.
+#[test]
+fn weave_start_fault_tells_what_an_ended_process_said_inside_the_second_it_may_wait() {
+    let scratch = Scratch::new("supervisor-ends-at-once");
+    let start = start_of(&scratch, "a", None);
+    let mut supervisor = Supervisor::new(
+        stand_in(&scratch, ENDS),
+        Box::new(Real),
+        Box::new(Brief),
+        no_env(),
+    );
+    let began = Instant::now();
+
+    let answer = supervisor.start(&unreachable(), &start);
+
+    let took = began.elapsed();
+    assert_eq!(
+        (answer.is_err(), took < Duration::from_secs(1)),
+        (true, true),
+        "the fault came after {took:?}"
+    );
+}
