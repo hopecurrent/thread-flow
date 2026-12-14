@@ -74,5 +74,27 @@
       "enabled": true
     }
   ],
-  "weaves": []
+  "weaves": [
+    {
+      "id": "angles",
+      "name": "Angles",
+      "address": "http://127.0.0.1:7712",
+      "lastTest": {
+        "ok": false,
+        "text": "Unreachable: no answer at the address",
+        "at": "2026-11-21T12:00:00Z"
+      }
+    },
+    {
+      "id": "loop",
+      "name": "Design loop",
+      "address": "http://127.0.0.1:7711",
+      "tokenEnv": "LOOP_TOKEN",
+      "lastTest": {
+        "ok": true,
+        "text": "design-loop is running: build b1, weavecode 0.1",
+        "at": "2026-11-21T12:00:00Z"
+      }
+    }
+  ]
 }

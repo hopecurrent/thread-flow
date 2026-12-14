@@ -495,7 +495,15 @@
       "imap": "IMAP"
     },
     "testMailbox": "Test {name}",
-    "removeMailbox": "Remove {name}"
+    "removeMailbox": "Remove {name}",
+    "weaves": "Weaves",
+    "addWeave": "Add a weave",
+    "noWeave": "No weave yet. Add one above.",
+    "weaveTokenEnv": "Name of the environment variable that holds the token, never the token itself",
+    "weaveToken": "Token variable: {name}",
+    "weaveNoToken": "Asks no token",
+    "testWeave": "Test the weave {name}",
+    "removeWeave": "Remove the weave {name}"
   },
   "inbox": {
     "heading": "Inbox",

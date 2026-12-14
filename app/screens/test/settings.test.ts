@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // The Settings screen: adding a provider, cloning a character, testing a
-// provider, and assigning a role, each one intent.
+// provider, assigning a role, and adding, testing, and removing a mailbox or
+// a weave (`WEAVE-settings`), each one intent.
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { byTag, click, field, fieldsOf, happening, recorder } from "./tree.ts";
+import { byTag, click, field, fieldsOf, happening, recorder, textOf, texts } from "./tree.ts";
 import { draw } from "./tree.ts";
 import { settingsViewFixture } from "./views.ts";
 
@@ -136,4 +137,131 @@ test("a mailbox's remove button sends the removal", () => {
   assert.ok(remove);
   click(remove);
   assert.deepEqual(sent, [{ kind: "settings", op: { kind: "remove-mailbox", id: "work" } }]);
+});
+
+const weaveItem = (id: string) => {
+  const found = byTag(draw(settingsViewFixture), "li").find((one) => one.attrs.id === id);
+  assert.ok(found, id);
+  return found;
+};
+
+const sentByTheWeaveForm = (fill: (fields: ReturnType<typeof form>) => void) => {
+  const { sent, send } = recorder();
+  const fields = form("weave-add", send);
+  fill(fields);
+  const add = byTag(draw(settingsViewFixture, send), "form").find(
+    (one) => one.attrs.id === "weave-add",
+  );
+  add?.on.submit?.(happening(fields));
+  return sent;
+};
+
+test("WEAVE-settings: the weave form sends one add-weave intent with the token variable's name", () => {
+  const sent = sentByTheWeaveForm((fields) => {
+    field(fields, "weave-id").value = "loop";
+    field(fields, "weave-name").value = "Design loop";
+    field(fields, "weave-address").value = "http://127.0.0.1:7711";
+    field(fields, "weave-token").value = "LOOP_TOKEN";
+  });
+  assert.deepEqual(sent, [
+    {
+      kind: "settings",
+      op: {
+        kind: "add-weave",
+        weave: {
+          id: "loop",
+          name: "Design loop",
+          address: "http://127.0.0.1:7711",
+          tokenEnv: "LOOP_TOKEN",
+        },
+      },
+    },
+  ]);
+});
+
+test("WEAVE-settings: the weave form with no token variable sends a weave that names none", () => {
+  const sent = sentByTheWeaveForm((fields) => {
+    field(fields, "weave-id").value = "open";
+    field(fields, "weave-name").value = "Open";
+    field(fields, "weave-address").value = "http://127.0.0.1:7713";
+  });
+  assert.deepEqual(sent, [
+    {
+      kind: "settings",
+      op: {
+        kind: "add-weave",
+        weave: { id: "open", name: "Open", address: "http://127.0.0.1:7713" },
+      },
+    },
+  ]);
+});
+
+test("WEAVE-settings: the weave form with no address sends nothing", () => {
+  const sent = sentByTheWeaveForm((fields) => {
+    field(fields, "weave-id").value = "loop";
+    field(fields, "weave-name").value = "Design loop";
+  });
+  assert.deepEqual(sent, []);
+});
+
+test("WEAVE-token: the token field's label says it takes a variable's name and never the token", () => {
+  const root = draw(settingsViewFixture);
+  const label = byTag(root, "label").find((one) => one.attrs.for === "weave-token");
+  assert.ok(label);
+  assert.equal(
+    textOf(label),
+    "Name of the environment variable that holds the token, never the token itself",
+  );
+});
+
+test("WEAVE-settings: a weave's test button sends the test", () => {
+  const { sent, send } = recorder();
+  const root = draw(settingsViewFixture, send);
+  const testButton = byTag(root, "button").find((one) => one.attrs.id === "weave-test-loop");
+  assert.ok(testButton);
+  click(testButton);
+  assert.deepEqual(sent, [{ kind: "settings", op: { kind: "test-weave", id: "loop" } }]);
+});
+
+test("WEAVE-settings: a weave's remove button sends the removal", () => {
+  const { sent, send } = recorder();
+  const root = draw(settingsViewFixture, send);
+  const remove = byTag(root, "button").find((one) => one.attrs.id === "weave-remove-loop");
+  assert.ok(remove);
+  click(remove);
+  assert.deepEqual(sent, [{ kind: "settings", op: { kind: "remove-weave", id: "loop" } }]);
+});
+
+test("WEAVE-settings: a weave's row shows its name, id, address, token variable, and last test", () => {
+  assert.deepEqual(texts(weaveItem("weave-loop")), [
+    "Design loop",
+    "loop",
+    "http://127.0.0.1:7711",
+    "Token variable: LOOP_TOKEN",
+    "Last test: design-loop is running: build b1, weavecode 0.1",
+    "Test the weave Design loop",
+    "Remove the weave Design loop",
+  ]);
+});
+
+test("WEAVE-settings: a weave that names no token variable says so, and a failed test stands out", () => {
+  const item = weaveItem("weave-angles");
+  const failedTest = byTag(item, "p").find((one) => one.attrs.class === "why");
+  assert.ok(failedTest);
+  assert.equal(textOf(failedTest), "Last test: Unreachable: no answer at the address");
+  assert.ok(texts(item).includes("Asks no token"));
+});
+
+test("WEAVE-settings: a settings view with no weave says there is none yet", () => {
+  const root = draw({ ...settingsViewFixture, weaves: [] });
+  assert.ok(texts(root).includes("No weave yet. Add one above."));
+});
+
+test("WEAVE-settings: a weave that was not tested shows no last test", () => {
+  const untested = { id: "new", name: "New", address: "http://127.0.0.1:7714" };
+  const root = draw({ ...settingsViewFixture, weaves: [untested] });
+  assert.deepEqual(
+    texts(root).filter((text) => text.startsWith("Last test:")),
+    [],
+  );
 });
