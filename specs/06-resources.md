@@ -204,6 +204,7 @@ be the whole snapshot, as every view is.
 - clone, edit, or remove a character
 - add, edit, remove, or test a mailbox account
 - add, test, or remove a weave
+- add or remove a folder
 - assign a character to a role
 
 **`SET-refused`.** A settings operation that does not fit this spec MUST fail with a `Failed` view,
@@ -283,7 +284,8 @@ second folder. A change that spans folders MUST be several cards joined by `part
 accept lands a merge. Committing and pushing happen in the place, not in the folder. A merge MUST
 land only on an accept.
 
-**`FOLD-remove`.** The service MUST refuse to remove a folder while a card names it.
+**`FOLD-remove`.** The service MUST refuse to remove a folder while a card names it. A card names a
+folder while it has a place in it.
 
 **`FOLD-gone`.** A folder location that stops existing MUST make every folder call fail with a
 named reason, and MUST NOT make the server panic.

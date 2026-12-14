@@ -469,6 +469,29 @@ pub struct WeaveInput {
     pub token_env: Option<String>,
 }
 
+/// One folder as the person adds it (`specs/06-resources.md`, `FOLD-body`).
+/// The rest of the body takes its defaults: no remote, the person's accept
+/// as the merge policy, and a day's patience.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderInput {
+    /// Its stable id.
+    pub id: String,
+    /// The name a person reads.
+    pub name: String,
+    /// The folder's own location: a path on this device.
+    pub path: String,
+    /// The folder's default branch.
+    pub branch: String,
+    /// The gate's words: a `build` script's command line (`TASK-scripts`).
+    pub gate: Vec<String>,
+    /// Where the folder's card places live; none for a folder that hosts no
+    /// place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub place_root: Option<String>,
+}
+
 /// One settings change.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -548,6 +571,16 @@ pub enum SettingsOp {
     },
     /// Remove one of the person's weaves.
     RemoveWeave {
+        /// Its id.
+        id: String,
+    },
+    /// Add one of the person's folders.
+    AddFolder {
+        /// The folder.
+        folder: FolderInput,
+    },
+    /// Remove one of the person's folders.
+    RemoveFolder {
         /// Its id.
         id: String,
     },
