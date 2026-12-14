@@ -985,11 +985,13 @@ impl Core {
         // A code run ends waiting on its folder's gate, and that wait is the
         // card's durable sign that its change lands by a merge. Its accept
         // reads the gate even while the card still stands promised, before
-        // a green gate reports it done.
-        let through_merge = board
-            .assignments
-            .wait(id)
-            .is_some_and(|wait| wait.on().kind() == WaitKind::Work);
+        // a green gate reports it done. A wait on a weave's record is a
+        // `Work` wait too, and is no gate: its card lands as any other card
+        // does, and the accept leaves the wait as it is
+        // (`WEAVE-rest-not-done`).
+        let through_merge = board.assignments.wait(id).is_some_and(|wait| {
+            wait.on().kind() == WaitKind::Work && crate::weaves::named(wait.on()).is_none()
+        });
         if through_merge {
             return self.land_through_merge(&mut board, id);
         }
@@ -1500,7 +1502,10 @@ impl Core {
 
     /// The card an outside fact is about: the one its branch names, else the
     /// one in its folder whose place stands on its sha, else a card waiting
-    /// in that folder. A fact about no card is still kept (`OUT-stale`).
+    /// in that folder. A fact about no card is still kept (`OUT-stale`). A
+    /// card that waits on a weave's record, or on the person's answer to
+    /// one, is in no folder for that wait, so neither fallback picks it
+    /// (`WEAVE-wait`).
     fn event_card(&self, board: &Board, event: &OutsideEvent) -> Option<TaskId> {
         if let OutsideKind::Pushed { branch, .. } = &event.kind
             && let Some(number) = branch.strip_prefix("card-")
@@ -1531,13 +1536,21 @@ impl Core {
                 }
             }
         }
-        board
-            .graph
-            .ids()
-            .into_iter()
-            .filter(in_folder)
+        let on_a_weave = |id: &TaskId| {
+            crate::weaves::waited(&board.assignments, *id).is_some()
+                || crate::weaves::returned(&board.entries, &board.assignments, *id).is_some()
+        };
+        let candidates = || {
+            board
+                .graph
+                .ids()
+                .into_iter()
+                .filter(in_folder)
+                .filter(|id| !on_a_weave(id))
+        };
+        candidates()
             .find(|id| board.assignments.wait(*id).is_some())
-            .or_else(|| board.graph.ids().into_iter().find(in_folder))
+            .or_else(|| candidates().next())
     }
 
     /// Why an outside fact does not change its card, when it does not. A
