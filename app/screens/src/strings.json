@@ -243,13 +243,15 @@
         "finished": "The weave finished it",
         "failed": "The weave failed it",
         "returned": "The weave sent it back",
-        "forwarded": "The weave forwarded it"
+        "forwarded": "The weave forwarded it",
+        "none": "The record came to rest in the weave"
       },
       "fields": {
         "finished": "The result, as the record holds it:",
         "failed": "What the record holds:",
         "returned": "The reasons, as the record holds them:",
-        "forwarded": "What the record holds:"
+        "forwarded": "What the record holds:",
+        "none": "What the record holds:"
       },
       "forwarded": "The weave forwarded this record. Thread Flow sends it nowhere by itself.",
       "state": "It rests in the state {state}.",

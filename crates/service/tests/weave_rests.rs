@@ -34,8 +34,8 @@ use thread_flow_service::weaves::{
 };
 use thread_flow_testkit::weave::{Call, FakeWeave};
 
-/// A weave of made-up states: one a record moves through, and one for each
-/// kind of rest.
+/// A weave of made-up states: one a record moves through, one for each kind
+/// of rest, and one that says no `rests` and has no way out.
 const WRITTEN: &[u8] = br#"{
   "weavecode": 0.1,
   "start": "quillon",
@@ -44,7 +44,8 @@ const WRITTEN: &[u8] = br#"{
     "fuller": { "why": "The edge is not true.", "rests": "returned" },
     "tang": { "why": "The blade holds an edge.", "rests": "finished" },
     "ricasso": { "why": "The steel cracked.", "rests": "failed" },
-    "pommel": { "why": "It goes to the polisher.", "rests": "forwarded" }
+    "pommel": { "why": "It goes to the polisher.", "rests": "forwarded" },
+    "choil": {}
   }
 }"#;
 
@@ -868,6 +869,7 @@ fn weave_rest_forwarded_the_record_is_posted_nowhere() {
 #[case("ricasso", Some(Rest::Failed))]
 #[case("fuller", Some(Rest::Returned))]
 #[case("pommel", Some(Rest::Forwarded))]
+#[case("choil", None)]
 fn weave_rest_not_done_a_record_at_rest_does_not_accept_the_card(
     #[case] state: &str,
     #[case] rest: Option<Rest>,
@@ -882,4 +884,46 @@ fn weave_rest_not_done_a_record_at_rest_does_not_accept_the_card(
         (after.state, after.result, after.actions),
         (StateName::Requested, None, before.actions)
     );
+}
+
+/// `WEAVE-rest-none`, `WEAVE-rest-test`: a record in a resting state that
+/// says no `rests` wakes the assignment to `finished`.
+#[test]
+fn weave_rest_none_wakes_the_assignment_to_finished() {
+    let (kit, _fake, card) = rested_as(at_rest("choil", None, None));
+
+    assert_eq!(assignment_of(&kit, card), Some(AssignmentState::Finished));
+}
+
+/// `WEAVE-rest-none`: the card's view shows the state's name and the
+/// record's fields as they are, and no kind of rest.
+#[test]
+fn weave_rest_none_the_view_shows_the_states_name_and_the_fields_as_they_are() {
+    let (mut kit, fake, card) = rested_as(at_rest("choil", None, None));
+
+    let shown = record_of(&mut kit, card);
+
+    assert_eq!(
+        shown,
+        WeaveRecordView {
+            weave: String::from("anvil"),
+            record: the_record(&fake),
+            state: Some(String::from("choil")),
+            rested: true,
+            fields: held_as_text(),
+            ..WeaveRecordView::default()
+        }
+    );
+}
+
+/// `WEAVE-rest-none`: nothing is sent to the running weave, and no fault is
+/// made, for a record that rests with no kind of rest.
+#[test]
+fn weave_rest_none_sends_nothing_and_makes_no_fault() {
+    let (mut kit, fake, card) = sent_card();
+    let before = fake.calls();
+
+    read_shows(&mut kit, &fake, card, at_rest("choil", None, None));
+
+    assert_eq!((fake.calls(), kit.faults()), (before, Vec::new()));
 }

@@ -40,7 +40,10 @@ trouble?: string,
 asks?: boolean, 
 /**
  * Whether the running weave last answered the record at rest. A
- * record at rest never accepts the card (`WEAVE-rest-not-done`).
+ * record at rest never accepts the card (`WEAVE-rest-not-done`). At
+ * rest with no kind of rest, the state says no `rests`, and the view
+ * shows the state's name and the fields as they are
+ * (`WEAVE-rest-none`).
  */
 rested?: boolean, 
 /**

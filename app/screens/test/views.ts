@@ -736,6 +736,7 @@ export const cardRecordAnswerFailed = read("card-record-answer-failed", cardView
 export const cardRecordFinished = read("card-record-finished", cardView);
 export const cardRecordFailed = read("card-record-failed", cardView);
 export const cardRecordForwarded = read("card-record-forwarded", cardView);
+export const cardRecordNoRest = read("card-record-no-rest", cardView);
 export const newModel = read("new-model", newView);
 export const newNoModel = read("new-no-model", newView);
 export const helpModel = read("help", helpView);
@@ -771,6 +772,7 @@ export const ALL: Readonly<Record<string, Screen>> = {
   "card-record-finished": cardRecordFinished,
   "card-record-failed": cardRecordFailed,
   "card-record-forwarded": cardRecordForwarded,
+  "card-record-no-rest": cardRecordNoRest,
   "new-model": newModel,
   "new-no-model": newNoModel,
   help: helpModel,

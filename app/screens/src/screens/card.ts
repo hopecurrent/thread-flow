@@ -663,7 +663,7 @@ function asked(view: CardView, send: Send, request: string): Child {
  *  the state, the `why` and the fields is the running weave's, so it is
  *  drawn as text and never as markup, a link or a path (`WEAVE-rest-finished`,
  *  `WEAVE-rest-failed`, `WEAVE-rest-returned`, `WEAVE-rest-forwarded`,
- *  `WEAVE-shown-as-text`). While the card asks, the box under them sends the
+ *  `WEAVE-rest-none`, `WEAVE-shown-as-text`). While the card asks, the box under them sends the
  *  person's answer, which goes back to the weave as a patch; an answer that
  *  did not arrive stays in the box, with the reason (`WEAVE-answer`,
  *  `WEAVE-answer-failed`). */
@@ -671,8 +671,10 @@ function record(view: CardView, send: Send, request: string): Child {
   const record = view.weave;
   if (record === undefined) return null;
   const asks = record.asks === true;
-  const rest = asks ? "returned" : record.rest;
-  if (rest === undefined || !(asks || record.rested === true)) return null;
+  if (!(asks || record.rested === true)) return null;
+  // A state that says no `rests` has no kind: the card shows its name and
+  // the fields as they are (`WEAVE-rest-none`).
+  const rest = asks ? "returned" : (record.rest ?? "none");
   const fields = record.fields ?? [];
   return h(
     "section",
@@ -681,7 +683,8 @@ function record(view: CardView, send: Send, request: string): Child {
     rest === "forwarded" && h("p", {}, S.card.record.forwarded),
     record.state !== undefined &&
       h("p", { class: "quiet" }, fill(S.card.record.state, { state: record.state })),
-    h("p", { class: "reason" }, record.why ?? S.card.record.noWhy),
+    (record.why !== undefined || rest !== "none") &&
+      h("p", { class: "reason" }, record.why ?? S.card.record.noWhy),
     fields.length > 0 && h("p", { class: "quiet" }, S.card.record.fields[rest]),
     fields.length > 0 &&
       h(
