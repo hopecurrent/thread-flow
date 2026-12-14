@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Resources: provider profiles, character templates and specs, mailbox
-//! accounts, the cast, and its roles (`specs/06-resources.md`). The store keeps the records; this
+//! accounts, weaves, the cast, and its roles (`specs/06-resources.md`). The store keeps the records; this
 //! module checks them and is the one in-memory registry the core and the
 //! program share.
 
@@ -61,6 +61,9 @@ pub const PATTERN_BYTES: usize = 1_000;
 
 /// The most ignore or denial patterns one knowledge base may hold.
 pub const PATTERNS_MOST: usize = 256;
+
+/// The longest address a weave may answer at, in bytes (`WEAVE-validate`).
+pub const WEAVE_ADDRESS_BYTES: usize = 2_048;
 
 /// The names a knowledge base always leaves out, beside its own denial list.
 /// The list is data, and a base starts with these names so keys and environment
@@ -1058,6 +1061,119 @@ fn check_patterns(which: &str, patterns: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// One weave running, as the registry keeps it (`specs/11-weaves.md`,
+/// `WEAVE-body`): its id, its name, its address, its token variable, and its
+/// source, and nothing else.
+///
+/// The body names the environment variable that holds the token and never
+/// holds the token (`WEAVE-token`), as a mailbox names its key's variable.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeaveBody {
+    /// Its stable id.
+    pub id: String,
+    /// The name a person reads.
+    pub name: String,
+    /// The `http` or `https` URL the running weave answers at.
+    pub address: String,
+    /// The environment variable that holds the token; none for a running
+    /// weave that asks no token.
+    pub token_env: Option<String>,
+    /// Where the weave came from: always the person.
+    pub source: Source,
+}
+
+impl WeaveBody {
+    /// The weave as JSON for the store.
+    ///
+    /// # Errors
+    ///
+    /// Words for a weave the JSON writer refuses.
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|err| format!("a weave as JSON: {err}"))
+    }
+
+    /// The weave a store kept.
+    ///
+    /// # Errors
+    ///
+    /// Words for text that is not a weave's body, or a weave that does not
+    /// fit.
+    pub fn from_json(text: &str) -> Result<WeaveBody, String> {
+        let weave: WeaveBody =
+            serde_json::from_str(text).map_err(|err| format!("a weave's JSON: {err}"))?;
+        weave.check()?;
+        Ok(weave)
+    }
+
+    /// Whether the weave fits `WEAVE-validate` and `WEAVE-kind`.
+    ///
+    /// # Errors
+    ///
+    /// One sentence for the first part that does not.
+    pub fn check(&self) -> Result<(), String> {
+        check_id(&self.id).map_err(|err| err.to_string())?;
+        check_name(&self.name).map_err(|err| err.to_string())?;
+        check_weave_address(&self.address)?;
+        if let Some(name) = &self.token_env
+            && !env_name(name)
+        {
+            return Err(format!(
+                "the token variable {name:?} is not 1 to 128 uppercase letters, digits, and _"
+            ));
+        }
+        if self.source != Source::User {
+            return Err(format!(
+                "a weave's source is {}, and a weave is only the person's",
+                self.source.word()
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Whether `address` is one a weave may answer at (`WEAVE-validate`): an
+/// `http://` or `https://` URL of at most [`WEAVE_ADDRESS_BYTES`] bytes with
+/// no control character, user, password, query, or fragment.
+fn check_weave_address(address: &str) -> Result<(), String> {
+    if address.len() > WEAVE_ADDRESS_BYTES {
+        return Err(format!(
+            "a weave's address is over {WEAVE_ADDRESS_BYTES} bytes"
+        ));
+    }
+    if address.chars().any(char::is_control) {
+        return Err(String::from("a weave's address holds a control character"));
+    }
+    let not_a_url = || String::from("a weave's address is not an http:// or https:// URL");
+    let rest = address
+        .strip_prefix("http://")
+        .or_else(|| address.strip_prefix("https://"))
+        .ok_or_else(not_a_url)?;
+    if rest.contains('#') {
+        return Err(String::from("a weave's address holds a fragment"));
+    }
+    if rest.contains('?') {
+        return Err(String::from("a weave's address holds a query"));
+    }
+    let authority = rest.split('/').next().unwrap_or_default();
+    if authority.contains('@') {
+        return Err(String::from("a weave's address holds a user or a password"));
+    }
+    if !weave_authority(authority) || rest.chars().any(char::is_whitespace) {
+        return Err(not_a_url());
+    }
+    Ok(())
+}
+
+/// Whether `authority` is a host, with or without a port.
+fn weave_authority(authority: &str) -> bool {
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) if !port.contains(']') => (host, Some(port)),
+        _ => (authority, None),
+    };
+    !host.is_empty() && port.is_none_or(|port| port.parse::<u16>().is_ok())
+}
+
 /// A knowledge base under the name a reading surface uses.
 pub type KnowledgeBase = Knowledge;
 /// One folder a knowledge base covers under the port's name.
@@ -1072,6 +1188,7 @@ pub struct Registry {
     mailboxes: Vec<MailAccount>,
     folders: Vec<Folder>,
     knowledge: Vec<Knowledge>,
+    weaves: Vec<WeaveBody>,
     roles: RoleAssignments,
 }
 
@@ -1096,6 +1213,7 @@ impl Registry {
             mailboxes: Vec::new(),
             folders: Vec::new(),
             knowledge: Vec::new(),
+            weaves: Vec::new(),
             roles: RoleAssignments::default(),
         }
     }
@@ -1278,6 +1396,29 @@ impl Registry {
             knowledge.push(base);
         }
         knowledge.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut weaves = Vec::new();
+        for resource in store
+            .resources(Kind::Weave)
+            .map_err(|err| format!("the weaves: {err}"))?
+        {
+            if resource.source != Source::User {
+                return Err(format!(
+                    "the store holds a {} weave, and only the person's belong there",
+                    resource.source.word()
+                ));
+            }
+            let text = String::from_utf8(resource.body.clone())
+                .map_err(|err| format!("the weave {}: {err}", resource.id))?;
+            let weave = WeaveBody::from_json(&text)?;
+            if weave.id != resource.id {
+                return Err(format!(
+                    "the weave row {} holds the weave {}",
+                    resource.id, weave.id
+                ));
+            }
+            weaves.push(weave);
+        }
+        weaves.sort_by(|a, b| a.name.cmp(&b.name));
         let roles = match store
             .setting(ROLES)
             .map_err(|err| format!("the roles: {err}"))?
@@ -1295,6 +1436,7 @@ impl Registry {
             mailboxes,
             folders,
             knowledge,
+            weaves,
             roles,
         })
     }
@@ -1781,6 +1923,66 @@ impl Registry {
             .remove_resource(Kind::Mailbox, id)
             .map_err(|err| format!("the mailbox: {err}"))?;
         self.mailboxes.retain(|one| one.id != id);
+        Ok(())
+    }
+
+    /// Every weave the person added, in name order.
+    #[must_use]
+    pub fn weaves(&self) -> &[WeaveBody] {
+        &self.weaves
+    }
+
+    /// One weave by id.
+    #[must_use]
+    pub fn weave(&self, id: &str) -> Option<&WeaveBody> {
+        self.weaves.iter().find(|one| one.id == id)
+    }
+
+    /// Adds one of the person's weaves (`WEAVE-validate`). A refused weave
+    /// changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// Words for a weave that does not fit, an id or name already taken, or
+    /// a store that refuses the write.
+    pub fn add_weave(
+        &mut self,
+        store: &mut dyn Store,
+        weave: WeaveBody,
+        now: SystemTime,
+    ) -> Result<(), String> {
+        weave.check()?;
+        if self.weave(&weave.id).is_some() {
+            return Err(format!("the weave {} is already known", weave.id));
+        }
+        if self.weaves.iter().any(|one| one.name == weave.name) {
+            return Err(format!("the weave name {:?} is already taken", weave.name));
+        }
+        let body = weave.to_json()?.into_bytes();
+        let resource = Resource::new(Kind::Weave, &weave.id, &weave.name, Source::User, body, now)
+            .map_err(|err| err.to_string())?;
+        store
+            .keep_resource(&resource)
+            .map_err(|err| format!("the weave: {err}"))?;
+        self.weaves.push(weave);
+        self.weaves.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(())
+    }
+
+    /// Removes one of the person's weaves. It sends nothing to the running
+    /// weave and deletes no record (`WEAVE-remove`).
+    ///
+    /// # Errors
+    ///
+    /// Words for a missing weave or a store that refuses the write.
+    pub fn remove_weave(&mut self, store: &mut dyn Store, id: &str) -> Result<(), String> {
+        if self.weave(id).is_none() {
+            return Err(format!("there is no weave {id}"));
+        }
+        store
+            .remove_resource(Kind::Weave, id)
+            .map_err(|err| format!("the weave: {err}"))?;
+        self.weaves.retain(|one| one.id != id);
         Ok(())
     }
 
