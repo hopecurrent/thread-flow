@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Every check that holds the code to this repo's standards:
 //! `cargo xtask lint [--fix]`. Cheapest first; it stops at the first check
-//! that finds anything. A tool that is missing is skipped and named.
+//! that finds anything. A tool that is missing is skipped and named, and the
+//! last line says how many checks were skipped and that `cargo xtask setup`
+//! installs them.
 
 use crate::run::{self, Failed};
+use crate::setup;
 use std::fs;
 use std::path::Path;
 
@@ -11,6 +14,7 @@ use std::path::Path;
 /// first.
 pub fn lint(args: &[String]) -> Result<(), Failed> {
     let fix = args.iter().any(|arg| arg == "--fix");
+    let mut skips = Vec::new();
     let sh = files(&["*.sh", ".githooks/*"]);
     let rs = files(&["*.rs"]);
     let ts = files(&["*.ts"]);
@@ -38,7 +42,7 @@ pub fn lint(args: &[String]) -> Result<(), Failed> {
 
     step("Shell: shfmt and shellcheck (Google's Shell guide)");
     if !run::have("shfmt") {
-        skipped("shfmt", "pip install shfmt-py");
+        skipped(&mut skips, "shfmt", "cargo xtask setup");
     } else {
         let mut words = vec![
             "shfmt",
@@ -56,16 +60,16 @@ pub fn lint(args: &[String]) -> Result<(), Failed> {
         words.extend(sh.iter().map(String::as_str));
         run::run(&words)?;
     } else {
-        skipped("shellcheck", "pip install shellcheck-py");
+        skipped(&mut skips, "shellcheck", "cargo xtask setup");
     }
 
     step("TypeScript: tsc, prettier, eslint (Google's TypeScript guide)");
     if !Path::new("app/package.json").exists() {
         nothing();
     } else if !run::have("npm") {
-        skipped("npm", "https://nodejs.org");
+        skipped(&mut skips, "npm", "https://nodejs.org");
     } else if !Path::new("app/node_modules").is_dir() {
-        skipped("app/node_modules", "npm --prefix app install");
+        skipped(&mut skips, "app/node_modules", "cargo xtask setup");
     } else {
         run::run(&[
             "npm",
@@ -91,12 +95,12 @@ pub fn lint(args: &[String]) -> Result<(), Failed> {
         words.extend(ts.iter().map(String::as_str));
         run::run(&words)?;
     } else {
-        skipped("jscpd", "npm install --global jscpd");
+        skipped(&mut skips, "jscpd", "cargo xtask setup");
     }
 
     step("Rust: rustfmt, clippy, cargo-semver-checks (Google's Rust guide)");
     if !run::have("cargo") {
-        skipped("cargo", "https://rustup.rs");
+        skipped(&mut skips, "cargo", "https://rustup.rs");
     } else if rs.is_empty() {
         nothing();
     } else {
@@ -121,13 +125,14 @@ pub fn lint(args: &[String]) -> Result<(), Failed> {
             run::run(&["cargo", "semver-checks", "--baseline-rev", &release])?;
         } else {
             skipped(
+                &mut skips,
                 "cargo-semver-checks",
                 "cargo install cargo-semver-checks --locked",
             );
         }
     }
 
-    println!("lint: all clean");
+    println!("{}", closing(&skips));
     Ok(())
 }
 
@@ -185,12 +190,79 @@ fn step(name: &str) {
     println!("== {name}");
 }
 
-/// Prints a skipped tool's name and what installs it.
-fn skipped(tool: &str, install: &str) {
+/// Prints a skipped tool's name and what installs it, and keeps the name for
+/// the last line.
+fn skipped(skips: &mut Vec<&'static str>, tool: &'static str, install: &str) {
     eprintln!("   skipped: {tool} is not installed; {install}");
+    skips.push(tool);
+}
+
+/// The last line: all clean when every check ran; else how many were
+/// skipped, their names, and the command that installs them.
+fn closing(skips: &[&str]) -> String {
+    if skips.is_empty() {
+        return String::from("lint: all clean");
+    }
+    let ours: Vec<&str> = skips
+        .iter()
+        .copied()
+        .filter(|tool| setup::installs(tool))
+        .collect();
+    let installs = if ours.len() == skips.len() {
+        String::from("`cargo xtask setup` installs them")
+    } else if ours.is_empty() {
+        String::from("what installs each is named above")
+    } else {
+        format!(
+            "`cargo xtask setup` installs {}; what installs the rest is named above",
+            ours.join(", ")
+        )
+    };
+    format!(
+        "lint: clean in what ran; {} {} skipped: {}; {installs}",
+        skips.len(),
+        if skips.len() == 1 { "check" } else { "checks" },
+        skips.join(", ")
+    )
 }
 
 /// Prints that this tree has nothing of a kind yet.
 fn nothing() {
     println!("   none in this tree yet");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_line_says_all_clean_only_when_nothing_was_skipped() {
+        assert_eq!(closing(&[]), "lint: all clean");
+    }
+
+    #[test]
+    fn the_last_line_counts_and_names_what_was_skipped_and_the_command() {
+        assert_eq!(
+            closing(&["shfmt", "shellcheck", "app/node_modules", "jscpd"]),
+            "lint: clean in what ran; 4 checks skipped: shfmt, shellcheck, app/node_modules, \
+             jscpd; `cargo xtask setup` installs them"
+        );
+        assert_eq!(
+            closing(&["jscpd"]),
+            "lint: clean in what ran; 1 check skipped: jscpd; `cargo xtask setup` installs them"
+        );
+    }
+
+    #[test]
+    fn the_last_line_does_not_promise_what_setup_does_not_install() {
+        assert_eq!(
+            closing(&["jscpd", "cargo-semver-checks"]),
+            "lint: clean in what ran; 2 checks skipped: jscpd, cargo-semver-checks; \
+             `cargo xtask setup` installs jscpd; what installs the rest is named above"
+        );
+        assert_eq!(
+            closing(&["cargo"]),
+            "lint: clean in what ran; 1 check skipped: cargo; what installs each is named above"
+        );
+    }
 }
