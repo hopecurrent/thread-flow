@@ -6,8 +6,8 @@
 //! network. It gets a clean environment, so no key reaches it, and a time
 //! limit. Its end comes back through `report`, on a thread of its own.
 //!
-//! One file outside those walls may be run: the `stol` binary built at the
-//! pin, when it is in the data folder, since a weave's folder checks itself
+//! One file outside those walls may be run: the `stol` binary of the pinned
+//! release, when it is in the data folder, since a weave's folder checks itself
 //! with `stol check` and `stol test` (`PROG-script-stol`,
 //! `specs/04-server.md`; `design/seams/weaves.md`, "Running a weave").
 
@@ -108,7 +108,7 @@ pub fn stol_note(words: &[String], code: Option<i32>, here: bool) -> Option<Stri
         .any(|word| word == crate::stol::BINARY);
     (asked && !here && code == Some(NOT_FOUND)).then(|| {
         String::from(
-            "stol is not built on this device: run `cargo xtask stol`, then run the script again",
+            "stol is not on this device: run `cargo xtask stol`, then run the script again",
         )
     })
 }
@@ -134,7 +134,7 @@ pub struct ScriptRunner {
     runtime: PathBuf,
     settings: PathBuf,
     reads: Vec<PathBuf>,
-    /// Where the `stol` binary built at the pin is kept, when there is a
+    /// Where the `stol` binary of the pinned release is kept, when there is a
     /// pin. Each script looks there as it starts (`PROG-script-stol`).
     stol: Option<PathBuf>,
     limit: Duration,

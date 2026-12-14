@@ -36,7 +36,7 @@ ADR 0021 leaves that open.
 | `domain` | `weave` is a resource kind |
 | `service` | a weave's body; the reading; the send, the wait, and what each kind of rest does to a card; it depends on `ports`, never on HTTP |
 | `ports` | the six calls, their messages with their largest sizes, and the one error |
-| `server` | the HTTP adapter, the loop that asks, the build of `stol`, the threading, and the process |
+| `server` | the HTTP adapter, the loop that asks, the pin of `stol`, the threading, and the process |
 | `testkit` | the fake, which follows a weave given as data, with one trouble for each error reason |
 | `protocol` | the `Weave` view, and the weave rows and operations of `Settings` |
 | `screens` | the Settings section and the screen of one weave |
@@ -157,8 +157,13 @@ missing or empty variable is the error `NoToken`, an expected failure and not a 
 
 ## Running a weave
 
-Thread Flow builds `stol` from one full commit id written in one place, `stol.pin` (`WEAVE-pin`):
-`cargo xtask stol` builds it, and `thread_flow_server::stol` says where the binary is. It writes
+Thread Flow takes `stol` from one release, written in one place, `stol.pin` (`WEAVE-pin`, ADR
+0022): the release's tag, and the SHA-256 of each of its assets. `cargo xtask stol` downloads the
+asset for the machine's platform with the device's own `gh`, checks its SHA-256 against the pin
+before it unpacks it, and keeps the one file as `DATA/stol/TAG/stol`; it builds nothing, and an
+asset with another SHA-256 leaves nothing behind. The checksum is in the pin because the
+release's own `SHA256SUMS` shows only that a download is whole, and the pin's shows it is the
+asset that was pinned. `thread_flow_server::stol` says where the binary is. It writes
 one threading under the data folder (`WEAVE-threading`), as `weaves/ID/threading.json`, with
 `thread_flow_server::threading`: a pure function makes the text, and the files port writes it. The
 threading names the token's variable and no adapter. It starts one process for each weave it runs

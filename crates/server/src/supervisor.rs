@@ -122,7 +122,7 @@ pub struct Fault {
 pub enum Why {
     /// The supervisor already runs a weave of this id.
     AlreadyStarted,
-    /// No `stol` binary is at this place: `cargo xtask stol` builds it.
+    /// No `stol` binary is at this place: `cargo xtask stol` fetches it.
     NotBuilt(PathBuf),
     /// The threading was not written, with why.
     NoThreading(String),
@@ -156,7 +156,7 @@ impl fmt::Display for Fault {
             Why::AlreadyStarted => write!(f, "it is already started"),
             Why::NotBuilt(path) => write!(
                 f,
-                "no stol binary is at {}; cargo xtask stol builds it",
+                "no stol binary is at {}; cargo xtask stol fetches it",
                 path.display()
             ),
             Why::NoThreading(why) => write!(f, "{why}"),

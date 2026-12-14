@@ -6,20 +6,20 @@
 )]
 //! The stol command over a data folder that already holds the binary for
 //! the pin (`WEAVE-pin`, `specs/11-weaves.md`). It reaches no network and
-//! builds nothing: the lines that run `gh`, `git`, and `cargo` have no test.
+//! fetches nothing: the line that runs `gh` and `tar` has no test.
 
 use std::fs;
 use std::process::Command;
 
-/// The pin as `stol.pin` writes it: its last line.
+/// The pin's tag as `stol.pin` writes it: its first line that is no comment.
 fn pin() -> &'static str {
     include_str!("../../../stol.pin")
         .lines()
-        .last()
-        .expect("the pin's line")
+        .find(|line| !line.is_empty() && !line.starts_with('#'))
+        .expect("the tag's line")
 }
 
-/// `WEAVE-pin`: a second run with the same pin fetches and builds nothing,
+/// `WEAVE-pin`: a second run with the same pin fetches nothing,
 /// and its last line is the binary's path.
 #[test]
 fn a_binary_already_kept_for_the_pin_is_left_alone_and_its_path_is_the_last_line() {
@@ -33,7 +33,7 @@ fn a_binary_already_kept_for_the_pin_is_left_alone_and_its_path_is_the_last_line
     let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["stol", "--data"])
         .arg(&data)
-        // With no program to find, a fetch or a build would fail.
+        // With no program to find, a fetch would fail.
         .env("PATH", "")
         .output()
         .expect("the binary runs");
@@ -47,7 +47,7 @@ fn a_binary_already_kept_for_the_pin_is_left_alone_and_its_path_is_the_last_line
         String::from_utf8_lossy(&output.stdout)
             .replace(&data.display().to_string(), "DATA")
             .replace(pin(), "PIN"),
-        "== stol at PIN\n   already built\nDATA/stol/PIN/stol\n"
+        "== stol at PIN\n   already here\nDATA/stol/PIN/stol\n"
     );
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(kept, b"kept");

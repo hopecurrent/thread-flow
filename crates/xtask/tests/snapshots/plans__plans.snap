@@ -127,28 +127,28 @@ $ cargo xtask migrate --plan --data /d/one --data /d/two
 
 $ cargo xtask stol --plan
 == stol at <pin>
-   gh repo clone hopecurrent/stol /home/p/thread-flow-data/stol/<pin>.build -- --no-checkout
-   git -C /home/p/thread-flow-data/stol/<pin>.build -c advice.detachedHead=false checkout --quiet <pin>
-   (in /home/p/thread-flow-data/stol/<pin>.build) cargo build --release --locked --bin stol
-   keep /home/p/thread-flow-data/stol/<pin>.build/target/release/stol as /home/p/thread-flow-data/stol/<pin>/stol
+   gh release download <pin> --repo hopecurrent/stol --pattern <asset> --dir /home/p/thread-flow-data/stol/<pin>.fetch
+   check the SHA-256 of /home/p/thread-flow-data/stol/<pin>.fetch/<asset> is <sha256>
+   tar -xzf /home/p/thread-flow-data/stol/<pin>.fetch/<asset> -C /home/p/thread-flow-data/stol/<pin>.fetch stol
+   keep /home/p/thread-flow-data/stol/<pin>.fetch/stol as /home/p/thread-flow-data/stol/<pin>/stol
 /home/p/thread-flow-data/stol/<pin>/stol
 [exit 0]
 
 $ cargo xtask stol --plan --name demo
 == stol at <pin>
-   gh repo clone hopecurrent/stol /home/p/thread-flow-data-demo/stol/<pin>.build -- --no-checkout
-   git -C /home/p/thread-flow-data-demo/stol/<pin>.build -c advice.detachedHead=false checkout --quiet <pin>
-   (in /home/p/thread-flow-data-demo/stol/<pin>.build) cargo build --release --locked --bin stol
-   keep /home/p/thread-flow-data-demo/stol/<pin>.build/target/release/stol as /home/p/thread-flow-data-demo/stol/<pin>/stol
+   gh release download <pin> --repo hopecurrent/stol --pattern <asset> --dir /home/p/thread-flow-data-demo/stol/<pin>.fetch
+   check the SHA-256 of /home/p/thread-flow-data-demo/stol/<pin>.fetch/<asset> is <sha256>
+   tar -xzf /home/p/thread-flow-data-demo/stol/<pin>.fetch/<asset> -C /home/p/thread-flow-data-demo/stol/<pin>.fetch stol
+   keep /home/p/thread-flow-data-demo/stol/<pin>.fetch/stol as /home/p/thread-flow-data-demo/stol/<pin>/stol
 /home/p/thread-flow-data-demo/stol/<pin>/stol
 [exit 0]
 
 $ cargo xtask stol --plan --data /d/one
 == stol at <pin>
-   gh repo clone hopecurrent/stol /d/one/stol/<pin>.build -- --no-checkout
-   git -C /d/one/stol/<pin>.build -c advice.detachedHead=false checkout --quiet <pin>
-   (in /d/one/stol/<pin>.build) cargo build --release --locked --bin stol
-   keep /d/one/stol/<pin>.build/target/release/stol as /d/one/stol/<pin>/stol
+   gh release download <pin> --repo hopecurrent/stol --pattern <asset> --dir /d/one/stol/<pin>.fetch
+   check the SHA-256 of /d/one/stol/<pin>.fetch/<asset> is <sha256>
+   tar -xzf /d/one/stol/<pin>.fetch/<asset> -C /d/one/stol/<pin>.fetch stol
+   keep /d/one/stol/<pin>.fetch/stol as /d/one/stol/<pin>/stol
 /d/one/stol/<pin>/stol
 [exit 0]
 

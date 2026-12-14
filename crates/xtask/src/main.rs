@@ -4,7 +4,7 @@
 //! command: `cargo xtask build`, `cargo xtask test`, `cargo xtask lint`,
 //! `cargo xtask check`. `cargo xtask setup` installs what the lint needs. The full run leaves one JUnit record per run, as the
 //! shell scripts used to. `cargo xtask live` runs one hub from this worktree, and `cargo xtask app`
-//! the app over one. `cargo xtask stol` builds the `stol` binary at the pin.
+//! the app over one. `cargo xtask stol` fetches the `stol` binary at the pin.
 
 mod build;
 mod check;

@@ -24,7 +24,7 @@ only the record's id, and waits on it with the assignment's one wait. While it w
 reads that one record, with a growing time between reads. What the card then does follows how the
 record rests, `finished`, `failed`, `returned`, or `forwarded`, and never the state's name.
 
-Thread Flow builds `stol` at a pinned commit, starts the weave it runs, and stops it when it
+Thread Flow fetches `stol` from a pinned release, starts the weave it runs, and stops it when it
 stops.
 
 ## 1. Words
@@ -340,8 +340,12 @@ port refuses as `TooLarge` MUST hold no record and MUST say that it has more.
 
 ### 2.8 Running a weave
 
-**`WEAVE-pin`.** Thread Flow MUST build `stol` from one commit, written in the tree in one place
-as a full commit id. The build MUST refuse a branch name, a tag, or a short id as the pin.
+**`WEAVE-pin`.** Thread Flow MUST take `stol` from one release of it, written in the tree in one
+place as the release's tag and the SHA-256 of each asset it fetches. The tooling MUST refuse a
+branch name or a bare commit as the pin, and a pin with no SHA-256 for the asset of the platform
+at hand. It MUST check the fetched asset's SHA-256 against the pin before it unpacks the asset or
+keeps the binary, and MUST keep nothing of an asset whose SHA-256 differs. It MUST NOT build
+`stol`.
 
 **`WEAVE-threading`.** For a weave it starts, the server MUST write one threading under the data
 folder. The threading MUST name the weave's file, a loopback listen address, a port, a data file

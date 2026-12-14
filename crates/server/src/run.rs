@@ -612,7 +612,7 @@ fn compose(
                 }),
             );
             // A weave's folder checks itself with `stol`, so a script may
-            // run the binary built at the pin (`PROG-script-stol`).
+            // run the binary of the pinned release (`PROG-script-stol`).
             let kept = crate::stol::built(&data).ok().map(|built| built.path);
             Box::new(scripts.with_stol(kept))
         }

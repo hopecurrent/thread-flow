@@ -39,8 +39,9 @@ their own provider on the same runtime.
 - `cargo xtask app --tape` and `cargo xtask live --tape` keep a tape of the service's edge in
   `DATA/tapes/`, and `cargo xtask keep-tape [--name N] TAPE FIXTURE` keeps one for the server's
   tests to replay.
-- `cargo xtask stol [--name N] [--data DIR]` builds the `stol` binary that runs weaves, at the one
-  commit in `stol.pin`, and keeps it as `DATA/stol/COMMIT/stol`; `--plan` prints its commands.
+- `cargo xtask stol [--name N] [--data DIR]` fetches the `stol` binary that runs weaves, from the
+  one release in `stol.pin`, checks its SHA-256 against the pin, and keeps it as
+  `DATA/stol/TAG/stol`; `--plan` prints its steps.
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
 - `cargo xtask setup` installs what lint needs and would otherwise skip; `--check` only says what
   is here.
