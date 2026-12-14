@@ -139,6 +139,9 @@ pub enum Event {
     /// A poller's turn: read each folder from its cursor and apply what it
     /// reports (`OUT-cursor`).
     Poll,
+    /// What one read of a waiting card's record showed
+    /// (`WEAVE-ask-again`).
+    Record(crate::weaves::RecordRead),
 }
 
 impl Event {
@@ -148,6 +151,7 @@ impl Event {
     pub fn card(&self) -> Option<u64> {
         match self {
             Event::Due { card } | Event::Ran { card, .. } => Some(*card),
+            Event::Record(read) => Some(read.card),
             Event::Outside(_) | Event::Poll => None,
             Event::Intent(intent) => match intent {
                 Intent::Show {
@@ -284,6 +288,9 @@ pub struct Core {
     outside: outside::Ledger,
     /// Whether the outside ledger was read from the store.
     outside_ready: bool,
+    /// Every wait on a weave's record, kept between events so the asking
+    /// loop's turn reads the store only after something changed.
+    weave_waits: Option<Vec<crate::weaves::Waiting>>,
 }
 
 /// One card maker at work.
@@ -322,6 +329,26 @@ struct CardState {
     /// The gate this core started for the card's place, until the runner
     /// answers with its end.
     gate: Option<GateRun>,
+    /// What the running weave last answered about the record the card was
+    /// sent as. Memory only: persistence holds nothing of a record
+    /// (`WEAVE-record-outside`), and a restart reads it again.
+    record: RecordShown,
+}
+
+/// What the card's view shows of its record: where it stands, the trouble of
+/// the last read while no read has answered since, and the record at rest.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct RecordShown {
+    /// The name of the state the record was last seen in.
+    state: Option<String>,
+    /// That state's `why`.
+    why: Option<String>,
+    /// Why the last read failed, until a read answers
+    /// (`WEAVE-ask-trouble`).
+    trouble: Option<String>,
+    /// The record as it came to rest, for what the card then does (items
+    /// T19 to T22 of `design/notes/2026-12-14-weaves.md`).
+    rested: Option<crate::weaves::Rested>,
 }
 
 /// The identity of one thing that wants the person: the card, the rule, and
@@ -458,6 +485,7 @@ impl Core {
             probe,
             mail,
             weave: Box::new(crate::weaves::NotWired),
+            weave_waits: None,
             notify,
             settings,
             attention_seen: None,
@@ -1110,6 +1138,10 @@ impl Core {
     /// answer goes to the screen that sent it; [`View::Changed`] goes to
     /// every screen.
     pub fn handle(&mut self, event: Event) -> Vec<View> {
+        // Showing a screen enters and ends no wait; any other event may.
+        if !matches!(&event, Event::Intent(Intent::Show { .. })) {
+            self.weave_waits = None;
+        }
         self.seed_attention(&event);
         let asked = matches!(&event, Event::Host(FromHost::Ask { .. }));
         let told = self.untold.len();
@@ -1151,7 +1183,7 @@ impl Core {
             ) => false,
             Event::Due { .. } => false,
             Event::Ran { .. } => true,
-            Event::Outside(_) | Event::Poll => true,
+            Event::Outside(_) | Event::Poll | Event::Record(_) => true,
         }
     }
 
@@ -1197,6 +1229,7 @@ impl Core {
             }
             Event::Due { card } => self.due(card),
             Event::Outside(event) => self.outside(event),
+            Event::Record(read) => self.record_read(read),
             Event::Poll => {
                 let events = self.poll_outside();
                 let mut views = Vec::new();
@@ -1223,6 +1256,139 @@ impl Core {
                 Vec::new()
             }
         }
+    }
+
+    /// Every card that waits on a weave's record now, for the server's
+    /// asking loop: the loop reads these records and no other
+    /// (`WEAVE-ask-again`). A store that cannot be read answers none.
+    pub fn weave_waits(&mut self) -> Vec<crate::weaves::Waiting> {
+        if let Some(kept) = &self.weave_waits {
+            return kept.clone();
+        }
+        let Ok(board) = cards::load(self.store.as_ref()) else {
+            return Vec::new();
+        };
+        let waits = {
+            let registry = self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            crate::weaves::waiting(&board.assignments, &registry)
+        };
+        self.weave_waits = Some(waits.clone());
+        waits
+    }
+
+    /// Takes what one read of a waiting card's record showed
+    /// (`WEAVE-ask-again`). A read of a record the card no longer waits on
+    /// changes nothing. A record that moves, and a read that fails, keep the
+    /// card waiting and show in its view (`WEAVE-ask-moving`,
+    /// `WEAVE-ask-trouble`); a record no longer held ends the wait failed
+    /// (`WEAVE-ask-gone`); a record at rest goes to [`Core::record_rests`].
+    fn record_read(&mut self, read: crate::weaves::RecordRead) -> Vec<View> {
+        use crate::weaves::{Seen, Sent};
+        let card = read.card;
+        let Ok((mut board, id)) = self.board_of(card) else {
+            return Vec::new();
+        };
+        let sent = Sent {
+            weave: read.weave,
+            record: read.record,
+        };
+        if crate::weaves::waited(&board.assignments, id).as_ref() != Some(&sent) {
+            return Vec::new();
+        }
+        let before = self
+            .card(card)
+            .map(|state| state.record.clone())
+            .unwrap_or_default();
+        let mut shown = before.clone();
+        shown.trouble = None;
+        let ended = match read.seen {
+            Seen::Moving { state, why } => {
+                shown.state = Some(state);
+                shown.why = why;
+                Ok(())
+            }
+            Seen::Trouble { reason, text } => {
+                shown.trouble = Some(cut(&format!("{reason}: {text}"), LIMITS.text_bytes));
+                Ok(())
+            }
+            Seen::Gone => self.record_gone(&mut board, id, &sent),
+            Seen::Resting(rested) => {
+                shown.state = Some(rested.state.clone());
+                shown.why.clone_from(&rested.why);
+                shown.rested = Some(rested.clone());
+                self.record_rests(&mut board, id, &rested)
+            }
+        };
+        if let Err(broken) = ended {
+            self.fault(Part::Run, Some(card), &broken.text);
+        }
+        let woke = board.assignments.wait(id).is_none();
+        if shown == before && !woke {
+            return Vec::new();
+        }
+        self.card_mut(card).record = shown;
+        if woke {
+            let entries = self.attention_entries(&board);
+            self.notice_transition(&entries);
+        }
+        vec![View::Changed]
+    }
+
+    /// The running weave no longer holds the record a card waits on: the
+    /// assignment wakes to failed, with a fault that names the weave and the
+    /// record id (`WEAVE-ask-gone`).
+    fn record_gone(
+        &mut self,
+        board: &mut Board,
+        id: TaskId,
+        sent: &crate::weaves::Sent,
+    ) -> Result<(), Failed> {
+        let writer = assignments::writer_for(board, id);
+        let now = self.clock.now();
+        assignments::wake(self.store.as_mut(), board, writer, now, id, WakeTo::Failed)?;
+        self.fault(
+            Part::Run,
+            Some(id.number()),
+            &format!(
+                "the weave {} no longer holds the record {} of card {}",
+                sent.weave,
+                sent.record,
+                id.number()
+            ),
+        );
+        Ok(())
+    }
+
+    /// The record a card waits on has come to rest: the one entry for what
+    /// the card then does. `rested` holds the state's name, its kind of rest
+    /// or none, its `why`, and the record's fields, as the running weave
+    /// last answered them, and nothing here names a state
+    /// (`WEAVE-no-names`).
+    ///
+    /// Items T19 to T22 of `design/notes/2026-12-14-weaves.md` build here,
+    /// one arm for each kind of rest (`specs/11-weaves.md`, section 2.6):
+    /// `finished`, `failed`, `returned` with the person's answer going back
+    /// as a patch, `forwarded`, and no `rests`. Until they exist, every
+    /// record at rest wakes the assignment to finished, as outside work that
+    /// finished does, so no card is left waiting on a record that will not
+    /// move.
+    fn record_rests(
+        &mut self,
+        board: &mut Board,
+        id: TaskId,
+        rested: &crate::weaves::Rested,
+    ) -> Result<(), Failed> {
+        let to = match rested.rest {
+            // T19-T22: each kind of rest gets its own wake and its own view.
+            Some(_) | None => WakeTo::Finished,
+        };
+        let writer = assignments::writer_for(board, id);
+        let now = self.clock.now();
+        assignments::wake(self.store.as_mut(), board, writer, now, id, to)
     }
 
     /// The card an outside fact is about: the one its branch names, else the
@@ -2385,10 +2551,17 @@ impl Core {
                     card.branch = Some(branch);
                     card.head = Some(head);
                 }
+                let shown = self
+                    .card(*number)
+                    .map(|state| state.record.clone())
+                    .unwrap_or_default();
                 card.weave = crate::weaves::last_sent(&board.entries, id).map(|sent| {
                     thread_flow_protocol::WeaveRecordView {
                         weave: sent.weave,
                         record: sent.record,
+                        state: shown.state,
+                        why: shown.why,
+                        trouble: shown.trouble,
                     }
                 });
                 View::Card(Box::new(card))

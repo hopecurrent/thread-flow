@@ -312,6 +312,7 @@ whoever changes one MUST change this doc in the same commit.
 | `alarm.taken` | verbose | a run's alarm went off, with its card and trace id; the service then looks at its own clock |
 | `outside.taken` | info | an outside fact reached the service: its `folder`, its kind in `fact`, its id in `fact.id`, and the sha in `fact.sha` |
 | `outside.polled` | verbose | the poller asked each folder for what happened outside |
+| `weave.read` | verbose | a read of a waiting card's record reached the service: its `card`, and what it showed in `seen`, one of `moving`, `resting`, `trouble`, and `gone`; never a state's name or a field |
 | `host.ready` | info | the model host is ready, with the versions it named |
 | `host.record` | verbose | each other record from the host, by kind |
 | `question.asked`, `question.answered` | verbose | each question of a run by kind, and its answer with the outcome and the time |

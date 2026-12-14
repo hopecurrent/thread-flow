@@ -1649,6 +1649,20 @@ pub struct WeaveRecordView {
     pub weave: String,
     /// The id the running weave holds the record under.
     pub record: String,
+    /// The name of the state the running weave last answered the record in,
+    /// shown as text (`WEAVE-ask-moving`, `WEAVE-shown-as-text`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub state: Option<String>,
+    /// What the weave says that state is for, shown as text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub why: Option<String>,
+    /// Why the last read of the record failed, until a read answers
+    /// (`WEAVE-ask-trouble`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub trouble: Option<String>,
 }
 
 /// The last outside fact a card saw, and whether the core applied it

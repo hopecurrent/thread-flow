@@ -13,4 +13,18 @@ weave: string,
 /**
  * The id the running weave holds the record under.
  */
-record: string, };
+record: string, 
+/**
+ * The name of the state the running weave last answered the record in,
+ * shown as text (`WEAVE-ask-moving`, `WEAVE-shown-as-text`).
+ */
+state?: string, 
+/**
+ * What the weave says that state is for, shown as text.
+ */
+why?: string, 
+/**
+ * Why the last read of the record failed, until a read answers
+ * (`WEAVE-ask-trouble`).
+ */
+trouble?: string, };

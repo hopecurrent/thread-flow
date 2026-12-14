@@ -457,6 +457,21 @@ pub fn local_provider() -> ProviderProfile {
     }
 }
 
+/// The settings intent that adds a weave answering at `address`, under `id`,
+/// with its token in `token_env` when it asks one.
+pub fn add_weave(id: &str, address: &str, token_env: Option<&str>) -> Intent {
+    Intent::Settings {
+        op: thread_flow_protocol::SettingsOp::AddWeave {
+            weave: thread_flow_protocol::WeaveInput {
+                id: id.to_owned(),
+                name: id.to_uppercase(),
+                address: address.to_owned(),
+                token_env: token_env.map(str::to_owned),
+            },
+        },
+    }
+}
+
 /// A core with the usual settings, an empty store, and the host down.
 pub fn kit() -> Kit {
     kit_over(settings(), &[])

@@ -548,6 +548,9 @@ const outsideView = shape<OutsideView>({
 const weaveRecordView = shape<WeaveRecordView>({
   weave: text,
   record: text,
+  state: maybe(text),
+  why: maybe(text),
+  trouble: maybe(text),
 });
 
 const cardView = shape<Kinded<"card", CardView>>({

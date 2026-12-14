@@ -25,7 +25,8 @@ pub const WHY_BYTES: usize = 500;
 const GOES: [&str; 4] = ["go", "otherwise", "completed", "failed"];
 
 /// How a record held in a state has come to rest (`WEAVE-read-rest`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
 pub enum Rest {
     /// The weave did what it is for.

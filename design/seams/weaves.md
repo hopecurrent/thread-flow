@@ -188,7 +188,7 @@ column, and holds no record and no weave as written.
 `WEAVE-error`, `WEAVE-key`, `WEAVE-fake`, `WEAVE-adapter`, `WEAVE-read`, `WEAVE-read-rest`,
 `WEAVE-read-refuse`, `WEAVE-no-names`, `WEAVE-send-intent`, `WEAVE-send`, `WEAVE-send-words`,
 `WEAVE-send-key`, `WEAVE-send-failed`,
-`WEAVE-wait`, `WEAVE-record-outside`, `WEAVE-ask-again`, `WEAVE-ask-backoff`,
+`WEAVE-wait`, `WEAVE-record-outside`, `WEAVE-ask-again`, `WEAVE-ask-tell`, `WEAVE-ask-backoff`,
 `WEAVE-ask-trouble`, `WEAVE-ask-gone`, `WEAVE-ask-moving`, `WEAVE-rest-finished`,
 `WEAVE-rest-failed`, `WEAVE-rest-returned`, `WEAVE-answer`, `WEAVE-answer-failed`,
 `WEAVE-rest-forwarded`, `WEAVE-rest-none`, `WEAVE-rest-not-done`, `WEAVE-shown-as-text`,
