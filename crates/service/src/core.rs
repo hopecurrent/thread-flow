@@ -363,6 +363,12 @@ fn record_view(
     shown: RecordShown,
     asks: bool,
 ) -> thread_flow_protocol::WeaveRecordView {
+    let rest = shown
+        .rested
+        .as_ref()
+        .and_then(|rested| rested.rest)
+        .map(crate::weave_view::rest_name);
+    let rested = shown.rested.is_some();
     let (fields, fields_more) = shown
         .rested
         .map(|rested| crate::weaves::fields_as_text(&rested.fields))
@@ -374,6 +380,8 @@ fn record_view(
         why: shown.why,
         trouble: shown.trouble,
         asks,
+        rested,
+        rest,
         answer: shown.answer,
         fields,
         fields_more,
@@ -1349,7 +1357,7 @@ impl Core {
                 shown.state = Some(rested.state.clone());
                 shown.why.clone_from(&rested.why);
                 shown.rested = Some(rested.clone());
-                self.record_rests(&mut board, id, &rested)
+                self.record_rests(&mut board, id, &sent, &rested)
             }
         };
         if let Err(broken) = ended {
@@ -1400,30 +1408,58 @@ impl Core {
     /// last answered them, and nothing here names a state
     /// (`WEAVE-no-names`).
     ///
-    /// Items T19 to T22 of `design/notes/2026-12-14-weaves.md` build here,
-    /// one arm for each kind of rest (`specs/11-weaves.md`, section 2.6):
-    /// `finished`, `failed`, `returned` with the person's answer going back
-    /// as a patch, `forwarded`, and no `rests`. `returned` is built
-    /// ([`Core::record_returned`]); until the others are, any other record
-    /// at rest wakes the assignment to finished, as outside work that
-    /// finished does, so no card is left waiting on a record that will not
-    /// move.
+    /// One arm for each kind of rest (`specs/11-weaves.md`, section 2.6):
+    /// `returned` asks the person ([`Core::record_returned`]); `failed`
+    /// wakes the assignment to failed, with a fault
+    /// ([`Core::record_failed`]); `finished` and `forwarded` wake it to
+    /// finished, and the view says which (`WEAVE-rest-finished`,
+    /// `WEAVE-rest-forwarded`). A forwarded record is posted nowhere from
+    /// here: where it goes next is not the weave's to say. No arm moves the
+    /// card: only the person's accept does (`WEAVE-rest-not-done`). Item T22
+    /// of `design/notes/2026-12-14-weaves.md` says what no `rests` shows.
     fn record_rests(
         &mut self,
         board: &mut Board,
         id: TaskId,
+        sent: &crate::weaves::Sent,
         rested: &crate::weaves::Rested,
     ) -> Result<(), Failed> {
+        use crate::weave_reading::Rest;
         let writer = assignments::writer_for(board, id);
         let now = self.clock.now();
-        let to = match rested.rest {
-            Some(crate::weave_reading::Rest::Returned) => {
-                return self.record_returned(board, id, writer, now);
-            }
-            // T21-T22: each other kind of rest gets its own wake and view.
-            Some(_) | None => WakeTo::Finished,
-        };
-        assignments::wake(self.store.as_mut(), board, writer, now, id, to)
+        match rested.rest {
+            Some(Rest::Returned) => self.record_returned(board, id, writer, now),
+            Some(Rest::Failed) => self.record_failed(board, id, writer, now, sent, rested),
+            Some(Rest::Finished | Rest::Forwarded) | None => assignments::wake(
+                self.store.as_mut(),
+                board,
+                writer,
+                now,
+                id,
+                WakeTo::Finished,
+            ),
+        }
+    }
+
+    /// The record rests as failed: the assignment wakes to failed, and a
+    /// fault among the card's faults holds the state's name, its `why`, and
+    /// the record id (`WEAVE-rest-failed`).
+    fn record_failed(
+        &mut self,
+        board: &mut Board,
+        id: TaskId,
+        writer: Writer,
+        now: SystemTime,
+        sent: &crate::weaves::Sent,
+        rested: &crate::weaves::Rested,
+    ) -> Result<(), Failed> {
+        assignments::wake(self.store.as_mut(), board, writer, now, id, WakeTo::Failed)?;
+        self.fault(
+            Part::Run,
+            Some(id.number()),
+            &crate::weaves::failed_words(sent, rested),
+        );
+        Ok(())
     }
 
     /// The record came back for an answer: the card's one wait becomes a

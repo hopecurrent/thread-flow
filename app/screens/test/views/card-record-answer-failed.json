@@ -50,6 +50,8 @@
     "why": "The edge is not true.",
     "trouble": "Busy: the command of the state of record \"1\" is running",
     "asks": true,
+    "rested": true,
+    "rest": "returned",
     "answer": "True it on the coarse stone first",
     "fields": [
       {

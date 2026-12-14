@@ -1,0 +1,75 @@
+{
+  "kind": "card",
+  "number": 26,
+  "what": "Grind the blade",
+  "state": "requested",
+  "doer": {
+    "kind": "person"
+  },
+  "requester": {
+    "kind": "person"
+  },
+  "added": "2026-12-14T12:00:00Z",
+  "lineage": [],
+  "waits_on": [],
+  "waited_by": [],
+  "owed": "answer",
+  "ready": "ready",
+  "actions": ["promise", "decline", "withdraw"],
+  "reporting": "result",
+  "run": "idle",
+  "proposals": [],
+  "scripts": [],
+  "log": [],
+  "log_more": 0,
+  "explaining": false,
+  "history": [
+    {
+      "at": "2026-12-14T12:00:00Z",
+      "who": {
+        "kind": "person"
+      },
+      "event": {
+        "kind": "added"
+      },
+      "doer_event": false
+    }
+  ],
+  "history_more": 0,
+  "brief": "",
+  "needs": [],
+  "weave": {
+    "weave": "anvil",
+    "record": "1",
+    "state": "ricasso",
+    "why": "The steel cracked.",
+    "rested": true,
+    "rest": "failed",
+    "fields": [
+      {
+        "name": "crack",
+        "text": "<i>near</i> the tang, see ./photos/crack.png"
+      },
+      {
+        "name": "statement",
+        "text": "Grind the blade"
+      }
+    ],
+    "fields_more": 0
+  },
+  "attention": {
+    "rows": [
+      {
+        "kind": "do-the-work",
+        "card": 26,
+        "rule": "ATTN-answer",
+        "what": "Grind the blade",
+        "unblocks": 0,
+        "group": 26
+      }
+    ],
+    "working": 0,
+    "more": 0
+  },
+  "parts": []
+}

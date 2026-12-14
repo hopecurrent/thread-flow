@@ -100,7 +100,7 @@ fn record_row(record: &Record) -> WeaveRecordRow {
 }
 
 /// The protocol's word for a kind of rest.
-fn rest_name(rest: Rest) -> RestName {
+pub(crate) fn rest_name(rest: Rest) -> RestName {
     match rest {
         Rest::Finished => RestName::Finished,
         Rest::Failed => RestName::Failed,

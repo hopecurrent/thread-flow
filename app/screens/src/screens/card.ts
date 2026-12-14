@@ -655,25 +655,34 @@ function asked(view: CardView, send: Send, request: string): Child {
   );
 }
 
-/** The record the card was sent to a weave as, once it came back for an
- *  answer: the state it rests in, the weave's `why` for that state, and the
- *  record's fields, as the reasons. Every word of it is the running weave's,
- *  so it is drawn as text and never as markup, a link or a path
- *  (`WEAVE-rest-returned`, `WEAVE-shown-as-text`). The box under them sends
- *  the person's answer, which goes back to the weave as a patch; an answer
- *  that did not arrive stays in the box, with the reason (`WEAVE-answer`,
+/** The record the card was sent to a weave as, once it has come to rest or
+ *  has come back for an answer: how it rests, the state it rests in, the
+ *  weave's `why` for that state, and the record's fields. The fields are the
+ *  result of a finished record and the reasons of a returned one; a
+ *  forwarded record says in words that the weave forwarded it. Every word of
+ *  the state, the `why` and the fields is the running weave's, so it is
+ *  drawn as text and never as markup, a link or a path (`WEAVE-rest-finished`,
+ *  `WEAVE-rest-failed`, `WEAVE-rest-returned`, `WEAVE-rest-forwarded`,
+ *  `WEAVE-shown-as-text`). While the card asks, the box under them sends the
+ *  person's answer, which goes back to the weave as a patch; an answer that
+ *  did not arrive stays in the box, with the reason (`WEAVE-answer`,
  *  `WEAVE-answer-failed`). */
 function record(view: CardView, send: Send, request: string): Child {
   const record = view.weave;
-  if (record === undefined || record.asks !== true) return null;
+  if (record === undefined) return null;
+  const asks = record.asks === true;
+  const rest = asks ? "returned" : record.rest;
+  if (rest === undefined || !(asks || record.rested === true)) return null;
   const fields = record.fields ?? [];
   return h(
     "section",
     { class: "record" },
-    h("h2", {}, S.card.record.returned),
+    h("h2", {}, S.card.record.rest[rest]),
+    rest === "forwarded" && h("p", {}, S.card.record.forwarded),
     record.state !== undefined &&
       h("p", { class: "quiet" }, fill(S.card.record.state, { state: record.state })),
     h("p", { class: "reason" }, record.why ?? S.card.record.noWhy),
+    fields.length > 0 && h("p", { class: "quiet" }, S.card.record.fields[rest]),
     fields.length > 0 &&
       h(
         "dl",
@@ -682,18 +691,20 @@ function record(view: CardView, send: Send, request: string): Child {
       ),
     record.fields_more > 0 &&
       h("p", { class: "quiet" }, count(S.card.record.fieldsMore, record.fields_more)),
-    record.trouble !== undefined &&
+    asks &&
+      record.trouble !== undefined &&
       h(
         "p",
         { class: "trouble", role: "alert" },
         fill(S.card.record.answerFailed, { reason: record.trouble }),
       ),
-    answerForm(view, send, request, {
-      prefix: "record-answer",
-      label: S.card.record.answer,
-      button: S.card.record.answerSend,
-      ...(record.answer === undefined ? {} : { kept: record.answer }),
-    }),
+    asks &&
+      answerForm(view, send, request, {
+        prefix: "record-answer",
+        label: S.card.record.answer,
+        button: S.card.record.answerSend,
+        ...(record.answer === undefined ? {} : { kept: record.answer }),
+      }),
   );
 }
 

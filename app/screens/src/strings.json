@@ -239,7 +239,19 @@
     },
     "asks": "The character asks",
     "record": {
-      "returned": "The weave sent it back",
+      "rest": {
+        "finished": "The weave finished it",
+        "failed": "The weave failed it",
+        "returned": "The weave sent it back",
+        "forwarded": "The weave forwarded it"
+      },
+      "fields": {
+        "finished": "The result, as the record holds it:",
+        "failed": "What the record holds:",
+        "returned": "The reasons, as the record holds them:",
+        "forwarded": "What the record holds:"
+      },
+      "forwarded": "The weave forwarded this record. Thread Flow sends it nowhere by itself.",
       "state": "It rests in the state {state}.",
       "noWhy": "The weave does not say why.",
       "answer": "Your answer to the weave",
