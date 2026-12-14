@@ -27,10 +27,22 @@ fn a_knowledge_base_is_a_kind_the_store_reads_and_writes() {
 }
 
 #[test]
+fn weave_kind_is_a_kind_the_store_reads_and_writes() {
+    assert_eq!(Kind::named("weave"), Ok(Kind::Weave));
+    assert_eq!(Kind::Weave.word(), "weave");
+}
+
+#[test]
 fn a_bad_kind_names_folder_in_its_reason() {
     let text = BadResource::Kind(String::from("nope")).to_string();
     assert!(text.contains("folder"));
     assert!(text.contains("knowledge"));
+}
+
+#[test]
+fn weave_kind_is_named_in_a_bad_kind_s_reason() {
+    let text = BadResource::Kind(String::from("nope")).to_string();
+    assert!(text.ends_with("knowledge, or weave"));
 }
 
 use rstest::rstest;

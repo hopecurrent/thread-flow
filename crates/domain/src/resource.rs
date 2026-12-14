@@ -29,6 +29,9 @@ pub enum Kind {
     Folder,
     /// An indexed, rebuildable view over one or more folders.
     Knowledge,
+    /// One weave running: an address and the name of its token's variable
+    /// (`specs/11-weaves.md`, `WEAVE-kind`).
+    Weave,
 }
 
 impl Kind {
@@ -41,6 +44,7 @@ impl Kind {
             Kind::Mailbox => "mailbox",
             Kind::Folder => "folder",
             Kind::Knowledge => "knowledge",
+            Kind::Weave => "weave",
         }
     }
 
@@ -56,6 +60,7 @@ impl Kind {
             "mailbox" => Ok(Kind::Mailbox),
             "folder" => Ok(Kind::Folder),
             "knowledge" => Ok(Kind::Knowledge),
+            "weave" => Ok(Kind::Weave),
             _ => Err(BadResource::Kind(word.to_owned())),
         }
     }
@@ -136,7 +141,7 @@ impl fmt::Display for BadResource {
         match self {
             BadResource::Kind(word) => write!(
                 f,
-                "the kind {word:?} is not provider, character, mailbox, folder, or knowledge"
+                "the kind {word:?} is not provider, character, mailbox, folder, knowledge, or weave"
             ),
             BadResource::Id(id) => write!(
                 f,
