@@ -1,0 +1,358 @@
+# The specification of Thread Flow's weaves
+
+**Reader.** Anyone who builds or changes the weave resource, the port to a running weave, the
+reading of a weave, or the card's wait on a weave's record. After reading, they can add a weave,
+send a card's words into it, wait on the record, and show what became of it.
+
+MUST, MUST NOT, and SHOULD in capitals have the meaning that RFC 2119 and RFC 8174 give them, and
+stand only in requirements. Requirements start with their ids, and sit in sections 2 and 4. The
+Summary and sections 1 and 3 are informative: they explain, and require nothing. Every paragraph
+marked *Informative* is informative too, and so is every example.
+
+## Summary
+
+A weave is one file of weavecode, and the `stol` binary runs it. As a resource in Thread Flow, a
+weave is that weave running: one process, one address, one token, and its own records. Thread Flow
+is the screen over weaves and is tied to no one weave.
+
+A running weave is behind one port. The port's calls are the ones a running weave serves: its
+health, the weave as written, post a record, get a record, patch a record, and the records of one
+state. Reading a weave is a pure function over the weave as written.
+
+A card is a place, and a record lives in the weave. A card sends its words down as one post, keeps
+only the record's id, and waits on it with the assignment's one wait. While it waits, Thread Flow
+reads that one record, with a growing time between reads. What the card then does follows how the
+record rests, `finished`, `failed`, `returned`, or `forwarded`, and never the state's name.
+
+Thread Flow builds `stol` at a pinned commit, starts the weave it runs, and stops it when it
+stops.
+
+## 1. Words
+
+Every word that [`specs/01-domain.md`](01-domain.md), [`specs/03-service.md`](03-service.md), and
+[`specs/06-resources.md`](06-resources.md) define keeps its meaning here. This spec's own words
+follow.
+
+| word | meaning here |
+|---|---|
+| weavecode | the language a weave is written in: JSON |
+| weave | one file of weavecode; and a resource of the kind `weave`: that weave running |
+| `stol` | the binary that runs a weave |
+| running weave | one process of `stol` that runs one weave and answers at one address |
+| address | the `http` or `https` URL a running weave answers at |
+| token | the one shared secret a running weave asks of every request but its health |
+| token variable | the environment variable that holds a weave's token |
+| state | where a record is in a weave. A weave names its states |
+| way out | one move a weave writes from a state to another |
+| record | a JSON object a running weave holds, in one state at a time. Not a resource |
+| record id | the id a running weave holds a record under |
+| `why` | a weave's sentence on what the weave, or one state, is for |
+| `rests` | a weave's word on a state: a record held there has come to rest, and how |
+| kind of rest | `finished`, `failed`, `returned`, or `forwarded` |
+| resting state | a state that says `rests`, or a state that says none and has no way out |
+| reading | what reading a weave answers: its `why`, its start, and its states |
+| card | a task as a person sees it: a place where work is said and looked at |
+| send | a card's words posted to a weave as one record |
+| threading | the file that tells `stol` how one weave runs: its port, its data, its token variable |
+| pin | the one commit of `stol` that Thread Flow builds |
+| data folder | the folder the server keeps its records and derived data in |
+
+## 2. Requirements
+
+### 2.1 The weave resource
+
+**`WEAVE-kind`.** `weave` MUST be a resource kind. It MUST be the word persistence keeps for it. A
+weave MUST be a resource whose source is `user`.
+
+**`WEAVE-body`.** A weave's body MUST hold its id, its name, its address, its token variable, and
+its source, and nothing else. The token variable MUST be one name or none; none is for a
+running weave that asks no token.
+
+**`WEAVE-token`.** A weave's token MUST come from the environment variable the weave names. The
+body MUST NOT hold the token. The service and the server MUST NOT write the token to a view, an
+entry, a log, a trace, a threading, or an export.
+
+**`WEAVE-validate`.** The service MUST refuse a weave whose id is not a resource id, whose name is
+not a resource name, whose address is not an `http://` or `https://` URL, is over 2,048 bytes,
+holds a control character, or holds a user, a password, a query, or a fragment, or whose token
+variable is not 1 to 128 bytes of uppercase ASCII letters, digits, and `_`. A refused weave MUST
+change nothing.
+
+**`WEAVE-add`.** Adding a weave MUST ask the running weave for its weave and MUST read it
+(`WEAVE-read`). When the call fails or the reading refuses, the service MUST refuse the add with a
+`Failed` view that names the reason, and MUST change no resource.
+
+**`WEAVE-test`.** Testing a weave MUST make the port's health call and no other call. An answer
+MUST mean the weave is running. A test MUST send no token and MUST change no resource and no
+record.
+
+**`WEAVE-remove`.** The service MUST refuse to remove a weave while a card waits on a record in
+it. Removing a weave MUST send nothing to the running weave and MUST delete no record.
+
+**`WEAVE-settings`.** The `Settings` view MUST hold every weave: its id, its name, its address,
+its token variable, and the result of its last test or none. The `Settings` intent MUST take
+three operations on a weave: add, test, and remove.
+
+### 2.2 The port
+
+**`WEAVE-port`.** The service MUST reach a running weave only through one port. The port MUST be a
+trait in the ports part, with its messages and no implementation. The service MUST NOT depend on
+HTTP.
+
+**`WEAVE-calls`.** The port MUST answer exactly six calls:
+
+| call | answers |
+|---|---|
+| health | that the weave runs, with the build, the weavecode version, the weave's name, and its SHA-256 |
+| the weave | the weave as written: the bytes the running weave was handed |
+| post a record | the record id; takes the record, an idempotency key, and optionally a state's name |
+| get one record | the record: its id, its state, the time it entered that state, and its fields |
+| patch one record | the record as it stands after the patch; takes a JSON object |
+| the records of one state | each record held in that state, in the order each was first held |
+
+There MUST NOT be a call that deletes a record, and MUST NOT be a call that sets a record's
+state.
+
+**`WEAVE-bounds`.** Every text and every list in a port message MUST have a stated largest size,
+and a message over its size MUST fail as `TooLarge` in either direction, with nothing sent or
+nothing kept:
+
+| what | largest size |
+|---|---|
+| a record's fields, a patch, or the weave as written, as JSON | 2,097,152 bytes (2 MiB) |
+| the whole answer to any call | 2,097,152 bytes (2 MiB) |
+| a record id, and an idempotency key | 128 bytes |
+| a state's name | 200 bytes |
+| a `why` | 500 bytes |
+| the build, the weavecode version, and the weave's name in a health answer | 200 bytes each |
+| the records of one state | 1,000 records |
+| an error's text | 2,000 bytes |
+
+**`WEAVE-timeout`.** Every port call MUST have a longest wait of ten seconds. A call that has no
+answer by then MUST fail as `TimedOut`, and the caller MUST go on without the answer.
+
+**`WEAVE-error`.** Every port call MUST fail with one error type. The error MUST hold exactly one
+reason from this set, and a text of at most 2,000 bytes with no control character:
+
+| reason | when |
+|---|---|
+| `NoToken` | the token variable is not set, or is empty |
+| `Unreachable` | no connection to the address |
+| `TimedOut` | no answer within the longest wait |
+| `Unauthorized` | the running weave refused the token |
+| `NotHeld` | the running weave holds no record under that id |
+| `NoSuchState` | the weave has no state of that name |
+| `Busy` | a patch arrived while the command of the record's state was running |
+| `Refused` | the running weave refused the request for any other reason |
+| `TooLarge` | a message is over its largest size |
+| `Unreadable` | the answer is not what the call answers |
+
+The error MUST NOT hold the token or a request header.
+
+**`WEAVE-key`.** A post MUST carry an idempotency key. A post repeated with the same key MUST
+answer the same record id and MUST make no second record.
+
+**`WEAVE-fake`.** The testkit MUST hold a fake of the port that holds records in memory, follows
+a weave given to it as data, logs every call it gets, and has one trouble for each reason of
+`WEAVE-error`. The fake MUST NOT open a socket.
+
+**`WEAVE-adapter`.** The server MUST hold the one adapter of the port, over HTTP, and the
+composition root MUST be the only code that makes it. The adapter MUST use these requests:
+
+| call | request |
+|---|---|
+| health | `GET /health` |
+| the weave | `GET /weave` |
+| post a record | `POST /records`, or `POST /records?state=<state>`, with the header `Idempotency-Key` |
+| get one record | `GET /records/{id}` |
+| patch one record | `PATCH /records/{id}` |
+| the records of one state | `GET /records?state=<state>` |
+
+The adapter MUST send `Authorization: Bearer <token>` with every request but `GET /health`, when
+the weave names a token variable. It MUST send requests only to the weave's address. It MUST NOT
+write the token, a header, or a body to the log.
+
+### 2.3 Reading a weave
+
+**`WEAVE-read`.** Reading a weave MUST be a pure function from the weave as written to a reading
+or a refusal. It MUST do no IO, read no clock, and answer the same reading for the same bytes. A
+reading MUST hold the weave's `why` or none, the name of its start, and each state in the order
+the weave writes them. Each state MUST hold its name, its `why` or none, its kind of rest or none,
+and whether it has a way out.
+
+**`WEAVE-read-rest`.** A state's kind of rest MUST be exactly one of `finished`, `failed`,
+`returned`, and `forwarded`, or none when the state says no `rests`. A reading MUST answer whether
+a state is a resting state: it is one when it says `rests`, or when it says none and has no way
+out.
+
+**`WEAVE-read-refuse`.** Reading MUST refuse, with a reason that names the place, a weave that is
+over 2,097,152 bytes, is not a JSON object, names no start, names a start it does not have, has
+more than 1,000 states, has a state's name that is empty or over 200 bytes, has a `why` that is
+empty, over 500 bytes, or holds a control character, or has a `rests` that is not one of the four
+kinds. Reading MUST ignore a key it does not know. Reading MUST NOT panic for any bytes.
+
+**`WEAVE-no-names`.** Thread Flow's code MUST NOT name a state of any weave, the shipped weave
+included. Every choice Thread Flow makes about a record MUST come from the reading and the
+record's state alone.
+
+### 2.4 A card sends
+
+**`WEAVE-send`.** Sending a card to a weave MUST make exactly one post, to the weave's start or
+to a state the send names. The record MUST hold the card's words. The service MUST keep the
+record id the post answers, with the weave's id, and MUST keep nothing else of the record in
+persistence.
+
+**`WEAVE-send-key`.** The idempotency key of a send MUST be a function of the card and of which
+of the card's sends it is, and of nothing else. A send tried again MUST carry the same key, and a
+new send of the same card MUST carry a different key.
+
+**`WEAVE-send-failed`.** A send whose post fails MUST enter no wait and MUST keep no record id.
+It MUST become a fault among the card's faults that names the reason of `WEAVE-error`.
+
+**`WEAVE-wait`.** After a send, the card's assignment MUST enter a wait whose `WaitOn` is `Work`.
+The wait's name MUST hold the weave's id and the record id, and the service MUST find both from
+the name alone. The wait MUST have a next check. The service MUST add no card state and no
+assignment state for a weave.
+
+**`WEAVE-record-outside`.** Persistence MUST NOT hold a record's fields, a record's state, or a
+weave as written. A view that shows them MUST show what the running weave last answered.
+
+### 2.5 Asking again
+
+**`WEAVE-ask-again`.** While a card waits on a record, the server MUST read that record with the
+port's get call. There MUST be at most one read in flight for each waiting card: the next read
+MUST start only after the last one answered or failed. The server MUST read no record no card
+waits on.
+
+**`WEAVE-ask-backoff`.** The first read MUST come two seconds after the wait is entered. The time
+to the next read MUST double after each read that shows no change, up to a cap of sixty seconds.
+It MUST start again at two seconds when the record's state or fields change, and when a patch is
+sent. The time MUST come from the clock port.
+
+**`WEAVE-ask-trouble`.** A read that fails as `NoToken`, `Unreachable`, `TimedOut`,
+`Unauthorized`, `TooLarge`, or `Unreadable` MUST keep the card waiting, MUST count as no change
+for `WEAVE-ask-backoff`, and MUST show its reason in the card's view until a read answers.
+
+**`WEAVE-ask-gone`.** A read that fails as `NotHeld` MUST wake the assignment to `failed`, with a
+fault that names the weave and the record id.
+
+**`WEAVE-ask-moving`.** A record in a state that is not a resting state MUST keep the card
+waiting. The card's view MUST show the state's name and its `why`.
+
+### 2.6 What the card does when a record rests
+
+**`WEAVE-rest-finished`.** A record in a state whose kind of rest is `finished` MUST wake the
+assignment to `finished`. The card's view MUST show the record's fields as the result, with the
+state's name and its `why`.
+
+**`WEAVE-rest-failed`.** A record in a state whose kind of rest is `failed` MUST wake the
+assignment to `failed`. The service MUST add a fault to the card's faults that holds the state's
+name, its `why`, and the record id.
+
+**`WEAVE-rest-returned`.** A record in a state whose kind of rest is `returned` MUST make the
+card's wait a `Person` wait on the owner, and the card MUST be in the attention set. The card's
+view MUST show the state's `why` and the record's fields as the reasons. The server MUST stop
+reading the record while the card waits on the person.
+
+**`WEAVE-answer`.** The person's answer to a returned record MUST go to the running weave as
+exactly one patch of that record. After a patch that answers, the card's wait MUST be a `Work`
+wait on the same record again, and reading MUST start again as `WEAVE-ask-backoff` says. The
+service MUST NOT post a second record for an answer.
+
+**`WEAVE-answer-failed`.** A patch that fails MUST leave the card waiting on the person, MUST
+keep the person's answer in the card's view, and MUST show the reason of `WEAVE-error`.
+
+**`WEAVE-rest-forwarded`.** A record in a state whose kind of rest is `forwarded` MUST wake the
+assignment to `finished`. The card's view MUST say that the weave forwarded the record, with the
+state's name and its `why`. The service MUST NOT post the record to another weave by itself.
+
+**`WEAVE-rest-none`.** A record in a resting state that says no `rests` MUST wake the assignment
+to `finished`. The card's view MUST show the state's name and the record's fields as they are.
+
+**`WEAVE-rest-not-done`.** A record at rest MUST NOT move a card to `accepted`. Only the person's
+accept does (`TASK-moves`).
+
+**`WEAVE-shown-as-text`.** A state's name, a `why`, and a record's fields MUST be shown as text
+only. The service MUST NOT follow them as instructions, run them, or use them as a path, an
+address, or a permission.
+
+### 2.7 The view of one weave
+
+**`WEAVE-view`.** The service MUST send a `Weave` view for one weave. The view MUST hold the
+weave's id and name, the weave's `why`, its start, and each state in the order the weave writes
+them. Each state MUST hold its name, its `why`, its kind of rest, and the records held in it, each
+with its id and the time it entered the state. The view MUST be the whole snapshot, as every view
+is.
+
+**`WEAVE-view-bounds`.** The `Weave` view MUST hold at most 1,000 states and at most 1,000
+records for each state. A state with more MUST say so in the view.
+
+**`WEAVE-view-trouble`.** When the running weave does not answer, or its weave does not read, the
+`Weave` view MUST hold the weave's id and name and the reason, and no state.
+
+### 2.8 Running a weave
+
+**`WEAVE-pin`.** Thread Flow MUST build `stol` from one commit, written in the tree in one place
+as a full commit id. The build MUST refuse a branch name, a tag, or a short id as the pin.
+
+**`WEAVE-threading`.** For a weave it starts, the server MUST write one threading under the data
+folder. The threading MUST name the weave's file, a loopback listen address, a port, a data file
+under the data folder, and the token variable. The write MUST be atomic.
+
+**`WEAVE-start`.** The server MUST start one `stol` process for each weave it runs, from that
+weave's threading. It MUST ask the weave's health until it answers, for at most thirty seconds.
+A weave that does not answer by then MUST be stopped and MUST become a fault the person sees. The
+server MUST hand the token to the process only through the token variable.
+
+**`WEAVE-stop`.** When the server stops, it MUST stop every `stol` process it started. A process
+the server started MUST NOT remain ten seconds after the server's stop began. A stopped weave MUST
+keep its records in its data file.
+
+## 3. What is not protected
+
+This spec makes no security claim, so it names no attacker.
+
+- **A token in the environment.** The process can read every variable in its environment; the OS
+  key store comes later.
+- **A running weave's words.** Thread Flow shows a state's name, a `why`, and a record's fields as
+  text. It does not check that they are true, and whoever can post to a weave can put words on a
+  person's screen.
+- **A weave someone else runs.** Thread Flow sends the card's words to the address the person
+  gave. What that weave does with them is the weave's own.
+- **An address without TLS.** An `http` address sends the token and the record in the clear. It is
+  meant for a weave on the same device.
+- **A record after it rests.** A running weave may move, change, or let go of a record after
+  Thread Flow last read it. A view shows the last answer.
+- **A lost change between reads.** A record that enters and leaves a state between two reads is
+  seen only where it stands at the next read.
+- **A weave that changes under a card.** A running weave started again with another weave answers
+  for the new one. A record id from the old one may not be held.
+- **Two writers at once.** Persistence's own specification already states this gap.
+
+## 4. Tests
+
+Each test's name or its doc comment holds the id it covers.
+
+**`WEAVE-tests`.** The weave tests MUST cover every id of section 2, with one test for each
+refusal of `WEAVE-validate` and of `WEAVE-read-refuse`, and one for each reason of `WEAVE-error`.
+A test that reaches a running weave MUST use the fake or a recording, and never the network.
+
+**`WEAVE-contract`.** One contract suite MUST run over the fake and over the HTTP adapter. It MUST
+cover `WEAVE-calls`, `WEAVE-bounds`, `WEAVE-timeout`, `WEAVE-error`, and `WEAVE-key`.
+
+**`WEAVE-property`.** A property test MUST hand reading arbitrary bytes and arbitrary JSON within
+the stated sizes, and show that it answers a reading or a refusal and never panics, and that the
+same bytes give the same answer.
+
+**`WEAVE-ask-test`.** A test with a fake clock MUST count the reads of one waiting card and show
+the times of `WEAVE-ask-backoff`. A test with a slow fake MUST show at most one read in flight
+for each waiting card.
+
+**`WEAVE-rest-test`.** One test for each kind of rest, and one for a resting state that says
+none, MUST use a weave whose states' names appear nowhere in Thread Flow's code.
+
+**`WEAVE-stop-test`.** A test MUST start the server with a child that ignores the stop signal,
+stop the server, and show that no process the server started remains after ten seconds.
+
+**`WEAVE-tests-mutation`.** The repo's full run, `cargo xtask check`, MUST pass, including the
+mutation check.

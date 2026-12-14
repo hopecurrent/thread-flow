@@ -19,7 +19,7 @@ the code gets a different word.
 | practice | a shareable way of working: a goal, roles, routines, policy, required resources, and character templates. A collection or sequence of routines, generalised so it transfers to another workspace. Its requirements are `PRAC-model`, `PRAC-import`, and `PRAC-expand` in `specs/09-practice.md`. |
 | routine | a reusable sequence inside a practice: outcomes, approvals, escalations, and handoffs. Its requirements are `PRAC-routine`, `PRAC-step`, and `PRAC-expand` in `specs/09-practice.md`. |
 | person | the one human whose work a workspace keeps. A person may belong to many workspaces. |
-| resource | a provider profile, character, mailbox, folder, knowledge base, or budget stored as a record: one kind, one id, one name, one source. |
+| resource | a provider profile, character, mailbox, folder, knowledge base, weave, or budget stored as a record: one kind, one id, one name, one source. |
 | resource registry | persistence's resources, and the server's and service's one shared view of them. |
 | character | a named resource that acts for a person or a workspace, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. |
 | character spec | one character's definition: model, prompt, capabilities, tools, permissions, template and version. |
@@ -49,4 +49,7 @@ the code gets a different word.
 | user | a resource's source when a person created or cloned it. Not a person; see *person*. |
 | folder | a resource kind: a working folder, repository, or document set. Renamed from *workspace* to free the word. |
 | knowledge base | a resource kind: an indexed, rebuildable view over one or more folders. The folders are authoritative; every hit is a pointer with a revision, never a snippet. |
+| weave | one file of weavecode, and, as a resource kind, that weave running: one process of the `stol` binary, one address, one token, its own records. Its requirements are `WEAVE-*` in `specs/11-weaves.md`. |
+| weave's record | the thing a running weave holds, in one of the weave's states. It lives in the weave, never in Thread Flow; a card keeps only its id. Not a resource, which is also stored as a record. |
+| rest | how a weave's record held in a state has come to rest, as the weave's `rests` says: `finished`, `failed`, `returned`, or `forwarded`. |
 | external | a resource reached through a contract outside Thread Flow's runtime. |
