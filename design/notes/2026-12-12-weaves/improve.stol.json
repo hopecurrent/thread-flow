@@ -1,0 +1,89 @@
+{
+  "weavecode": 0.1,
+  "says": {
+    "trace":    ["weave", "weave_sha", "kind", "parent"],
+    "adopted":  ["weave", "weave_sha", "rule", "target", "cost_ratio", "pass_change", "asks_change"],
+    "rejected": ["weave", "weave_sha", "rule", "target", "reason"],
+    "reverted": ["weave", "weave_sha", "reason"]
+  },
+  "start": "observing",
+  "state": {
+    "observing": {
+      "take": "observe",
+      "move": [
+        { "completed": "nothing-to-do", "when": { "eq": ["finding", "none"] } },
+        { "completed": "recalling" },
+        { "failed": "broken" }
+      ]
+    },
+    "recalling": {
+      "take": "recall",
+      "move": [
+        { "completed": "rejected", "when": { "eq": ["tried", true] } },
+        { "completed": "proposing" },
+        { "failed": "broken" }
+      ]
+    },
+    "proposing": {
+      "take": "propose",
+      "move": [
+        { "completed": "waiting-proposing", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "checking" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-proposing": { "move": [{ "after": "1h", "go": "proposing" }] },
+    "checking": {
+      "take": "check",
+      "move": [
+        { "completed": "rejecting", "when": { "eq": ["touches_gate", true] } },
+        { "completed": "replaying", "when": { "eq": ["faults", 0] } },
+        { "completed": "rejecting", "when": { "ge": ["tries", 2] } },
+        { "completed": "backtracking" },
+        { "failed": "broken" }
+      ]
+    },
+    "backtracking": {
+      "take": "backtrack",
+      "move": [{ "completed": "proposing" }, { "failed": "broken" }]
+    },
+    "replaying": {
+      "take": "replay",
+      "move": [
+        { "completed": "waiting-replaying", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "examining" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-replaying": { "move": [{ "after": "1h", "go": "replaying" }] },
+    "examining": {
+      "move": [
+        { "when": { "any": [{ "lt": ["pass_change", 0] }, { "gt": ["asks_change", 0] }, { "ge": ["cost_ratio", 1] }] }, "go": "rejecting" },
+        { "otherwise": "adopting" }
+      ]
+    },
+    "adopting": {
+      "run": "adopt",
+      "move": [{ "completed": "watching", "say": "adopted" }, { "failed": "unkept" }]
+    },
+    "watching": {
+      "query": "live",
+      "move": [
+        { "completed": "reverting", "when": { "eq": [{ "query": "worse" }, true] } },
+        { "completed": "settled",   "when": { "eq": [{ "query": "enough" }, true] } },
+        { "completed": "resting" },
+        { "failed": "resting" }
+      ]
+    },
+    "resting": { "move": [{ "after": "1h", "go": "watching" }] },
+    "reverting": {
+      "run": "revert",
+      "move": [{ "completed": "rejecting", "say": "reverted" }, { "failed": "unkept" }]
+    },
+    "rejecting": {
+      "run": "remember",
+      "move": [{ "completed": "rejected", "say": "rejected" }, { "failed": "unkept" }]
+    },
+    "settled": {}, "rejected": {}, "nothing-to-do": {}, "broken": {}, "unkept": {}
+  }
+}

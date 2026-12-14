@@ -1,0 +1,166 @@
+{
+  "weavecode": 0.1,
+  "says": {
+    "trace":     ["is", "parent", "kind", "about", "weight"],
+    "split":     ["parts", "beliefs"],
+    "settled":   ["by", "parent"],
+    "asked":     ["question", "parent"],
+    "assumed":   ["question", "parent"],
+    "merged":    ["into", "kind", "about"],
+    "landed":    ["kind", "about", "copy", "weight"],
+    "withdrawn": ["copy"]
+  },
+  "start": "marking",
+  "state": {
+    "marking": {
+      "take": "mark",
+      "move": [{ "completed": "arriving" }, { "failed": "arriving" }]
+    },
+    "arriving": {
+      "run": ["fan", "reading"],
+      "move": [{ "completed": "gathering" }, { "failed": "broken" }]
+    },
+    "gathering": {
+      "query": ["children", "read"],
+      "move": [
+        { "completed": "comparing", "when": { "eq": [{ "query": "left" }, 0] } },
+        { "completed": "gathering-wait" },
+        { "failed": "gathering-wait" }
+      ]
+    },
+    "gathering-wait": { "move": [{ "after": "1m", "go": "gathering" }] },
+    "comparing": {
+      "take": "compare",
+      "move": [
+        { "completed": "waiting-comparing", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "splitting" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-comparing": { "move": [{ "after": "1h", "go": "comparing" }] },
+    "splitting": {
+      "run": "split",
+      "move": [{ "completed": "split", "say": "split" }, { "failed": "broken" }]
+    },
+    "split": {},
+
+    "reading": {
+      "take": ["read", "reading"],
+      "move": [
+        { "completed": "waiting-reading", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "read" },
+        { "failed": "read" }
+      ]
+    },
+    "waiting-reading": { "move": [{ "after": "1h", "go": "reading" }] },
+    "read": {},
+
+    "settling": {
+      "take": "settle",
+      "move": [
+        { "completed": "waiting-settling", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "applying", "when": { "eq": ["result", "settled"] }, "say": "settled" },
+        { "completed": "asking-conflict", "when": { "eq": ["conflict", true] }, "say": "asked" },
+        { "completed": "asking", "say": "asked" },
+        { "failed": "asking-conflict", "when": { "eq": ["conflict", true] } },
+        { "failed": "asking" }
+      ]
+    },
+    "waiting-settling": { "move": [{ "after": "1h", "go": "settling" }] },
+    "asking": {
+      "move": [
+        { "when": { "eq": ["answered", true] }, "go": "applying" },
+        { "after": "3d", "go": "assuming" }
+      ]
+    },
+    "asking-conflict": { "move": [{ "when": { "eq": ["answered", true] }, "go": "resolving" }] },
+    "assuming": {
+      "take": "assume",
+      "move": [{ "completed": "applying", "say": "assumed" }, { "failed": "broken" }]
+    },
+    "applying": {
+      "run": "apply",
+      "move": [{ "completed": "kept" }, { "failed": "broken" }]
+    },
+    "resolving": {
+      "run": "conflict",
+      "move": [{ "completed": "kept" }, { "failed": "broken" }]
+    },
+    "kept": { "move": [{ "when": { "eq": ["overturned", true] }, "go": "reopening" }] },
+    "reopening": {
+      "take": ["drop", "overturned"],
+      "move": [{ "completed": "applying" }, { "failed": "broken" }]
+    },
+
+    "sorting": {
+      "take": ["route", "sorting"],
+      "move": [
+        { "completed": "waiting-sorting", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "held", "when": { "gt": ["beliefs_open", 0] } },
+        { "completed": "set-aside", "when": { "eq": ["fits", "set-aside"] } },
+        { "completed": "matching" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-sorting": { "move": [{ "after": "1h", "go": "sorting" }] },
+    "held": { "move": [{ "when": { "eq": ["beliefs_open", 0] }, "go": "sorting" }] },
+    "set-aside": { "move": [{ "when": { "all": [{ "eq": ["resort", true] }, { "ge": ["weight", 3] }] }, "go": "resorting" }] },
+    "resorting": {
+      "take": ["drop", "resort"],
+      "move": [{ "completed": "sorting" }, { "failed": "broken" }]
+    },
+    "matching": {
+      "take": "match",
+      "move": [
+        { "completed": "merging", "when": { "eq": ["result", "alike"] } },
+        { "completed": "resting" },
+        { "failed": "resting" }
+      ]
+    },
+    "merging": {
+      "run": "merge",
+      "move": [{ "completed": "merged", "say": "merged" }, { "failed": "resting" }]
+    },
+    "resting": {
+      "move": [
+        { "when": { "eq": ["serves_task", true] }, "go": "shaping" },
+        { "when": { "eq": ["push", true] }, "go": "shaping" },
+        { "when": { "ge": ["weight", 3] }, "go": "shaping" }
+      ]
+    },
+    "shaping": {
+      "take": ["shape", "shaping"],
+      "move": [
+        { "completed": "waiting-shaping", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "proving" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-shaping": { "move": [{ "after": "1h", "go": "shaping" }] },
+    "proving": {
+      "take": "prove",
+      "move": [
+        { "completed": "landing", "when": { "eq": ["faults", 0] } },
+        { "completed": "unlanded", "when": { "ge": ["tries", 2] } },
+        { "completed": "shaping" },
+        { "failed": "broken" }
+      ]
+    },
+    "landing": {
+      "run": "land",
+      "move": [{ "completed": "landed", "say": "landed" }, { "failed": "unlanded" }]
+    },
+    "landed":   { "move": [{ "when": { "eq": ["regretted", true] }, "go": "withdrawing" }] },
+    "unlanded": { "move": [{ "when": { "eq": ["push", true] }, "go": "retrying" }] },
+    "retrying": {
+      "take": ["drop", "push"],
+      "move": [{ "completed": "shaping" }, { "failed": "broken" }]
+    },
+    "withdrawing": {
+      "run": "withdraw",
+      "move": [{ "completed": "withdrawn", "say": "withdrawn" }, { "failed": "landed" }]
+    },
+
+    "merged": {}, "withdrawn": {}, "broken": {}
+  }
+}

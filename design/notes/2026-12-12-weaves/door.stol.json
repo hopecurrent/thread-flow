@@ -1,0 +1,41 @@
+{
+  "weavecode": 0.1,
+  "says": { "handed": ["kind", "weave"], "unfitted": ["kind", "usage"] },
+  "start": "routing",
+  "state": {
+    "routing": {
+      "take": "route",
+      "move": [
+        { "completed": "handing", "when": { "eq": ["match", "fits"] } },
+        { "completed": "solving" },
+        { "failed": "broken" }
+      ]
+    },
+    "handing": {
+      "run": "hand",
+      "move": [{ "completed": "handed", "say": "handed" }, { "failed": "unsent" }]
+    },
+    "solving": {
+      "take": "solve",
+      "move": [
+        { "completed": "waiting-solving", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "counting", "say": "unfitted" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-solving": { "move": [{ "after": "1h", "go": "solving" }] },
+    "counting": {
+      "query": "seen",
+      "move": [
+        { "completed": "offering", "when": { "ge": [{ "query": "count" }, 3] } },
+        { "completed": "answered" },
+        { "failed": "answered" }
+      ]
+    },
+    "offering": {
+      "run": "offer",
+      "move": [{ "completed": "offered" }, { "failed": "answered" }]
+    },
+    "handed": {}, "answered": {}, "offered": {}, "broken": {}, "unsent": {}
+  }
+}

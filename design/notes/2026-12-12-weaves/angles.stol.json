@@ -1,0 +1,725 @@
+{
+  "weavecode": 0.1,
+  "says": {
+    "trace": [
+      "is",
+      "statement",
+      "angle",
+      "ground",
+      "by"
+    ],
+    "replied": [
+      "findings",
+      "gaps",
+      "offers",
+      "usage"
+    ]
+  },
+  "start": "marking",
+  "state": {
+    "marking": {
+      "take": "mark",
+      "move": [
+        {
+          "completed": "fanning"
+        },
+        {
+          "failed": "broken"
+        }
+      ]
+    },
+    "fanning": {
+      "run": [
+        "fan",
+        "angle"
+      ],
+      "move": [
+        {
+          "completed": "gathering"
+        },
+        {
+          "failed": "broken"
+        }
+      ]
+    },
+    "gathering": {
+      "query": "settled",
+      "move": [
+        {
+          "completed": "replying",
+          "when": {
+            "eq": [
+              {
+                "query": "left"
+              },
+              0
+            ]
+          }
+        },
+        {
+          "completed": "replying",
+          "when": {
+            "ge": [
+              {
+                "query": "waited"
+              },
+              20
+            ]
+          }
+        },
+        {
+          "completed": "gathering-wait"
+        },
+        {
+          "failed": "gathering-wait"
+        }
+      ]
+    },
+    "gathering-wait": {
+      "move": [
+        {
+          "after": "1s",
+          "go": "gathering"
+        }
+      ]
+    },
+    "replying": {
+      "take": "reply",
+      "move": [
+        {
+          "completed": "waiting-replying",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "replied",
+          "say": "replied"
+        },
+        {
+          "failed": "broken"
+        }
+      ]
+    },
+    "waiting-replying": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "replying"
+        }
+      ]
+    },
+    "replied": {},
+    "angle": {
+      "take": [
+        "ask-angle",
+        "angle"
+      ],
+      "move": [
+        {
+          "completed": "waiting-angle",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "posting"
+        },
+        {
+          "failed": "asked"
+        }
+      ]
+    },
+    "waiting-angle": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "angle"
+        }
+      ]
+    },
+    "angle~wants": {
+      "take": [
+        "ask-angle",
+        "angle~wants"
+      ],
+      "move": [
+        {
+          "completed": "waiting-angle~wants",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "posting"
+        },
+        {
+          "failed": "asked"
+        }
+      ]
+    },
+    "waiting-angle~wants": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "angle~wants"
+        }
+      ]
+    },
+    "angle~claims": {
+      "take": [
+        "ask-angle",
+        "angle~claims"
+      ],
+      "move": [
+        {
+          "completed": "waiting-angle~claims",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "posting"
+        },
+        {
+          "failed": "asked"
+        }
+      ]
+    },
+    "waiting-angle~claims": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "angle~claims"
+        }
+      ]
+    },
+    "angle~assumes": {
+      "take": [
+        "ask-angle",
+        "angle~assumes"
+      ],
+      "move": [
+        {
+          "completed": "waiting-angle~assumes",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "posting"
+        },
+        {
+          "failed": "asked"
+        }
+      ]
+    },
+    "waiting-angle~assumes": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "angle~assumes"
+        }
+      ]
+    },
+    "angle~asks": {
+      "take": [
+        "ask-angle",
+        "angle~asks"
+      ],
+      "move": [
+        {
+          "completed": "waiting-angle~asks",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "posting"
+        },
+        {
+          "failed": "asked"
+        }
+      ]
+    },
+    "waiting-angle~asks": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "angle~asks"
+        }
+      ]
+    },
+    "angle~refers": {
+      "take": [
+        "ask-angle",
+        "angle~refers"
+      ],
+      "move": [
+        {
+          "completed": "waiting-angle~refers",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "posting"
+        },
+        {
+          "failed": "asked"
+        }
+      ]
+    },
+    "waiting-angle~refers": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "angle~refers"
+        }
+      ]
+    },
+    "angle~limits": {
+      "take": [
+        "ask-angle",
+        "angle~limits"
+      ],
+      "move": [
+        {
+          "completed": "waiting-angle~limits",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "posting"
+        },
+        {
+          "failed": "asked"
+        }
+      ]
+    },
+    "waiting-angle~limits": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "angle~limits"
+        }
+      ]
+    },
+    "angle~prefers": {
+      "take": [
+        "ask-angle",
+        "angle~prefers"
+      ],
+      "move": [
+        {
+          "completed": "waiting-angle~prefers",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "posting"
+        },
+        {
+          "failed": "asked"
+        }
+      ]
+    },
+    "waiting-angle~prefers": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "angle~prefers"
+        }
+      ]
+    },
+    "angle~does": {
+      "take": [
+        "ask-angle",
+        "angle~does"
+      ],
+      "move": [
+        {
+          "completed": "waiting-angle~does",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "posting"
+        },
+        {
+          "failed": "asked"
+        }
+      ]
+    },
+    "waiting-angle~does": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "angle~does"
+        }
+      ]
+    },
+    "posting": {
+      "run": "post-findings",
+      "move": [
+        {
+          "completed": "asked"
+        },
+        {
+          "failed": "asked"
+        }
+      ]
+    },
+    "asked": {},
+    "grounding": {
+      "move": [
+        {
+          "when": {
+            "any": [
+              {
+                "eq": [
+                  "angle",
+                  "claims"
+                ]
+              },
+              {
+                "eq": [
+                  "angle",
+                  "assumes"
+                ]
+              }
+            ]
+          },
+          "go": "checking"
+        },
+        {
+          "when": {
+            "eq": [
+              "angle",
+              "wants"
+            ]
+          },
+          "go": "matching-goal"
+        },
+        {
+          "when": {
+            "eq": [
+              "angle",
+              "refers"
+            ]
+          },
+          "go": "resolving"
+        },
+        {
+          "when": {
+            "eq": [
+              "angle",
+              "asks"
+            ]
+          },
+          "go": "answering"
+        },
+        {
+          "when": {
+            "any": [
+              {
+                "eq": [
+                  "angle",
+                  "limits"
+                ]
+              },
+              {
+                "eq": [
+                  "angle",
+                  "prefers"
+                ]
+              }
+            ]
+          },
+          "go": "keeping"
+        },
+        {
+          "when": {
+            "eq": [
+              "angle",
+              "does"
+            ]
+          },
+          "go": "offering"
+        },
+        {
+          "otherwise": "uncaught"
+        }
+      ]
+    },
+    "checking": {
+      "take": "check",
+      "move": [
+        {
+          "completed": "waiting-checking",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "met",
+          "when": {
+            "eq": [
+              "ground",
+              "met"
+            ]
+          }
+        },
+        {
+          "completed": "false-premise",
+          "when": {
+            "eq": [
+              "ground",
+              "false"
+            ]
+          }
+        },
+        {
+          "completed": "gap"
+        },
+        {
+          "failed": "gap"
+        }
+      ]
+    },
+    "waiting-checking": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "checking"
+        }
+      ]
+    },
+    "matching-goal": {
+      "take": "match-goal",
+      "move": [
+        {
+          "completed": "waiting-matching-goal",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "met",
+          "when": {
+            "eq": [
+              "ground",
+              "met"
+            ]
+          }
+        },
+        {
+          "completed": "false-premise",
+          "when": {
+            "eq": [
+              "ground",
+              "false"
+            ]
+          }
+        },
+        {
+          "completed": "gap"
+        },
+        {
+          "failed": "gap"
+        }
+      ]
+    },
+    "waiting-matching-goal": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "matching-goal"
+        }
+      ]
+    },
+    "resolving": {
+      "take": "resolve",
+      "move": [
+        {
+          "completed": "waiting-resolving",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "met",
+          "when": {
+            "eq": [
+              "ground",
+              "met"
+            ]
+          }
+        },
+        {
+          "completed": "false-premise",
+          "when": {
+            "eq": [
+              "ground",
+              "false"
+            ]
+          }
+        },
+        {
+          "completed": "gap"
+        },
+        {
+          "failed": "gap"
+        }
+      ]
+    },
+    "waiting-resolving": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "resolving"
+        }
+      ]
+    },
+    "answering": {
+      "take": "answer",
+      "move": [
+        {
+          "completed": "waiting-answering",
+          "when": {
+            "eq": [
+              "result",
+              "waiting"
+            ]
+          }
+        },
+        {
+          "completed": "met",
+          "when": {
+            "eq": [
+              "ground",
+              "met"
+            ]
+          }
+        },
+        {
+          "completed": "false-premise",
+          "when": {
+            "eq": [
+              "ground",
+              "false"
+            ]
+          }
+        },
+        {
+          "completed": "gap"
+        },
+        {
+          "failed": "gap"
+        }
+      ]
+    },
+    "waiting-answering": {
+      "move": [
+        {
+          "after": "1h",
+          "go": "answering"
+        }
+      ]
+    },
+    "keeping": {
+      "run": "keep-fact",
+      "move": [
+        {
+          "completed": "kept"
+        },
+        {
+          "failed": "gap"
+        }
+      ]
+    },
+    "offering": {
+      "take": "offer",
+      "move": [
+        {
+          "completed": "offered"
+        },
+        {
+          "failed": "gap"
+        }
+      ]
+    },
+    "gap": {
+      "move": [
+        {
+          "when": {
+            "eq": [
+              "closed",
+              true
+            ]
+          },
+          "go": "reopening"
+        }
+      ]
+    },
+    "reopening": {
+      "take": "reopen",
+      "move": [
+        {
+          "completed": "grounding"
+        },
+        {
+          "failed": "broken"
+        }
+      ]
+    },
+    "met": {},
+    "false-premise": {},
+    "kept": {},
+    "offered": {},
+    "uncaught": {},
+    "broken": {}
+  }
+}

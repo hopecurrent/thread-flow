@@ -1,0 +1,97 @@
+{
+  "weavecode": 0.1,
+  "says": {
+    "passed":  ["kind", "gate_sha", "repairs", "raised", "usage"],
+    "stuck":   ["kind", "gate_sha", "faults"],
+    "faulted": ["kind", "gate_sha", "rung", "criteria"]
+  },
+  "start": "gathering",
+  "state": {
+    "gathering": {
+      "take": "gather",
+      "move": [{ "completed": "drafting" }, { "failed": "broken" }]
+    },
+    "drafting": {
+      "take": "draft",
+      "move": [
+        { "completed": "waiting-drafting", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "shape" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-drafting": { "move": [{ "after": "1h", "go": "drafting" }] },
+
+    "shape": {
+      "take": "shape",
+      "move": [
+        { "completed": "faulted", "when": { "gt": ["faults", 0] }, "say": "faulted" },
+        { "completed": "words" },
+        { "failed": "broken" }
+      ]
+    },
+    "words": {
+      "take": "words",
+      "move": [
+        { "completed": "faulted", "when": { "gt": ["faults", 0] }, "say": "faulted" },
+        { "completed": "grounding" },
+        { "failed": "broken" }
+      ]
+    },
+    "grounding": {
+      "take": "ground",
+      "move": [
+        { "completed": "faulted", "when": { "gt": ["faults", 0] }, "say": "faulted" },
+        { "completed": "judging" },
+        { "failed": "broken" }
+      ]
+    },
+    "judging": {
+      "take": "judge",
+      "move": [
+        { "completed": "waiting-judging", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "faulted", "when": { "gt": ["faults", 0] }, "say": "faulted" },
+        { "completed": "keeping" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-judging": { "move": [{ "after": "1h", "go": "judging" }] },
+
+    "faulted": {
+      "move": [
+        { "when": { "lt": ["repairs", 2] }, "go": "repairing" },
+        { "when": { "ne": ["raised", true] }, "go": "raising" },
+        { "otherwise": "stuck", "say": "stuck" }
+      ]
+    },
+    "repairing": {
+      "take": "repair",
+      "move": [
+        { "completed": "waiting-repairing", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "shape" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-repairing": { "move": [{ "after": "1h", "go": "repairing" }] },
+    "raising": {
+      "take": "raise",
+      "move": [
+        { "completed": "waiting-raising", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "shape" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-raising": { "move": [{ "after": "1h", "go": "raising" }] },
+
+    "keeping": {
+      "run": "keep",
+      "move": [{ "completed": "out", "say": "passed" }, { "failed": "out" }]
+    },
+    "out":   { "move": [{ "when": { "eq": ["commented", true] }, "go": "handing" }] },
+    "stuck": { "move": [{ "when": { "eq": ["commented", true] }, "go": "handing" }] },
+    "handing": {
+      "run": "hand",
+      "move": [{ "completed": "noted" }, { "failed": "unsent" }]
+    },
+    "noted": {}, "broken": {}, "unsent": {}
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "weavecode": 0.1,
+  "says": {
+    "admitted":       ["criterion", "judged_by", "gate_sha", "tries", "caught"],
+    "not-understood": ["understood"],
+    "unproven":       ["criterion", "misses", "false_alarms", "caught"],
+    "swept":          ["gate_sha", "holes"]
+  },
+  "start": "reading",
+  "state": {
+    "reading": {
+      "take": "read",
+      "move": [
+        { "completed": "waiting-reading", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "not-understood", "when": { "eq": ["result", "unclear"] }, "say": "not-understood" },
+        { "completed": "writing" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-reading": { "move": [{ "after": "1h", "go": "reading" }] },
+    "writing": {
+      "take": "write",
+      "move": [
+        { "completed": "waiting-writing", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "proving" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-writing": { "move": [{ "after": "1h", "go": "writing" }] },
+    "proving": {
+      "take": "prove",
+      "move": [
+        { "completed": "breaking", "when": { "all": [{ "eq": ["misses", 0] }, { "eq": ["false_alarms", 0] }] } },
+        { "completed": "unproven", "when": { "ge": ["tries", 3] }, "say": "unproven" },
+        { "completed": "writing" },
+        { "failed": "broken" }
+      ]
+    },
+    "breaking": {
+      "take": "break",
+      "move": [
+        { "completed": "admitting", "when": { "eq": ["slipped", 0] } },
+        { "completed": "unproven", "when": { "ge": ["tries", 3] }, "say": "unproven" },
+        { "completed": "writing" },
+        { "failed": "broken" }
+      ]
+    },
+    "admitting": {
+      "run": "admit",
+      "move": [{ "completed": "admitted", "say": "admitted" }, { "failed": "unkept" }]
+    },
+
+    "sweeping": {
+      "take": "sweep",
+      "move": [{ "completed": "swept", "say": "swept" }, { "failed": "broken" }]
+    },
+
+    "not-understood": { "move": [{ "when": { "eq": ["commented", true] }, "go": "reading" }] },
+    "unproven":       { "move": [{ "when": { "eq": ["commented", true] }, "go": "reading" }] },
+    "admitted": {}, "swept": {}, "broken": {}, "unkept": {}
+  }
+}

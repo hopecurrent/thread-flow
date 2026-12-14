@@ -1,0 +1,74 @@
+{
+  "weavecode": 0.1,
+  "says": { "made": ["kind", "weave", "usage"], "fitted": ["kind", "weave"], "stuck": ["kind", "gate_faults"] },
+  "start": "gathering",
+  "state": {
+    "gathering": {
+      "take": "gather",
+      "move": [{ "completed": "matching" }, { "failed": "broken" }]
+    },
+    "matching": {
+      "take": "match",
+      "move": [
+        { "completed": "fitted", "when": { "eq": ["match", "fits"] }, "say": "fitted" },
+        { "completed": "framing" },
+        { "failed": "broken" }
+      ]
+    },
+    "framing": {
+      "take": "frame",
+      "move": [{ "completed": "drafting" }, { "failed": "broken" }]
+    },
+    "drafting": {
+      "take": "draft",
+      "move": [
+        { "completed": "waiting-drafting", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "checking" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-drafting": { "move": [{ "after": "1h", "go": "drafting" }] },
+    "checking": {
+      "take": "check",
+      "move": [
+        { "completed": "trying", "when": { "eq": ["faults", 0] } },
+        { "completed": "stuck", "when": { "ge": ["mends", 3] }, "say": "stuck" },
+        { "completed": "mending" },
+        { "failed": "broken" }
+      ]
+    },
+    "mending": {
+      "take": "mend",
+      "move": [{ "completed": "checking" }, { "failed": "broken" }]
+    },
+    "trying": {
+      "take": "try",
+      "move": [
+        { "completed": "waiting-trying", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "gating" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-trying": { "move": [{ "after": "1h", "go": "trying" }] },
+    "gating": {
+      "take": "gate",
+      "move": [
+        { "completed": "keeping", "when": { "eq": ["gate_faults", 0] } },
+        { "completed": "stuck", "when": { "ge": ["mends", 3] }, "say": "stuck" },
+        { "completed": "mending" },
+        { "failed": "broken" }
+      ]
+    },
+    "keeping": {
+      "run": "keep",
+      "move": [{ "completed": "kept", "say": "made" }, { "failed": "unkept" }]
+    },
+    "kept":  { "move": [{ "when": { "eq": ["refine", true] }, "go": "refining" }] },
+    "stuck": { "move": [{ "when": { "eq": ["refine", true] }, "go": "refining" }] },
+    "refining": {
+      "take": "refine",
+      "move": [{ "completed": "drafting" }, { "failed": "broken" }]
+    },
+    "fitted": {}, "broken": {}, "unkept": {}
+  }
+}

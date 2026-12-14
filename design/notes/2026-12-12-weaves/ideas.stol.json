@@ -1,0 +1,68 @@
+{
+  "weavecode": 0.1,
+  "says": {
+    "trace":   ["kind", "about", "weight"],
+    "merged":  ["into", "kind", "about"],
+    "landed":  ["kind", "about", "copy", "parent", "weight"],
+    "withdrawn": ["copy", "parent"]
+  },
+  "start": "sorting",
+  "state": {
+    "sorting": {
+      "take": "sort",
+      "move": [
+        { "completed": "waiting-sorting", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "matching" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-sorting": { "move": [{ "after": "1h", "go": "sorting" }] },
+    "matching": {
+      "take": "match",
+      "move": [
+        { "completed": "merging", "when": { "eq": ["result", "alike"] } },
+        { "completed": "resting" },
+        { "failed": "resting" }
+      ]
+    },
+    "merging": {
+      "run": "merge",
+      "move": [{ "completed": "merged", "say": "merged" }, { "failed": "resting" }]
+    },
+    "resting": {
+      "move": [
+        { "when": { "eq": ["push", true] }, "go": "shaping" },
+        { "when": { "ge": ["weight", 3] }, "go": "shaping" }
+      ]
+    },
+    "shaping": {
+      "take": "shape",
+      "move": [
+        { "completed": "waiting-shaping", "when": { "eq": ["result", "waiting"] } },
+        { "completed": "proving" },
+        { "failed": "broken" }
+      ]
+    },
+    "waiting-shaping": { "move": [{ "after": "1h", "go": "shaping" }] },
+    "proving": {
+      "take": "prove",
+      "move": [
+        { "completed": "landing", "when": { "eq": ["faults", 0] } },
+        { "completed": "unlanded", "when": { "ge": ["tries", 2] } },
+        { "completed": "shaping" },
+        { "failed": "broken" }
+      ]
+    },
+    "landing": {
+      "run": "land",
+      "move": [{ "completed": "landed", "say": "landed" }, { "failed": "unlanded" }]
+    },
+    "landed":   { "move": [{ "when": { "eq": ["regretted", true] }, "go": "withdrawing" }] },
+    "unlanded": { "move": [{ "when": { "eq": ["push", true] }, "go": "shaping" }] },
+    "withdrawing": {
+      "run": "withdraw",
+      "move": [{ "completed": "withdrawn", "say": "withdrawn" }, { "failed": "landed" }]
+    },
+    "merged": {}, "withdrawn": {}, "broken": {}
+  }
+}
