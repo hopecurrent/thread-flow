@@ -660,6 +660,7 @@ pub fn card(
         wait: status_wait(board, id),
         last_event: session.last_event.clone(),
         event: session.last_event,
+        weave: None,
         evidence: task.evidence().map(|one| one.as_str().to_owned()),
         draft: session.draft.filter(|_| state == State::Draft),
         cost: Some(cost(graph, id))

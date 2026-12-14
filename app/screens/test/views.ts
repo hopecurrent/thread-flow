@@ -75,6 +75,7 @@ import type { RosterView } from "../../generated/RosterView.ts";
 import type { Reporting } from "../../generated/Reporting.ts";
 import type { RunState } from "../../generated/RunState.ts";
 import type { StateName } from "../../generated/StateName.ts";
+import type { WeaveRecordView } from "../../generated/WeaveRecordView.ts";
 import type { Who } from "../../generated/Who.ts";
 import type { Screen } from "../src/transport.ts";
 
@@ -529,6 +530,10 @@ const outsideView = shape<OutsideView>({
   log_tail: maybe(text),
   who: maybe(text),
 });
+const weaveRecordView = shape<WeaveRecordView>({
+  weave: text,
+  record: text,
+});
 
 const cardView = shape<Kinded<"card", CardView>>({
   kind: oneOf({ card: true }),
@@ -564,6 +569,7 @@ const cardView = shape<Kinded<"card", CardView>>({
   wait: maybe(waitView),
   last_event: maybe(outsideView),
   event: maybe(outsideView),
+  weave: maybe(weaveRecordView),
   evidence: maybe(text),
   draft: maybe(draftView),
   cost: maybe(costView),

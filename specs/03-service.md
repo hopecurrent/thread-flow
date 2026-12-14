@@ -73,7 +73,7 @@ holds its capabilities and the person's approval.
 **`CORE-door`.** The service MUST take an intent and give back zero or more views. A wrapper MUST
 reach the service through the door alone.
 
-**`CORE-intents`.** The service MUST know these seventeen intents.
+**`CORE-intents`.** The service MUST know these eighteen intents.
 
 | intent | what it asks |
 |---|---|
@@ -94,6 +94,7 @@ reach the service through the door alone.
 | `AddDraft` | agree the read-back of a draft |
 | `FromThread` | make a draft card from one email thread |
 | `Settings` | add, edit, remove, or test a provider; clone, edit, or remove a character; add, edit, remove, or test a mailbox; assign a role |
+| `SendToWeave` | send a card's words down to a weave as one record (`WEAVE-send-intent`) |
 
 **`CORE-views`.** The service MUST send these thirteen views.
 

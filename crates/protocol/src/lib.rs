@@ -272,6 +272,16 @@ pub enum Intent {
         /// What to change or test.
         op: SettingsOp,
     },
+    /// Send a card's words down to a weave as one record
+    /// (`WEAVE-send-intent`): the card is given to the weave as it is given
+    /// to a character.
+    SendToWeave {
+        /// The card.
+        #[ts(type = "number")]
+        card: u64,
+        /// The weave's id, from the Settings view.
+        weave: String,
+    },
 }
 
 /// How a mailbox is reached.
@@ -1470,6 +1480,16 @@ pub struct GateView {
     pub log_tail: String,
 }
 
+/// The record a card was sent to a weave as: the two ids the service keeps,
+/// and nothing else of the record (`WEAVE-send`, `WEAVE-record-outside`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WeaveRecordView {
+    /// The weave's id.
+    pub weave: String,
+    /// The id the running weave holds the record under.
+    pub record: String,
+}
+
 /// The last outside fact a card saw, and whether the core applied it
 /// (`OUT-once`, `OUT-stale`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1607,6 +1627,12 @@ pub struct CardView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub event: Option<OutsideView>,
+    /// The record the card was sent to a weave as, when it was
+    /// (`WEAVE-send`). A view written before a card could be sent reads with
+    /// none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub weave: Option<WeaveRecordView>,
     /// The pointer the card carries for what its author said about it, when
     /// it carries one (`TASK-evidence`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2042,6 +2068,11 @@ pub fn parse_intent(bytes: &[u8]) -> Result<Intent, Failed> {
             }
         }
         Intent::Report { result, .. } => check_text(result)?,
+        Intent::SendToWeave { weave, .. } => {
+            if weave.is_empty() || weave.len() > NAME_BYTES {
+                return Err(failed(ErrorKind::BadIntent, "the weave's id"));
+            }
+        }
         Intent::Decide { ask, .. } => {
             if ask.is_empty() || ask.len() > LIMITS.request_bytes {
                 return Err(failed(ErrorKind::BadIntent, "the question's id"));

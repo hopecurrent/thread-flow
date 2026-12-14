@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The service's side of a running weave (`specs/11-weaves.md`, section 2.1):
-//! which running weave a body names, what Settings asks of the port when a
-//! weave is added or tested, and the port that stands in until the
-//! composition root wires the HTTP adapter (item T10 of
-//! `design/notes/2026-12-14-weaves.md`).
+//! The service's side of a running weave (`specs/11-weaves.md`, sections 2.1
+//! and 2.4): which running weave a body names, what Settings asks of the
+//! port when a weave is added or tested, the send of a card's words as one
+//! record, and the port that stands in until the composition root wires the
+//! HTTP adapter (item T10 of `design/notes/2026-12-14-weaves.md`).
 
 use crate::resources::{WeaveBody, WeaveTest};
 use std::time::SystemTime;
+use thread_flow_domain::entry::{Change, Entry};
+use thread_flow_domain::graph::TaskId;
 use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running};
 use thread_flow_ports::{Weave, WeaveError};
 
@@ -55,6 +57,71 @@ pub fn test(port: &dyn Weave, weave: &WeaveBody, now: SystemTime) -> WeaveTest {
             at,
         },
     }
+}
+
+/// The name of the one field a sent record holds: the card's statement, the
+/// work in the person's words (`WEAVE-send-words`).
+pub const STATEMENT: &str = "statement";
+
+/// What the service keeps of a record it sent: the weave's id and the record
+/// id, and nothing else (`WEAVE-send`, `WEAVE-record-outside`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sent {
+    /// The weave's id.
+    pub weave: String,
+    /// The id the running weave holds the record under.
+    pub record: String,
+}
+
+/// Which of a card's sends the next one is: the number of waits the card has
+/// entered so far. A send that fails enters no wait, so the send tried again
+/// has the same number; a send that went enters one, so the card's next send
+/// has another (`WEAVE-send-key`).
+#[must_use]
+pub fn nth_send(entries: &[Entry], card: TaskId) -> usize {
+    entries
+        .iter()
+        .filter(|entry| matches!(&entry.change, Change::Wait { card: waits, .. } if *waits == card))
+        .count()
+}
+
+/// The idempotency key of a card's `nth` send: a function of the card and of
+/// which of its sends it is, and of nothing else (`WEAVE-send-key`).
+#[must_use]
+pub fn send_key(card: TaskId, nth: usize) -> String {
+    format!("card-{}-send-{nth}", card.number())
+}
+
+/// The fields of the record a card is sent as: the card's statement under
+/// [`STATEMENT`], and no other field (`WEAVE-send-words`).
+#[must_use]
+pub fn words(statement: &str) -> Fields {
+    let mut fields = Fields::new();
+    fields.insert(STATEMENT.to_owned(), statement.into());
+    fields
+}
+
+/// Sends a card's words to a weave: exactly one post, to the weave's start,
+/// under the key of the card's `nth` send, and no other call. The answer is
+/// the two ids the service keeps (`WEAVE-send`).
+///
+/// # Errors
+///
+/// The port's one error when the post fails; nothing is kept then
+/// (`WEAVE-send-failed`).
+pub fn send(
+    port: &dyn Weave,
+    weave: &WeaveBody,
+    card: TaskId,
+    nth: usize,
+    statement: &str,
+) -> Result<Sent, WeaveError> {
+    let post = Post::to_start(words(statement), &send_key(card, nth));
+    let record = port.post(&running(weave), &post)?;
+    Ok(Sent {
+        weave: weave.id.clone(),
+        record,
+    })
 }
 
 /// The weave port before the composition root wires the adapter: every call
