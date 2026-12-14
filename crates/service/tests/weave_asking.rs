@@ -455,13 +455,13 @@ fn weave_ask_gone_the_fault_names_the_weave_and_the_record_id() {
     );
 }
 
-/// `WEAVE-ask-again`: until items T19 to T22 say what each kind of rest
-/// does, a record at rest wakes the assignment to `finished`, so no card is
-/// left waiting on a record that will not move.
+/// `WEAVE-ask-again`: until items T21 and T22 say what each other kind of
+/// rest does, a record at rest that did not come back wakes the assignment
+/// to `finished`, so no card is left waiting on a record that will not move.
+/// `crates/service/tests/weave_rests.rs` holds what `returned` does.
 #[rstest]
 #[case("rowan", Some(Rest::Finished))]
 #[case("alder", Some(Rest::Failed))]
-#[case("hazel", Some(Rest::Returned))]
 #[case("birch", Some(Rest::Forwarded))]
 #[case("yew", None)]
 fn weave_ask_again_a_record_at_rest_ends_the_wait(#[case] state: &str, #[case] rest: Option<Rest>) {

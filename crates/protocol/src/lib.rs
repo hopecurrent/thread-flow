@@ -1641,9 +1641,24 @@ pub struct GateView {
     pub log_tail: String,
 }
 
-/// The record a card was sent to a weave as: the two ids the service keeps,
-/// and nothing else of the record (`WEAVE-send`, `WEAVE-record-outside`).
+/// The most fields of a record a card's view holds; the rest are counted.
+pub const WEAVE_FIELDS: usize = 50;
+
+/// One field of a record at rest, as text: its name, and its value in words
+/// (`WEAVE-shown-as-text`). A value that is text is that text; any other
+/// value is its JSON. The screens show both as text and follow neither.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WeaveFieldView {
+    /// The field's name, [`NAME_BYTES`] at most.
+    pub name: String,
+    /// The field's value as text, [`Limits::text_bytes`] at most.
+    pub text: String,
+}
+
+/// The record a card was sent to a weave as: the two ids the service keeps,
+/// and what the running weave last answered of it, which is never kept in
+/// persistence (`WEAVE-send`, `WEAVE-record-outside`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct WeaveRecordView {
     /// The weave's id.
     pub weave: String,
@@ -1663,6 +1678,19 @@ pub struct WeaveRecordView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub trouble: Option<String>,
+    /// Whether the record came back and the card waits on the person's
+    /// answer (`WEAVE-rest-returned`). The state's `why` and the fields are
+    /// then the reasons.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asks: bool,
+    /// The fields of the record as it came to rest, as text,
+    /// [`WEAVE_FIELDS`] at most (`WEAVE-shown-as-text`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<WeaveFieldView>,
+    /// How many more fields the record holds than the view shows.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub fields_more: u64,
 }
 
 /// The last outside fact a card saw, and whether the core applied it

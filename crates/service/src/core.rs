@@ -351,6 +351,31 @@ struct RecordShown {
     rested: Option<crate::weaves::Rested>,
 }
 
+/// The card's view of its record: the two ids, what the running weave last
+/// answered, and whether the card asks the person about it. The state's
+/// name, the `why`, and the fields go out as text and are followed nowhere
+/// (`WEAVE-shown-as-text`).
+fn record_view(
+    sent: crate::weaves::Sent,
+    shown: RecordShown,
+    asks: bool,
+) -> thread_flow_protocol::WeaveRecordView {
+    let (fields, fields_more) = shown
+        .rested
+        .map(|rested| crate::weaves::fields_as_text(&rested.fields))
+        .unwrap_or_default();
+    thread_flow_protocol::WeaveRecordView {
+        weave: sent.weave,
+        record: sent.record,
+        state: shown.state,
+        why: shown.why,
+        trouble: shown.trouble,
+        asks,
+        fields,
+        fields_more,
+    }
+}
+
 /// The identity of one thing that wants the person: the card, the rule, and
 /// the version of the entry that put it there.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -1326,7 +1351,9 @@ impl Core {
         if let Err(broken) = ended {
             self.fault(Part::Run, Some(card), &broken.text);
         }
-        let woke = board.assignments.wait(id).is_none();
+        // The wait on the record ended: the card woke, or waits on the
+        // person now. Either may change what wants the person.
+        let woke = crate::weaves::waited(&board.assignments, id).is_none();
         if shown == before && !woke {
             return Vec::new();
         }
@@ -1372,8 +1399,9 @@ impl Core {
     /// Items T19 to T22 of `design/notes/2026-12-14-weaves.md` build here,
     /// one arm for each kind of rest (`specs/11-weaves.md`, section 2.6):
     /// `finished`, `failed`, `returned` with the person's answer going back
-    /// as a patch, `forwarded`, and no `rests`. Until they exist, every
-    /// record at rest wakes the assignment to finished, as outside work that
+    /// as a patch, `forwarded`, and no `rests`. `returned` is built
+    /// ([`Core::record_returned`]); until the others are, any other record
+    /// at rest wakes the assignment to finished, as outside work that
     /// finished does, so no card is left waiting on a record that will not
     /// move.
     fn record_rests(
@@ -1382,13 +1410,50 @@ impl Core {
         id: TaskId,
         rested: &crate::weaves::Rested,
     ) -> Result<(), Failed> {
-        let to = match rested.rest {
-            // T19-T22: each kind of rest gets its own wake and its own view.
-            Some(_) | None => WakeTo::Finished,
-        };
         let writer = assignments::writer_for(board, id);
         let now = self.clock.now();
+        let to = match rested.rest {
+            Some(crate::weave_reading::Rest::Returned) => {
+                return self.record_returned(board, id, writer, now);
+            }
+            // T21-T22: each other kind of rest gets its own wake and view.
+            Some(_) | None => WakeTo::Finished,
+        };
         assignments::wake(self.store.as_mut(), board, writer, now, id, to)
+    }
+
+    /// The record came back for an answer: the card's one wait becomes a
+    /// `Person` wait on the owner, which puts the card in the attention set
+    /// (`WEAVE-rest-returned`, `ATTN-wait-ended`). A wait is left only by
+    /// waking (`ASG-wake`), so the assignment wakes to running and waits
+    /// again. The wait no longer names the record, so the server stops
+    /// reading it; the entries still say which record the answer goes to
+    /// ([`crate::weaves::returned`]).
+    fn record_returned(
+        &mut self,
+        board: &mut Board,
+        id: TaskId,
+        writer: Writer,
+        now: SystemTime,
+    ) -> Result<(), Failed> {
+        assignments::wake(
+            self.store.as_mut(),
+            board,
+            writer.clone(),
+            now,
+            id,
+            WakeTo::Running,
+        )?;
+        assignments::wait(
+            self.store.as_mut(),
+            board,
+            writer,
+            now,
+            id,
+            crate::weaves::wait_on_owner(),
+            None,
+            Some(assignments::CHECK_AGAIN),
+        )
     }
 
     /// The card an outside fact is about: the one its branch names, else the
@@ -2555,15 +2620,10 @@ impl Core {
                     .card(*number)
                     .map(|state| state.record.clone())
                     .unwrap_or_default();
-                card.weave = crate::weaves::last_sent(&board.entries, id).map(|sent| {
-                    thread_flow_protocol::WeaveRecordView {
-                        weave: sent.weave,
-                        record: sent.record,
-                        state: shown.state,
-                        why: shown.why,
-                        trouble: shown.trouble,
-                    }
-                });
+                let asks =
+                    crate::weaves::returned(&board.entries, &board.assignments, id).is_some();
+                card.weave = crate::weaves::last_sent(&board.entries, id)
+                    .map(|sent| record_view(sent, shown, asks));
                 View::Card(Box::new(card))
             }
             ViewRef::New => {

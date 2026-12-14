@@ -630,6 +630,33 @@ function asked(view: CardView, send: Send, request: string): Child {
   );
 }
 
+/** The record the card was sent to a weave as, once it came back for an
+ *  answer: the state it rests in, the weave's `why` for that state, and the
+ *  record's fields, as the reasons. Every word of it is the running weave's,
+ *  so it is drawn as text and never as markup, a link or a path
+ *  (`WEAVE-rest-returned`, `WEAVE-shown-as-text`). */
+function record(view: CardView): Child {
+  const record = view.weave;
+  if (record === undefined || record.asks !== true) return null;
+  const fields = record.fields ?? [];
+  return h(
+    "section",
+    { class: "record" },
+    h("h2", {}, S.card.record.returned),
+    record.state !== undefined &&
+      h("p", { class: "quiet" }, fill(S.card.record.state, { state: record.state })),
+    h("p", { class: "reason" }, record.why ?? S.card.record.noWhy),
+    fields.length > 0 &&
+      h(
+        "dl",
+        { class: "facts" },
+        fields.flatMap((field) => fact(field.name, field.text)),
+      ),
+    record.fields_more > 0 &&
+      h("p", { class: "quiet" }, count(S.card.record.fieldsMore, record.fields_more)),
+  );
+}
+
 /** The parts a card broke into, with how many are accepted: the rollup the
  *  person returns to after answering a fan-out. */
 function rollup(parts: readonly CardLink[]): VNode {
@@ -671,7 +698,8 @@ export function card(view: CardView, send: Send, request: string): VNode {
     h("h1", {}, view.what),
     view.owed && h("p", {}, h("strong", { class: "owed" }, S.owed[view.owed])),
     asked(view, send, request),
-    view.waiting && h("p", { class: "quiet" }, S.card.waiting),
+    record(view),
+    view.waiting && view.weave?.asks !== true && h("p", { class: "quiet" }, S.card.waiting),
     failed(view, send),
     brief(view),
     needs(view),

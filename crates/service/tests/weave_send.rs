@@ -186,9 +186,7 @@ fn weave_send_keeps_the_weaves_id_and_the_record_id() {
         Some(WeaveRecordView {
             weave: String::from("mill"),
             record: fake.held().remove(0).id,
-            state: None,
-            why: None,
-            trouble: None,
+            ..WeaveRecordView::default()
         })
     );
 }

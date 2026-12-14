@@ -238,6 +238,15 @@
       "running": "Explaining this card\u2026"
     },
     "asks": "The character asks",
+    "record": {
+      "returned": "The weave sent it back",
+      "state": "It rests in the state {state}.",
+      "noWhy": "The weave does not say why.",
+      "fieldsMore": {
+        "one": "{n} more field is not shown.",
+        "other": "{n} more fields are not shown."
+      }
+    },
     "kind": "{kind}, with the tool {tool}",
     "decide": {
       "allow": "Allow",
