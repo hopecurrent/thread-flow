@@ -243,4 +243,67 @@
 </li>
 </ul>
 </section>
+<section>
+<h2>Folders</h2>
+<form id="folder-add" class="settings-form" novalidate="">
+<h3>Add a folder</h3>
+<p>
+<span class="field">
+<label for="folder-id">Id</label>
+<input id="folder-id" name="id" type="text">
+</span>
+<span class="field">
+<label for="folder-name">Name</label>
+<input id="folder-name" name="name" type="text">
+</span>
+<span class="field">
+<label for="folder-path">Path of the folder on this device</label>
+<input id="folder-path" name="path" type="text">
+</span>
+<span class="field">
+<label for="folder-branch">Default branch</label>
+<input id="folder-branch" name="branch" type="text">
+</span>
+<span class="field">
+<label for="folder-gate">Gate: the command a card's work must pass</label>
+<input id="folder-gate" name="gate" type="text">
+</span>
+<span class="field">
+<label for="folder-places">Folder that holds the cards' places, outside this one</label>
+<input id="folder-places" name="place_root" type="text">
+</span>
+</p>
+<p class="buttons">
+<button type="submit" id="folder-add-send">Add a folder</button>
+</p>
+</form>
+<ul>
+<li id="folder-notes">
+<strong>Notes</strong>
+<span class="quiet">notes</span>
+<p class="quiet">
+<span>/srv/notes</span>
+<span>Branch: trunk</span>
+</p>
+<p class="quiet">Gate: true</p>
+<p class="quiet">Hosts no card's place</p>
+<p class="buttons">
+<button type="button" id="folder-remove-notes">Remove the folder Notes</button>
+</p>
+</li>
+<li id="folder-weaves">
+<strong>Weaves</strong>
+<span class="quiet">weaves</span>
+<p class="quiet">
+<span>/srv/weaves</span>
+<span>Branch: main</span>
+</p>
+<p class="quiet">Gate: stol test</p>
+<p class="quiet">Cards' places: /srv/places</p>
+<p class="buttons">
+<button type="button" id="folder-remove-weaves">Remove the folder Weaves</button>
+</p>
+</li>
+</ul>
+</section>
 </div>

@@ -504,7 +504,19 @@
     "weaveToken": "Token variable: {name}",
     "weaveNoToken": "Asks no token",
     "testWeave": "Test the weave {name}",
-    "removeWeave": "Remove the weave {name}"
+    "removeWeave": "Remove the weave {name}",
+    "folders": "Folders",
+    "addFolder": "Add a folder",
+    "noFolder": "No folder yet. Add one above.",
+    "folderPath": "Path of the folder on this device",
+    "folderBranch": "Default branch",
+    "folderGate": "Gate: the command a card's work must pass",
+    "folderPlaceRoot": "Folder that holds the cards' places, outside this one",
+    "folderOnBranch": "Branch: {branch}",
+    "folderGateIs": "Gate: {command}",
+    "folderPlaces": "Cards' places: {path}",
+    "folderNoPlaces": "Hosts no card's place",
+    "removeFolder": "Remove the folder {name}"
   },
   "inbox": {
     "heading": "Inbox",

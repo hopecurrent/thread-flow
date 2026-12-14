@@ -96,5 +96,22 @@
         "at": "2026-11-21T12:00:00Z"
       }
     }
+  ],
+  "folders": [
+    {
+      "id": "notes",
+      "name": "Notes",
+      "path": "/srv/notes",
+      "branch": "trunk",
+      "gate": ["true"]
+    },
+    {
+      "id": "weaves",
+      "name": "Weaves",
+      "path": "/srv/weaves",
+      "branch": "main",
+      "gate": ["stol", "test"],
+      "placeRoot": "/srv/places"
+    }
   ]
 }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // The Settings screen: adding a provider, cloning a character, testing a
 // provider, assigning a role, and adding, testing, and removing a mailbox or
-// a weave (`WEAVE-settings`), each one intent.
+// a weave (`WEAVE-settings`), and adding and removing a folder (`SET-intent`,
+// `SET-view`), each one intent.
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { byTag, click, field, fieldsOf, happening, recorder, textOf, texts } from "./tree.ts";
@@ -264,4 +265,117 @@ test("WEAVE-settings: a weave that was not tested shows no last test", () => {
     texts(root).filter((text) => text.startsWith("Last test:")),
     [],
   );
+});
+
+const folderItem = (id: string) => {
+  const found = byTag(draw(settingsViewFixture), "li").find((one) => one.attrs.id === id);
+  assert.ok(found, id);
+  return found;
+};
+
+const sentByTheFolderForm = (fill: (fields: ReturnType<typeof form>) => void) => {
+  const { sent, send } = recorder();
+  const fields = form("folder-add", send);
+  fill(fields);
+  const add = byTag(draw(settingsViewFixture, send), "form").find(
+    (one) => one.attrs.id === "folder-add",
+  );
+  add?.on.submit?.(happening(fields));
+  return sent;
+};
+
+test("SET-intent: the folder form sends one add-folder intent with the gate as its words", () => {
+  const sent = sentByTheFolderForm((fields) => {
+    field(fields, "folder-id").value = "weaves";
+    field(fields, "folder-name").value = "Weaves";
+    field(fields, "folder-path").value = "/srv/weaves";
+    field(fields, "folder-branch").value = "main";
+    field(fields, "folder-gate").value = "stol  test";
+    field(fields, "folder-places").value = "/srv/places";
+  });
+  assert.deepEqual(sent, [
+    {
+      kind: "settings",
+      op: {
+        kind: "add-folder",
+        folder: {
+          id: "weaves",
+          name: "Weaves",
+          path: "/srv/weaves",
+          branch: "main",
+          gate: ["stol", "test"],
+          placeRoot: "/srv/places",
+        },
+      },
+    },
+  ]);
+});
+
+test("SET-intent: the folder form with no place root sends a folder that names none", () => {
+  const sent = sentByTheFolderForm((fields) => {
+    field(fields, "folder-id").value = "notes";
+    field(fields, "folder-name").value = "Notes";
+    field(fields, "folder-path").value = "/srv/notes";
+    field(fields, "folder-branch").value = "trunk";
+    field(fields, "folder-gate").value = "true";
+  });
+  assert.deepEqual(sent, [
+    {
+      kind: "settings",
+      op: {
+        kind: "add-folder",
+        folder: { id: "notes", name: "Notes", path: "/srv/notes", branch: "trunk", gate: ["true"] },
+      },
+    },
+  ]);
+});
+
+test("FOLD-validate: the folder form with no gate sends nothing", () => {
+  const sent = sentByTheFolderForm((fields) => {
+    field(fields, "folder-id").value = "notes";
+    field(fields, "folder-name").value = "Notes";
+    field(fields, "folder-path").value = "/srv/notes";
+    field(fields, "folder-branch").value = "trunk";
+  });
+  assert.deepEqual(sent, []);
+});
+
+test("FOLD-validate: the folder form with no path sends nothing", () => {
+  const sent = sentByTheFolderForm((fields) => {
+    field(fields, "folder-id").value = "notes";
+    field(fields, "folder-name").value = "Notes";
+    field(fields, "folder-branch").value = "trunk";
+    field(fields, "folder-gate").value = "true";
+  });
+  assert.deepEqual(sent, []);
+});
+
+test("SET-intent: a folder's remove button sends the removal", () => {
+  const { sent, send } = recorder();
+  const root = draw(settingsViewFixture, send);
+  const remove = byTag(root, "button").find((one) => one.attrs.id === "folder-remove-weaves");
+  assert.ok(remove);
+  click(remove);
+  assert.deepEqual(sent, [{ kind: "settings", op: { kind: "remove-folder", id: "weaves" } }]);
+});
+
+test("SET-view: a folder's row shows its name, id, path, branch, gate, and place root", () => {
+  assert.deepEqual(texts(folderItem("folder-weaves")), [
+    "Weaves",
+    "weaves",
+    "/srv/weaves",
+    "Branch: main",
+    "Gate: stol test",
+    "Cards' places: /srv/places",
+    "Remove the folder Weaves",
+  ]);
+});
+
+test("FOLD-body: a folder with no place root says it hosts no card's place", () => {
+  assert.ok(texts(folderItem("folder-notes")).includes("Hosts no card's place"));
+});
+
+test("SET-view: a settings view with no folder says there is none yet", () => {
+  const root = draw({ ...settingsViewFixture, folders: [] });
+  assert.ok(texts(root).includes("No folder yet. Add one above."));
 });
