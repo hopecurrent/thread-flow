@@ -222,6 +222,7 @@ folder when absent.
 | `logs/` | the log, a file for each day in UTC, the newest seven kept |
 | `banty-outbox.jsonl` | every message a character sent, which went nowhere |
 | `work/` | the working folder, unless `--folder` names another |
+| `stol/COMMIT/stol` | the `stol` binary built at the pin by `cargo xtask stol` (`WEAVE-pin`) |
 
 **`PROG-one-writer`.** The server MUST take the data folder for its own start, and MUST
 refuse to start when it cannot open persistence or write the audit file.

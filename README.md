@@ -61,6 +61,8 @@ dependencies.
 - `cargo xtask test [PART...]` runs the parts' tests.
 - `cargo xtask lint` runs the standards checks.
 - `cargo xtask migrate` brings every data folder on the desk forward to the current store shape.
+- `cargo xtask stol` builds the `stol` binary that runs weaves, at the one commit in `stol.pin`,
+  and keeps it in the data folder; its last line is the binary's path.
 - `npm run e2e` in `app` opens the built page in a headless browser against a hub the test starts;
   `npx playwright install chromium` once installs the browser.
 
