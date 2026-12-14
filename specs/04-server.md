@@ -223,6 +223,8 @@ folder when absent.
 | `banty-outbox.jsonl` | every message a character sent, which went nowhere |
 | `work/` | the working folder, unless `--folder` names another |
 | `stol/COMMIT/stol` | the `stol` binary built at the pin by `cargo xtask stol` (`WEAVE-pin`) |
+| `weaves/ID/threading.json` | the threading of the weave ID that the server runs (`WEAVE-threading`) |
+| `weaves/ID/records.journal` | the records of that weave, which the running weave keeps (`WEAVE-stop`) |
 
 **`PROG-one-writer`.** The server MUST take the data folder for its own start, and MUST
 refuse to start when it cannot open persistence or write the audit file.

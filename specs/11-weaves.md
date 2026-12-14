@@ -300,7 +300,7 @@ as a full commit id. The build MUST refuse a branch name, a tag, or a short id a
 
 **`WEAVE-threading`.** For a weave it starts, the server MUST write one threading under the data
 folder. The threading MUST name the weave's file, a loopback listen address, a port, a data file
-under the data folder, and the token variable. The write MUST be atomic.
+under the data folder, and the token variable when the weave names one. The write MUST be atomic.
 
 **`WEAVE-start`.** The server MUST start one `stol` process for each weave it runs, from that
 weave's threading. It MUST ask the weave's health until it answers, for at most thirty seconds.
