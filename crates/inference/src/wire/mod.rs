@@ -35,8 +35,9 @@ pub struct Reply {
 
 /// The serving preferences the call asks for, in the one shape every wire that
 /// takes them writes: the providers that may answer, the
-/// order to try first, and whether only a provider that keeps nothing may
-/// answer. None when the call asks for nothing, so the body carries no field.
+/// order to try first, whether only a provider that keeps nothing may answer,
+/// the most a provider may cost, with the cheapest first, and whether a
+/// provider must take every part of the request. None when the call asks for nothing, so the body carries no field.
 pub(crate) fn serving(call: &Call) -> Option<Value> {
     let mut serving = serde_json::Map::new();
     if !call.preferences.only.is_empty() {
@@ -47,6 +48,16 @@ pub(crate) fn serving(call: &Call) -> Option<Value> {
     }
     if call.preferences.zdr {
         serving.insert(String::from("zdr"), json!(true));
+    }
+    if let Some(most) = call.preferences.max_price {
+        serving.insert(String::from("sort"), json!("price"));
+        serving.insert(
+            String::from("max_price"),
+            json!({"prompt": most.input, "completion": most.output}),
+        );
+    }
+    if call.preferences.require_parameters {
+        serving.insert(String::from("require_parameters"), json!(true));
     }
     (!serving.is_empty()).then_some(Value::Object(serving))
 }
@@ -157,7 +168,7 @@ impl Providers for Adapters {
     ) -> BoxFuture<'_, Result<crate::call::Turn, Failed>> {
         Box::pin(async move {
             if stop.is_stopped() {
-                return Err(Failed::Retryable(String::from("the call was stopped")));
+                return Err(Failed::passing("the call was stopped"));
             }
             let profile = self
                 .profile(&call.model.profile)
@@ -173,9 +184,9 @@ impl Providers for Adapters {
                 Api::ChatCompletions => chat::request(&profile, &call, key)?,
                 Api::Decisions => decisions::request(&profile, &call, key)?,
             };
-            let reply = self.wire.post(request).await.map_err(Failed::Retryable)?;
+            let reply = self.wire.post(request).await.map_err(Failed::passing)?;
             if stop.is_stopped() {
-                return Err(Failed::Retryable(String::from("the call was stopped")));
+                return Err(Failed::passing("the call was stopped"));
             }
             match profile.api {
                 Api::ChatCompletions => chat::read(reply, &call.shape),

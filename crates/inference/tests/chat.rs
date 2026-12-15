@@ -15,9 +15,10 @@ use rstest::rstest;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 use thread_flow_inference::{
     Adapters, Api, Ending, Failed, Message, Model, Part, Preferences, Profile, Providers, Quirks,
-    Reasoning, Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Wire,
+    Reasoning, Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Turn, Wire,
 };
 
 const ANSWER: &str = include_str!("recordings/openrouter-answer.json");
@@ -136,6 +137,7 @@ fn the_request_carries_the_tools_the_schema_the_sampling_and_the_preferences() {
         only: vec![String::from("anthropic")],
         first: vec![String::from("anthropic")],
         zdr: true,
+        ..Preferences::default()
     };
     futures::executor::block_on(chat.call(asking, Stop::new())).expect("a turn");
     let body: Value = serde_json::from_str(&wire.sent()[0].body).expect("json");
@@ -207,12 +209,12 @@ fn a_profile_the_adapter_does_not_hold_is_a_fatal_with_words() {
 }
 
 #[rstest]
-#[case(408, "no", Failed::Retryable(String::new()))]
-#[case(429, "slow down", Failed::Retryable(String::new()))]
-#[case(500, "no", Failed::Retryable(String::new()))]
-#[case(503, "no", Failed::Retryable(String::new()))]
+#[case(408, "no", Failed::passing(""))]
+#[case(429, "slow down", Failed::passing(""))]
+#[case(500, "no", Failed::passing(""))]
+#[case(503, "no", Failed::passing(""))]
 #[case(401, "no", Failed::Fatal(String::new()))]
-#[case(403, "no", Failed::Fatal(String::new()))]
+#[case(403, "flagged", Failed::Refused(String::new()))]
 #[case(402, "pay us", Failed::Quota(String::new()))]
 #[case(429, "insufficient quota", Failed::Quota(String::new()))]
 #[case(413, "no", Failed::ContextTooLarge(String::new()))]
@@ -251,6 +253,41 @@ fn a_host_that_names_how_long_to_wait_says_so_in_the_reason() {
     let why = got.expect_err("a failure");
     assert!(why.again_may_answer());
     assert!(why.why().contains("30 seconds"), "{}", why.why());
+    assert!(
+        matches!(why, Failed::Retryable { after: Some(after), .. } if after == Duration::from_secs(30))
+    );
+}
+
+/// The turn of a call that asks for JSON, when the host answers `body`.
+fn json_turn(body: &str) -> Turn {
+    let (_wire, chat) = answering(200, body);
+    let mut asking = call();
+    asking.shape = Shape::Json {
+        schema: json!({"type": "object"}),
+    };
+    futures::executor::block_on(chat.call(asking, Stop::new())).expect("a turn")
+}
+
+/// The host answered and bills it, so the turn comes back with what it used
+/// (`INF-usage`).
+#[rstest]
+#[case::words("\"Yes, it is.\"")]
+#[case::nothing("null")]
+fn an_answer_that_is_not_the_json_asked_for_still_says_what_it_used(#[case] content: &str) {
+    let body = format!(
+        r#"{{"choices":[{{"finish_reason":"stop","message":{{"content":{content}}}}}],"usage":{{"prompt_tokens":4,"cost":0.5}}}}"#
+    );
+    let got = json_turn(&body);
+    assert_eq!((got.json, got.usage.cost), (None, Some(0.5)));
+}
+
+#[rstest]
+#[case::in_the_body(r#"{"error":{"code":429,"message":"slow down"}}"#)]
+#[case::in_the_choice(r#"{"choices":[{"error":{"code":502,"message":"gone"}}]}"#)]
+fn a_fault_named_in_a_reply_of_200_is_the_fault_it_names(#[case] body: &str) {
+    let (_wire, chat) = answering(200, body);
+    let got = futures::executor::block_on(chat.call(call(), Stop::new()));
+    assert!(got.expect_err("a failure").again_may_answer());
 }
 
 #[test]
@@ -301,12 +338,7 @@ fn a_json_shape_reads_the_answers_json() {
         "usage": {"prompt_tokens": 4, "completion_tokens": 2}
     })
     .to_string();
-    let (_wire, chat) = answering(200, &body);
-    let mut asking = call();
-    asking.shape = Shape::Json {
-        schema: json!({"type": "object"}),
-    };
-    let got = futures::executor::block_on(chat.call(asking, Stop::new())).expect("a turn");
+    let got = json_turn(&body);
     assert_eq!(got.json, Some(json!({"ready": true})));
 }
 

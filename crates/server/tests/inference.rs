@@ -4,13 +4,11 @@
     clippy::panic,
     reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
 )]
-//! The transport over the program's client (`src/inference.rs`), and the keys
-//! a profile names.
+//! The transport over the program's client (`src/inference.rs`).
 
-use rstest::rstest;
 use thread_flow_inference::profiles::OPENROUTER;
 use thread_flow_inference::{Profile, Reply, Request, Wire};
-use thread_flow_server::inference::{Over, keys};
+use thread_flow_server::inference::Over;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -93,33 +91,6 @@ async fn a_host_that_cannot_be_reached_is_a_failure_with_its_address() {
         .await;
     let why = got.expect_err("no host there");
     assert!(why.contains("127.0.0.1:1"), "{why}");
-}
-
-#[rstest]
-#[case(&["OPENROUTER_API_KEY"], &[("OPENROUTER_API_KEY", "sk-one")], Some("sk-one"))]
-#[case(&["OPENROUTER_API_KEY"], &[], None)]
-#[case(&["FIRST_KEY", "SECOND_KEY"], &[("SECOND_KEY", "sk-two")], Some("sk-two"))]
-#[case(&["FIRST_KEY", "SECOND_KEY"], &[("FIRST_KEY", "sk-first"), ("SECOND_KEY", "sk-second")], Some("sk-first"))]
-fn a_profiles_key_comes_from_the_first_variable_it_names(
-    #[case] names: &[&str],
-    #[case] env: &[(&str, &str)],
-    #[case] want: Option<&str>,
-) {
-    let profile = Profile {
-        name: String::from("test"),
-        base_url: String::from("http://127.0.0.1:1"),
-        api: thread_flow_inference::Api::ChatCompletions,
-        models: Vec::new(),
-        key_env: names.iter().map(|name| (*name).to_owned()).collect(),
-        base_env: Vec::new(),
-        quirks: thread_flow_inference::Quirks::default(),
-    };
-    let got = keys(&[profile], &|name| {
-        env.iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| (*value).to_owned())
-    });
-    assert_eq!(got.get("test").map(String::as_str), want);
 }
 
 #[test]

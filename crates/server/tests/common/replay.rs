@@ -5,11 +5,13 @@
 //! as OpenRouter's OpenAI-compatible JSON.
 
 use serde_json::{Value, json};
-use std::sync::Mutex;
-use thread_flow_inference::{Adapters, Profile, Quirks};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
+use thread_flow_inference::{Adapters, Profile, Providers, Quirks};
 use thread_flow_ports::host::Model;
 use thread_flow_server::inner::fake::Step;
 use thread_flow_server::inner::ours::Ours;
+use thread_flow_server::model_door::ModelDoor;
 
 /// The provider and model a replayed run names.
 #[must_use]
@@ -145,6 +147,15 @@ impl thread_flow_inference::Wire for Replied {
     }
 }
 
+/// The door to one host, whatever provider a call names.
+#[must_use]
+pub fn door(host: Arc<dyn Providers>) -> ModelDoor {
+    ModelDoor::new(
+        Arc::new(move |_| Ok(Arc::clone(&host))),
+        Arc::new(SystemTime::now),
+    )
+}
+
 /// A loop of thread-flow's own over a recorded wire, one reply for each step.
 #[must_use]
 pub fn ours_of(steps: &[Step], reply: fn(usize, &Step) -> String) -> Ours {
@@ -178,7 +189,7 @@ pub fn ours_of(steps: &[Step], reply: fn(usize, &Step) -> String) -> Ours {
             String::from("a-replay-key"),
         )]),
     );
-    Ours::new(std::sync::Arc::new(adapters))
+    Ours::new(door(std::sync::Arc::new(adapters)))
 }
 
 /// A loop of thread-flow's own over the recorded replies of `steps`.

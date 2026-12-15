@@ -74,7 +74,7 @@ impl Providers for Scripted {
         };
         Box::pin(async move {
             if stop.is_stopped() {
-                return Err(Failed::Retryable(String::from("the call was stopped")));
+                return Err(Failed::passing("the call was stopped"));
             }
             turn
         })

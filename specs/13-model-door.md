@@ -1,0 +1,74 @@
+# The model door
+
+The reader. A session that changes who calls a model, or that writes a job for one.
+
+## Summary
+
+The model door is the one part of thread-flow that asks a model provider anything. A caller hands
+it a small job or one turn of a run. The door holds what is the same for every call: the provider,
+its address and key, the time limit, the wait a provider asks for, and the price. Its caller gets
+the answer, or one named refusal.
+
+## The words
+
+- **call.** One request to a provider and its one answer ([`05-inference.md`](05-inference.md)).
+- **small job.** One question with one answer: the fixed instructions, the input, the JSON schema
+  of the answer, and the two caps, on the tokens sent and the tokens answered.
+- **run's turn.** One call of a character's run: the conversation, the tools, and the model the
+  character has ([`06-resources.md`](06-resources.md)).
+- **provider's wait.** The time in a provider's `Retry-After` header.
+- **refusal.** Why the door gives no answer. One of:
+
+  | refusal | when |
+  |---|---|
+  | no key | the provider needs a key, and there is none or it is not accepted |
+  | busy, until a time | the provider asks to be tried later, or did not answer in time |
+  | wrong shape | the model answered, and not in the job's shape |
+  | too large | the request is over its cap, or over what the model reads |
+  | refused | the provider or the door refuses the request, and would refuse it again |
+
+## The requirements
+
+**`DOOR-one`.** Every call to a model provider MUST go through the door. A caller MUST NOT see a
+key or an address.
+
+**`DOOR-job`.** The door MUST choose the provider and the model of a small job, in one place. It
+MUST ask for no reasoning, temperature 0, and a provider that keeps nothing.
+
+**`DOOR-order`.** A small job's request MUST hold the instructions first and the input last.
+
+**`DOOR-caps`.** The door MUST refuse a job over its cap before anything is sent, counting a token
+for every four bytes. The caps of a job MUST NOT be over 16000 tokens sent and 4000 answered.
+
+**`DOOR-price`.** A small job MUST name the most a provider may cost, 0.10 dollars for a million
+tokens sent and 0.30 for a million answered, and ask for the cheapest first.
+
+**`DOOR-shape`.** The door MUST check a small job's answer against its schema. What the answer
+means is the caller's to check. A refusal MUST NOT quote the answer.
+
+**`DOOR-turn`.** A run's turn MUST go to the model its character has, as the run wrote it. Once the
+run is stopped, the door MUST ask nothing more for it.
+
+**`DOOR-retry`.** The door MUST ask again only when the provider says that asking again may be
+answered, at most three times in all, and after the provider's wait. With no wait named it MUST
+wait one second, and twice as long the next time.
+
+**`DOOR-time`.** A small job MUST end within 60 seconds and a run's turn within 10 minutes, every
+try and wait counted. A wait that would go past the end MUST be given back as a refusal with the
+time to come back. At most eight small jobs are asked at once.
+
+**`DOOR-key`.** The door MUST send nothing to a provider that needs a key when there is none.
+
+**`DOOR-refusal`.** A call with no answer MUST name one refusal of the table.
+
+## What is not protected
+
+- **The value.** An answer in its shape may still be wrong.
+- **The price of a run's turn.** The person chose its model.
+- **The count of tokens.** Four bytes a token is an estimate, made before anything is sent.
+
+## The tests
+
+Each test's doc comment holds the id it covers. They are in `crates/server/tests/model_door.rs`,
+over a host and a transport that answer from a script, on a clock the test holds. `DOOR-one` for a
+run is held by `Ours`, which takes a door and nothing else.

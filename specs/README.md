@@ -39,6 +39,7 @@ requirements, and every question for the owner, go in a report.
 | [10-knowledge.md](10-knowledge.md) | knowledge bases: an indexed, rebuildable reading surface over one or more folders | `KB-` |
 | [11-weaves.md](11-weaves.md) | weaves: the weave resource, the port to a running weave, reading a weave, and the card's wait on a weave's record | `WEAVE-` |
 | [12-walk-through.md](12-walk-through.md) | the walk-through: the weave that asks a person for a job's facts one question at a time, its one command, the jobs, the forms, the candidates, and the small model's part | `WALK-` |
+| [13-model-door.md](13-model-door.md) | the one part that asks a model provider anything: small jobs, a run's turns, and the named refusals | `DOOR-` |
 
 ## Where this departs from the org's rules
 

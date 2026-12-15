@@ -31,6 +31,7 @@ pub mod inner;
 pub mod knowledge;
 pub mod leftover;
 pub mod log;
+pub mod model_door;
 pub mod model_host;
 pub mod models;
 pub mod notify;
