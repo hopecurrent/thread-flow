@@ -68,6 +68,8 @@ pub struct FakeState {
     events: BTreeMap<String, Vec<OutsideEvent>>,
     /// The pushes the fake accepted.
     pushed: Vec<(String, u64, String, String)>,
+    /// What each card's place has committed, by folder and card.
+    diffs: BTreeMap<(String, u64), String>,
     trouble: Option<Trouble>,
     next_sha: u64,
 }
@@ -216,6 +218,15 @@ impl FakeFolders {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .conflicts = paths;
+    }
+
+    /// Makes the card's work in `folder` change what `text` says.
+    pub fn differs(&self, folder: &str, card: u64, text: &str) {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .diffs
+            .insert((folder.to_owned(), card), text.to_owned());
     }
 
     /// Adds something that happened outside to the folder it names.
@@ -387,6 +398,13 @@ impl Folder for FakeFolders {
             return Ok(Merge::Already);
         }
         Ok(Merge::Done)
+    }
+
+    fn diff(&self, folder: &str, card: u64) -> io::Result<String> {
+        self.folder(folder)?;
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = (folder.to_owned(), card);
+        Ok(state.diffs.get(&key).cloned().unwrap_or_default())
     }
 
     fn forget(&mut self, folder: &str, card: u64) -> io::Result<()> {

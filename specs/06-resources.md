@@ -272,8 +272,8 @@ folder's local scripts, and MUST start a folder's script as it starts the card's
 root, and its path MUST be a function of that root and the card number only. The place MUST be a
 git worktree of the folder's own repository. It MUST NOT be a cache or a virtual path.
 
-**`FOLD-calls`.** The folder seam MUST answer seven git-only calls: `open`, `head`, `commit`,
-`push`, `merge`, `forget`, and `observe`.
+**`FOLD-calls`.** The folder seam MUST answer eight git-only calls: `open`, `head`, `commit`,
+`push`, `merge`, `diff`, `forget`, and `observe`.
 
 - `open` MUST make the card's place at a revision, and MUST make it once for a `(folder, card)`
   pair. It MUST answer `Unsupported` for a folder that cannot accommodate a worktree.
@@ -282,6 +282,9 @@ git worktree of the folder's own repository. It MUST NOT be a cache or a virtual
 - `push` MUST refuse the folder's default branch and MUST refuse force.
 - `merge` MUST answer `Done`, `Already`, or `Conflict`, and MUST answer `Already` for a
   `(folder, branch, sha)` that already landed.
+- `diff` MUST answer what the card's place has committed against the point it left the folder's
+  default branch at, as git's plain text, and nothing for a card with no place or work that has
+  landed. It MUST run no program the folder's own settings name, and MUST write nothing.
 - `forget` MUST remove the place and keep the branch.
 - `observe` MUST answer, as the service's outside events (`OUT-event`), what happened in the folder
   since a cursor, and the next cursor. The cursor MUST be the commit each branch, local or
@@ -296,7 +299,7 @@ Every call MUST read the folder it names as Settings holds it at that moment: a 
 adds MUST answer at once, with no restart of the server, and a folder the person removes MUST be
 unknown at once.
 
-There MUST NOT be a `fetch`, a `diff`, or a `changed` call: `open` resolves the revision, the place
+There MUST NOT be a `fetch` or a `changed` call: `open` resolves the revision, the place
 is a real directory, and `commit` answering `Nothing` is the answer to "did anything change". The
 gate MUST run through the service's runner, never inside this seam.
 

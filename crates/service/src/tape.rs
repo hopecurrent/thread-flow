@@ -749,6 +749,15 @@ impl Folder for TapedForge {
         self.tape.through("forge.merge", args, real)
     }
 
+    fn diff(&self, folder: &str, card: u64) -> io::Result<String> {
+        let args = json!({ "folder": folder, "card": card });
+        let real = self
+            .real
+            .as_ref()
+            .map(|real| move || real.diff(folder, card));
+        self.tape.through("forge.diff", args, real)
+    }
+
     fn forget(&mut self, folder: &str, card: u64) -> io::Result<()> {
         let args = json!({ "folder": folder, "card": card });
         let real = self

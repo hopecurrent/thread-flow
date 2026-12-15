@@ -508,6 +508,7 @@ fn card_shows_a_new_card_of_the_persons_own() {
             branch: None,
             head: None,
             gate: None,
+            change: None,
             merge: None,
             wait: None,
             last_event: None,

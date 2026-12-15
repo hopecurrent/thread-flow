@@ -47,6 +47,7 @@ import type { DoerSuggestion } from "../../generated/DoerSuggestion.ts";
 import type { DraftView } from "../../generated/DraftView.ts";
 import type { Fault } from "../../generated/Fault.ts";
 import type { FilteredDoer } from "../../generated/FilteredDoer.ts";
+import type { ChangeView } from "../../generated/ChangeView.ts";
 import type { FirstStands } from "../../generated/FirstStands.ts";
 import type { FirstView } from "../../generated/FirstView.ts";
 import type { GateOutcome } from "../../generated/GateOutcome.ts";
@@ -531,6 +532,7 @@ const waitView = shape<WaitView>({
 });
 
 const gateOutcome = oneOf<GateOutcome>({ green: true, red: true });
+const changeView = shape<ChangeView>({ text, more: flag });
 const gateView = shape<GateView>({
   folder: text,
   sha: text,
@@ -605,6 +607,7 @@ const cardView = shape<Kinded<"card", CardView>>({
   needs: many(text),
   branch: maybe(text),
   head: maybe(text),
+  change: maybe(changeView),
   gate: maybe(gateView),
   merge: maybe(mergeView),
   wait: maybe(waitView),

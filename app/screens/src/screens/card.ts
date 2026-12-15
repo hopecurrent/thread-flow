@@ -757,6 +757,19 @@ function waits(view: CardView): Child {
   );
 }
 
+/** What the card's branch changes in its folder, as git wrote it
+ *  (`RUN-change-shown`), and a line that says so when the text was cut. */
+function change(view: CardView): Child {
+  if (view.change === undefined) return null;
+  return h(
+    "section",
+    {},
+    h("h2", {}, S.card.change),
+    h("pre", { class: "change" }, view.change.text),
+    view.change.more && h("p", { class: "quiet" }, S.card.changeMore),
+  );
+}
+
 /** What an added card says while it has not gone into its first weave, or
  *  did not come through it: its doer has not started, and what the person
  *  can do (`WEAVE-first-view`). On its way and through, the record says it. */
@@ -863,6 +876,7 @@ export function card(view: CardView, send: Send, request: string): VNode {
     view.parts.length > 0 && rollup(view.parts),
     explain(view, send),
     words(S.card.result, view.result),
+    change(view),
     words(S.card.offer, view.offer),
     moves(view, send),
     report(view, send),

@@ -9,7 +9,7 @@
 //! The root is a [`Location`], not a path: a local path is one implementation
 //! of a location, and a later root may be somewhere else.
 //!
-//! The contract is git-only and has seven calls. It holds no gate: a gate is
+//! The contract is git-only and has eight calls. It holds no gate: a gate is
 //! the service's [`crate::Runner`]'s business, not this adapter's opinion.
 
 use std::collections::BTreeMap;
@@ -424,7 +424,7 @@ impl OutsideKind {
     }
 }
 
-/// The seven git calls one folder answers (`FOLD-place`).
+/// The eight git calls one folder answers (`FOLD-calls`).
 ///
 /// The call names are the contract's words; the port has one trait for the
 /// outside thing that keeps folders. `service` depends on this trait and
@@ -472,6 +472,15 @@ pub trait Folder {
     ///
     /// When the folder is gone or git refuses. A conflict is no error.
     fn merge(&mut self, folder: &str, branch: &str, sha: &str) -> io::Result<Merge>;
+
+    /// What the card's place has committed, as git's plain text, against the
+    /// point it left the folder's default branch at. Empty for a card with no
+    /// place and for work that has landed.
+    ///
+    /// # Errors
+    ///
+    /// When the folder is gone or git refuses.
+    fn diff(&self, folder: &str, card: u64) -> io::Result<String>;
 
     /// Removes the card's place and keeps the branch.
     ///

@@ -1678,6 +1678,19 @@ pub struct GateView {
     pub log_tail: String,
 }
 
+/// The most bytes of a card's change its view holds.
+pub const DIFF_BYTES: usize = 50_000;
+
+/// What a card's branch changes in its folder, as git's plain text
+/// (`RUN-change-shown`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ChangeView {
+    /// The text, [`DIFF_BYTES`] at most. The screens show it as it is.
+    pub text: String,
+    /// Whether the change goes on past the text.
+    pub more: bool,
+}
+
 /// The most fields of a record a card's view holds; the rest are counted.
 pub const WEAVE_FIELDS: usize = 50;
 
@@ -1915,6 +1928,11 @@ pub struct CardView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub gate: Option<GateView>,
+    /// What the card's branch changes in its folder, when it changes anything
+    /// that has not landed (`RUN-change-shown`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub change: Option<ChangeView>,
     /// The merge that landed the card's sha, when one has
     /// (`MERGE-once`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

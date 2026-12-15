@@ -17,7 +17,7 @@ The requirements are `FOLD-kind`, `FOLD-body`, `FOLD-patience`, `FOLD-validate`,
 | side | what it knows |
 |---|---|
 | `service` | the folder is a resource; its body says its location, branch, gate, place root, merge policy, patience, and source; it depends on `ports`, never on git |
-| `ports` | the seven calls and their answers: `Place`, `Head`, `Committed`, `Merge`, `OutsideEvent`, `Cursor`, and `Location` |
+| `ports` | the eight calls and their answers: `Place`, `Head`, `Committed`, `Merge`, `OutsideEvent`, `Cursor`, and `Location` |
 | `server` | the git adapter: `worktree add`, staging and commit, push without force, a merge that answers `Already`, `forget`, and `observe` |
 | `testkit` | the fake, with one trouble class for each refusal |
 
@@ -41,7 +41,7 @@ named from the card, and enters the assignment's one wait on the gate. It never 
 done (`RUN-branch`, `ASG-wait-done`). A retry opens the same place and branch, so it makes no second
 branch; a failed or stopped run leaves both for the next try.
 
-## The seven calls
+## The eight calls
 
 | call | answers |
 |---|---|
@@ -50,11 +50,12 @@ branch; a failed or stopped run leaves both for the next try.
 | `commit(folder, card, message)` | `Nothing`, or `Sha(sha)`; staging included |
 | `push(folder, card, branch, sha)` | refuses the default branch and force |
 | `merge(folder, branch, sha)` | `Done`, `Already`, or `Conflict(paths)` |
+| `diff(folder, card)` | what the place has committed since it left the default branch, as git's text |
 | `forget(folder, card)` | removes the place, keeps the branch |
 | `observe(folder, after)` | `(Vec<OutsideEvent>, Cursor)` for what happened outside since `after` |
 
-`Already` is the idempotency key: one `(folder, branch, sha)` lands once. There is no `fetch`,
-`diff`, or `changed` call. `open` resolves the revision and fetches when it must; the place is a
+`Already` is the idempotency key: one `(folder, branch, sha)` lands once. There is no `fetch`
+or `changed` call. `open` resolves the revision and fetches when it must; the place is a
 real directory; `commit` answering `Nothing` is the answer to whether anything changed.
 
 The server's adapter follows the registry Settings writes: it reads the folder a call names there

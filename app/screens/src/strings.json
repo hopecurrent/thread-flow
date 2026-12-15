@@ -210,6 +210,8 @@
     "branch": "Branch",
     "head": "At",
     "gate": "Gate",
+    "change": "The change",
+    "changeMore": "Cut here. The rest of the change is on the card's branch in the folder.",
     "merge": "Merged",
     "outsideEvent": "Last outside",
     "eventApplied": "{kind} at {sha}",
