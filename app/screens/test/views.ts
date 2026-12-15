@@ -47,6 +47,8 @@ import type { DoerSuggestion } from "../../generated/DoerSuggestion.ts";
 import type { DraftView } from "../../generated/DraftView.ts";
 import type { Fault } from "../../generated/Fault.ts";
 import type { FilteredDoer } from "../../generated/FilteredDoer.ts";
+import type { FirstStands } from "../../generated/FirstStands.ts";
+import type { FirstView } from "../../generated/FirstView.ts";
 import type { GateOutcome } from "../../generated/GateOutcome.ts";
 import type { GateView } from "../../generated/GateView.ts";
 import type { MergeView } from "../../generated/MergeView.ts";
@@ -568,6 +570,11 @@ const weaveRecordView = shape<WeaveRecordView>({
   waits: maybe(bool),
 });
 const weaveChoice = shape<WeaveChoice>({ id: text, name: text });
+const firstView = shape<FirstView>({
+  weave: text,
+  name: text,
+  stands: oneOf<FirstStands>({ ahead: true, there: true, stopped: true, through: true }),
+});
 
 const cardView = shape<Kinded<"card", CardView>>({
   kind: oneOf({ card: true }),
@@ -604,6 +611,7 @@ const cardView = shape<Kinded<"card", CardView>>({
   last_event: maybe(outsideView),
   event: maybe(outsideView),
   weave: maybe(weaveRecordView),
+  first: maybe(firstView),
   weaves: maybe(many(weaveChoice)),
   evidence: maybe(text),
   draft: maybe(draftView),

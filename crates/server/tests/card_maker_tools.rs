@@ -138,6 +138,7 @@ fn draft_asks_the_core_with_only_the_fields_it_was_given() {
             brief: None,
             needs: Some(vec![String::from("write text")]),
             uses: Some(vec![0, 3]),
+            weave: None,
         }]
     );
     assert_eq!(
@@ -156,6 +157,7 @@ fn draft_with_a_brief_alone_asks_for_the_brief_alone() {
             brief: Some(String::from("why and what")),
             needs: None,
             uses: None,
+            weave: None,
         }]
     );
 }
@@ -170,6 +172,7 @@ fn draft_leaves_an_empty_title_out_and_keeps_an_empty_list() {
             brief: None,
             needs: Some(Vec::new()),
             uses: Some(Vec::new()),
+            weave: None,
         }]
     );
 }

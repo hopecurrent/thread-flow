@@ -160,7 +160,12 @@ wrapper runs, such as a run's grants, MUST stay in memory.
 *Informative.* Persistence holds entries, which only grow, and settings, each of which holds now
 and keeps no history. The settings the service keeps for itself are the outside's applied keys
 (`OUT-once`) and, one for each card, the kept reading of a weave's record at rest
-(`WEAVE-record-kept` in [`specs/11-weaves.md`](11-weaves.md)).
+(`WEAVE-record-kept` in [`specs/11-weaves.md`](11-weaves.md)) and the weave the card goes through
+first (`WEAVE-first-set`).
+
+**`CORE-doer-told`.** The first message of a doer's run MUST hold the card's title, its brief, and
+its needs, as the person agreed them. For a card that went through a weave first it MUST hold the
+task the weave gave as well (`WEAVE-first-task`).
 
 ### 2.4 The assignment and its wait
 

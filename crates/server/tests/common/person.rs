@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    dead_code,
+    reason = "each test file uses its own part of these helpers"
+)]
+//! What a person does with the running program: the real `thread-flow-hub`
+//! over a data folder of the test's own, the intents the screens send, the
+//! card as the screens show it, a stand-in for the model's host that keeps
+//! what it was asked, and one tiny weave the real `stol` runs.
+
+use crate::common::Scratch;
+use axum::extract::State;
+use serde_json::{Value, json};
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const TOKEN: &str = "a-persons-token-0123456789abcdef0123";
+
+/// How long a card may take to come to what a test waits for: the first
+/// read of a record is two seconds after its send.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// The stand-in for the model's host: the replies it still has, and every
+/// request it got.
+#[derive(Clone, Default)]
+struct Model {
+    replies: Arc<Mutex<VecDeque<String>>>,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+async fn answer(State(model): State<Model>, body: String) -> impl axum::response::IntoResponse {
+    model.asked.lock().expect("the lock").push(body);
+    let reply = model.replies.lock().expect("the lock").pop_front();
+    (
+        [(axum::http::header::CONTENT_TYPE, "application/json")],
+        reply.unwrap_or_default(),
+    )
+}
+
+impl Model {
+    /// Serves the replies in order, and gives the port.
+    fn serve(&self) -> u16 {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        listener.set_nonblocking(true).expect("non-blocking");
+        let model = self.clone();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            runtime.block_on(async move {
+                let app = axum::Router::new()
+                    .route("/v1/chat/completions", axum::routing::post(answer))
+                    .with_state(model);
+                let listener = tokio::net::TcpListener::from_std(listener).expect("the listener");
+                axum::serve(listener, app).await.expect("the server");
+            });
+        });
+        port
+    }
+}
+
+fn free_port() -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+    listener.local_addr().expect("its address").port()
+}
+
+fn connect(port: u16) -> TcpStream {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        match TcpStream::connect(("127.0.0.1", port)) {
+            Ok(stream) => return stream,
+            Err(err) => assert!(Instant::now() < until, "the program never listened: {err}"),
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Writes a weave of one command at `weave/tiny.stol.json`. The command keeps
+/// what it was handed in `weave/heard.json`, and its record finishes with
+/// this title and body.
+pub fn tiny_weave(scratch: &Scratch, title: &str, body: &str) {
+    let folder = scratch.join("weave");
+    std::fs::create_dir_all(folder.join("leaves")).expect("the weave's folder");
+    let weave = json!({
+        "weavecode": 0.1,
+        "why": "Works a change out.",
+        "start": "working",
+        "state": {
+            "working": {
+                "take": "work",
+                "move": [{ "completed": "worked" }, { "failed": "broken" }]
+            },
+            "worked": { "why": "The task is whole.", "rests": "finished" },
+            "broken": { "why": "The command failed.", "rests": "failed" }
+        }
+    });
+    std::fs::write(folder.join("tiny.stol.json"), weave.to_string()).expect("the weave");
+    let record = json!({ "title": title, "body": body }).to_string();
+    std::fs::write(folder.join("record.json"), record).expect("the record it ends with");
+    let leaf = folder.join("leaves/work");
+    let script = "#!/bin/sh\nhere=$(dirname \"$0\")/..\ncat > \"$here/heard.json\"\ncat \"$here/record.json\"\n";
+    std::fs::write(&leaf, script).expect("the command");
+    std::fs::set_permissions(&leaf, std::fs::Permissions::from_mode(0o755)).expect("it may run");
+}
+
+/// The settings operation that makes the shipped coder one of the person's
+/// characters.
+pub fn coder() -> Value {
+    json!({
+        "kind": "clone-character",
+        "template": "coder",
+        "id": "coder",
+        "name": "Coder",
+        "provider": "llamacpp",
+        "model": "replay",
+    })
+}
+
+/// The person at the program: killed when the test ends however it ends.
+pub struct Desk {
+    child: Child,
+    port: u16,
+    views: BufReader<TcpStream>,
+    model: Model,
+    scratch: Scratch,
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        // The screen is closed and the program asked to stop, so it stops
+        // the weave it runs.
+        drop(self.views.get_ref().shutdown(std::net::Shutdown::Both));
+        let pid = self.child.id().to_string();
+        drop(Command::new("kill").args(["-TERM", &pid]).status());
+        let until = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < until && matches!(self.child.try_wait(), Ok(None)) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        drop(self.child.kill());
+        drop(self.child.wait());
+    }
+}
+
+impl Desk {
+    /// Starts the program over `scratch`, with a model that answers `replies`
+    /// in order.
+    pub fn open(scratch: Scratch, replies: Vec<String>) -> Desk {
+        Desk::open_with(scratch, replies, &[])
+    }
+
+    /// The same, with more words on the program's command line.
+    pub fn open_with(scratch: Scratch, replies: Vec<String>, words: &[String]) -> Desk {
+        let model = Model::default();
+        model.replies.lock().expect("the lock").extend(replies);
+        let model_port = model.serve();
+        let data = scratch.join("data");
+        let folder = scratch.join("work");
+        std::fs::create_dir_all(&folder).expect("the working folder");
+        std::fs::create_dir_all(&data).expect("the data folder");
+        // Only a test that runs a weave needs the binary.
+        if let Some(kept) = std::env::var_os("THREAD_FLOW_STOL_DATA") {
+            std::os::unix::fs::symlink(PathBuf::from(kept).join("stol"), data.join("stol"))
+                .expect("the stol binary's folder");
+        }
+        let port = free_port();
+        let child = Command::new(env!("CARGO_BIN_EXE_thread-flow-hub"))
+            .args(["--data", &data.display().to_string()])
+            .args(["--folder", &folder.display().to_string()])
+            .args(["--port", &port.to_string(), "--model", "llamacpp/replay"])
+            .args(["--log", "verbose"])
+            .args(words)
+            .env("THREAD_FLOW_TOKEN", TOKEN)
+            .env_remove("THREAD_FLOW_MODEL")
+            .env(
+                "LLAMACPP_API_BASE_URL",
+                format!("http://127.0.0.1:{model_port}/v1"),
+            )
+            .env("LLAMACPP_API_KEY", "a-replay-key")
+            .stdout(Stdio::null())
+            .stderr(std::fs::File::create(scratch.join("program.log")).expect("the log file"))
+            .spawn()
+            .expect("the program starts");
+        let mut stream = connect(port);
+        let request = format!(
+            "GET /views?screen=e2e HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nx-token: {TOKEN}\r\n\r\n"
+        );
+        stream
+            .write_all(request.as_bytes())
+            .expect("the views are asked for");
+        stream.set_read_timeout(Some(PATIENCE)).expect("a timeout");
+        Desk {
+            child,
+            port,
+            views: BufReader::new(stream),
+            model,
+            scratch,
+        }
+    }
+
+    /// Sends one intent, as a screen does.
+    pub fn intent(&self, intent: &Value) {
+        let body = intent.to_string();
+        let mut stream = connect(self.port);
+        let request = format!(
+            "POST /intent HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nx-token: {TOKEN}\r\n\
+             x-thread-flow-screen: e2e\r\ncontent-type: application/json\r\n\
+             content-length: {}\r\nconnection: close\r\n\r\n{body}",
+            self.port,
+            body.len()
+        );
+        stream
+            .write_all(request.as_bytes())
+            .expect("the intent is sent");
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).expect("the answer");
+        assert!(answer.starts_with("HTTP/1.1 202"), "{intent}: {answer}");
+    }
+
+    /// Changes one thing in Settings.
+    pub fn settings(&self, op: Value) {
+        self.intent(&json!({ "kind": "settings", "op": op }));
+    }
+
+    /// Adds the tiny weave in Settings, and waits until it runs.
+    pub fn add_the_weave(&mut self) {
+        let port = free_port();
+        self.settings(json!({
+            "kind": "add-weave",
+            "weave": {
+                "id": "tiny",
+                "name": "Tiny",
+                "address": "",
+                "runs": { "file": self.scratch.join("weave/tiny.stol.json"), "port": port },
+            },
+        }));
+        self.view_once(&json!({ "kind": "weave", "id": "tiny" }), &|view| {
+            view["kind"] == "weave" && view["start"] == "working"
+        });
+    }
+
+    /// Says the first words of a new card to the card maker.
+    pub fn say(&self, text: &str) {
+        self.intent(&json!({ "kind": "say", "text": text, "request": "the-first-words" }));
+    }
+
+    /// Adds card 0 as it was drafted.
+    pub fn add_the_card(&self) {
+        self.intent(&json!({ "kind": "add-draft", "card": 0 }));
+    }
+
+    /// The view `wanted` names, once `is` holds of it.
+    pub fn view_once(&mut self, wanted: &Value, is: &dyn Fn(&Value) -> bool) -> Value {
+        let until = Instant::now() + PATIENCE;
+        let mut last = Value::Null;
+        while Instant::now() < until {
+            self.intent(&json!({ "kind": "show", "view": wanted }));
+            last = self.next_view();
+            if last["kind"] == wanted["kind"] && is(&last) {
+                return last;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!(
+            "it never came to that. The last view: {last:#}\nThe program said:\n{}",
+            std::fs::read_to_string(self.scratch.join("program.log")).unwrap_or_default()
+        );
+    }
+
+    /// Card 0 as its screen shows it, once `is` holds of it.
+    pub fn card_once(&mut self, is: impl Fn(&Value) -> bool) -> Value {
+        self.view_once(&json!({ "kind": "card", "number": 0 }), &is)
+    }
+
+    /// The next view on the stream, of any kind. An intent on a card may be
+    /// handled before the one that makes the card and is then answered by no
+    /// view of it, so whoever waits for one asks again after each view.
+    fn next_view(&mut self) -> Value {
+        loop {
+            let mut line = String::new();
+            let read = self.views.read_line(&mut line).expect("the views are read");
+            assert!(read > 0, "the views ended");
+            let view = line
+                .trim_end()
+                .strip_prefix("data:")
+                .and_then(|data| serde_json::from_str::<Value>(data.trim_start()).ok());
+            if let Some(view) = view {
+                return view;
+            }
+        }
+    }
+
+    /// The text of the messages of the model's `nth` request, counted from 0.
+    pub fn asked(&self, nth: usize) -> String {
+        let asked = self.model.asked.lock().expect("the lock");
+        let body: Value =
+            serde_json::from_str(asked.get(nth).expect("the request")).expect("a request is JSON");
+        body["messages"]
+            .as_array()
+            .expect("its messages")
+            .iter()
+            .map(|message| match &message["content"] {
+                Value::String(text) => text.clone(),
+                other => other
+                    .as_array()
+                    .map(|parts| {
+                        parts
+                            .iter()
+                            .filter_map(|part| part["text"].as_str())
+                            .collect::<String>()
+                    })
+                    .unwrap_or_default(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// What the weave's command was handed, or none when it never ran.
+    pub fn weave_heard(&self) -> Option<Value> {
+        let heard = std::fs::read(self.scratch.join("weave/heard.json")).ok()?;
+        serde_json::from_slice(&heard).ok()
+    }
+
+    /// A file of the working folder.
+    pub fn in_the_folder(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.scratch.join("work").join(name)).ok()
+    }
+}

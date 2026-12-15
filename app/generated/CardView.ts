@@ -5,6 +5,7 @@ import type { AttentionView } from "./AttentionView.ts";
 import type { CardLink } from "./CardLink.ts";
 import type { CostView } from "./CostView.ts";
 import type { DraftView } from "./DraftView.ts";
+import type { FirstView } from "./FirstView.ts";
 import type { GateView } from "./GateView.ts";
 import type { HistoryLine } from "./HistoryLine.ts";
 import type { LogLine } from "./LogLine.ts";
@@ -166,6 +167,11 @@ event?: OutsideView,
  * none.
  */
 weave?: WeaveRecordView, 
+/**
+ * The weave the card goes through before its doer starts, when the card
+ * maker set one (`WEAVE-first-view`).
+ */
+first?: FirstView, 
 /**
  * The weaves the person has added, each one a weave the card can be
  * sent to (`WEAVE-send-intent`). A view written before a card could be

@@ -780,6 +780,7 @@ fn compose(
                 Arc::clone(&env),
             );
             let views = views.clone();
+            let again = events.clone();
             let runner = crate::weave_runs::Runner::new(
                 supervisor,
                 Box::new(DiskFiles),
@@ -798,6 +799,11 @@ fn compose(
                     });
                     if sent.is_err() {
                         note(Level::Verbose, "a weave changed with no screen to tell");
+                    }
+                    // A card whose doer waits for its task from a weave goes
+                    // on once the weave is up (`WEAVE-first-task`).
+                    if again.send(Message::Event(Event::Poll, None)).is_err() {
+                        note(Level::Verbose, "a weave changed after the core stopped");
                     }
                 }),
             );

@@ -30,6 +30,7 @@ pub mod dispatch;
 pub mod doer_sources;
 pub mod doers;
 pub mod drafts;
+pub mod first;
 /// Folders as resources under the seam's name.
 pub mod folder {
     pub use crate::resources::{Folder, Merge, MergePolicy, place_root_of};

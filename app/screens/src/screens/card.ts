@@ -408,6 +408,20 @@ function doers(view: CardView, draft: DraftView, send: Send): VNode {
   );
 }
 
+/** Which way the draft goes once it is added: first through a weave and then
+ *  to its doer, or straight to its doer (`WEAVE-first-view`). It says nothing
+ *  while there is no weave to choose. */
+function way(view: CardView, draft: DraftView): Child {
+  const words = S.draft.way;
+  const doer = draft.picked ?? draft.suggestion.doer;
+  const then = doer.kind === "nobody" ? words.anybody : who(doer);
+  if (view.first !== undefined) {
+    return h("p", { class: "way" }, fill(words.first, { weave: view.first.name, doer: then }));
+  }
+  if ((view.weaves ?? []).length === 0) return null;
+  return h("p", { class: "way" }, fill(words.straight, { doer: then }));
+}
+
 /** Why the first doer comes first, or why no doer meets every need. */
 function reason(draft: DraftView): Child {
   const { doer, reason: why } = draft.suggestion;
@@ -558,6 +572,7 @@ function draftCard(view: CardView, draft: DraftView, send: Send, request: string
         brief(view),
         needs(view),
         doers(view, draft, send),
+        way(view, draft),
         parts(draft),
         draftMoves(view, draft, send),
       ),
@@ -742,6 +757,20 @@ function waits(view: CardView): Child {
   );
 }
 
+/** What an added card says while it has not gone into its first weave, or
+ *  did not come through it: its doer has not started, and what the person
+ *  can do (`WEAVE-first-view`). On its way and through, the record says it. */
+function firstWeave(view: CardView): Child {
+  const first = view.first;
+  if (first === undefined || view.waiting) return null;
+  const names = { weave: first.name, doer: who(view.doer) };
+  if (first.stands === "ahead") {
+    return h("p", { class: "quiet" }, fill(S.card.first.ahead, names));
+  }
+  if (first.stands !== "stopped") return null;
+  return h("p", { class: "trouble", role: "alert" }, fill(S.card.first.stopped, names));
+}
+
 /** The control that sends the card to one of the weaves the person has
  *  added (`WEAVE-send-intent`). It shows only when there is a weave and the
  *  view knows no reason the send would be refused: the card does not wait,
@@ -826,6 +855,7 @@ export function card(view: CardView, send: Send, request: string): VNode {
     asked(view, send, request),
     record(view, send, request),
     waits(view),
+    firstWeave(view),
     failed(view, send),
     brief(view),
     needs(view),

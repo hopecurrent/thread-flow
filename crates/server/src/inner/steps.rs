@@ -67,7 +67,8 @@ fn purpose(tool: Tool) -> &'static str {
         Tool::Grep => "Search the files' text for a pattern.",
         Tool::Run => "Run one of the card's local scripts, in its scratch area.",
         Tool::Draft => {
-            "Set what the draft holds: its title, its brief, its needs, and the cards it uses."
+            "Set what the draft holds: its title, its brief, its needs, the cards it uses, and \
+             the weave it goes through first."
         }
         Tool::Parts => {
             "Suggest the parts this card breaks into, so several can run at once: each part's \
@@ -126,7 +127,9 @@ fn schema(tool: Tool) -> Value {
             "properties": {"title": {"type": "string"},
                            "brief": {"type": "string"},
                            "needs": {"type": "array", "items": {"type": "string"}},
-                           "uses": {"type": "array", "items": {"type": "integer"}}}}),
+                           "uses": {"type": "array", "items": {"type": "integer"}},
+                           "weave": {"type": "string",
+                                     "description": "The id of the weave the card goes through before its doer starts, from the list in your instructions, or 'none'."}}}),
         Tool::Ask => json!({"type": "object",
             "properties": {"question": {"type": "string"}}, "required": ["question"]}),
         Tool::Parts => json!({
@@ -233,6 +236,11 @@ pub async fn call(edges: &dyn Edges, cwd: &Path, name: &str, args: &Value) -> (S
                 brief: args.get("brief").and_then(Value::as_str).map(str::to_owned),
                 needs,
                 uses,
+                weave: args
+                    .get("weave")
+                    .and_then(Value::as_str)
+                    .filter(|weave| !weave.is_empty())
+                    .map(str::to_owned),
             }
         }
         "ask" => {

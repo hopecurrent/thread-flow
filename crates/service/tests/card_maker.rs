@@ -176,6 +176,7 @@ impl Maker {
                 brief: fields.brief,
                 needs: fields.needs,
                 uses: fields.uses,
+                weave: fields.weave,
             },
         )
     }
@@ -1160,6 +1161,7 @@ fn the_draft_tool_writes_a_retitle_a_brief_needs_and_a_link_for_what_is_given() 
             brief: Some(String::from("Tell them the date.")),
             needs: Some(strings(&["write text"])),
             uses: Some(vec![0, 1, 0]),
+            weave: None,
         },
     );
     assert_eq!(out, Outcome::Done);
@@ -1390,6 +1392,7 @@ fn the_tools_refuse_a_card_that_is_no_longer_a_draft() {
             brief: None,
             needs: None,
             uses: None,
+            weave: None,
         },
         Question::AskPerson {
             question: String::from("q?"),
@@ -1482,6 +1485,7 @@ fn the_tools_are_for_the_card_maker_alone() {
             brief: None,
             needs: None,
             uses: None,
+            weave: None,
         },
         Question::Ready,
     ]
@@ -1827,7 +1831,7 @@ fn the_instructions_count_the_open_cards_they_leave_out() {
 #[test]
 fn the_instructions_with_no_doer_and_no_card_say_none() {
     let graph = thread_flow_domain::graph::Graph::new();
-    let text = context::draft_system(&graph, TaskId::numbered(0), &[]);
+    let text = context::draft_system(&graph, TaskId::numbered(0), &[], &[], None);
     assert!(text.contains("The open cards: none"));
     assert!(text.contains("none known"));
 }

@@ -513,6 +513,7 @@ fn card_shows_a_new_card_of_the_persons_own() {
             last_event: None,
             event: None,
             weave: None,
+            first: None,
             weaves: Vec::new(),
             evidence: None,
             draft: None,

@@ -14,6 +14,7 @@ use crate::dispatch;
 use crate::doers::{Strategy, Weights};
 use crate::drafts::SentRef;
 use crate::drafts::{self, Fields, Notes};
+use crate::first::{self, Way};
 use crate::outside;
 use crate::permissions::{self, Lines, Permissions};
 use crate::probe::ProviderProbe;
@@ -299,6 +300,9 @@ struct Drafting {
     requests: u32,
     /// Whether a permit let this run look at the working folder.
     read: bool,
+    /// The ids of the weaves it was told of, the only ones it may choose
+    /// (`WEAVE-first-set`).
+    weaves: Vec<String>,
 }
 
 /// The state one card's strand owns: the run on
@@ -331,6 +335,10 @@ struct CardState {
     /// record again. The reading of a record at rest is not here: it is in
     /// persistence (`WEAVE-record-kept`).
     record: RecordShown,
+    /// Whether the send to the card's first weave was tried and failed. Memory
+    /// only: a restart tries the send once more, under the same key
+    /// (`WEAVE-first-send`).
+    unsent: bool,
 }
 
 /// What the card's view shows of its record besides the kept reading of it
@@ -1248,25 +1256,39 @@ impl Core {
     fn handled(&mut self, event: Event) -> Vec<View> {
         match event {
             Event::Intent(intent) => {
+                // A look changes no card, so it sends none.
+                let looks = matches!(intent, Intent::Show { .. });
                 let view = self.intent(intent).unwrap_or_else(View::Failed);
                 let mut views = vec![view];
+                if !looks {
+                    views.extend(self.send_first());
+                }
                 views.extend(self.schedule());
                 views
             }
             Event::Host(record) => {
                 let mut views = self.host_record(record);
+                views.extend(self.send_first());
                 views.extend(self.schedule());
                 views
             }
             Event::Due { card } => self.due(card),
             Event::Outside(event) => self.outside(event),
-            Event::Record(read) => self.record_read(read),
+            Event::Record(read) => {
+                let mut views = self.record_read(read);
+                // A record that finished gives a card's doer its task.
+                if !views.is_empty() {
+                    views.extend(self.schedule());
+                }
+                views
+            }
             Event::Poll => {
                 let events = self.poll_outside();
                 let mut views = Vec::new();
                 for event in events {
                     views.extend(self.outside(event));
                 }
+                views.extend(self.send_first());
                 views.extend(self.schedule());
                 views
             }
@@ -2039,6 +2061,11 @@ impl Core {
             &needs,
             parent,
         )?;
+        // The try goes the way the failed card went.
+        if let Some(weave) = self.first_weave(id)? {
+            first::keep(self.store.as_mut(), TaskId::numbered(number), Some(&weave))
+                .map_err(|err| failed(ErrorKind::BrokenStore, &err.to_string()))?;
+        }
         // A card the core has just made has no session to read for an ask.
         self.cards.insert(number, CardState::default());
         // A character's card starts at once where one may; the scheduler takes
@@ -2046,7 +2073,7 @@ impl Core {
         if self.has_a_character() {
             let mut board = cards::load(self.store.as_ref())?;
             let tried = TaskId::numbered(number);
-            if self.has_room() && Self::is_a_characters_card(&board, tried) {
+            if self.has_room() && self.is_the_characters_to_start(&board, tried) {
                 drop(self.start(&mut board, tried));
             }
         }
@@ -2345,12 +2372,33 @@ impl Core {
         }
         let entries = sessions::entries(self.files.as_ref(), &self.settings.data, card)
             .map_err(|err| failed(ErrorKind::BrokenStore, &err.to_string()))?;
+        let id = TaskId::numbered(card);
+        let first = self.first_weave(id)?;
+        let sound: Vec<crate::resources::WeaveBody> = {
+            let registry = self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            registry
+                .weaves()
+                .iter()
+                .filter(|weave| registry.weave_fault(&weave.id).is_none())
+                .cloned()
+                .collect()
+        };
+        let weaves = first::offers(self.weave.as_ref(), &sound);
         let run = ToHost::Run {
             run: runs::draft_id(card),
             cwd: self.settings.folder.display().to_string(),
             system: {
-                let draft =
-                    context::draft_system(&board.graph, TaskId::numbered(card), &self.doers());
+                let draft = context::draft_system(
+                    &board.graph,
+                    id,
+                    &self.doers(),
+                    &weaves,
+                    first.as_deref(),
+                );
                 match self.role_character(Role::CardMaker) {
                     Some(one) => format!("{draft}\n\n{}", one.prompt.trim()),
                     None => draft,
@@ -2376,6 +2424,7 @@ impl Core {
             said: said.to_owned(),
             requests: 0,
             read: false,
+            weaves: weaves.into_iter().map(|weave| weave.id).collect(),
         });
         // What the person says answers the open question, and the card
         // maker says again when it has enough.
@@ -2445,7 +2494,7 @@ impl Core {
         let statement = board
             .graph
             .task(id)
-            .map(|task| task.what().as_str().to_owned())
+            .map(|task| first::statement(task.what().as_str(), task.brief()))
             .unwrap_or_default();
         let body = self
             .settings
@@ -2709,6 +2758,7 @@ impl Core {
                     record_view(sent, shown, kept, asks, waits)
                 });
                 card.weaves = self.weave_choices();
+                card.first = self.first_view(&board, id)?;
                 View::Card(Box::new(card))
             }
             ViewRef::New => {
@@ -3259,7 +3309,136 @@ impl Core {
         if board.assignments.wait(id).is_some() {
             return false;
         }
+        // A card that goes through a weave first has no task for its doer
+        // until its record finishes (`WEAVE-first-task`).
         Self::is_a_characters_card(board, id)
+            && match self.first_weave(id) {
+                Ok(None) => true,
+                Ok(Some(_)) => matches!(
+                    first::way(self.store.as_ref(), &board.entries, id),
+                    Way::Finished(_)
+                ),
+                Err(_) => false,
+            }
+    }
+
+    /// Sends every card that is added and ready, and goes through a weave
+    /// first, to that weave (`WEAVE-first-send`). A send that fails is tried
+    /// once: the person sends the card again, or a restart does.
+    fn send_first(&mut self) -> Vec<View> {
+        let Ok(board) = cards::load(self.store.as_ref()) else {
+            return Vec::new();
+        };
+        let mut views = Vec::new();
+        for id in by_priority(&board.graph) {
+            let card = id.number();
+            let added = board.graph.task(id).is_some_and(|task| {
+                matches!(
+                    task.commitment().state(),
+                    State::Requested | State::Promised
+                )
+            });
+            if !added
+                || !ready(&board.graph, id)
+                || board.assignments.wait(id).is_some()
+                || self.run(card).is_some()
+                || self.card(card).is_some_and(|state| state.unsent)
+            {
+                continue;
+            }
+            let Ok(Some(weave)) = self.first_weave(id) else {
+                continue;
+            };
+            if first::way(self.store.as_ref(), &board.entries, id) != Way::Unsent {
+                continue;
+            }
+            match self.send_to_weave(card, &weave, self.clock.now()) {
+                Ok(()) => views.push(View::Changed),
+                Err(broken) => {
+                    // A post that failed is a fault already; a weave the
+                    // person removed is one here.
+                    if self.weave_choices().iter().all(|one| one.id != weave) {
+                        self.fault(Part::Run, Some(card), &broken.text);
+                    }
+                    self.card_mut(card).unsent = true;
+                    views.push(View::Failed(broken));
+                }
+            }
+        }
+        views
+    }
+
+    /// The first weave of a card and where the card stands, for its view
+    /// (`WEAVE-first-view`).
+    fn first_view(
+        &self,
+        board: &Board,
+        id: TaskId,
+    ) -> Result<Option<thread_flow_protocol::FirstView>, Failed> {
+        use thread_flow_protocol::FirstStands;
+        let Some(weave) = self.first_weave(id)? else {
+            return Ok(None);
+        };
+        let there = crate::weaves::waited(&board.assignments, id).is_some()
+            || crate::weaves::returned(&board.entries, &board.assignments, id).is_some();
+        let stands = match first::way(self.store.as_ref(), &board.entries, id) {
+            _ if there => FirstStands::There,
+            Way::Finished(_) => FirstStands::Through,
+            Way::Unsent if !self.card(id.number()).is_some_and(|state| state.unsent) => {
+                FirstStands::Ahead
+            }
+            Way::Unsent | Way::Sent => FirstStands::Stopped,
+        };
+        let name = self
+            .weave_choices()
+            .into_iter()
+            .find(|one| one.id == weave)
+            .map_or_else(|| weave.clone(), |one| one.name);
+        Ok(Some(thread_flow_protocol::FirstView {
+            weave,
+            name,
+            stands,
+        }))
+    }
+
+    /// The task of a card whose record finished in its first weave, read
+    /// whole from the running weave, which alone keeps it
+    /// (`WEAVE-first-task`). Empty for a card that goes through none.
+    fn first_task(&self, board: &Board, id: TaskId) -> Result<String, Failed> {
+        if self.first_weave(id)?.is_none() {
+            return Ok(String::new());
+        }
+        let Way::Finished(sent) = first::way(self.store.as_ref(), &board.entries, id) else {
+            return Err(failed(
+                ErrorKind::Refused,
+                &format!("card {} has not come through its weave", id.number()),
+            ));
+        };
+        let at = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .weave(&sent.weave)
+            .map(|body| (crate::weaves::running(body), body.name.clone()));
+        let Some((at, name)) = at else {
+            return Err(failed(
+                ErrorKind::Refused,
+                &format!("no weave has the id {}", sent.weave),
+            ));
+        };
+        self.weave
+            .record(&at, &sent.record)
+            .map(|record| first::task(&name, &record.fields))
+            .map_err(|err| {
+                failed(
+                    ErrorKind::Refused,
+                    &format!(
+                        "card {} does not start yet: its task could not be read from the weave {name}: {err}",
+                        id.number()
+                    ),
+                )
+            })
     }
 
     /// The outer loop's one step: starts the characters' ready cards, in the
@@ -3305,8 +3484,18 @@ impl Core {
             match self.start(&mut board, id) {
                 Ok(()) => views.push(View::Changed),
                 Err(broken) => {
-                    self.fault(Part::Run, Some(id.number()), &broken.text);
-                    views.push(View::Failed(broken));
+                    // The card is tried again at each event, and its reason
+                    // is told once while it stays the same.
+                    let told = self
+                        .faults
+                        .iter()
+                        .rev()
+                        .find(|fault| fault.card == Some(id.number()))
+                        .is_some_and(|fault| fault.text == broken.text);
+                    if !told {
+                        self.fault(Part::Run, Some(id.number()), &broken.text);
+                        views.push(View::Failed(broken));
+                    }
                 }
             }
         }
@@ -3462,6 +3651,7 @@ impl Core {
             .map(|(question, answer)| (question.to_owned(), answer.to_owned()))
             .collect();
         let mut prompt = context::prompt(&board.graph, id, &exchanges);
+        prompt.push_str(&self.first_task(board, id)?);
         if going == Going::FromAnAnswer {
             prompt.push_str(context::GO_ON);
         }
@@ -3908,6 +4098,7 @@ impl Core {
                 brief,
                 needs,
                 uses,
+                weave,
             } => self.draft_tool(
                 card,
                 &Fields {
@@ -3915,6 +4106,7 @@ impl Core {
                     brief,
                     needs,
                     uses,
+                    weave,
                 },
             ),
             Question::AskPerson { question } => self.ask_tool(card, &question),
@@ -4034,7 +4226,42 @@ impl Core {
         }
     }
 
-    /// The `draft` tool: the title, brief, needs and uses, all or none.
+    /// The weave the card goes through before its doer starts, or none.
+    fn first_weave(&self, id: TaskId) -> Result<Option<String>, Failed> {
+        first::first(self.store.as_ref(), id).map_err(|err| {
+            failed(
+                ErrorKind::BrokenStore,
+                &format!("the weave card {} goes through first: {err}", id.number()),
+            )
+        })
+    }
+
+    /// The weave a `draft` call sets, checked against the list its run was
+    /// given (`WEAVE-first-set`). The outer none is a call that says nothing
+    /// of a weave.
+    fn weave_set(&self, card: u64, fields: &Fields) -> Result<Option<Option<String>>, String> {
+        let Some(said) = &fields.weave else {
+            return Ok(None);
+        };
+        let listed = self
+            .card(card)
+            .and_then(|state| state.drafting.as_ref())
+            .map(|drafting| drafting.weaves.clone())
+            .unwrap_or_default();
+        let chosen = first::chosen(said, &listed)?;
+        let parts = self
+            .card(card)
+            .is_some_and(|state| !state.notes.parts.is_empty());
+        if chosen.is_some() && parts {
+            return Err(String::from(
+                "the weave: a card that breaks into parts goes through none; call parts with an empty list first, or set none",
+            ));
+        }
+        Ok(Some(chosen.map(str::to_owned)))
+    }
+
+    /// The `draft` tool: the title, brief, needs, uses and the weave, all or
+    /// none.
     fn draft_tool(&mut self, card: u64, fields: &Fields) -> Outcome {
         let mut board = match self.draft_card(card) {
             Ok(board) => board,
@@ -4043,6 +4270,10 @@ impl Core {
         let id = TaskId::numbered(card);
         let changes = match drafts::changes(&board.graph, id, fields) {
             Ok(changes) => changes,
+            Err(why) => return Outcome::Refused { reason: why },
+        };
+        let weave = match self.weave_set(card, fields) {
+            Ok(weave) => weave,
             Err(why) => return Outcome::Refused { reason: why },
         };
         let now = self.clock.now();
@@ -4056,6 +4287,11 @@ impl Core {
             ) {
                 return refused(HostError::Device, &broken.text);
             }
+        }
+        if let Some(weave) = weave
+            && let Err(err) = first::keep(self.store.as_mut(), id, weave.as_deref())
+        {
+            return refused(HostError::Device, &err.to_string());
         }
         Outcome::Done
     }
@@ -4133,6 +4369,18 @@ impl Core {
             return refused(HostError::Never, &broken.text);
         }
         match drafts::parts_check(parts) {
+            Ok(parts)
+                if !parts.is_empty()
+                    && self
+                        .first_weave(TaskId::numbered(card))
+                        .is_ok_and(|first| first.is_some()) =>
+            {
+                Outcome::Refused {
+                    reason: String::from(
+                        "the card goes through a weave first, so it has no parts; set the weave to none with draft before you give parts",
+                    ),
+                }
+            }
             Ok(parts) => {
                 self.card_mut(card).notes.parts = parts;
                 self.write_notes(card);
