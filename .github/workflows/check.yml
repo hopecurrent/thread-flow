@@ -48,6 +48,9 @@ jobs:
       - name: Install the lint's tools and the screens' packages
         run: cargo xtask setup shfmt shellcheck jscpd app/node_modules
       - name: Install the test runner, the browser, and the pinned stol
+        env:
+          # GitHub soon refuses a runner that asks for a release unsigned.
+          GH_TOKEN: ${{ github.token }}
         run: |
           brew install --quiet cargo-nextest
           (cd app && npx playwright install --only-shell chromium)
