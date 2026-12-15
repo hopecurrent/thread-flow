@@ -13,7 +13,7 @@ ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape.
 
 ## Invariants
 
-1. **It is the one composition root.** The real mail, folder, knowledge, store, clock, and model
+1. **It is the one composition root.** The real mail, folder, store, clock, and model
    host are made here and nowhere else; `crates/server/src/lib.rs` and `run.rs` are the wiring. No
    check forbids a second wiring; proposal: a lint that refuses a `thread_flow_server::` wiring
    call outside the server, and a `Box<dyn Port>` built outside it.

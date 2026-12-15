@@ -7,8 +7,10 @@ its folders, without the surface ever becoming a second truth?
 a derived index over those folders under the data folder and answers three calls: `index`, `state`,
 and `search`. Every answer is a pointer with a folder, a path, a revision, and a line range on it.
 The folders are authoritative; the index is a rebuildable view of them. The port is
-`thread_flow_ports::Knowledge`; the lexical adapter is in `thread_flow_server::knowledge`; the fake
-is in `thread_flow_testkit::knowledge`.
+`thread_flow_ports::Knowledge`; the fake is in `thread_flow_testkit::knowledge`.
+
+**No adapter is built.** The sections below are the design for the first one, which the server
+would hold. Nothing in Thread Flow builds or searches an index today.
 
 The requirements are `KB-kind`, `KB-body`, `KB-validate`, `KB-cover`, `KB-store`, `KB-derived`,
 `KB-location`, `KB-rebuild`, `KB-state`, `KB-stale`, `KB-ignore`, `KB-deny`, `KB-index-kind`,
@@ -21,7 +23,7 @@ The requirements are `KB-kind`, `KB-body`, `KB-validate`, `KB-cover`, `KB-store`
 |---|---|
 | `service` | the knowledge base is a resource; its body says its folders, index kind, ignore and denial lists, and chunk bounds; it depends on `ports`, never on a device |
 | `ports` | the three calls and their answers: `IndexRun`, `IndexState`, and `Hit` |
-| `server` | the lexical adapter: walks the folders, sniffs binaries, writes one file per folder under the data folder, and searches the word index |
+| `server` | the lexical adapter, not built: walks the folders, sniffs binaries, writes one file per folder under the data folder, and searches the word index |
 | `testkit` | the fake, with one trouble class for each refusal |
 
 ## The index is not the authority
