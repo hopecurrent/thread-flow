@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+# The profiles of `cargo nextest run`, beside its default.
+
+# What can run inside the walls of a card's scripts (`specs/04-server.md`),
+# so that thread-flow can be a folder whose gate is its own tests:
+#
+#   cargo nextest run --workspace --offline --profile card
+#
+# Inside them a test may not listen on 127.0.0.1, start the sandbox again,
+# or read the repository's `.git`, and the screens' packages are not there.
+# Each test left out does one of these. A pull request runs them all.
+[profile.card]
+fail-fast = false
+default-filter = """
+not (
+  (package(thread-flow-server) and (
+    binary(accept) or binary(end_to_end) or binary(network) or binary(runner)
+    or binary(supervisor) or binary(weave) or binary(weave_runs)
+    or (binary(door) and test(/^weave_(adapter_(a_session|the_root)|ask_again)/))
+    or (binary(inference) and test(/^(a_request_goes_over|the_headers_a_host)/))
+    or (binary(models) and test(/^a_catalog_is_read_from_the_address/))
+    or (binary(registry) and test(/^prov_test_a_provider_test/))
+    or (binary(run) and test(/^(a_sandboxed_start_with|a_start_(on_an_older|with_no_token|with_the_shells)|the_tokens_line)/))
+  ))
+  or (package(thread-flow-channels) and test(/^tests::(a_mail_server_that|an_imap_|reading_an_imap)/))
+  or (package(thread-flow-shell) and binary(waiting))
+  or (package(thread-flow-walk) and binary(command))
+  or (package(xtask) and test(/^each_plan_reads_as_kept$/))
+)
+"""
