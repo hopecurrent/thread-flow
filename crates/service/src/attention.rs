@@ -75,7 +75,6 @@ fn about(change: &Change, card: u64) -> bool {
         | Change::Drop { task }
         | Change::Needs { task, .. }
         | Change::Brief { task, .. }
-        | Change::Use { task, .. }
         | Change::Spend { task, .. }
         | Change::GiveTo { task, .. }
         | Change::SortAs { task, .. }

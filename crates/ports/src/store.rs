@@ -3,10 +3,12 @@
 //! only ever adds an entry and checks nothing about what it changes.
 
 use std::io;
+use std::time::SystemTime;
 
 use thread_flow_domain::entry::Entry;
 use thread_flow_domain::practice::Practice;
 use thread_flow_domain::resource::{Kind, Resource};
+use thread_flow_domain::usage::ModelCall;
 
 /// Where entries are kept. A store only ever adds; it checks nothing about
 /// what an entry changes.
@@ -18,6 +20,23 @@ pub trait Store {
     /// Every entry kept, in the order appended, each equal to the entry that
     /// was appended.
     fn entries(&self) -> io::Result<Vec<Entry>>;
+
+    /// Keeps one model call, and folds the calls of each day before
+    /// [`thread_flow_domain::usage::kept_from`] that call's time into one
+    /// total a day, both or neither. A store that keeps no call refuses,
+    /// since a call nobody counted would not count toward the daily limit.
+    fn keep_call(&mut self, _call: &ModelCall) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "this store keeps no model call",
+        ))
+    }
+
+    /// Every model call and day's total at `since` or after it, in the order
+    /// of their times.
+    fn calls(&self, _since: SystemTime) -> io::Result<Vec<ModelCall>> {
+        Ok(Vec::new())
+    }
 
     /// Keeps `setting` under `name`, in place of whatever `name` held. A name
     /// the store never held gains the setting. A setting is the person's, not

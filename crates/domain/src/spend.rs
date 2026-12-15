@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! What the models cost, summed from the entries: for each key, today, this
+//! What the models cost, summed from the calls: for each key, today, this
 //! week from Monday, and this month, all UTC; and for each character, this
 //! month. The status screen and the command-line
 //! program both read it, so it is worked out once here.
 
 use std::collections::BTreeMap;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
-use crate::entry::{Change, Entry, Writer};
-use crate::usage::Usage;
-
-const DAY_SECS: u64 = 86_400;
+use crate::usage::{Caller, ModelCall, Usage, day_of};
 
 /// The spend of one key.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,14 +64,6 @@ fn civil(days: u64) -> (u64, u64, u64) {
     (year, month, day)
 }
 
-/// The UTC day `now` falls in, as days since 1970-01-01.
-fn day_of(now: SystemTime) -> u64 {
-    now.duration_since(UNIX_EPOCH)
-        .unwrap_or(Duration::ZERO)
-        .as_secs()
-        / DAY_SECS
-}
-
 /// The starts of `now`'s UTC day, week from Monday, and month, each as days
 /// since 1970-01-01.
 fn periods(now: SystemTime) -> (u64, u64, u64) {
@@ -87,20 +76,18 @@ fn periods(now: SystemTime) -> (u64, u64, u64) {
     (today, week, today - (day - 1))
 }
 
-/// What the models cost, from every request's entry.
+/// What the models cost, from every call kept by itself.
 #[must_use]
-pub fn of(entries: &[Entry], now: SystemTime) -> Spend {
+pub fn of(calls: &[ModelCall], now: SystemTime) -> Spend {
     let (today, week, month) = periods(now);
     let mut keys: BTreeMap<String, [Usage; 3]> = BTreeMap::new();
     let mut characters: BTreeMap<String, Usage> = BTreeMap::new();
-    for entry in entries {
-        let Change::Use { used, .. } = &entry.change else {
-            continue;
-        };
-        let day = day_of(entry.at);
+    for call in calls {
+        let day = day_of(call.at);
         if day < month {
             continue;
         }
+        let used = &call.used;
         let key = used.model.split('/').next().unwrap_or_default().to_owned();
         let sums = keys.entry(key).or_default();
         sums[2].add(&used.usage);
@@ -110,7 +97,11 @@ pub fn of(entries: &[Entry], now: SystemTime) -> Spend {
         if day >= today {
             sums[0].add(&used.usage);
         }
-        if let Writer::Character(name) = &entry.writer {
+        if let Caller::Run {
+            character: Some(name),
+            ..
+        } = &call.caller
+        {
             characters.entry(name.clone()).or_default().add(&used.usage);
         }
     }

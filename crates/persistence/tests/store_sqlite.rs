@@ -23,6 +23,7 @@ use thread_flow_domain::commitment::{Move, Party, Terms, What};
 use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::{Edge, TaskId};
 use thread_flow_domain::task::{Doer, DoneWhen};
+use thread_flow_domain::usage::{CallEnd, Caller, MicroUsd, ModelCall, ModelUse, Priced, Usage};
 use thread_flow_persistence::shape::{COPIES_MOST, MIGRATIONS, Migrated, SHAPE, backup_of};
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::Store;
@@ -118,6 +119,12 @@ fn link(from: u64, to: u64) -> Change {
 fn a_sqlite_store_keeps_the_contract_every_store_keeps() {
     let f = TempFile::new("contract");
     contract::contract(&mut open(&f));
+}
+
+#[test]
+fn a_sqlite_store_keeps_the_contract_of_calls() {
+    let f = TempFile::new("calls-contract");
+    contract::calls_contract(&mut open(&f));
 }
 
 #[test]
@@ -368,11 +375,11 @@ fn store_at(f: &TempFile, shape: u32) {
         .expect("the shape");
 }
 
-/// A store older than shape 7 comes forward to shape 7 after a copy, keeping every
+/// An older store comes forward to the newest shape after a copy, keeping every
 /// entry, setting, and resource (`RES-migration`), and the step adds the practices table
 /// and its unique pair (`PRAC-migration`).
 #[rstest::rstest]
-fn each_older_shape_comes_forward_and_keeps_a_copy(#[values(1, 2, 3, 4, 5)] shape: u32) {
+fn each_older_shape_comes_forward_and_keeps_a_copy(#[values(1, 2, 3, 4, 5, 6, 7)] shape: u32) {
     let f = TempFile::new(&format!("shape-from-{shape}"));
     store_at(&f, shape);
     let kept = SqliteStore::migrate(&f.0).expect("it comes forward");
@@ -424,7 +431,7 @@ fn a_store_at_the_newest_shape_keeps_no_copy() {
 }
 
 #[rstest::rstest]
-fn an_older_store_opens_and_comes_forward_by_itself(#[values(1, 2, 3, 4, 5)] shape: u32) {
+fn an_older_store_opens_and_comes_forward_by_itself(#[values(1, 2, 3, 4, 5, 6, 7)] shape: u32) {
     let f = TempFile::new(&format!("shape-opens-{shape}"));
     store_at(&f, shape);
     let s = open(&f);
@@ -456,6 +463,79 @@ fn a_store_migrated_ahead_of_time_opens_with_nothing_more_to_do() {
     SqliteStore::migrate(&f.0).expect("it comes forward");
     let _ = fs::remove_file(backup_of(&f.0, 2));
     assert_eq!(open(&f).migrated(), None);
+}
+
+/// Each entry of a model request moves to the table of calls, and the other
+/// entries stay (`TASK-calls`).
+#[test]
+fn shape_eight_moves_the_use_entries_to_the_table_of_calls() {
+    let f = TempFile::new("shape-eight");
+    store_at(&f, 7);
+    let db = rusqlite::Connection::open(&f.0).expect("db");
+    db.execute_batch(
+        "INSERT INTO entries (kind, writer, at_s, at_n, task, sub, text) VALUES
+            ('use', 'Zoë', 1797206400, 5, 3, 'card-3',
+             'model openrouter/a/b c' || char(10) || 'served_by Particle AI' || char(10) ||
+             'requests 1' || char(10) || 'ms 50' || char(10) || 'input_tokens 10' || char(10) ||
+             'output_tokens 20' || char(10) || 'cached_input_tokens 3' || char(10) ||
+             'reasoning_tokens 4' || char(10) || 'cost_micro_usd 100' || char(10) ||
+             'estimated_micro_usd 40' || char(10) || 'unpriced 0' || char(10)),
+            ('use', NULL, 1797206401, 0, 3, 'draft-3',
+             'model a/b' || char(10) || 'requests 1' || char(10) || 'unpriced 1' || char(10));
+        INSERT INTO entries (kind, at_s, at_n, task, num) VALUES ('spend', 1797206402, 0, 3, 9)",
+    )
+    .expect("entries");
+    drop(db);
+    SqliteStore::migrate(&f.0).expect("it comes forward");
+    let _ = fs::remove_file(backup_of(&f.0, 7));
+    let s = open(&f);
+
+    let entries = s.entries().expect("entries");
+    let calls = s.calls(UNIX_EPOCH).expect("calls");
+
+    let run = |run: &str, character: Option<&str>| Caller::Run {
+        run: run.to_owned(),
+        card: Some(id(3)),
+        character: character.map(str::to_owned),
+    };
+    let at = UNIX_EPOCH + Duration::from_secs(1_797_206_400);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        calls,
+        [
+            ModelCall {
+                at: at + Duration::from_nanos(5),
+                caller: run("card-3", Some("Zoë")),
+                used: ModelUse {
+                    model: String::from("openrouter/a/b c"),
+                    served_by: Some(String::from("Particle AI")),
+                    tier: None,
+                    usage: Usage {
+                        requests: 1,
+                        ms: 50,
+                        input_tokens: 10,
+                        output_tokens: 20,
+                        cached_input_tokens: 3,
+                        reasoning_tokens: 4,
+                        cost: MicroUsd::new(100),
+                        estimated: MicroUsd::new(40),
+                        unpriced: 0,
+                    },
+                },
+                ended: CallEnd::Answered,
+            },
+            ModelCall {
+                at: at + Duration::from_secs(1),
+                caller: run("draft-3", None),
+                used: ModelUse {
+                    model: String::from("a/b"),
+                    usage: Usage::one(Priced::Unknown),
+                    ..ModelUse::default()
+                },
+                ended: CallEnd::Answered,
+            },
+        ]
+    );
 }
 
 #[test]

@@ -5,11 +5,13 @@
     reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
 )]
 //! What model requests used (`src/usage.rs`): money in millionths of a
-//! dollar, how a cost was found, the sums, and the text the store keeps.
+//! dollar, how a cost was found, the sums, and a day's total.
 
-use proptest::prelude::*;
 use rstest::rstest;
-use thread_flow_domain::usage::{BadUse, MicroUsd, ModelUse, Priced, Usage};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use thread_flow_domain::usage::{
+    CallEnd, Caller, MicroUsd, ModelCall, ModelUse, Priced, Usage, fold, kept_from, today,
+};
 
 fn full(n: u64) -> Usage {
     Usage {
@@ -127,118 +129,70 @@ fn adding_usage_stops_each_count_at_the_largest() {
     assert_eq!(usage, largest);
 }
 
-#[test]
-fn the_text_has_one_field_on_each_line() {
-    assert_eq!(
-        sample().to_text(),
-        "model openrouter/deepseek/deepseek-v4.1-flash-1017\n\
-         served_by Particle AI\n\
-         tier flex\n\
-         requests 1\n\
-         ms 50\n\
-         input_tokens 10\n\
-         output_tokens 20\n\
-         cached_input_tokens 3\n\
-         reasoning_tokens 4\n\
-         cost_micro_usd 100\n\
-         estimated_micro_usd 40\n\
-         unpriced 1\n"
-    );
+/// `hours` after the start of 2026-12-14, UTC.
+fn at(hours: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1_797_206_400 + hours * 3600)
 }
 
-#[test]
-fn the_text_reads_back_as_the_same_use() {
-    assert_eq!(ModelUse::from_text(&sample().to_text()), Ok(sample()));
+fn call(at: SystemTime, micros: u64) -> ModelCall {
+    ModelCall {
+        at,
+        caller: Caller::Weave {
+            weave: String::from("loop"),
+            record: String::from("17"),
+        },
+        used: ModelUse {
+            model: String::from("openrouter/a/b"),
+            usage: Usage::one(Priced::Billed(MicroUsd::new(micros))),
+            ..ModelUse::default()
+        },
+        ended: CallEnd::Answered,
+    }
 }
 
-#[test]
-fn a_use_with_no_serving_provider_and_no_tier_reads_back_without_them() {
-    let used = ModelUse {
-        served_by: None,
-        tier: None,
-        ..sample()
-    };
-
-    assert_eq!(ModelUse::from_text(&used.to_text()), Ok(used));
-}
-
-#[test]
-fn a_line_the_reader_does_not_know_is_skipped() {
-    let text = format!("{}region us\n", sample().to_text());
-
-    assert_eq!(ModelUse::from_text(&text), Ok(sample()));
-}
-
-#[test]
-fn a_count_that_is_absent_reads_as_zero() {
-    let read = ModelUse::from_text("model a/b\nrequests 3\n");
-
-    assert_eq!(
-        read.map(|used| used.usage),
-        Ok(Usage {
-            requests: 3,
-            ..Usage::default()
-        })
-    );
-}
-
-#[rstest]
-#[case::empty("", BadUse::NoModel)]
-#[case::no_model_line("requests 1\n", BadUse::NoModel)]
-#[case::a_word_for_a_count(
-    "model a/b\nrequests many\n",
-    BadUse::NotACount(String::from("requests"))
-)]
-#[case::a_count_below_zero(
-    "model a/b\ncost_micro_usd -5\n",
-    BadUse::NotACount(String::from("cost_micro_usd"))
-)]
-fn text_that_cannot_be_read_says_why(#[case] text: &str, #[case] why: BadUse) {
-    assert_eq!(ModelUse::from_text(text), Err(why));
-}
-
-#[test]
-fn a_line_break_in_a_name_becomes_a_space() {
-    let used = ModelUse {
-        model: String::from("a/b\nrequests 9"),
-        ..ModelUse::default()
-    };
-
-    let read = ModelUse::from_text(&used.to_text());
-
-    assert_eq!(
-        read.map(|used| used.model),
-        Ok(String::from("a/b requests 9"))
-    );
-}
-
-proptest! {
-    #[test]
-    fn any_use_reads_back_from_its_text(
-        model in "[^\\r\\n]{1,40}",
-        served_by in proptest::option::of("[^\\r\\n]{0,40}"),
-        tier in proptest::option::of("[^\\r\\n]{0,20}"),
-        ms in any::<u64>(),
-        counts in proptest::array::uniform8(any::<u64>()),
-    ) {
-        let [requests, input_tokens, output_tokens, cached_input_tokens, reasoning_tokens, cost, estimated, unpriced] = counts;
-        let used = ModelUse {
-            model,
-            served_by,
-            tier,
+fn total(at: SystemTime, requests: u64, micros: u64) -> ModelCall {
+    ModelCall {
+        at,
+        caller: Caller::Day,
+        used: ModelUse {
             usage: Usage {
                 requests,
-                ms,
-                input_tokens,
-                output_tokens,
-                cached_input_tokens,
-                reasoning_tokens,
-                cost: MicroUsd::new(cost),
-                estimated: MicroUsd::new(estimated),
-                unpriced,
+                cost: MicroUsd::new(micros),
+                ..Usage::default()
             },
-        };
-
-        prop_assert_eq!(ModelUse::from_text(&used.to_text()), Ok(used));
+            ..ModelUse::default()
+        },
+        ended: CallEnd::Answered,
     }
+}
+
+/// One total for each UTC day, oldest first (`TASK-calls`).
+#[test]
+fn calls_fold_into_one_total_a_day() {
+    let calls = [call(at(30), 4), call(at(1), 1), call(at(23), 2)];
+
+    assert_eq!(fold(&calls), vec![total(at(0), 2, 3), total(at(24), 1, 4)]);
+}
+
+#[test]
+fn a_day_folded_again_with_a_late_call_holds_both() {
+    let mut calls = fold(&[call(at(1), 1), call(at(2), 2)]);
+    calls.push(call(at(3), 4));
+
+    assert_eq!(fold(&calls), vec![total(at(0), 3, 7)]);
+}
+
+#[test]
+fn a_day_starts_at_midnight_utc() {
+    assert_eq!((today(at(0)), today(at(23))), (at(0), at(0)));
+}
+
+#[test]
+fn a_call_is_kept_by_itself_for_ninety_whole_days() {
+    assert_eq!(kept_from(at(90 * 24 + 5)), at(0));
+}
+
+#[test]
+fn near_the_epoch_every_call_is_kept() {
+    assert_eq!(kept_from(UNIX_EPOCH + Duration::from_secs(9)), UNIX_EPOCH);
 }

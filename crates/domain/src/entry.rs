@@ -12,7 +12,6 @@ use crate::graph::{BadEdge, Edge, Graph, TaskId};
 use crate::practice::PracticeRef;
 use crate::scripts::Scripts;
 use crate::task::{Doer, DoerId, DoneWhen, Needs, NotFree, Sort, Task};
-use crate::usage::ModelUse;
 
 /// Whose log an entry is in.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -155,15 +154,6 @@ pub enum Change {
         task: TaskId,
         /// The time, in milliseconds.
         ms: u64,
-    },
-    /// What one model request for the task used: `Task::add_usage`.
-    Use {
-        /// The task.
-        task: TaskId,
-        /// The run that made the request, as the core names runs.
-        run: String,
-        /// What it used.
-        used: ModelUse,
     },
     /// A new task as a draft: `Task::draft`, then `Graph::add`.
     Draft {
@@ -409,7 +399,6 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
         | Change::SortAs { task, .. }
         | Change::OwnPriority { task, .. }
         | Change::Spend { task, .. }
-        | Change::Use { task, .. }
         | Change::Scripts { task, .. }
         | Change::Brief { task, .. }
         | Change::Needs { task, .. }
@@ -449,10 +438,6 @@ pub fn apply(graph: &mut Graph, change: &Change) -> Result<(), Refused> {
         }
         Change::Spend { ms, .. } => {
             task.spend(*ms);
-            Ok(())
-        }
-        Change::Use { used, .. } => {
-            task.add_usage(&used.usage);
             Ok(())
         }
         Change::Scripts { scripts, .. } => {

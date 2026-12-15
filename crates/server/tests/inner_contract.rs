@@ -21,7 +21,6 @@ use rstest::rstest;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use thread_flow_domain::usage::ModelUse;
 use thread_flow_ports::host::{Ending, Model, Outcome, Question, Tool};
 use thread_flow_server::inner::fake::{FakeLoop, Step};
 use thread_flow_server::inner::ours::Ours;
@@ -40,6 +39,7 @@ fn steps() -> Vec<Step> {
 fn request() -> LoopRequest {
     LoopRequest {
         run: String::from("card-0"),
+        caller: replay::caller(),
         cwd: PathBuf::from("/work"),
         system: String::from("You are a test."),
         prompt: String::from("hi"),
@@ -188,10 +188,6 @@ impl Edges for Recording {
             return Err(String::from("the entry was refused"));
         }
         self.entries.lock().expect("the lock").push(entry);
-        Ok(())
-    }
-
-    fn used(&self, _used: ModelUse) -> Result<(), String> {
         Ok(())
     }
 }

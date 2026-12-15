@@ -42,6 +42,11 @@ fn the_memory_store_keeps_the_contract_every_store_keeps() {
 }
 
 #[test]
+fn the_memory_store_keeps_the_contract_of_calls() {
+    contract::calls_contract(&mut MemoryStore::new());
+}
+
+#[test]
 fn a_new_memory_store_has_no_entry_and_no_request() {
     let s = MemoryStore::new();
     assert!(s.requests().is_empty());

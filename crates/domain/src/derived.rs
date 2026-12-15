@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use crate::commitment::State;
 use crate::graph::{Graph, TaskId};
-use crate::usage::Usage;
+use crate::usage::{Caller, ModelCall, Usage};
 
 /// How many *part of* edges lead from `id` up to the top: 0 for a task that
 /// is part of no other. None when the graph has no such task.
@@ -65,22 +65,24 @@ pub fn waiting(graph: &Graph, id: TaskId) -> usize {
         .count()
 }
 
-/// What a task cost: its own model requests and those of every task part of
-/// it, at any depth. Nothing
-/// when the graph has no such task.
+/// What a task cost: the calls made for it and for every task part of it, at
+/// any depth. A call folded into its day's total names no task, so it is
+/// counted for none.
 #[must_use]
-pub fn cost(graph: &Graph, id: TaskId) -> Usage {
-    let mut total = Usage::default();
+pub fn cost(graph: &Graph, calls: &[ModelCall], id: TaskId) -> Usage {
     let mut seen: HashSet<TaskId> = HashSet::new();
     let mut todo = vec![id];
     while let Some(at) = todo.pop() {
         if !seen.insert(at) {
             continue;
         }
-        if let Some(task) = graph.task(at) {
-            total.add(&task.usage());
-        }
         todo.extend(graph.parts(at));
+    }
+    let mut total = Usage::default();
+    for call in calls {
+        if matches!(&call.caller, Caller::Run { card: Some(card), .. } if seen.contains(card)) {
+            total.add(&call.used.usage);
+        }
     }
     total
 }

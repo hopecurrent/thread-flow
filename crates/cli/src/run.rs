@@ -88,7 +88,7 @@ use thread_flow_domain::derived;
 use thread_flow_domain::entry::{Change, Entry, Refused, Writer, apply};
 use thread_flow_domain::graph::{BadEdge, Edge, Graph, TaskId};
 use thread_flow_domain::task::{Doer, DoneWhen, NotFree};
-use thread_flow_domain::usage::Usage;
+use thread_flow_domain::usage::{ModelCall, Usage};
 use thread_flow_ports::Store;
 
 /// What a run that worked prints.
@@ -247,10 +247,15 @@ pub fn run(
             note: None,
         }),
         Command::Next { doer, limit } => Ok(next_lines(&built, doer.as_ref(), *limit)),
-        Command::Usage => Ok(Printed {
-            output: usage_lines(&entries, &built, now),
-            note: None,
-        }),
+        Command::Usage => {
+            let calls = store
+                .calls(SystemTime::UNIX_EPOCH)
+                .map_err(|why| store_failed(&why))?;
+            Ok(Printed {
+                output: usage_lines(&calls, &built, now),
+                note: None,
+            })
+        }
     }
 }
 
@@ -457,7 +462,6 @@ fn other_task(change: &Change) -> Option<TaskId> {
     }
     match change {
         Change::Spend { task, .. }
-        | Change::Use { task, .. }
         | Change::Scripts { task, .. }
         | Change::OwnPriority { task, .. }
         | Change::SortAs { task, .. }
@@ -753,8 +757,8 @@ fn writer_name(writer: &Writer) -> String {
 /// this month's cost; one for each character's month; one for each card's own
 /// cost with its parts; or `nothing was spent` when no model request was
 /// recorded.
-fn usage_lines(entries: &[Entry], built: &Built, now: SystemTime) -> String {
-    let spend = thread_flow_domain::spend::of(entries, now);
+fn usage_lines(calls: &[ModelCall], built: &Built, now: SystemTime) -> String {
+    let spend = thread_flow_domain::spend::of(calls, now);
     if spend.is_empty() {
         return String::from("nothing was spent");
     }
@@ -778,7 +782,7 @@ fn usage_lines(entries: &[Entry], built: &Built, now: SystemTime) -> String {
             .map(|one| format!("character {} this month: {}", one.name, dollars(&one.month))),
     );
     lines.extend(built.graph.ids().into_iter().filter_map(|id| {
-        let spent = derived::cost(&built.graph, id);
+        let spent = derived::cost(&built.graph, calls, id);
         (spent.requests > 0).then(|| {
             format!(
                 "card {}: {}, {} requests",

@@ -7,7 +7,6 @@ use crate::commitment::{Commitment, Move, NotAllowed, NotDraft, Party, State, Te
 use crate::evidence::Evidence;
 use crate::practice::PracticeRef;
 use crate::scripts::Scripts;
-use crate::usage::Usage;
 
 /// What checks a task's result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -153,7 +152,6 @@ pub struct Task {
     result: Option<What>,
     own_priority: Option<i64>,
     spent_ms: u64,
-    usage: Usage,
     scripts: Scripts,
     brief: String,
     needs: Vec<String>,
@@ -180,7 +178,6 @@ impl Task {
             result: None,
             own_priority: None,
             spent_ms: 0,
-            usage: Usage::default(),
             scripts: Scripts::default(),
             brief: String::new(),
             needs: Vec::new(),
@@ -236,13 +233,6 @@ impl Task {
     #[must_use]
     pub fn spent_ms(&self) -> u64 {
         self.spent_ms
-    }
-
-    /// What the model requests for this task alone have used so far, every
-    /// model summed; the tasks part of it keep their own.
-    #[must_use]
-    pub fn usage(&self) -> Usage {
-        self.usage
     }
 
     /// The scripts its work may run.
@@ -375,11 +365,6 @@ impl Task {
     /// Adds model time, in milliseconds. The sum stops at the largest `u64`.
     pub fn spend(&mut self, ms: u64) {
         self.spent_ms = self.spent_ms.saturating_add(ms);
-    }
-
-    /// Adds what one model request used.
-    pub fn add_usage(&mut self, usage: &Usage) {
-        self.usage.add(usage);
     }
 
     /// Puts `scripts` in place of the scripts it had.

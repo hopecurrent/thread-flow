@@ -10,7 +10,6 @@ use futures::future::BoxFuture;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
-use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced};
 use thread_flow_inference::{Call, Message, Model, Part, Preferences, Role, Sampling, Shape, Turn};
 use thread_flow_ports::host::{Ending, Tool};
 
@@ -133,20 +132,20 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
         let started = Instant::now();
         let asked = thread_flow_inference::Stop::new();
         let answer = tokio::select! {
-            answer = door.turn(call, &asked) => Some(answer),
+            answer = door.turn(call, request.caller.clone(), &asked) => Some(answer),
             () = stop.stopped() => None,
         };
         let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         spent += ms;
         let turn = match answer {
-            None => return Ran::stopped(spent),
+            None => {
+                // The call goes on without the run, so its cost is kept.
+                asked.stop();
+                return Ran::stopped(spent);
+            }
             Some(Err(why)) => return Ran::failed(why.to_string(), spent),
             Some(Ok(turn)) => turn,
         };
-        let named = format!("{}/{}", request.model.provider, request.model.model);
-        if let Err(why) = edges.used(measured(&named, ms, &turn)) {
-            return Ran::failed(format!("a request's use could not be told: {why}"), spent);
-        }
         if let Err(why) = session.keep(&answered(&turn), edges) {
             return Ran::failed(why, spent);
         }
@@ -191,29 +190,6 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
         String::from("the run made more model requests than a run may"),
         spent,
     )
-}
-
-/// What one answered request used. The cost is
-/// what the host billed when its reply says; when it says nothing, the cost
-/// is unknown, and the core's model table supplies the list price later.
-fn measured(model: &str, ms: u64, turn: &Turn) -> ModelUse {
-    let priced = match turn.usage.cost.and_then(MicroUsd::from_usd) {
-        Some(billed) => Priced::Billed(billed),
-        None => Priced::Unknown,
-    };
-    ModelUse {
-        model: model.to_owned(),
-        served_by: turn.usage.provider.clone(),
-        tier: turn.usage.tier.clone(),
-        usage: thread_flow_domain::usage::Usage {
-            ms,
-            input_tokens: turn.usage.input,
-            output_tokens: turn.usage.output,
-            cached_input_tokens: turn.usage.cached_input,
-            reasoning_tokens: turn.usage.reasoning,
-            ..thread_flow_domain::usage::Usage::one(priced)
-        },
-    }
 }
 
 /// What the model said, as the session keeps it.
@@ -292,42 +268,4 @@ pub fn ends_turn(tool: Tool) -> bool {
 #[must_use]
 pub fn card_maker(tool: Tool) -> bool {
     matches!(tool, Tool::Draft | Tool::Parts | Tool::Ask | Tool::Ready)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::measured;
-    use thread_flow_domain::usage::MicroUsd;
-    use thread_flow_inference::{Ending, Turn, Usage};
-
-    #[test]
-    fn one_turn_is_measured_with_its_tokens_cost_and_serving() {
-        let turn = Turn {
-            text: None,
-            thought: None,
-            tool_calls: Vec::new(),
-            json: None,
-            typed: None,
-            usage: Usage {
-                input: 3,
-                cached_input: 1,
-                output: 5,
-                reasoning: 2,
-                cost: Some(0.25),
-                provider: Some(String::from("acme")),
-                tier: Some(String::from("fast")),
-            },
-            ended: Ending::Stop,
-        };
-        let got = measured("a/model", 42, &turn);
-        assert_eq!(got.model, "a/model");
-        assert_eq!(got.served_by.as_deref(), Some("acme"));
-        assert_eq!(got.tier.as_deref(), Some("fast"));
-        assert_eq!(got.usage.ms, 42);
-        assert_eq!(got.usage.input_tokens, 3);
-        assert_eq!(got.usage.cached_input_tokens, 1);
-        assert_eq!(got.usage.output_tokens, 5);
-        assert_eq!(got.usage.reasoning_tokens, 2);
-        assert_eq!(got.usage.cost, MicroUsd::from_usd(0.25).expect("a price"));
-    }
 }

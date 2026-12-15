@@ -12,7 +12,6 @@ use thread_flow_domain::commitment::{Move, NotAllowed, Party, State, Terms, What
 use thread_flow_domain::entry::{Change, Entry, Refused, Writer, apply, replay};
 use thread_flow_domain::graph::{BadEdge, Edge, Graph, TaskId};
 use thread_flow_domain::task::{Doer, DoneWhen, NotFree, Sort, Task};
-use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced, Usage};
 
 mod h {
     use super::*;
@@ -94,17 +93,6 @@ mod c {
     }
     pub fn spend(task: TaskId, ms: u64) -> Change {
         Change::Spend { task, ms }
-    }
-    pub fn uses(task: TaskId, micros: u64) -> Change {
-        Change::Use {
-            task,
-            run: String::from("card-0"),
-            used: ModelUse {
-                model: String::from("openrouter/a/b"),
-                usage: Usage::one(Priced::Billed(MicroUsd::new(micros))),
-                ..ModelUse::default()
-            },
-        }
     }
     pub fn promise(task: TaskId) -> Change {
         make(task, Party::Performer, Move::Promise)
@@ -336,24 +324,6 @@ fn spend_stops_at_the_largest_number() {
     assert_eq!(at(&g, t[0]).spent_ms(), u64::MAX);
 }
 
-#[test]
-fn a_use_adds_its_request_to_the_task_and_to_no_other() {
-    let (mut g, t) = graph(2);
-    run(&mut g, &c::uses(t[0], 40));
-    run(&mut g, &c::uses(t[0], 2));
-    assert_eq!(
-        (at(&g, t[0]).usage(), at(&g, t[1]).usage()),
-        (
-            Usage {
-                requests: 2,
-                cost: MicroUsd::new(42),
-                ..Usage::default()
-            },
-            Usage::default()
-        )
-    );
-}
-
 /// A change that is not an add and names a task the graph lacks is refused, and
 /// changes nothing (`TASK-applies`).
 #[test]
@@ -369,7 +339,6 @@ fn every_change_on_a_task_the_graph_lacks_is_unknown() {
         c::sort(t, Sort::Concrete),
         c::prio(t, Some(1)),
         c::spend(t, 1),
-        c::uses(t, 1),
     ];
     changes.iter().for_each(|change| {
         refused_and_unchanged(&mut g, change, Refused::Unknown(t));

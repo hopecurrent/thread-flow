@@ -10,8 +10,10 @@
 use std::io;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::SystemTime;
 use thread_flow_domain::entry::Entry;
 use thread_flow_domain::resource::{Kind, Resource};
+use thread_flow_domain::usage::ModelCall;
 use thread_flow_ports::Store;
 
 /// One thing asked of the store, with where its answer goes.
@@ -30,6 +32,10 @@ enum Job {
     Append(Entry, Sender<io::Result<()>>),
     /// Every entry kept, in the order appended.
     Entries(Sender<io::Result<Vec<Entry>>>),
+    /// Keep a model call.
+    KeepCall(ModelCall, Sender<io::Result<()>>),
+    /// Every model call since a time.
+    Calls(SystemTime, Sender<io::Result<Vec<ModelCall>>>),
     /// Keep a setting under a name, in place of what the name held.
     KeepSetting(String, Vec<u8>, Sender<io::Result<()>>),
     /// What a name holds.
@@ -88,6 +94,30 @@ impl Writer {
         let (reply, answer) = mpsc::channel();
         self.send(Job::Entries(reply))?;
         answer.recv().map_err(|_| gone("a read"))?
+    }
+
+    /// Keeps `call`, and waits for it.
+    ///
+    /// # Errors
+    ///
+    /// When the writer is gone, when the store refuses the write, or when
+    /// the write panics.
+    pub fn keep_call(&self, call: &ModelCall) -> io::Result<()> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Job::KeepCall(call.clone(), reply))?;
+        answer.recv().map_err(|_| gone("a model call's write"))?
+    }
+
+    /// Every model call since `since`, and waits for it.
+    ///
+    /// # Errors
+    ///
+    /// When the writer is gone, when the store refuses the read, or when
+    /// the read panics.
+    pub fn calls(&self, since: SystemTime) -> io::Result<Vec<ModelCall>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Job::Calls(since, reply))?;
+        answer.recv().map_err(|_| gone("the model calls' read"))?
     }
 
     /// Keeps `setting` under `name`, and waits for it.
@@ -178,6 +208,14 @@ impl Store for Writer {
         Writer::entries(self)
     }
 
+    fn keep_call(&mut self, call: &ModelCall) -> io::Result<()> {
+        Writer::keep_call(self, call)
+    }
+
+    fn calls(&self, since: SystemTime) -> io::Result<Vec<ModelCall>> {
+        Writer::calls(self, since)
+    }
+
     fn keep_setting(&mut self, name: &str, setting: &[u8]) -> io::Result<()> {
         Writer::keep_setting(self, name, setting)
     }
@@ -215,6 +253,16 @@ fn run(mut store: Box<dyn Store + Send>, inbox: &Receiver<Job>) {
             Job::Entries(reply) => {
                 let outcome = panic::catch_unwind(AssertUnwindSafe(|| store.entries()))
                     .unwrap_or_else(|_| Err(panicked("a read")));
+                drop(reply.send(outcome));
+            }
+            Job::KeepCall(call, reply) => {
+                let outcome = panic::catch_unwind(AssertUnwindSafe(|| store.keep_call(&call)))
+                    .unwrap_or_else(|_| Err(panicked("a model call's write")));
+                drop(reply.send(outcome));
+            }
+            Job::Calls(since, reply) => {
+                let outcome = panic::catch_unwind(AssertUnwindSafe(|| store.calls(since)))
+                    .unwrap_or_else(|_| Err(panicked("the model calls' read")));
                 drop(reply.send(outcome));
             }
             Job::KeepSetting(name, setting, reply) => {

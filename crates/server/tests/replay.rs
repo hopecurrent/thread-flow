@@ -16,7 +16,7 @@ use replay::{text, tool};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced, Usage};
+use thread_flow_domain::usage::{CallEnd, Caller, MicroUsd, ModelCall, ModelUse, Priced, Usage};
 use thread_flow_ports::host::{Ending, HostError, Outcome, Question, Tool};
 use thread_flow_server::inner::fake::Step;
 use thread_flow_server::inner::{Edges, Loop, LoopRequest, Ran, Stop};
@@ -26,7 +26,6 @@ use thread_flow_server::inner::{Edges, Loop, LoopRequest, Ran, Stop};
 struct Recording {
     order: Mutex<Vec<String>>,
     asked: Mutex<Vec<String>>,
-    used: Mutex<Vec<ModelUse>>,
 }
 
 impl Recording {
@@ -34,7 +33,6 @@ impl Recording {
         Recording {
             order: Mutex::new(Vec::new()),
             asked: Mutex::new(Vec::new()),
-            used: Mutex::new(Vec::new()),
         }
     }
 
@@ -75,11 +73,6 @@ impl Edges for Recording {
     fn entry(&self, _entry: Value) -> Result<(), String> {
         Ok(())
     }
-
-    fn used(&self, used: ModelUse) -> Result<(), String> {
-        self.used.lock().expect("the lock").push(used);
-        Ok(())
-    }
 }
 
 /// One run of `two_steps` through `inner`, with a write the core allows,
@@ -88,6 +81,7 @@ async fn ran_steps(inner: &dyn Loop) -> (Ran, Arc<Recording>) {
     let edges = Arc::new(Recording::new());
     let request = LoopRequest {
         run: String::from("card-0"),
+        caller: replay::caller(),
         cwd: PathBuf::from("/work"),
         system: String::from("You are a test."),
         prompt: String::from("write a note"),
@@ -101,10 +95,13 @@ async fn ran_steps(inner: &dyn Loop) -> (Ran, Arc<Recording>) {
     (ran, edges)
 }
 
-/// The uses the core was told in one run through `inner`, in order.
-async fn uses_of(inner: &dyn Loop) -> Vec<ModelUse> {
-    let (_, edges) = ran_steps(inner).await;
-    edges.used.lock().expect("the lock").clone()
+/// The calls the store keeps of one run over `reply`'s recorded answers.
+async fn calls_of(reply: fn(usize, &Step) -> String) -> Vec<ModelCall> {
+    let store = replay::store();
+    ran_steps(&replay::ours_of(&two_steps(), reply, store.clone())).await;
+    store
+        .calls(std::time::UNIX_EPOCH)
+        .expect("the store answers")
 }
 
 fn two_steps() -> Vec<Step> {
@@ -114,74 +111,51 @@ fn two_steps() -> Vec<Step> {
     ]
 }
 
-/// The use one recorded reply gives, priced as `priced` says.
-fn one_use(priced: Priced, served_by: Option<&str>, tier: Option<&str>) -> ModelUse {
-    ModelUse {
+/// Each request of a run is one row for the run and the character whose run
+/// it is, with the tokens, the bill and the provider of its reply
+/// (`DOOR-record`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn each_answered_request_is_one_row_with_its_tokens_its_bill_and_who_served_it() {
+    let billed = MicroUsd::from_usd(replay::BILLED_USD).expect("a price");
+
+    let calls = calls_of(replay::reply).await;
+
+    let rows: Vec<(Caller, ModelUse, CallEnd)> = calls
+        .into_iter()
+        .map(|call| {
+            // How long a test's call took is no one's expectation.
+            let mut used = call.used;
+            used.usage.ms = 0;
+            (call.caller, used, call.ended)
+        })
+        .collect();
+    let expected = ModelUse {
         model: String::from("openrouter/openai/gpt-4o-mini"),
-        served_by: served_by.map(str::to_owned),
-        tier: tier.map(str::to_owned),
+        served_by: Some(String::from(replay::PROVIDER)),
+        tier: Some(String::from(replay::TIER)),
         usage: Usage {
             input_tokens: 120,
             output_tokens: 30,
             cached_input_tokens: 100,
             reasoning_tokens: 10,
-            ..Usage::one(priced)
+            ..Usage::one(Priced::Billed(billed))
         },
-    }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn each_answered_request_tells_the_core_its_tokens_its_bill_and_who_served_it() {
-    let billed = MicroUsd::from_usd(replay::BILLED_USD).expect("a price");
-    let expected = one_use(
-        Priced::Billed(billed),
-        Some(replay::PROVIDER),
-        Some(replay::TIER),
-    );
-
-    let used = uses_of(&replay::loop_for(&two_steps())).await;
-
-    let counts: Vec<(String, Option<&str>, u64)> = used
-        .iter()
-        .map(|used| {
-            (
-                used.model.clone(),
-                used.served_by.as_deref(),
-                used.usage.cost.micros(),
-            )
-        })
-        .collect();
+    };
     assert_eq!(
-        counts,
-        vec![
-            (
-                expected.model.clone(),
-                Some(replay::PROVIDER),
-                expected.usage.cost.micros()
-            );
-            2
-        ]
-    );
-    assert_eq!(
-        used.iter()
-            .map(|used| used.usage.requests)
-            .collect::<Vec<_>>(),
-        vec![1, 1]
+        rows,
+        vec![(replay::caller(), expected, CallEnd::Answered); 2]
     );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_reply_with_no_bill_is_kept_as_an_unknown_cost() {
-    let used = uses_of(&replay::loop_unbilled(&two_steps())).await;
+    let calls = calls_of(replay::unbilled).await;
 
-    let unknown = used
-        .first()
-        .map(|used| (used.usage.estimated, used.usage.unpriced));
-    assert!(
-        matches!(unknown, Some((estimate, 1)) if estimate == MicroUsd::ZERO),
-        "{used:?}"
-    );
-    assert_eq!(used.first().and_then(|used| used.served_by.clone()), None);
+    let unpriced: Vec<(MicroUsd, u64)> = calls
+        .iter()
+        .map(|call| (call.used.usage.cost, call.used.usage.unpriced))
+        .collect();
+    assert_eq!(unpriced, vec![(MicroUsd::ZERO, 1); 2]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

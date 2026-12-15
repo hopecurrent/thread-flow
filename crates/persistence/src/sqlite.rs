@@ -18,12 +18,14 @@ use thread_flow_domain::practice::{Practice, PracticeRef};
 use thread_flow_domain::resource::{Kind, Resource, Source};
 use thread_flow_domain::scripts::Scripts;
 use thread_flow_domain::task::{Doer, DoerId, DoneWhen, Needs, Sort};
-use thread_flow_domain::usage::ModelUse;
+use thread_flow_domain::usage::{
+    CallEnd, Caller, MicroUsd, ModelCall, ModelUse, Usage, fold, kept_from,
+};
 use thread_flow_ports::Store;
 
 /// A store in one SQLite database file.
 ///
-/// The table is named `entries`. It has a text column named `kind`, which
+/// The entries' table is named `entries`. It has a text column named `kind`, which
 /// holds a name for the kind of the entry's change. The other columns are
 /// this adapter's own choice.
 ///
@@ -313,10 +315,6 @@ fn encode(e: &Entry) -> io::Result<Row> {
             (r.task, r.num) = (id(task)?, Some(int(*ms)?));
             "spend"
         }
-        Change::Use { task, run, used } => {
-            (r.task, r.sub, r.text) = (id(task)?, s(run), Some(used.to_text()));
-            "use"
-        }
         Change::Scripts { task, scripts } => {
             (r.task, r.text) = (id(task)?, Some(scripts.to_text()));
             "scripts"
@@ -520,12 +518,6 @@ fn decode(r: Row) -> io::Result<Entry> {
         "spend" => Change::Spend {
             task: task()?,
             ms: uint(num()?)?,
-        },
-        "use" => Change::Use {
-            task: task()?,
-            run: need(r.sub.clone())?,
-            used: ModelUse::from_text(&need(r.text.clone())?)
-                .or_else(|_| corrupt("a bad usage"))?,
         },
         "scripts" => Change::Scripts {
             task: task()?,
@@ -752,6 +744,124 @@ fn decode_resource(
     .map_err(|err| bad(err.to_string()))
 }
 
+/// The columns of `model_calls`, in the order [`insert_call`] writes and
+/// [`decode_call`] reads them.
+const CALL_COLUMNS: &str = "at_s, at_n, caller, name, card, character, record, model, \
+     served_by, tier, requests, ms, input_tokens, output_tokens, cached_input_tokens, \
+     reasoning_tokens, cost_micro_usd, estimated_micro_usd, unpriced, ended";
+
+fn insert_call(db: &Connection, call: &ModelCall) -> io::Result<()> {
+    let (s, n) = time_to(call.at)?;
+    let (caller, name, card, character, record) = match &call.caller {
+        Caller::Run {
+            run,
+            card,
+            character,
+        } => {
+            let card = card.map(|card| int(card.number())).transpose()?;
+            ("run", Some(run), card, character.as_ref(), None)
+        }
+        Caller::Weave { weave, record } => ("weave", Some(weave), None, None, Some(record)),
+        Caller::Day => ("day", None, None, None, None),
+    };
+    let used = &call.used;
+    let u = &used.usage;
+    db.execute(
+        &format!(
+            "INSERT INTO model_calls ({CALL_COLUMNS}) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)"
+        ),
+        params![
+            s,
+            n,
+            caller,
+            name,
+            card,
+            character,
+            record,
+            used.model,
+            used.served_by,
+            used.tier,
+            int(u.requests)?,
+            int(u.ms)?,
+            int(u.input_tokens)?,
+            int(u.output_tokens)?,
+            int(u.cached_input_tokens)?,
+            int(u.reasoning_tokens)?,
+            int(u.cost.micros())?,
+            int(u.estimated.micros())?,
+            int(u.unpriced)?,
+            call.ended.word(),
+        ],
+    )
+    .map_err(other)?;
+    Ok(())
+}
+
+/// The calls the condition `chosen` picks by the number `secs`, in the order
+/// of their times.
+fn select_calls(db: &Connection, chosen: &str, secs: i64) -> io::Result<Vec<ModelCall>> {
+    let mut ask = db
+        .prepare(&format!(
+            "SELECT {CALL_COLUMNS} FROM model_calls WHERE {chosen} ORDER BY at_s, at_n, id"
+        ))
+        .map_err(other)?;
+    let mut rows = ask.query([secs]).map_err(other)?;
+    let mut all = Vec::new();
+    while let Some(row) = rows.next().map_err(other)? {
+        all.push(decode_call(row)?);
+    }
+    Ok(all)
+}
+
+/// A call as one row holds it, refused when a column does not fit.
+fn decode_call(row: &rusqlite::Row<'_>) -> io::Result<ModelCall> {
+    let words = |at: usize| row.get::<_, Option<String>>(at).map_err(other);
+    let count = |at: usize| row.get::<_, i64>(at).map_err(other).and_then(uint);
+    let caller = match need(words(2)?)?.as_str() {
+        "run" => Caller::Run {
+            run: need(words(3)?)?,
+            card: row
+                .get::<_, Option<i64>>(4)
+                .map_err(other)?
+                .map(|card| uint(card).map(TaskId::numbered))
+                .transpose()?,
+            character: words(5)?,
+        },
+        "weave" => Caller::Weave {
+            weave: need(words(3)?)?,
+            record: need(words(6)?)?,
+        },
+        "day" => Caller::Day,
+        _ => return corrupt("an unknown caller"),
+    };
+    let ended = need(words(19)?)?;
+    let Some(ended) = CallEnd::ALL.into_iter().find(|end| end.word() == ended) else {
+        return corrupt("an unknown end of a call");
+    };
+    Ok(ModelCall {
+        at: time_from((row.get(0).map_err(other)?, row.get(1).map_err(other)?))?,
+        caller,
+        used: ModelUse {
+            model: need(words(7)?)?,
+            served_by: words(8)?,
+            tier: words(9)?,
+            usage: Usage {
+                requests: count(10)?,
+                ms: count(11)?,
+                input_tokens: count(12)?,
+                output_tokens: count(13)?,
+                cached_input_tokens: count(14)?,
+                reasoning_tokens: count(15)?,
+                cost: MicroUsd::new(count(16)?),
+                estimated: MicroUsd::new(count(17)?),
+                unpriced: count(18)?,
+            },
+        },
+        ended,
+    })
+}
+
 impl SqliteStore {
     /// Opens the database file at `path`, and makes the file when it is
     /// absent, at [`SHAPE`]. The entries kept there before are there again,
@@ -827,6 +937,42 @@ impl Store for SqliteStore {
             )
             .map_err(other)?;
         Ok(())
+    }
+
+    /// As [`Store::keep_call`]. A call this adapter cannot keep is refused as
+    /// an entry is.
+    fn keep_call(&mut self, call: &ModelCall) -> io::Result<()> {
+        let (from, _) = time_to(kept_from(call.at))?;
+        let write = self.db.transaction().map_err(other)?;
+        insert_call(&write, call)?;
+        // The days already folded are read again only when a day is to fold,
+        // which is once a day: a late call then joins its day's total.
+        let unfolded: bool = write
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM model_calls WHERE at_s < ?1 AND caller <> 'day')",
+                [from],
+                |row| row.get(0),
+            )
+            .map_err(other)?;
+        if unfolded {
+            let old = select_calls(&write, "at_s < ?1", from)?;
+            write
+                .execute("DELETE FROM model_calls WHERE at_s < ?1", [from])
+                .map_err(other)?;
+            for total in fold(&old) {
+                insert_call(&write, &total)?;
+            }
+        }
+        write.commit().map_err(other)
+    }
+
+    /// As [`Store::calls`].
+    fn calls(&self, since: SystemTime) -> io::Result<Vec<ModelCall>> {
+        // The column holds whole seconds, so the first second is read whole.
+        let (secs, _) = time_to(since)?;
+        let mut all = select_calls(&self.db, "at_s >= ?1", secs)?;
+        all.retain(|call| call.at >= since);
+        Ok(all)
     }
 
     /// As [`Store::keep_setting`]. The setting replaces whatever the name

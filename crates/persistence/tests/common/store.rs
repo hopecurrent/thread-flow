@@ -16,7 +16,7 @@ use thread_flow_domain::{
     practice::{Practice, PracticeRef},
     resource::{BODY_BYTES, Kind, Resource, Source},
     task::{Doer, DoerId, DoneWhen, Sort},
-    usage::{MicroUsd, ModelUse, Priced, Usage},
+    usage::{CallEnd, Caller, MicroUsd, ModelCall, ModelUse, Priced, Usage},
 };
 use thread_flow_ports::Store;
 
@@ -230,40 +230,6 @@ fn sample() -> Vec<Entry> {
             },
         ),
         entry(p(), 20, Change::Spend { task: id(0), ms: 0 }),
-        entry(
-            character("Zoë"),
-            20,
-            Change::Use {
-                task: id(0),
-                run: String::from("card-0"),
-                used: ModelUse {
-                    model: String::from("openrouter/deepseek/deepseek-v4.1-flash"),
-                    served_by: Some(String::from("Particle AI")),
-                    tier: Some(String::from("flex")),
-                    usage: Usage {
-                        input_tokens: 1200,
-                        output_tokens: 300,
-                        cached_input_tokens: 1000,
-                        reasoning_tokens: 40,
-                        ..Usage::one(Priced::Billed(MicroUsd::new(87)))
-                    },
-                },
-            },
-        ),
-        entry(
-            p(),
-            20,
-            Change::Use {
-                task: id(0),
-                run: String::from("draft-0"),
-                used: ModelUse {
-                    model: String::from("mödel \"x\""),
-                    served_by: None,
-                    tier: None,
-                    usage: Usage::one(Priced::Unknown),
-                },
-            },
-        ),
         entry(
             p(),
             21,
@@ -672,4 +638,88 @@ pub fn contract(store: &mut dyn Store) {
         "removing a missing resource failed"
     );
     practice_contract(store);
+}
+
+fn called(secs: u64, caller: Caller, used: ModelUse, ended: CallEnd) -> ModelCall {
+    ModelCall {
+        at: at(secs, 7),
+        caller,
+        used,
+        ended,
+    }
+}
+
+const DAY: u64 = 86_400;
+
+/// A store gives each call back as it was kept, from the time asked for, and
+/// keeps one total for each day whose calls are 90 days old (`TASK-calls`).
+pub fn calls_contract(store: &mut dyn Store) {
+    let full = ModelUse {
+        model: String::from("openrouter/mödel \"x\"\nrequests 9"),
+        served_by: Some(String::from("Particle AI")),
+        tier: Some(String::from("flex")),
+        usage: Usage {
+            ms: 5,
+            input_tokens: 1200,
+            output_tokens: 300,
+            cached_input_tokens: 1000,
+            reasoning_tokens: 40,
+            ..Usage::one(Priced::Listed(MicroUsd::new(87)))
+        },
+    };
+    let run = |card, character: Option<&str>| Caller::Run {
+        run: String::from("card-0"),
+        card,
+        character: character.map(str::to_owned),
+    };
+    let weave = Caller::Weave {
+        weave: String::from("loop"),
+        record: String::from("a record's id"),
+    };
+    let calls = [
+        called(
+            DAY,
+            run(Some(id(0)), Some("Zoë")),
+            full.clone(),
+            CallEnd::Answered,
+        ),
+        called(DAY + 5, run(None, None), full.clone(), CallEnd::NoKey),
+        called(DAY + 5, weave.clone(), full.clone(), CallEnd::WrongShape),
+        called(2 * DAY, weave.clone(), full.clone(), CallEnd::Busy),
+        called(2 * DAY, weave.clone(), full.clone(), CallEnd::TooLarge),
+        called(90 * DAY, weave.clone(), full.clone(), CallEnd::Refused),
+    ];
+    calls
+        .iter()
+        .for_each(|call| store.keep_call(call).expect("the store keeps a call"));
+    assert_eq!(store.calls(UNIX_EPOCH).expect("every call"), calls);
+    assert_eq!(
+        store.calls(at(DAY + 5, 7)).expect("the calls since"),
+        calls[1..],
+        "a call at the time asked for is one since it"
+    );
+    assert_eq!(
+        store.calls(at(DAY + 5, 8)).expect("the calls since"),
+        calls[3..]
+    );
+
+    // Once ninety whole days lie between, the first day is one total.
+    let late = called(92 * DAY, weave, full.clone(), CallEnd::Answered);
+    store.keep_call(&late).expect("the store keeps a call");
+    let mut sum = full.usage;
+    sum.add(&full.usage);
+    sum.add(&full.usage);
+    let total = ModelCall {
+        at: at(DAY, 0),
+        caller: Caller::Day,
+        used: ModelUse {
+            usage: sum,
+            ..ModelUse::default()
+        },
+        ended: CallEnd::Answered,
+    };
+    let held = store.calls(UNIX_EPOCH).expect("every call");
+    assert_eq!(held.first(), Some(&total));
+    assert_eq!(held[1..4], calls[3..]);
+    assert_eq!(held[4..], [late]);
 }

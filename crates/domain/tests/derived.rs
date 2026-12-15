@@ -7,11 +7,14 @@
 //! What the code works out from the task graph: level, ready, waiting, and
 //! the order of work.
 
+use std::time::SystemTime;
 use thread_flow_domain::commitment::{Move, Party, Terms, What};
 use thread_flow_domain::derived::{by_priority, cost, level, ready, waiting};
 use thread_flow_domain::graph::{Edge, Graph, TaskId};
 use thread_flow_domain::task::{Doer, DoneWhen, Task};
-use thread_flow_domain::usage::{MicroUsd, Priced, Usage};
+use thread_flow_domain::usage::{
+    CallEnd, Caller, MicroUsd, ModelCall, ModelUse, Priced, Usage, fold,
+};
 
 /// A graph of `n` tasks, every one requested, and their names in the order added.
 fn graph(n: usize) -> (Graph, Vec<TaskId>) {
@@ -274,28 +277,40 @@ fn an_ended_task_that_waits_adds_nothing_to_the_order() {
     assert_eq!(by_priority(&g), vec![t[0], t[1]]);
 }
 
-/// Adds one billed request of `micros` to the task `id`.
-fn costs(g: &mut Graph, id: TaskId, micros: u64) {
-    g.task_mut(id)
-        .expect("a task")
-        .add_usage(&Usage::one(Priced::Billed(MicroUsd::new(micros))));
+/// One billed call of `micros` for the task `id`.
+fn costs(id: TaskId, micros: u64) -> ModelCall {
+    ModelCall {
+        at: SystemTime::UNIX_EPOCH,
+        caller: Caller::Run {
+            run: String::from("card-0"),
+            card: Some(id),
+            character: None,
+        },
+        used: ModelUse {
+            usage: Usage::one(Priced::Billed(MicroUsd::new(micros))),
+            ..ModelUse::default()
+        },
+        ended: CallEnd::Answered,
+    }
 }
 
 #[test]
-fn a_tasks_cost_counts_its_own_requests_and_those_of_its_parts_at_every_depth() {
+fn a_tasks_cost_counts_its_own_calls_and_those_of_its_parts_at_every_depth() {
     let (mut g, t) = graph(4);
     link(&mut g, t[1], Edge::PartOf, t[0]);
     link(&mut g, t[2], Edge::PartOf, t[1]);
-    costs(&mut g, t[0], 1);
-    costs(&mut g, t[1], 10);
-    costs(&mut g, t[2], 100);
-    costs(&mut g, t[3], 1000);
+    let calls = [
+        costs(t[0], 1),
+        costs(t[1], 10),
+        costs(t[2], 100),
+        costs(t[3], 1000),
+    ];
 
     assert_eq!(
         (
-            cost(&g, t[0]).cost,
-            cost(&g, t[1]).cost,
-            cost(&g, t[0]).requests
+            cost(&g, &calls, t[0]).cost,
+            cost(&g, &calls, t[1]).cost,
+            cost(&g, &calls, t[0]).requests
         ),
         (MicroUsd::new(111), MicroUsd::new(110), 3)
     );
@@ -305,16 +320,15 @@ fn a_tasks_cost_counts_its_own_requests_and_those_of_its_parts_at_every_depth() 
 fn a_tasks_cost_leaves_out_a_task_it_only_waits_on() {
     let (mut g, t) = graph(2);
     link(&mut g, t[0], Edge::WaitsOn, t[1]);
-    costs(&mut g, t[1], 5);
 
-    assert_eq!(cost(&g, t[0]), Usage::default());
+    assert_eq!(cost(&g, &[costs(t[1], 5)], t[0]), Usage::default());
 }
 
 #[test]
-fn the_cost_of_a_task_the_graph_lacks_is_nothing() {
-    let (g, _) = graph(1);
+fn a_days_total_is_no_tasks_cost() {
+    let (g, t) = graph(1);
 
-    assert_eq!(cost(&g, stranger(&g)), Usage::default());
+    assert_eq!(cost(&g, &fold(&[costs(t[0], 5)]), t[0]), Usage::default());
 }
 
 /// A task's level, its readiness, and the order of the ready tasks are worked out

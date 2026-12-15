@@ -794,6 +794,7 @@ fn when_the_host_says_ready_the_characters_requested_card_starts() {
         kit.host.records(),
         vec![ToHost::Run {
             run: String::from("card-0"),
+            character: Some(String::from(CHARACTER)),
             cwd: String::from("/work"),
             system: context::system(),
             prompt: String::from("The task: book the room"),

@@ -38,7 +38,6 @@ change_kinds! {
     SortAs => "sort",
     OwnPriority => "priority",
     Spend => "spend",
-    Use => "use",
     Brief => "brief",
     Needs => "needs",
     Drop => "drop",

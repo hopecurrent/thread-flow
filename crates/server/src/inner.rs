@@ -38,7 +38,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use thread_flow_domain::usage::ModelUse;
+use thread_flow_domain::usage::Caller;
 use thread_flow_ports::host::{Ending, Model, Outcome, Question, Tool};
 use tokio::sync::Notify;
 
@@ -47,6 +47,8 @@ use tokio::sync::Notify;
 pub struct LoopRequest {
     /// The run's id, for what the program logs of it.
     pub run: String,
+    /// For whom its model calls are made.
+    pub caller: Caller,
     /// The working folder, absolute.
     pub cwd: PathBuf,
     /// The system prompt, which the core's instruction builder wrote.
@@ -80,13 +82,6 @@ pub trait Edges: Send + Sync {
     ///
     /// Words for why the entry could not be kept.
     fn entry(&self, entry: Value) -> Result<(), String>;
-
-    /// What one model request used, as its reply came back
-    ///
-    /// # Errors
-    ///
-    /// Words for why the core could not be told.
-    fn used(&self, used: ModelUse) -> Result<(), String>;
 }
 
 /// How one run ended, and what it cost.

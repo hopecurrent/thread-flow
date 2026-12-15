@@ -7,10 +7,12 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;
+use std::time::SystemTime;
 
 use thread_flow_domain::entry::Entry;
 use thread_flow_domain::practice::Practice;
 use thread_flow_domain::resource::{Kind, Resource};
+use thread_flow_domain::usage::{ModelCall, fold, kept_from};
 
 pub mod shape;
 pub mod sqlite;
@@ -28,6 +30,10 @@ pub enum Request {
     Append(Entry),
     /// [`Store::entries`].
     Entries,
+    /// [`Store::keep_call`], with its call.
+    KeepCall(ModelCall),
+    /// [`Store::calls`], with the time they start at.
+    Calls(SystemTime),
     /// [`Store::keep_setting`], with the name and the setting.
     KeepSetting(String, Vec<u8>),
     /// [`Store::setting`], with the name.
@@ -55,6 +61,7 @@ pub enum Request {
 #[derive(Debug, Default)]
 pub struct MemoryStore {
     kept: Vec<Entry>,
+    calls: Vec<ModelCall>,
     settings: RefCell<BTreeMap<String, Vec<u8>>>,
     resources: BTreeMap<(Kind, String), Resource>,
     practices: BTreeMap<(String, String), Practice>,
@@ -85,6 +92,28 @@ impl thread_flow_ports::Store for MemoryStore {
     fn entries(&self) -> io::Result<Vec<Entry>> {
         self.log.borrow_mut().push(Request::Entries);
         Ok(self.kept.clone())
+    }
+
+    fn keep_call(&mut self, call: &ModelCall) -> io::Result<()> {
+        self.log.get_mut().push(Request::KeepCall(call.clone()));
+        self.calls.push(call.clone());
+        let from = kept_from(call.at);
+        let (old, kept): (Vec<ModelCall>, Vec<ModelCall>) =
+            self.calls.drain(..).partition(|one| one.at < from);
+        self.calls = fold(&old);
+        self.calls.extend(kept);
+        self.calls.sort_by_key(|one| one.at);
+        Ok(())
+    }
+
+    fn calls(&self, since: SystemTime) -> io::Result<Vec<ModelCall>> {
+        self.log.borrow_mut().push(Request::Calls(since));
+        Ok(self
+            .calls
+            .iter()
+            .filter(|one| one.at >= since)
+            .cloned()
+            .collect())
     }
 
     fn keep_setting(&mut self, name: &str, setting: &[u8]) -> io::Result<()> {

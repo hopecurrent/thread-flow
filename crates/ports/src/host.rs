@@ -11,8 +11,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-use thread_flow_domain::usage::ModelUse;
-
 /// The largest line of a session's file, in bytes, LF included; a file a
 /// run reads or writes is held to half of it. A file larger than fits is
 /// refused, never cut.
@@ -161,6 +159,10 @@ pub enum ToHost {
     Run {
         /// The run's id, unique among running runs.
         run: String,
+        /// The character whose run it is, on the card it does, for what its
+        /// model calls cost; none for a run the person asked for.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        character: Option<String>,
         /// The working folder, absolute.
         cwd: String,
         /// The system prompt, which the core's instruction builder wrote.
@@ -417,13 +419,6 @@ pub enum FromHost {
         run: String,
         /// The entry.
         entry: Value,
-    },
-    /// What one model request of a run used, told as the reply comes.
-    Used {
-        /// The run.
-        run: String,
-        /// What the request used.
-        used: ModelUse,
     },
     /// The run is over.
     Settled {

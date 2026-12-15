@@ -17,9 +17,11 @@ use std::io;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use thread_flow_domain::usage::ModelUse;
+use thread_flow_domain::graph::TaskId;
+use thread_flow_domain::usage::Caller;
 use thread_flow_ports::ModelHost;
 use thread_flow_ports::host::{FromHost, Outcome, Question, ToHost};
+use thread_flow_service::runs::{RunName, parse_run};
 use tokio::sync::oneshot;
 
 /// What the model host says it runs on, for the log.
@@ -142,11 +144,21 @@ impl InProcessHost {
     }
 }
 
+/// The card a run serves, when its id names one.
+fn served(run: &str) -> Option<TaskId> {
+    parse_run(run).map(|name| match name {
+        RunName::Card(card) | RunName::Explain(card) | RunName::Draft(card) => {
+            TaskId::numbered(card)
+        }
+    })
+}
+
 impl ModelHost for InProcessHost {
     fn send(&mut self, message: &ToHost) -> io::Result<()> {
         match message.clone() {
             ToHost::Run {
                 run,
+                character,
                 cwd,
                 system,
                 prompt,
@@ -156,6 +168,11 @@ impl ModelHost for InProcessHost {
             } => self.begin(
                 run.clone(),
                 LoopRequest {
+                    caller: Caller::Run {
+                        run: run.clone(),
+                        card: served(&run),
+                        character,
+                    },
                     run,
                     cwd: cwd.into(),
                     system,
@@ -246,13 +263,6 @@ impl Edges for HostEdges {
         self.tell(FromHost::Entry {
             run: self.run.clone(),
             entry,
-        })
-    }
-
-    fn used(&self, used: ModelUse) -> Result<(), String> {
-        self.tell(FromHost::Used {
-            run: self.run.clone(),
-            used,
         })
     }
 }

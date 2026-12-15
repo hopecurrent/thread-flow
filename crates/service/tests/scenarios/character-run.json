@@ -13,7 +13,6 @@
     { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } },
     { "intent": { "kind": "decide", "card": 0, "ask": "6", "decision": "allow" } },
     { "host": { "t": "ask", "id": 7, "run": "card-0", "question": { "kind": "tell", "to": "Sam", "text": "The shopping list is tidy." } } },
-    { "host": { "t": "used", "run": "card-0", "used": { "model": "test/model", "usage": { "input_tokens": 1200, "output_tokens": 80, "requests": 1 } } } },
     { "host": { "t": "settled", "run": "card-0", "ending": { "kind": "done", "text": "**Done.** The notes are sorted:\n\n- eggs\n- milk" }, "spent_ms": 2400 } },
     { "intent": { "kind": "show", "view": { "kind": "card", "number": 0 } } },
     { "intent": { "kind": "move", "card": 0, "action": "accept" } }

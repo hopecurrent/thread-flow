@@ -27,7 +27,7 @@ use thread_flow_domain::{
     entry::{Change, Entry, Writer},
     graph::{Edge, TaskId},
     task::{Doer, DoneWhen},
-    usage::{MicroUsd, ModelUse, Priced, Usage},
+    usage::{CallEnd, Caller, MicroUsd, ModelCall, ModelUse, Priced, Usage},
 };
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::Store;
@@ -3858,48 +3858,37 @@ fn cli_next_notes_say_the_largest_limit_for_a_doer_with_the_default_limit() {
 
 // ------------------------------------------------- CLI-usage
 
-/// Appends an entry written by `writer` at `at`.
-fn put_at(s: &ScratchStore, writer: Writer, at: SystemTime, change: Change) {
-    let entry = Entry { writer, at, change };
-    s.open().append(&entry).expect("append the entry");
-}
-
-/// A request to `model` priced as `priced` says, in one use entry written at
-/// `at` by `writer` on task `task`.
-fn use_of(model: &str, priced: Priced, task: u64) -> Change {
-    Change::Use {
-        task: id(task),
-        run: format!("card-{task}"),
-        used: ModelUse {
-            model: model.to_owned(),
-            served_by: None,
-            tier: None,
-            usage: Usage::one(priced),
+/// Keeps one call of `helper`'s run on the task `task`, to `openrouter/a/b`
+/// now, priced as `priced` says.
+fn called(s: &ScratchStore, priced: Priced, task: u64) {
+    let call = ModelCall {
+        at: SystemTime::now(),
+        caller: Caller::Run {
+            run: format!("card-{task}"),
+            card: Some(id(task)),
+            character: Some(String::from("helper")),
         },
-    }
+        used: ModelUse {
+            model: String::from("openrouter/a/b"),
+            usage: Usage::one(priced),
+            ..ModelUse::default()
+        },
+        ended: CallEnd::Answered,
+    };
+    s.open().keep_call(&call).expect("the store keeps a call");
 }
 
 /// Appends one add, and one request of `priced` on task 0 at this moment.
 fn spent(priced: Priced) -> ScratchStore {
     let s = fresh(&["person add the~work"]);
-    put_at(
-        &s,
-        writer_of("helper"),
-        SystemTime::now(),
-        use_of("openrouter/a/b", priced, 0),
-    );
+    called(&s, priced, 0);
     s
 }
 
 #[test]
 fn cli_usage_prints_no_card_that_made_no_request() {
     let s = fresh(&["person add the~work", "person add other~work"]);
-    put_at(
-        &s,
-        writer_of("helper"),
-        SystemTime::now(),
-        use_of("openrouter/a/b", Priced::Billed(MicroUsd::new(4_000)), 1),
-    );
+    called(&s, Priced::Billed(MicroUsd::new(4_000)), 1);
 
     let seen = step(&s, "person usage");
     let out = text(&seen.stdout);
@@ -3924,12 +3913,7 @@ fn cli_usage_prints_nothing_was_spent_when_no_request_was_recorded() {
 fn cli_usage_prints_each_key_with_today_the_week_and_this_month() {
     let s = fresh(&["person add the~work"]);
     let part = MicroUsd::new(12_345);
-    put_at(
-        &s,
-        writer_of("helper"),
-        SystemTime::now(),
-        use_of("openrouter/a/b", Priced::Billed(part), 0),
-    );
+    called(&s, Priced::Billed(part), 0);
 
     let one = "openrouter today: $0.0123, this week: $0.0123, this month: $0.0123";
     ok_on(
@@ -3958,27 +3942,8 @@ fn cli_usage_prints_each_cards_cost_with_the_tasks_part_of_it() {
         "person link 1 part-of 0",
     ]);
     let billed = Priced::Billed(MicroUsd::new(40));
-    put_at(
-        &s,
-        writer_of("helper"),
-        SystemTime::now(),
-        use_of("openrouter/a/b", billed, 0),
-    );
-    put_at(
-        &s,
-        writer_of("helper"),
-        SystemTime::now(),
-        Change::Use {
-            task: id(1),
-            run: String::from("card-1"),
-            used: ModelUse {
-                model: String::from("openrouter/a/b"),
-                served_by: None,
-                tier: None,
-                usage: Usage::one(Priced::Billed(MicroUsd::new(2))),
-            },
-        },
-    );
+    called(&s, billed, 0);
+    called(&s, Priced::Billed(MicroUsd::new(2)), 1);
 
     let seen = step(&s, "person usage");
     check_ok(
@@ -3990,18 +3955,8 @@ fn cli_usage_prints_each_cards_cost_with_the_tasks_part_of_it() {
 #[test]
 fn cli_usage_marks_an_estimate_and_a_request_with_no_price() {
     let s = fresh(&["person add the~work"]);
-    put_at(
-        &s,
-        writer_of("helper"),
-        SystemTime::now(),
-        use_of("openrouter/a/b", Priced::Listed(MicroUsd::new(1_500)), 0),
-    );
-    put_at(
-        &s,
-        writer_of("helper"),
-        SystemTime::now(),
-        use_of("openrouter/a/b", Priced::Unknown, 0),
-    );
+    called(&s, Priced::Listed(MicroUsd::new(1_500)), 0);
+    called(&s, Priced::Unknown, 0);
 
     ok_on(
         &s,

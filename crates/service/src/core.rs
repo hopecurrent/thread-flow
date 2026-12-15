@@ -36,7 +36,6 @@ use thread_flow_domain::evidence::Pointer;
 use thread_flow_domain::graph::TaskId;
 use thread_flow_domain::scripts::{Script, ScriptKind};
 use thread_flow_domain::task::Doer;
-use thread_flow_domain::usage::ModelUse;
 pub use thread_flow_ports::folder::{OutsideEvent, OutsideKind};
 use thread_flow_ports::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
@@ -180,7 +179,6 @@ impl Event {
                 let run = match record {
                     FromHost::Ask { run, .. }
                     | FromHost::Entry { run, .. }
-                    | FromHost::Used { run, .. }
                     | FromHost::Settled { run, .. } => Some(run.as_str()),
                     FromHost::Fault { run, .. } => run.as_deref(),
                     FromHost::Ready { .. } => None,
@@ -1220,9 +1218,7 @@ impl Core {
             Event::Host(
                 FromHost::Ask { .. } | FromHost::Settled { .. } | FromHost::Fault { .. },
             ) => true,
-            Event::Host(
-                FromHost::Entry { .. } | FromHost::Used { .. } | FromHost::Ready { .. },
-            ) => false,
+            Event::Host(FromHost::Entry { .. } | FromHost::Ready { .. }) => false,
             Event::Due { .. } => false,
             Event::Ran { .. } => true,
             Event::Outside(_) | Event::Poll | Event::Record(_) => true,
@@ -2439,6 +2435,7 @@ impl Core {
             .map_err(|err| failed(ErrorKind::BrokenStore, &err.to_string()))?;
         let run = ToHost::Run {
             run: runs::draft_id(card),
+            character: None,
             cwd: self.settings.folder.display().to_string(),
             system: {
                 let draft =
@@ -2675,6 +2672,7 @@ impl Core {
         let (log, _) = sessions::log(&entries, context::EXPLAIN_LOG_LINES);
         let run = ToHost::Run {
             run: runs::explain_id(card),
+            character: None,
             cwd: self.settings.folder.display().to_string(),
             system: context::explain_system(),
             prompt: context::explain_prompt(&board.graph, id, &log),
@@ -3137,6 +3135,7 @@ impl Core {
         };
         let run = ToHost::Run {
             run: runs::explain_id(card),
+            character: None,
             cwd: self.settings.folder.display().to_string(),
             system: context::advice_system(),
             prompt: context::advice_prompt(&board.graph, id, advice),
@@ -3650,6 +3649,7 @@ impl Core {
         let proposing = tools.contains(&Tool::Propose);
         let run = ToHost::Run {
             run: runs::run_id(card),
+            character: Some(name.clone()),
             cwd: cwd.display().to_string(),
             system,
             prompt: prompt.to_owned(),
@@ -3824,7 +3824,6 @@ impl Core {
                     }
                 }
             }
-            FromHost::Used { run, used } => self.record_use(&run, used),
             FromHost::Fault { run, text } => {
                 let card = run
                     .as_deref()
@@ -4253,54 +4252,6 @@ impl Core {
         notes.ready = false;
         self.write_notes(card);
         Outcome::Done
-    }
-
-    /// Writes what one model request of a live run used, on the card the run
-    /// serves. A doer's run writes as the doer;
-    /// the card maker's and an explanation's write as the person's
-    /// character. A use the store cannot keep is a fault, and the run goes on.
-    fn record_use(&mut self, run: &str, used: ModelUse) -> Vec<View> {
-        let doing = runs::card_of(run).filter(|&card| self.run(card).is_some());
-        let side = runs::draft_of(run)
-            .filter(|&card| {
-                self.card(card)
-                    .is_some_and(|state| state.drafting.is_some())
-            })
-            .or_else(|| {
-                runs::explain_of(run).filter(|&card| {
-                    self.card(card)
-                        .is_some_and(|state| state.explaining.is_some())
-                })
-            });
-        let Some(card) = doing.or(side) else {
-            self.stray("a request's use", run);
-            return Vec::new();
-        };
-        let written = cards::load(self.store.as_ref()).and_then(|mut board| {
-            let id = TaskId::numbered(card);
-            // The doer's run writes as the doer. A card maker's or an
-            // explanation's run answers the person's own ask, and the
-            // strategizer owns the model it chose, so no character wrote it.
-            let writer = match board.graph.task(id).map(|task| task.doer().clone()) {
-                Some(Doer::Character { model: name }) if doing.is_some() => Writer::Character(name),
-                _ => Writer::Person,
-            };
-            let change = Change::Use {
-                task: id,
-                run: run.to_owned(),
-                used,
-            };
-            let now = self.clock.now();
-            cards::write(self.store.as_mut(), &mut board.graph, writer, now, change)
-        });
-        if let Err(broken) = written {
-            self.fault(
-                Part::Store,
-                Some(card),
-                &format!("a request's use could not be written: {}", broken.text),
-            );
-        }
-        vec![View::Changed]
     }
 
     /// Writes what a settled run means for its task: the model time, then a

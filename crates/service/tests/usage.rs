@@ -10,21 +10,18 @@
 
 mod common;
 
-use common::{
-    CHARACTER, Kit, added, at, by, character_writer, kit_over, kit_up, part_of, settings,
-};
+use common::{CHARACTER, Kit, at, kit_up, part_of};
 use rstest::rstest;
 use std::time::{Duration, SystemTime};
-use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::TaskId;
-use thread_flow_domain::task::Doer;
-use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced, Usage};
-use thread_flow_ports::host::FromHost;
+use thread_flow_domain::usage::{CallEnd, Caller, MicroUsd, ModelCall, ModelUse, Priced, Usage};
+use thread_flow_ports::Store;
+use thread_flow_ports::host::ToHost;
 use thread_flow_protocol::{
-    CharacterSpend, CostView, DoerChoice, Intent, KeySpend, Part, SpendView, View, ViewRef,
+    CharacterSpend, CostView, DoerChoice, Intent, KeySpend, SpendView, View, ViewRef,
 };
 use thread_flow_service::cards::spend;
-use thread_flow_service::runs::{draft_id, explain_id, run_id};
+use thread_flow_service::runs::run_id;
 
 const DAY: u64 = 86_400;
 
@@ -46,12 +43,24 @@ fn cheap() -> ModelUse {
     request("openrouter/deepseek/flash", 40)
 }
 
-/// The host tells the core of one request on `run`.
-fn told(kit: &mut Kit, run: &str, used: ModelUse) -> Vec<View> {
-    kit.host_says(FromHost::Used {
-        run: run.to_owned(),
+/// A call of the run `run` on `card` at `when`, by `character`.
+fn call(when: SystemTime, card: u64, character: Option<&str>, used: ModelUse) -> ModelCall {
+    ModelCall {
+        at: when,
+        caller: Caller::Run {
+            run: run_id(card),
+            card: Some(TaskId::numbered(card)),
+            character: character.map(str::to_owned),
+        },
         used,
-    })
+        ended: CallEnd::Answered,
+    }
+}
+
+/// The model door keeps one call of the character's run on `card`.
+fn made(kit: &mut Kit, card: u64, used: ModelUse) {
+    let call = call(at(), card, Some(CHARACTER), used);
+    kit.store.keep_call(&call).expect("the store keeps a call");
 }
 
 /// A kit with a character's card at work.
@@ -77,10 +86,6 @@ fn drafting() -> (Kit, u64) {
     }
 }
 
-fn last_change(kit: &Kit) -> Option<Entry> {
-    kit.store.appended().last().cloned()
-}
-
 fn cost_of(micros: u64, requests: u64) -> CostView {
     CostView {
         requests,
@@ -98,133 +103,38 @@ fn status(kit: &mut Kit) -> SpendView {
     }
 }
 
-// Recording each request.
+// For whom a run's calls are made.
 
-/// The service writes one use entry for each model request a run tells it of, on the
-/// card the run serves, written by the character that made it (`CORE-usage`).
+/// The character the last run the host was told to start belongs to.
+fn character_of_the_run(kit: &Kit) -> Option<String> {
+    match kit.host.records().pop() {
+        Some(ToHost::Run { character, .. }) => character,
+        other => panic!("a run starts, not {other:?}"),
+    }
+}
+
+/// A run carries the character that does its card, so its calls count as that
+/// character's (`CORE-usage`).
 #[test]
-fn a_doers_request_is_one_entry_on_its_card_written_as_the_doer() {
-    let (mut kit, card) = working();
+fn a_doers_run_names_the_card_s_own_character() {
+    let (kit, _) = working();
 
-    let views = told(&mut kit, &run_id(card), cheap());
-
-    assert_eq!(views, vec![View::Changed]);
-    assert_eq!(
-        last_change(&kit),
-        Some(Entry {
-            writer: character_writer(),
-            at: at(),
-            change: Change::Use {
-                task: TaskId::numbered(card),
-                run: run_id(card),
-                used: cheap(),
-            },
-        })
-    );
+    assert_eq!(character_of_the_run(&kit), Some(String::from(CHARACTER)));
 }
 
 #[test]
-fn a_doers_request_is_written_as_the_card_s_own_character_not_the_persons() {
-    let ada = Doer::Character {
-        model: String::from("ada"),
-    };
-    let mut kit = kit_over(settings(), &[added("the work", ada)]);
-    kit.ready();
+fn the_card_makers_run_names_no_character_since_the_person_asked() {
+    let (kit, _) = drafting();
 
-    told(&mut kit, &run_id(0), cheap());
-
-    assert_eq!(
-        last_change(&kit).map(|entry| entry.writer),
-        Some(Writer::Character(String::from("ada")))
-    );
+    assert_eq!(character_of_the_run(&kit), None);
 }
 
 #[test]
-fn the_card_makers_request_is_an_entry_on_the_draft_written_as_the_person_who_asked() {
-    let (mut kit, card) = drafting();
-
-    told(&mut kit, &draft_id(card), cheap());
-
-    assert_eq!(
-        last_change(&kit).map(|entry| (entry.writer, entry.change)),
-        Some((
-            Writer::Person,
-            Change::Use {
-                task: TaskId::numbered(card),
-                run: draft_id(card),
-                used: cheap(),
-            }
-        ))
-    );
-}
-
-#[test]
-fn an_explanations_request_is_written_as_the_person_who_pressed_the_question() {
-    let ada = Doer::Character {
-        model: String::from("ada"),
-    };
-    let mut kit = kit_over(settings(), &[added("the work", ada)]);
-    kit.ready();
-    kit.intent(Intent::Explain { card: 0 });
-
-    told(&mut kit, &explain_id(0), cheap());
-
-    assert_eq!(
-        last_change(&kit).map(|entry| entry.writer),
-        Some(Writer::Person)
-    );
-}
-
-#[test]
-fn an_explanations_request_is_an_entry_on_the_card_it_explains() {
+fn an_explanations_run_names_no_character_since_the_person_pressed_the_question() {
     let (mut kit, card) = working();
     kit.intent(Intent::Explain { card });
 
-    told(&mut kit, &explain_id(card), cheap());
-
-    assert_eq!(
-        last_change(&kit).map(|entry| entry.change),
-        Some(Change::Use {
-            task: TaskId::numbered(card),
-            run: explain_id(card),
-            used: cheap(),
-        })
-    );
-}
-
-#[test]
-fn a_request_for_a_run_that_is_not_running_is_a_fault_and_writes_nothing() {
-    let (mut kit, card) = working();
-    let before = kit.store.appended().len();
-
-    told(&mut kit, &explain_id(card), cheap());
-
-    assert_eq!(kit.store.appended().len(), before);
-    assert!(
-        kit.faults()
-            .iter()
-            .any(|(part, _, text)| *part == Part::Host && text.contains("a request's use")),
-        "{:?}",
-        kit.faults()
-    );
-}
-
-/// A use whose entry persistence refuses becomes a fault, and the run goes on
-/// (`CORE-usage`).
-#[test]
-fn a_request_the_store_cannot_keep_is_a_fault_and_the_run_goes_on() {
-    let (mut kit, card) = working();
-    kit.store.fail_appends_after(0);
-
-    let views = told(&mut kit, &run_id(card), cheap());
-
-    assert_eq!(views, vec![View::Changed]);
-    assert!(
-        kit.faults()
-            .iter()
-            .any(|(part, at, _)| *part == Part::Store && *at == Some(card))
-    );
-    assert!(kit.card(card).run != thread_flow_protocol::RunState::Idle);
+    assert_eq!(character_of_the_run(&kit), None);
 }
 
 // The card's cost.
@@ -241,12 +151,8 @@ fn a_cards_cost_sums_its_requests_and_adds_no_line_to_its_history() {
     let (mut kit, card) = working();
     let history = kit.card(card).history.len();
 
-    told(&mut kit, &run_id(card), cheap());
-    told(
-        &mut kit,
-        &run_id(card),
-        request("openrouter/deepseek/flash", 2),
-    );
+    made(&mut kit, card, cheap());
+    made(&mut kit, card, request("openrouter/deepseek/flash", 2));
 
     let view = kit.card(card);
     assert_eq!(view.cost, Some(cost_of(42, 2)));
@@ -263,16 +169,9 @@ fn a_cards_cost_counts_the_cards_part_of_it() {
             common::added("the gathering", common::character()),
             common::added("the invitations", common::character()),
             part_of(1, 0),
-            by(
-                character_writer(),
-                Change::Use {
-                    task: TaskId::numbered(1),
-                    run: run_id(1),
-                    used: cheap(),
-                },
-            ),
         ],
     );
+    made(&mut kit, 1, cheap());
 
     assert_eq!(kit.card(0).cost, Some(cost_of(40, 1)));
 }
@@ -283,18 +182,6 @@ fn a_cards_cost_counts_the_cards_part_of_it() {
 fn november(day: u64) -> SystemTime {
     // 2026-11-01T00:00:00Z.
     SystemTime::UNIX_EPOCH + Duration::from_secs(1_793_491_200 + (day - 1) * DAY)
-}
-
-fn used_on(when: SystemTime, writer: Writer, used: ModelUse) -> Entry {
-    Entry {
-        writer,
-        at: when,
-        change: Change::Use {
-            task: TaskId::numbered(0),
-            run: run_id(0),
-            used,
-        },
-    }
 }
 
 #[rstest]
@@ -308,9 +195,9 @@ fn a_request_counts_in_the_utc_day_week_from_monday_and_month_it_fell_in(
     #[case] counted: (u64, u64, u64),
 ) {
     let now = november(18) + Duration::from_secs(12 * 3600);
-    let entries = [used_on(when, character_writer(), cheap())];
+    let calls = [call(when, 0, Some(CHARACTER), cheap())];
 
-    let view = spend(&entries, now);
+    let view = spend(&calls, now);
 
     let requests = view.keys.first().map_or((0, 0, 0), |key| {
         (key.today.requests, key.week.requests, key.month.requests)
@@ -321,17 +208,13 @@ fn a_request_counts_in_the_utc_day_week_from_monday_and_month_it_fell_in(
 #[test]
 fn the_spend_has_one_row_for_each_key_and_each_character_by_name() {
     let now = november(18);
-    let entries = [
-        used_on(now, character_writer(), cheap()),
-        used_on(
-            now,
-            Writer::Character(String::from("ada")),
-            request("anthropic/haiku", 5),
-        ),
-        used_on(now, Writer::Person, request("openrouter/x", 1)),
+    let calls = [
+        call(now, 0, Some(CHARACTER), cheap()),
+        call(now, 0, Some("ada"), request("anthropic/haiku", 5)),
+        call(now, 0, None, request("openrouter/x", 1)),
     ];
 
-    let view = spend(&entries, now);
+    let view = spend(&calls, now);
 
     assert_eq!(
         view,
@@ -367,7 +250,7 @@ fn the_spend_has_one_row_for_each_key_and_each_character_by_name() {
 #[test]
 fn the_status_screen_shows_the_spend_of_the_requests_so_far() {
     let (mut kit, card) = working();
-    told(&mut kit, &run_id(card), cheap());
+    made(&mut kit, card, cheap());
 
     let view = status(&mut kit);
 

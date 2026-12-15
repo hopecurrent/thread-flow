@@ -293,7 +293,6 @@ impl Tracer {
         match record {
             FromHost::Ask { run, .. }
             | FromHost::Entry { run, .. }
-            | FromHost::Used { run, .. }
             | FromHost::Settled { run, .. } => Some(run.clone()),
             FromHost::Fault { run, .. } => run.clone(),
             FromHost::Ready { .. } => None,
@@ -370,9 +369,7 @@ impl Tracer {
                     ms = live.as_ref().map(|live| millis(live.started)),
                 );
             }
-            FromHost::Entry { run, .. }
-            | FromHost::Used { run, .. }
-            | FromHost::Fault { run: Some(run), .. } => {
+            FromHost::Entry { run, .. } | FromHost::Fault { run: Some(run), .. } => {
                 wrote!(debug,
                     target: HOST,
                     event = "host.record",

@@ -20,7 +20,6 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-use thread_flow_domain::usage::ModelUse;
 use thread_flow_ports::host::{Ending, HostError, Outcome, Question, Tool};
 use thread_flow_server::inner::fake::Step;
 use thread_flow_server::inner::{Edges, Loop, LoopRequest, Stop};
@@ -87,16 +86,13 @@ impl Edges for Core {
         self.entries.lock().expect("the lock").push(entry);
         Ok(())
     }
-
-    fn used(&self, _used: ModelUse) -> Result<(), String> {
-        Ok(())
-    }
 }
 
 /// Runs the recorded `steps` with the card maker's tools against `core`.
 fn run(core: &Arc<Core>, steps: Vec<Step>, tools: Vec<Tool>) -> Ending {
     let request = LoopRequest {
         run: String::from("draft-0"),
+        caller: replay::caller(),
         cwd: PathBuf::from("/work"),
         system: String::from("You make cards."),
         prompt: String::from("ask everyone to come"),

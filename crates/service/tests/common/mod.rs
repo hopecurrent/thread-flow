@@ -23,6 +23,7 @@ use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::{Edge, TaskId};
 use thread_flow_domain::resource::{Kind, Resource};
 use thread_flow_domain::task::{Doer, DoneWhen};
+use thread_flow_domain::usage::ModelCall;
 use thread_flow_persistence::{MemoryStore, Request};
 use thread_flow_ports::Store;
 use thread_flow_ports::host::{Ending, FromHost, Model, Outcome, Question, ToHost, Tool};
@@ -237,6 +238,20 @@ impl Store for SharedStore {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entries()
+    }
+
+    fn keep_call(&mut self, call: &ModelCall) -> io::Result<()> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keep_call(call)
+    }
+
+    fn calls(&self, since: SystemTime) -> io::Result<Vec<ModelCall>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .calls(since)
     }
 
     fn keep_setting(&mut self, name: &str, setting: &[u8]) -> io::Result<()> {

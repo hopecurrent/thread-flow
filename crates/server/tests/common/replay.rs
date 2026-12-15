@@ -7,11 +7,15 @@
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
+use thread_flow_domain::graph::TaskId;
+use thread_flow_domain::usage::Caller;
 use thread_flow_inference::{Adapters, Profile, Providers, Quirks};
+use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::host::Model;
 use thread_flow_server::inner::fake::Step;
 use thread_flow_server::inner::ours::Ours;
-use thread_flow_server::model_door::ModelDoor;
+use thread_flow_server::model_door::{ModelDoor, Reached};
+use thread_flow_server::writer::Writer;
 
 /// The provider and model a replayed run names.
 #[must_use]
@@ -89,7 +93,7 @@ pub fn unbilled_reply(index: usize, step: &Step) -> String {
 /// through the provider wire.
 #[must_use]
 pub fn loop_for(steps: &[Step]) -> Ours {
-    ours_of(steps, reply)
+    ours_of(steps, reply, store())
 }
 
 /// A loop over the recorded replies [`unbilled_reply`] makes, which say no
@@ -147,18 +151,43 @@ impl thread_flow_inference::Wire for Replied {
     }
 }
 
-/// The door to one host, whatever provider a call names.
+/// A store in memory, behind the program's one writer.
 #[must_use]
-pub fn door(host: Arc<dyn Providers>) -> ModelDoor {
+pub fn store() -> Writer {
+    Writer::start(Box::new(MemoryStore::new())).expect("the writer starts")
+}
+
+/// For whom the calls of a test's run are made.
+#[must_use]
+pub fn caller() -> Caller {
+    Caller::Run {
+        run: String::from("card-0"),
+        card: Some(TaskId::numbered(0)),
+        character: Some(String::from("helper")),
+    }
+}
+
+/// The door to one host that bills, whatever provider a call names, which
+/// keeps each call in `store`.
+#[must_use]
+pub fn door_into(host: Arc<dyn Providers>, store: Writer) -> ModelDoor {
+    let reached = Reached { host, billed: true };
     ModelDoor::new(
-        Arc::new(move |_| Ok(Arc::clone(&host))),
+        Arc::new(move |_| Ok(reached.clone())),
+        store,
         Arc::new(SystemTime::now),
     )
 }
 
+/// [`door_into`] a store of its own.
+#[must_use]
+pub fn door(host: Arc<dyn Providers>) -> ModelDoor {
+    door_into(host, store())
+}
+
 /// A loop of thread-flow's own over a recorded wire, one reply for each step.
 #[must_use]
-pub fn ours_of(steps: &[Step], reply: fn(usize, &Step) -> String) -> Ours {
+pub fn ours_of(steps: &[Step], reply: fn(usize, &Step) -> String, store: Writer) -> Ours {
     let bodies = steps
         .iter()
         .enumerate()
@@ -189,11 +218,11 @@ pub fn ours_of(steps: &[Step], reply: fn(usize, &Step) -> String) -> Ours {
             String::from("a-replay-key"),
         )]),
     );
-    Ours::new(door(std::sync::Arc::new(adapters)))
+    Ours::new(door_into(Arc::new(adapters), store))
 }
 
 /// A loop of thread-flow's own over the recorded replies of `steps`.
 #[must_use]
 pub fn ours_for(steps: &[Step]) -> Ours {
-    ours_of(steps, reply)
+    ours_of(steps, reply, store())
 }

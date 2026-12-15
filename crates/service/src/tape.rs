@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 use thread_flow_domain::entry::Entry;
+use thread_flow_domain::usage::ModelCall;
 use thread_flow_ports::Store;
 use thread_flow_ports::folder::{Committed, Cursor, Fact, Folder, Head, Merge, Place};
 use thread_flow_ports::host::{Model, ToHost, Tool};
@@ -540,6 +541,10 @@ impl Store for TapedStore {
 
     fn entries(&self) -> io::Result<Vec<Entry>> {
         self.real.entries()
+    }
+
+    fn calls(&self, since: SystemTime) -> io::Result<Vec<ModelCall>> {
+        self.real.calls(since)
     }
 
     fn keep_setting(&mut self, name: &str, setting: &[u8]) -> io::Result<()> {

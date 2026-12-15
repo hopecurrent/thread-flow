@@ -14,7 +14,7 @@ use thread_flow_domain::graph::{Edge, Graph, TaskId};
 use thread_flow_domain::needs::{Need, asked, needs};
 use thread_flow_domain::scripts::{BadScript, Script, ScriptKind, Scripts};
 use thread_flow_domain::task::{Doer, DoneWhen, Needs};
-use thread_flow_domain::usage::Usage;
+use thread_flow_domain::usage::{ModelCall, Usage};
 use thread_flow_ports::Store;
 use thread_flow_ports::{DoerId, DoerInfo, PartDraft};
 use thread_flow_protocol::{
@@ -36,6 +36,9 @@ pub struct Board {
     pub added: Vec<SystemTime>,
     /// Every entry the store holds, in order.
     pub entries: Vec<Entry>,
+    /// Every model call the store holds, for what each card cost and what is
+    /// spent.
+    pub calls: Vec<ModelCall>,
     /// Every card's current assignment, built from the entries alone
     /// (`ASG-derived`).
     pub assignments: AssignmentLedger,
@@ -53,6 +56,9 @@ fn broken(text: &str) -> Failed {
 /// entry that does not apply.
 pub fn load(store: &dyn Store) -> Result<Board, Failed> {
     let entries = store.entries().map_err(|err| broken(&err.to_string()))?;
+    let calls = store
+        .calls(SystemTime::UNIX_EPOCH)
+        .map_err(|err| broken(&err.to_string()))?;
     let graph =
         replay(&entries).map_err(|(at, _)| broken(&format!("entry {at} does not apply")))?;
     let assignments = AssignmentLedger::replay(&entries)
@@ -67,6 +73,7 @@ pub fn load(store: &dyn Store) -> Result<Board, Failed> {
         asked: asked(&entries),
         added,
         entries,
+        calls,
         assignments,
     })
 }
@@ -481,8 +488,6 @@ fn kind_of(change: &Change, state: Option<State>) -> Option<(Vec<u64>, HistoryKi
             },
         ),
         Change::Spend { task, ms } => one(task, HistoryKind::Spent { ms: *ms }),
-        // A request's use counts in the card's cost, not its history.
-        Change::Use { .. } => None,
         Change::Brief { task, .. } => one(task, HistoryKind::Brief),
         Change::Needs { task, .. } => one(task, HistoryKind::Needs),
         Change::Drop { task } => one(task, HistoryKind::Dropped),
@@ -664,7 +669,7 @@ pub fn card(
         weaves: Vec::new(),
         evidence: task.evidence().map(|one| one.as_str().to_owned()),
         draft: session.draft.filter(|_| state == State::Draft),
-        cost: Some(cost(graph, id))
+        cost: Some(cost(graph, &board.calls, id))
             .filter(|spent| spent.requests > 0)
             .map(|spent| cost_view(&spent)),
     })
@@ -1228,7 +1233,7 @@ pub fn status(
         cards: rows,
         more,
         faults,
-        spend: spend(&board.entries, now),
+        spend: spend(&board.calls, now),
     }
 }
 
@@ -1247,8 +1252,8 @@ fn cost_view(usage: &Usage) -> CostView {
 /// What the models cost, for the status screen,
 /// from the sum the command-line program reads too.
 #[must_use]
-pub fn spend(entries: &[Entry], now: SystemTime) -> SpendView {
-    let spend = thread_flow_domain::spend::of(entries, now);
+pub fn spend(calls: &[ModelCall], now: SystemTime) -> SpendView {
+    let spend = thread_flow_domain::spend::of(calls, now);
     SpendView {
         keys: spend
             .keys

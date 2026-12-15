@@ -242,6 +242,7 @@ pub fn tracer(most: Level) -> (Tracer, Captured) {
 pub fn run_record(run: &str) -> ToHost {
     ToHost::Run {
         run: run.to_owned(),
+        character: None,
         cwd: String::from("/work"),
         system: String::from("THE SYSTEM PROMPT"),
         prompt: String::from("THE PERSON'S WORDS"),

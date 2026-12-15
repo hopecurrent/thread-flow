@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! What model requests used: their tokens, what they cost, and the serving
-//! provider that answered. One request is one
-//! [`ModelUse`], kept as one entry; every total is a sum of [`Usage`].
+//! What model calls used: their tokens, what they cost, and the serving
+//! provider that answered. One call through the model door is one
+//! [`ModelCall`], kept for [`KEPT_DAYS`] days and then as a part of its day's
+//! total; every total is a sum of [`Usage`].
 //!
 //! Money is a whole number of millionths of a US dollar, [`MicroUsd`],
 //! since one request to a cheap model costs a small part of a cent.
 
+use std::collections::BTreeMap;
 use std::fmt;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+
+use crate::graph::TaskId;
 
 /// An amount of money, in millionths of a US dollar. On a wire it is the
 /// bare number.
@@ -161,116 +166,136 @@ pub struct ModelUse {
     pub usage: Usage,
 }
 
-/// Why a [`ModelUse`] could not be read from its text.
+/// For whom a model call was made.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum BadUse {
-    /// The text names no model.
-    NoModel,
-    /// A count is not a whole number of 0 or more; the field's name.
-    NotACount(String),
+pub enum Caller {
+    /// A run: a character's on its card, the card maker's on a draft, or an
+    /// explanation's.
+    Run {
+        /// The run's id.
+        run: String,
+        /// The card it serves, when its id names one.
+        card: Option<TaskId>,
+        /// The character that does the card, for that character's own run.
+        character: Option<String>,
+    },
+    /// A command of a weave.
+    Weave {
+        /// The weave's id.
+        weave: String,
+        /// The record the command works on.
+        record: String,
+    },
+    /// Every call of one UTC day, folded into one total.
+    Day,
 }
 
-/// The counts' names in the text.
-const COUNTS: [&str; 9] = [
-    "requests",
-    "ms",
-    "input_tokens",
-    "output_tokens",
-    "cached_input_tokens",
-    "reasoning_tokens",
-    "cost_micro_usd",
-    "estimated_micro_usd",
-    "unpriced",
-];
+/// How a model call ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallEnd {
+    /// The model answered.
+    Answered,
+    /// The provider did not accept the key.
+    NoKey,
+    /// The provider was busy, or did not answer in time.
+    Busy,
+    /// The model answered in another shape than the one asked for.
+    WrongShape,
+    /// The request was more than the model reads.
+    TooLarge,
+    /// The provider refused the request.
+    Refused,
+}
 
-impl ModelUse {
-    /// The text kept in the store: one field on each line, its name, a
-    /// space, and its value.
+impl CallEnd {
+    /// Every end, for a store that reads one back by its word.
+    pub const ALL: [CallEnd; 6] = [
+        CallEnd::Answered,
+        CallEnd::NoKey,
+        CallEnd::Busy,
+        CallEnd::WrongShape,
+        CallEnd::TooLarge,
+        CallEnd::Refused,
+    ];
+
+    /// The word the store and the wire hold.
     #[must_use]
-    pub fn to_text(&self) -> String {
-        let u = &self.usage;
-        let values = [
-            u.requests,
-            u.ms,
-            u.input_tokens,
-            u.output_tokens,
-            u.cached_input_tokens,
-            u.reasoning_tokens,
-            u.cost.micros(),
-            u.estimated.micros(),
-            u.unpriced,
-        ];
-        let mut text = format!("model {}\n", one_line(&self.model));
-        if let Some(served_by) = &self.served_by {
-            text.push_str(&format!("served_by {}\n", one_line(served_by)));
+    pub const fn word(self) -> &'static str {
+        match self {
+            CallEnd::Answered => "answered",
+            CallEnd::NoKey => "no-key",
+            CallEnd::Busy => "busy",
+            CallEnd::WrongShape => "wrong-shape",
+            CallEnd::TooLarge => "too-large",
+            CallEnd::Refused => "refused",
         }
-        if let Some(tier) = &self.tier {
-            text.push_str(&format!("tier {}\n", one_line(tier)));
-        }
-        for (name, value) in COUNTS.iter().zip(values) {
-            text.push_str(&format!("{name} {value}\n"));
-        }
-        text
-    }
-
-    /// Reads the text [`Self::to_text`] writes. A line whose name it does not
-    /// know is skipped, and a count that is absent is 0, so a newer
-    /// program's text reads here too.
-    ///
-    /// # Errors
-    ///
-    /// [`BadUse`] when no line names the model, or a count is not a number.
-    pub fn from_text(text: &str) -> Result<ModelUse, BadUse> {
-        let mut found = ModelUse::default();
-        let mut counts = [0u64; COUNTS.len()];
-        for line in text.lines() {
-            let (name, value) = line.split_once(' ').unwrap_or((line, ""));
-            match name {
-                "model" => value.clone_into(&mut found.model),
-                "served_by" => found.served_by = Some(value.to_owned()),
-                "tier" => found.tier = Some(value.to_owned()),
-                _ => {
-                    if let Some(at) = COUNTS.iter().position(|count| *count == name) {
-                        let count = value
-                            .parse()
-                            .map_err(|_| BadUse::NotACount(name.to_owned()))?;
-                        if let Some(slot) = counts.get_mut(at) {
-                            *slot = count;
-                        }
-                    }
-                }
-            }
-        }
-        if found.model.is_empty() {
-            return Err(BadUse::NoModel);
-        }
-        let [
-            requests,
-            ms,
-            input,
-            output,
-            cached,
-            reasoning,
-            cost,
-            estimated,
-            unpriced,
-        ] = counts;
-        found.usage = Usage {
-            requests,
-            ms,
-            input_tokens: input,
-            output_tokens: output,
-            cached_input_tokens: cached,
-            reasoning_tokens: reasoning,
-            cost: MicroUsd::new(cost),
-            estimated: MicroUsd::new(estimated),
-            unpriced,
-        };
-        Ok(found)
     }
 }
 
-/// `text` with each line break as a space, so it stays one line's value.
-fn one_line(text: &str) -> String {
-    text.replace(['\n', '\r'], " ")
+/// One call through the model door: when, for whom, what it used, and how it
+/// ended. A day's total is one too, at that day's start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelCall {
+    /// When it ended.
+    pub at: SystemTime,
+    /// For whom.
+    pub caller: Caller,
+    /// What it used. A day's total names no model.
+    pub used: ModelUse,
+    /// How it ended.
+    pub ended: CallEnd,
+}
+
+/// How many whole UTC days a call is kept by itself.
+pub const KEPT_DAYS: u64 = 90;
+
+const DAY_SECS: u64 = 86_400;
+
+/// The UTC day `at` falls in, as days since 1970-01-01.
+pub(crate) fn day_of(at: SystemTime) -> u64 {
+    at.duration_since(UNIX_EPOCH)
+        .unwrap_or(Duration::ZERO)
+        .as_secs()
+        / DAY_SECS
+}
+
+/// The start of the UTC day `days` after 1970-01-01.
+fn day_start(days: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(days.saturating_mul(DAY_SECS))
+}
+
+/// The start of `now`'s UTC day, which the daily limit counts from.
+#[must_use]
+pub fn today(now: SystemTime) -> SystemTime {
+    day_start(day_of(now))
+}
+
+/// The start of the first day whose calls are kept by themselves at `now`;
+/// each day before it is one total.
+#[must_use]
+pub fn kept_from(now: SystemTime) -> SystemTime {
+    day_start(day_of(now).saturating_sub(KEPT_DAYS))
+}
+
+/// One total for each UTC day `calls` fall in, oldest first. A total among
+/// them is added like any call, so folding twice changes nothing.
+#[must_use]
+pub fn fold(calls: &[ModelCall]) -> Vec<ModelCall> {
+    let mut days: BTreeMap<u64, Usage> = BTreeMap::new();
+    for call in calls {
+        days.entry(day_of(call.at))
+            .or_default()
+            .add(&call.used.usage);
+    }
+    days.into_iter()
+        .map(|(day, usage)| ModelCall {
+            at: day_start(day),
+            caller: Caller::Day,
+            used: ModelUse {
+                usage,
+                ..ModelUse::default()
+            },
+            ended: CallEnd::Answered,
+        })
+        .collect()
 }

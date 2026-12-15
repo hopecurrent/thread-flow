@@ -56,7 +56,13 @@ pub const SHAPE: u32 = MIGRATIONS.len() as u32;
 /// Shape 7 adds the practices table: a practice's workspace, id, name, version,
 /// source, and JSON body, with the two times. A practice carries definitions,
 /// not data, so the table has no task, session, artifact, or entry column.
-pub const MIGRATIONS: [&str; 7] = [
+///
+/// Shape 8 moves what each model call cost out of the entries and into a table
+/// of its own, `model_calls`, indexed by time: a call is kept for 90 days and
+/// then as a part of its day's total, where an entry is kept for good. The
+/// entries of the kind `use` move there, read from the text shape 2 gave them,
+/// one `name value` on each line.
+pub const MIGRATIONS: [&str; 8] = [
     "CREATE TABLE IF NOT EXISTS entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kind TEXT NOT NULL, writer TEXT, at_s INTEGER NOT NULL, at_n INTEGER NOT NULL,
@@ -75,6 +81,44 @@ pub const MIGRATIONS: [&str; 7] = [
         version INTEGER NOT NULL, source TEXT NOT NULL, body BLOB NOT NULL,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
         PRIMARY KEY (workspace, id), UNIQUE (workspace, name))",
+    "CREATE TABLE IF NOT EXISTS model_calls (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at_s INTEGER NOT NULL, at_n INTEGER NOT NULL,
+        caller TEXT NOT NULL, name TEXT, card INTEGER, character TEXT, record TEXT,
+        model TEXT NOT NULL, served_by TEXT, tier TEXT,
+        requests INTEGER NOT NULL, ms INTEGER NOT NULL,
+        input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL,
+        cached_input_tokens INTEGER NOT NULL, reasoning_tokens INTEGER NOT NULL,
+        cost_micro_usd INTEGER NOT NULL, estimated_micro_usd INTEGER NOT NULL,
+        unpriced INTEGER NOT NULL, ended TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS model_calls_at ON model_calls (at_s);
+    WITH RECURSIVE lines (entry, line, rest) AS (
+        SELECT id, '', text || char(10) FROM entries WHERE kind = 'use'
+        UNION ALL
+        SELECT entry, substr(rest, 1, instr(rest, char(10)) - 1),
+            substr(rest, instr(rest, char(10)) + 1) FROM lines WHERE rest <> ''),
+    fields (entry, field, value) AS (
+        SELECT entry, substr(line, 1, instr(line, ' ') - 1), substr(line, instr(line, ' ') + 1)
+        FROM lines WHERE instr(line, ' ') > 0)
+    INSERT INTO model_calls (at_s, at_n, caller, name, card, character, model, served_by, tier,
+        requests, ms, input_tokens, output_tokens, cached_input_tokens, reasoning_tokens,
+        cost_micro_usd, estimated_micro_usd, unpriced, ended)
+    SELECT at_s, at_n, 'run', sub, task, writer,
+        coalesce(max(CASE field WHEN 'model' THEN value END), ''),
+        max(CASE field WHEN 'served_by' THEN value END),
+        max(CASE field WHEN 'tier' THEN value END),
+        total(CASE field WHEN 'requests' THEN value END),
+        total(CASE field WHEN 'ms' THEN value END),
+        total(CASE field WHEN 'input_tokens' THEN value END),
+        total(CASE field WHEN 'output_tokens' THEN value END),
+        total(CASE field WHEN 'cached_input_tokens' THEN value END),
+        total(CASE field WHEN 'reasoning_tokens' THEN value END),
+        total(CASE field WHEN 'cost_micro_usd' THEN value END),
+        total(CASE field WHEN 'estimated_micro_usd' THEN value END),
+        total(CASE field WHEN 'unpriced' THEN value END),
+        'answered'
+    FROM entries JOIN fields ON fields.entry = entries.id GROUP BY entries.id ORDER BY entries.id;
+    DELETE FROM entries WHERE kind = 'use'",
 ];
 
 /// The first copy a migration keeps of the store at `path` while it holds

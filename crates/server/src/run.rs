@@ -551,6 +551,12 @@ fn compose(
         }
     };
     let env: crate::registry::Env = Arc::new(|name| std::env::var(name).ok());
+    // One writer commits every write in order, and a panic
+    // inside one write fails that write alone. The core and the model door both
+    // write through it.
+    let store = SqliteStore::open(&data.join(STORE)).map_err(|err| made("the store", err))?;
+    let writer = crate::writer::Writer::start(Box::new(store))
+        .map_err(|err| made("the store's writer", err))?;
     let (events, inbox) = mpsc::channel::<Message>();
     let tell = events.clone();
     let host = InProcessHost::start(
@@ -566,7 +572,11 @@ fn compose(
                 Arc::new(transport),
                 Arc::clone(&env),
             );
-            Ours::new(ModelDoor::new(reach, Arc::new(SystemTime::now)))
+            Ours::new(ModelDoor::new(
+                reach,
+                writer.clone(),
+                Arc::new(SystemTime::now),
+            ))
         }),
         Arc::new(move |record| {
             // The core's thread is gone only when the program is stopping,
@@ -688,8 +698,7 @@ fn compose(
     );
     let relay = OutboxRelay::new(data.join(OUTBOX));
     let doers = crate::doers::sources_of(Arc::clone(&registry));
-    // A tape starts from the store as it stands before the core's writer
-    // opens it.
+    // A tape starts from the store as it stands before the core writes.
     let taping = if options.tape {
         let start = Start {
             settings: TapedSettings::from(&settings),
@@ -701,11 +710,6 @@ fn compose(
     } else {
         None
     };
-    // One writer commits every write in order, and a panic
-    // inside one write fails that write alone.
-    let store = SqliteStore::open(&data.join(STORE)).map_err(|err| made("the store", err))?;
-    let writer = crate::writer::Writer::start(Box::new(store))
-        .map_err(|err| made("the store's writer", err))?;
     // The adapter follows the registry, so a folder the person adds in
     // Settings is known to it at once (`FOLD-calls`). The folders there now
     // are still registered here, so one that cannot be reached stops the

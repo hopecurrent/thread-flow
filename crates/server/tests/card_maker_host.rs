@@ -165,14 +165,8 @@ fn a_say_runs_the_card_maker_through_the_real_host_and_it_drafts_and_asks() {
     let entries = sessions::entries(&live.files, Path::new(DATA), card).expect("the session reads");
     assert_eq!(entries[0]["type"], "session");
     assert!(entries.len() >= 5);
-    // The tools wrote the person's own entries on the draft, and each of
-    // the card maker's two requests wrote what it used.
-    let changes = live.store.changes();
-    let uses = changes
-        .iter()
-        .filter(|change| matches!(change, Change::Use { .. }))
-        .count();
-    assert_eq!((changes.len() - uses, uses), (4, 2));
+    // The tools wrote the person's own entries on the draft.
+    assert_eq!(live.store.changes().len(), 4);
 
     // Agreeing the read-back makes the card a request for the person.
     live.intent(Intent::PickDoer {
