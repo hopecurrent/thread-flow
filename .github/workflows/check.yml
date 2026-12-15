@@ -68,4 +68,5 @@ jobs:
       - name: Test with the pinned stol
         env:
           THREAD_FLOW_STOL_DATA: ${{ runner.temp }}/data
-        run: cargo nextest run --workspace --run-ignored only --no-fail-fast
+        # The runner has no Ollama, which the tests of a real model need.
+        run: cargo nextest run --workspace --run-ignored only --no-fail-fast -E 'not binary(card_with_ollama)'
