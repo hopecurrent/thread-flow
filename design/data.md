@@ -46,6 +46,9 @@ A weave's command reaches the door over loopback, with a token made for that run
 The token opens the door and nothing else. The key never enters a command's environment, a
 record, a prompt, or a log.
 
+Until the keychain field and this door for weaves exist, the key is in the file `env` in the data
+folder, which the person writes, and a weave's commands do receive it in their environment.
+
 ## How Thread Flow hears a weave
 
 `stol` tells its adapters what happens to a record (Observer), and an adapter may be an address.

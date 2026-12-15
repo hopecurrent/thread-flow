@@ -56,6 +56,7 @@ const WRITTEN: &[u8] =
 /// and stays the program it was started as; any other says its process id,
 /// says it is ready, and waits to be stopped.
 const STAND_IN: &str = r#"here=$(dirname "$2")
+printf '%s' "${STAND_IN_KEY-unset}" > "$here/key"
 case "$(basename "$here")" in
 ends*)
   echo "the weave has a fault" >&2
@@ -892,6 +893,23 @@ fn weave_runs_start_at_its_start_the_server_starts_each_weave_it_runs() {
     let second = served.child();
     assert_eq!((remains(&first), remains(&second)), (false, true));
     again.close();
+}
+
+/// `PROG-env-file`: a weave Thread Flow starts has the names of the file `env` in
+/// its environment.
+#[test]
+fn prog_env_file_a_weave_is_started_with_the_names_of_the_env_file() {
+    let mut served = Served::running("served-env-file");
+    served.door.close();
+    common::env_file(&served.data, "STAND_IN_KEY=a made-up value\n");
+    served.door = run::open(&options(&served.scratch, false), &FileSlot::default()).expect("opens");
+    served.add();
+    served.child();
+
+    let key = fs::read_to_string(threading::folder(&served.data, "deaf-one").join("key"));
+
+    assert_eq!(key.expect("the weave's note"), "a made-up value");
+    served.door.close();
 }
 
 /// `WEAVE-runs-fault`: with no `stol` binary, the server still starts and

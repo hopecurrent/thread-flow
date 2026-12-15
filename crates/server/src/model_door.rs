@@ -10,8 +10,10 @@
 //! ([`ModelDoor::turn`]) carries the conversation and the tools of a
 //! character, whose model the person chose.
 
+use crate::env_file::no_key;
 use crate::registry::{Env, wire_profile};
 use std::fmt;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 use thread_flow_inference::{
@@ -190,9 +192,15 @@ pub type Reach = Arc<dyn Fn(&str) -> Result<Arc<dyn Providers>, Refusal> + Send 
 
 /// The hosts the registry holds, reached over `wire`. The profile and its
 /// key are read for each call, so one changed in Settings is used by the
-/// next call without a restart (`PROV-live`).
+/// next call without a restart (`PROV-live`). `env_file` is where the person
+/// is told to write a key that is missing (`PROG-env-file`).
 #[must_use]
-pub fn registered(registry: Arc<Mutex<Registry>>, wire: Arc<dyn Wire>, env: Env) -> Reach {
+pub fn registered(
+    registry: Arc<Mutex<Registry>>,
+    wire: Arc<dyn Wire>,
+    env: Env,
+    env_file: PathBuf,
+) -> Reach {
     Arc::new(move |provider| {
         let profile = registry
             .lock()
@@ -207,10 +215,11 @@ pub fn registered(registry: Arc<Mutex<Registry>>, wire: Arc<dyn Wire>, env: Env)
         };
         let profile = wire_profile(&profile, env.as_ref());
         let keys = profiles::keys(std::slice::from_ref(&profile), env.as_ref());
-        if keys.is_empty() && !profile.key_env.is_empty() {
-            return Err(Refusal::NoKey(format!(
-                "no key for {provider}: set {}",
-                profile.key_env.join(" or ")
+        if let (true, Some(name)) = (keys.is_empty(), profile.key_env.first()) {
+            return Err(Refusal::NoKey(no_key(
+                provider,
+                name,
+                &env_file.display().to_string(),
             )));
         }
         Ok(Arc::new(Adapters::new(

@@ -391,3 +391,15 @@ impl<T: AnswersHealth + Send + Sync> Weave for HealthOnly<T> {
         not_served()
     }
 }
+
+/// Writes `text` as the file `env` of the data folder `data`, open to its own
+/// account alone.
+#[cfg(unix)]
+pub fn env_file(data: &Path, text: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    fs::create_dir_all(data).expect("the data folder");
+    let file = data.join("env");
+    fs::write(&file, text).expect("the env file is written");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).expect("its mode");
+    file
+}

@@ -32,6 +32,7 @@
 //! the process's environment: it is in no argument, no threading, no fault,
 //! and no line of a log (`WEAVE-token`). Nothing here writes to the log.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -353,6 +354,7 @@ pub struct Supervisor {
     pause: Box<dyn Pause + Send>,
     signal: Box<dyn Signal + Send>,
     env: Env,
+    names: BTreeMap<String, String>,
     leave: Arc<AtomicBool>,
     started: Vec<Started>,
 }
@@ -373,9 +375,18 @@ impl Supervisor {
             pause,
             signal: Box::new(Kill),
             env,
+            names: BTreeMap::new(),
             leave: Arc::new(AtomicBool::new(false)),
             started: Vec::new(),
         }
+    }
+
+    /// The same supervisor, handing each process `names` with their values,
+    /// in front of what the process inherits (`PROG-env-file`).
+    #[must_use]
+    pub fn handing(mut self, names: BTreeMap<String, String>) -> Supervisor {
+        self.names = names;
+        self
     }
 
     /// The same supervisor, told through `leave` that the server has begun
@@ -466,6 +477,7 @@ impl Supervisor {
         command
             .arg("--host")
             .arg(&start.threading)
+            .envs(&self.names)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());

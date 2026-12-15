@@ -14,6 +14,7 @@ mod replay;
 use rstest::rstest;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 use thread_flow_inference::{
@@ -128,6 +129,7 @@ fn shipped(env: &'static [(&'static str, &'static str)]) -> (ModelDoor, Arc<Kept
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| (*value).to_owned())
         }),
+        PathBuf::from("/the data/env"),
     );
     (ModelDoor::new(reach, Arc::new(now)), wire)
 }
@@ -170,7 +172,8 @@ async fn a_small_job_goes_out_as_kept() {
     );
 }
 
-/// A provider that needs a key gets no request without one (`DOOR-key`).
+/// A provider that needs a key gets no request without one, and the person is
+/// told the file and the name (`DOOR-key`, `PROG-env-file`).
 #[rstest]
 #[case::not_set(&[])]
 #[case::empty(&[("OPENROUTER_API_KEY", "")])]
@@ -182,7 +185,13 @@ async fn with_no_key_nothing_is_asked_and_the_door_says_so(
 
     let got = door.job(job()).await;
 
-    assert!(matches!(got, Err(Refusal::NoKey(_))), "{got:?}");
+    assert_eq!(
+        got,
+        Err(Refusal::NoKey(String::from(
+            "no key for openrouter: write the line OPENROUTER_API_KEY=your-key in \
+             /the data/env, and start Thread Flow again"
+        )))
+    );
     assert!(wire.sent.lock().expect("the lock").is_empty());
 }
 
