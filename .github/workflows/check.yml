@@ -46,7 +46,7 @@ jobs:
 
       # Each of these fails when its tool is not there afterwards.
       - name: Install the lint's tools and the screens' packages
-        run: cargo xtask setup
+        run: cargo xtask setup shfmt shellcheck jscpd app/node_modules
       - name: Install the test runner, the browser, and the pinned stol
         run: |
           brew install --quiet cargo-nextest
