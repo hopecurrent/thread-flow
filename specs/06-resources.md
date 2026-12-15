@@ -284,6 +284,10 @@ git worktree of the folder's own repository. It MUST NOT be a cache or a virtual
 - `push` MUST refuse the folder's default branch and MUST refuse force.
 - `merge` MUST answer `Done`, `Already`, or `Conflict`, and MUST answer `Already` for a
   `(folder, branch, sha)` that already landed.
+  It MUST land on the branch it names and on no other, and what landed MUST be asked of that branch. The person's checkout MUST move only when it stands
+  on that branch. Their uncommitted work, staged or not, and a merge or a rebase they have not
+  finished MUST stay as they are. When git will not move the branch because of these, or because
+  another worktree has it, the merge MUST change nothing and MUST say why and what to do.
 - `diff` MUST answer what the card's place has committed against the point it left the folder's
   default branch at, as git's plain text, and nothing for a card with no place or work that has
   landed. It MUST run no program the folder's own settings name, and MUST write nothing.

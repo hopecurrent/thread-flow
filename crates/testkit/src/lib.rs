@@ -13,6 +13,7 @@
 )]
 
 pub mod folder;
+pub mod folder_contract;
 pub mod knowledge;
 pub mod notify;
 /// The knowledge seam's fake under its plural name.
