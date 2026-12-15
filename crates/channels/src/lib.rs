@@ -6,9 +6,16 @@
 use imap::types::Flag;
 use mail_parser::MessageParser;
 use std::fs;
+use std::io::{self, Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 use thread_flow_ports::{Draft, Mail, MailAccount, MailKind, Message, Thread, ThreadSummary};
+
+/// The longest wait for a mail server to accept a connection, and for each read
+/// and write after it. A server that answers takes well under a second, and the
+/// call holds up every screen while it waits (`MAIL-imap-wait`).
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// The mail port over the accounts the person connected.
 #[derive(Debug, Default)]
@@ -65,13 +72,7 @@ impl Mail for Mailboxes {
                 Ok(format!("answered with {count} messages"))
             }
             MailKind::Imap => {
-                let mut session = imap_session(account)?;
-                let folder = account.folder();
-                let mailbox = session
-                    .select(folder)
-                    .map_err(|err| format!("IMAP could not open {folder}: {err}"))?;
-                let count = mailbox.exists;
-                drop(session.logout());
+                let count = count_folder(imap_session(account)?, account.folder())?;
                 Ok(format!("answered with {count} messages"))
             }
         }
@@ -172,16 +173,24 @@ fn maildir(account: &MailAccount) -> Result<Vec<Parsed>, String> {
 }
 
 fn imap(account: &MailAccount) -> Result<Vec<Parsed>, String> {
-    let mut session = imap_session(account)?;
-    let folder = account.folder();
+    read_folder(imap_session(account)?, account.folder())
+}
+
+/// The folder's most recent messages, read over a session that signed in, and
+/// the session signed out. The folder is opened to read only and the bodies are
+/// peeked at, so no message is marked seen (RFC 3501, sections 6.3.2 and 6.4.5).
+fn read_folder<T: Read + Write>(
+    mut session: imap::Session<T>,
+    folder: &str,
+) -> Result<Vec<Parsed>, String> {
     let mailbox = session
-        .select(folder)
-        .map_err(|err| format!("IMAP could not open {folder}: {err}"))?;
+        .examine(folder)
+        .map_err(|err| format!("IMAP could not open {folder}: {}", words(&err)))?;
     let start = mailbox.exists.saturating_sub(199).max(1);
     let range = format!("{start}:*");
     let fetched = session
-        .fetch(range, "(UID RFC822)")
-        .map_err(|err| format!("IMAP could not read {folder}: {err}"))?;
+        .fetch(range, "(UID FLAGS BODY.PEEK[])")
+        .map_err(|err| format!("IMAP could not read {folder}: {}", words(&err)))?;
     let mut parsed = Vec::new();
     for one in fetched.iter() {
         let body = one.body().unwrap_or_default();
@@ -196,9 +205,21 @@ fn imap(account: &MailAccount) -> Result<Vec<Parsed>, String> {
     Ok(parsed)
 }
 
+/// How many messages the folder holds, and the session signed out.
+fn count_folder<T: Read + Write>(
+    mut session: imap::Session<T>,
+    folder: &str,
+) -> Result<u32, String> {
+    let mailbox = session
+        .examine(folder)
+        .map_err(|err| format!("IMAP could not open {folder}: {}", words(&err)))?;
+    drop(session.logout());
+    Ok(mailbox.exists)
+}
+
 fn imap_session(
     account: &MailAccount,
-) -> Result<imap::Session<native_tls::TlsStream<std::net::TcpStream>>, String> {
+) -> Result<imap::Session<native_tls::TlsStream<TcpStream>>, String> {
     let host = account.host.as_deref().unwrap_or_default();
     let port = account.port.unwrap_or(993);
     let user = account.user.as_deref().unwrap_or_default();
@@ -213,14 +234,64 @@ fn imap_session(
                 account.label
             )
         })?;
-    let tls = native_tls::TlsConnector::builder()
-        .build()
-        .map_err(|err| format!("TLS: {err}"))?;
-    let client = imap::connect((host, port), host, &tls)
-        .map_err(|err| format!("IMAP could not reach {host}:{port}: {err}"))?;
-    client
+    imap_client(host, port, PATIENCE)?
         .login(user, key)
-        .map_err(|(err, _)| format!("IMAP could not sign in: {err}"))
+        .map_err(|(err, _)| format!("IMAP could not sign in: {}", words(&err)))
+}
+
+/// A client greeted over TLS by the server at this host.
+fn imap_client(
+    host: &str,
+    port: u16,
+    patience: Duration,
+) -> Result<imap::Client<native_tls::TlsStream<TcpStream>>, String> {
+    let refused = |why: &str| format!("IMAP could not reach {host}:{port}: {why}");
+    let tls = native_tls::TlsConnector::new().map_err(|err| format!("TLS: {err}"))?;
+    let stream = dial(host, port, patience).map_err(|err| refused(&io_words(&err)))?;
+    let stream = tls.connect(host, stream).map_err(|err| match err {
+        native_tls::HandshakeError::Failure(err) => refused(&err.to_string()),
+        native_tls::HandshakeError::WouldBlock(_) => refused(SILENT),
+    })?;
+    let mut client = imap::Client::new(stream);
+    client
+        .read_greeting()
+        .map_err(|err| refused(&words(&err)))?;
+    Ok(client)
+}
+
+/// A connection to the first of the host's addresses that takes one, whose
+/// every read and write ends after `patience`.
+fn dial(host: &str, port: u16, patience: Duration) -> io::Result<TcpStream> {
+    let mut last = io::Error::new(io::ErrorKind::NotFound, "the host has no address");
+    for address in (host, port).to_socket_addrs()? {
+        match TcpStream::connect_timeout(&address, patience) {
+            Ok(stream) => {
+                stream.set_read_timeout(Some(patience))?;
+                stream.set_write_timeout(Some(patience))?;
+                return Ok(stream);
+            }
+            Err(err) => last = err,
+        }
+    }
+    Err(last)
+}
+
+/// What a person reads when the server stopped answering.
+const SILENT: &str = "the mail server did not answer in time";
+
+fn words(err: &imap::Error) -> String {
+    match err {
+        imap::Error::Io(err) => io_words(err),
+        err => err.to_string(),
+    }
+}
+
+/// A read past its time is `WouldBlock` on Unix and `TimedOut` on Windows.
+fn io_words(err: &io::Error) -> String {
+    match err.kind() {
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => SILENT.to_owned(),
+        _ => err.to_string(),
+    }
 }
 
 /// Whether a message whose flags are these is unread.
@@ -387,21 +458,4 @@ fn clean_subject(subject: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Flag, is_unread, nonempty};
-
-    #[test]
-    fn a_seen_message_is_read_and_an_unflagged_one_is_unread() {
-        assert!(!is_unread(&[Flag::Seen]));
-        assert!(is_unread(&[]));
-    }
-
-    #[test]
-    fn an_empty_key_is_no_key() {
-        assert_eq!(
-            nonempty(String::from("secret")),
-            Some(String::from("secret"))
-        );
-        assert_eq!(nonempty(String::new()), None);
-    }
-}
+mod tests;
