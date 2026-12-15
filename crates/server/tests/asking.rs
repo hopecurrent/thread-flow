@@ -641,3 +641,36 @@ fn weave_ask_again_the_loop_makes_the_read_that_is_due_and_tells_the_core() {
     stop.stop();
     assert_eq!(seen, Ok(moving("larch", Some("It dries."))));
 }
+
+/// `WEAVE-ask-again`: a loop told to stop ends, and lets go of the asking it
+/// held, so nothing it would read with outlives it.
+#[test]
+fn weave_ask_again_a_loop_told_to_stop_ends_and_lets_go_of_the_asking() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .build()
+        .expect("a runtime");
+    let (held, gone) = mpsc::channel::<()>();
+    let asking = Asking::new(
+        Box::new(move || {
+            let _held = &held;
+            Vec::new()
+        }),
+        Box::new(FakeWeave::following(WRITTEN)),
+        Box::new(Hands(Arc::new(FixedClock::at_the_first_build()))),
+        Box::new(|_read: RecordRead| ()),
+    );
+    let stop = start(
+        Arc::new(asking),
+        runtime.handle().clone(),
+        Duration::from_millis(5),
+    )
+    .expect("the loop starts");
+
+    stop.stop();
+
+    assert_eq!(
+        gone.recv_timeout(Duration::from_secs(10)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
+}

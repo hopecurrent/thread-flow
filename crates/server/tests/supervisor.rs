@@ -809,3 +809,47 @@ fn weave_start_real_wait_waits() {
     Sleep.pause(Duration::from_millis(5));
     assert!(began.elapsed() >= Duration::from_millis(5));
 }
+
+/// Ends after a moment with a status and words on its standard error, so
+/// the supervisor looks at least once while it still runs.
+const ENDS_SOON: &str = r#"sleep 0.2
+echo "the weave has a fault" >&2
+exit 3
+"#;
+
+/// A wait of five milliseconds of real time, whatever is asked for, that
+/// keeps when the last wait ended.
+struct Marks(Arc<Mutex<Instant>>);
+
+impl Pause for Marks {
+    fn pause(&self, _by: Duration) {
+        thread::sleep(Duration::from_millis(5));
+        *self.0.lock().expect("the mark") = Instant::now();
+    }
+}
+
+/// `WEAVE-start`: what a process that ended said is read to the pipe's end
+/// and told then: the fault comes well inside the one second it waits at
+/// most for words that have not ended, counted from the last wait before
+/// the look that found the process ended.
+#[test]
+fn weave_start_fault_tells_what_an_ended_process_said_inside_the_second_it_may_wait() {
+    let scratch = Scratch::new("supervisor-ends-soon");
+    let start = start_of(&scratch, "a", None);
+    let last_wait = Arc::new(Mutex::new(Instant::now()));
+    let mut supervisor = Supervisor::new(
+        stand_in(&scratch, ENDS_SOON),
+        Box::new(Real),
+        Box::new(Marks(Arc::clone(&last_wait))),
+        no_env(),
+    );
+
+    let answer = supervisor.start(&unreachable(), &start);
+
+    let since = last_wait.lock().expect("the mark").elapsed();
+    assert_eq!(
+        (answer.is_err(), since < Duration::from_secs(1)),
+        (true, true),
+        "the fault came {since:?} after the last wait"
+    );
+}

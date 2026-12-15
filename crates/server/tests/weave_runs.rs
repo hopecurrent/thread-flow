@@ -607,6 +607,19 @@ fn weave_stop_the_threads_stop_leaves_no_process_and_a_second_does_nothing() {
     assert!(!remains(&child));
 }
 
+/// `WEAVE-stop`: a stop the system refused no step of tells the root
+/// nothing: the root was told of the look that started the weave, and of
+/// nothing after it.
+#[test]
+fn weave_stop_a_stop_the_system_refused_nothing_of_tells_the_root_nothing() {
+    let (bench, runs) = on_its_thread("runs-thread-stop-told");
+    let _child = pid_of(&bench.data, "mine");
+
+    runs.stop();
+
+    assert_eq!(bench.told(), [Vec::<String>::new()]);
+}
+
 /// `WEAVE-stop`: a runner that is let go without a stop stops what it
 /// started too.
 #[test]

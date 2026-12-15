@@ -272,6 +272,23 @@ fn weave_rest_returned_a_card_that_waits_on_its_record_does_not_ask() {
     assert!(!shown.asks);
 }
 
+/// `WEAVE-rest-returned`: the record a card asks about comes from that
+/// card's own waits: a second card sent after the record came back changes
+/// nothing of what the first asks.
+#[test]
+fn weave_rest_returned_another_cards_wait_changes_nothing_of_what_a_card_asks() {
+    let (mut kit, _fake, card) = rested_as(came_back());
+    let other = kit.new_card("oil the vise", DoerChoice::Person, &[]);
+    kit.intent(Intent::SendToWeave {
+        card: other,
+        weave: String::from("anvil"),
+    });
+
+    let asks = kit.card(card).weave.map(|record| record.asks);
+
+    assert_eq!(asks, Some(true));
+}
+
 /// `WEAVE-rest-returned`: the record a card asks about is the one its wait
 /// before the wait on the owner names, and no other wait asks.
 #[rstest]
