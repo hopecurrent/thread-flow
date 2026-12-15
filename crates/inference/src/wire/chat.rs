@@ -8,6 +8,7 @@ use crate::failed::Failed;
 use crate::profile::Profile;
 use crate::wire::{Reply, Request};
 use serde_json::{Value, json};
+use std::time::Duration;
 
 /// The request one call makes of `profile`, and the key that goes with it.
 ///
@@ -174,10 +175,21 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
     }
     let body: Value = serde_json::from_str(&reply.body)
         .map_err(|err| Failed::Refused(format!("the reply is not JSON: {err}")))?;
-    let choice = body
-        .get("choices")
-        .and_then(|choices| choices.get(0))
-        .ok_or_else(|| Failed::Refused(String::from("the reply holds no answer")))?;
+    let choice = body.get("choices").and_then(|choices| choices.get(0));
+    // A host that gave 200 before it met a fault names the fault in the
+    // body: its code is the status the reply should have had.
+    let fault = body
+        .get("error")
+        .or_else(|| choice.and_then(|choice| choice.get("error")));
+    if let Some(status) = fault
+        .and_then(|fault| fault.get("code"))
+        .and_then(Value::as_u64)
+        .and_then(|code| u16::try_from(code).ok())
+    {
+        return Err(failure(&Reply { status, ..reply }));
+    }
+    let choice =
+        choice.ok_or_else(|| Failed::Refused(String::from("the reply holds no answer")))?;
     let message = choice.get("message").cloned().unwrap_or(Value::Null);
     let text = message
         .get("content")
@@ -196,15 +208,9 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
     };
     let json = match shape {
         Shape::Text | Shape::Object | Shape::Typed { .. } => None,
-        Shape::Json { .. } => {
-            let said = text
-                .clone()
-                .ok_or_else(|| Failed::Refused(String::from("the reply holds no JSON")))?;
-            Some(
-                serde_json::from_str(&said)
-                    .map_err(|err| Failed::Refused(format!("the reply is not JSON: {err}")))?,
-            )
-        }
+        Shape::Json { .. } => text
+            .as_deref()
+            .and_then(|said| serde_json::from_str(said).ok()),
     };
     Ok(Turn {
         text,
@@ -266,16 +272,21 @@ pub(crate) fn failure(reply: &Reply) -> Failed {
     let status = reply.status;
     let body = reply.body.as_str();
     let lower = body.to_lowercase();
-    let wait = reply
+    let after = reply
         .header("retry-after")
+        .and_then(|after| after.trim().parse::<u64>().ok());
+    let wait = after
         .map(|after| format!(", and asks for {after} seconds first"))
         .unwrap_or_default();
     let words = format!("the host answered {status}{wait}: {}", squeak(body));
     match status {
         402 => Failed::Quota(words),
         429 if lower.contains("quota") || lower.contains("insufficient") => Failed::Quota(words),
-        429 | 408 | 409 | 500..=599 => Failed::Retryable(words),
-        401 | 403 => Failed::Fatal(words),
+        429 | 408 | 409 | 500..=599 => Failed::Retryable {
+            why: words,
+            after: after.map(Duration::from_secs),
+        },
+        401 => Failed::Fatal(words),
         413 => Failed::ContextTooLarge(words),
         400 | 422 | 404 if names_the_context(&lower) => Failed::ContextTooLarge(words),
         _ => Failed::Refused(words),

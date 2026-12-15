@@ -6,9 +6,8 @@
 
 use crate::inner::network::Sent;
 use reqwest::Client;
-use std::collections::BTreeMap;
 use std::sync::Arc;
-use thread_flow_inference::{Adapters, Profile, Reply, Request as Asked, Wire};
+use thread_flow_inference::{Reply, Request as Asked, Wire};
 
 /// Hears each request as it ends, with the run it served.
 pub type Hear = Arc<dyn Fn(&str, Sent) + Send + Sync>;
@@ -110,48 +109,4 @@ impl Wire for Over {
 fn sent(url: &str, status: Option<u16>, at: std::time::Instant) -> Sent {
     let uri = url.parse::<reqwest::Url>().ok();
     crate::inner::network::sent("POST", uri.as_ref(), status, None, at)
-}
-
-/// The keys the settings hold for `profiles`: for each profile, the first of
-/// its environment variables that is set.
-#[must_use]
-pub fn keys(
-    profiles: &[Profile],
-    env: &dyn Fn(&str) -> Option<String>,
-) -> BTreeMap<String, String> {
-    profiles
-        .iter()
-        .filter_map(|profile| {
-            let key = profile
-                .key_env
-                .iter()
-                .find_map(|name| env(name).filter(|key| !key.is_empty()))?;
-            Some((profile.name.clone(), key))
-        })
-        .collect()
-}
-
-/// The adapters the program makes: the hosts thread-flow ships, their keys
-/// from the environment, and the transport over `client`.
-///
-/// # Errors
-///
-/// Words for a shipped profile that does not read, which a test catches.
-pub fn adapters(client: Client) -> Result<Adapters, String> {
-    build(Arc::new(Over::new(client)))
-}
-
-/// The adapters over `transport`: the hosts thread-flow ships and their keys
-/// from the environment.
-///
-/// # Errors
-///
-/// Words for a shipped profile that does not read, which a test catches.
-pub fn build(transport: Arc<dyn Wire>) -> Result<Adapters, String> {
-    let profiles = thread_flow_inference::profiles::resolved(
-        thread_flow_inference::profiles::all().map_err(|why| format!("a profile: {why:?}"))?,
-        &|name| std::env::var(name).ok(),
-    );
-    let keys = thread_flow_inference::profiles::keys(&profiles, &|name| std::env::var(name).ok());
-    Ok(Adapters::new(transport, profiles, keys))
 }

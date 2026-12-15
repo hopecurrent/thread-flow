@@ -63,6 +63,10 @@ ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape.
     named** (`PROG-data-folder`). Held by `the_store_is_named_thread_flow_sqlite` and
     `a_start_makes_the_working_folder_inside_the_data_folder_when_none_is_named`
     (`crates/server/tests/plan.rs`).
+12. **One part asks a model provider anything** (`DOOR-*` in
+    [`specs/13-model-door.md`](../../specs/13-model-door.md), Gateway). `model_door.rs` finds the
+    provider and its key, keeps the limits, and names each refusal; a run's loop takes a door and
+    has no other way out. Held by `crates/server/tests/model_door.rs`.
 
 ## Illegal states and their mechanism
 
@@ -75,6 +79,7 @@ ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape.
 | a screen name over 64 bytes or not ASCII | the server reads it and keeps any other name as no name |
 | a log field a person or a model wrote, outside `verbose` | the trace's fields are fixed by the composition root; the words go only under `verbose` |
 | a network line with a header, query, or body | the network trace records the target alone |
+| a small job with a model, a provider or a price of its own | `Job::new` takes words, a schema and caps, and nothing else |
 | a fault that stops the process | a fault is logged and the process goes on (`PROG-error`, `LOG-fault`) |
 
 ## Failure classes and their oracle
@@ -87,6 +92,7 @@ ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape.
 | an intent is too large | `PROG-body`; the HTTP status and one JSON object |
 | the store or a session fails during a run | the fault path, asserted in `crates/service/tests/faults.rs` and the trace |
 | a model host is not ready | `a_run_the_host_did_not_take_is_a_warning_with_why_and_no_trace` and `a_host_that_is_ready_is_a_line_with_its_versions` |
+| a provider is busy, refuses, or answers in another shape | `crates/server/tests/model_door.rs`; one named refusal |
 | a kept session drifts | `crates/server/tests/tapes.rs` and `crates/server/tests/replay.rs` |
 | the program draws a page a person sees differently | the kept dumps and `app/screens/test/rendered.test.ts` |
 

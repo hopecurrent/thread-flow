@@ -165,8 +165,18 @@ pub struct Answer {
 /// Every typed answer, by the question's name.
 pub type Answers = BTreeMap<String, Answer>;
 
+/// The most a serving provider may cost, in dollars for a million tokens.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MaxPrice {
+    /// For a million input tokens.
+    pub input: f64,
+    /// For a million output tokens.
+    pub output: f64,
+}
+
 /// What a host may be asked to weigh, and where the request may go.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Preferences {
     /// The hosts that may answer, and no others. Empty means any.
     pub only: Vec<String>,
@@ -174,6 +184,11 @@ pub struct Preferences {
     pub first: Vec<String>,
     /// Whether only a host that keeps nothing may answer.
     pub zdr: bool,
+    /// The most a host may cost; the cheapest then answers first.
+    pub max_price: Option<MaxPrice>,
+    /// Whether only a host that takes every part of the request, such as the
+    /// answer's schema, may answer.
+    pub require_parameters: bool,
 }
 
 /// How much a model reasons before it answers, as a caller may ask.
@@ -265,7 +280,8 @@ pub struct Turn {
     pub thought: Option<String>,
     /// The tools the model asked to call.
     pub tool_calls: Vec<ToolCall>,
-    /// The answer as JSON, when the shape asked for JSON.
+    /// The answer as JSON, when the shape asked for JSON. None when the text
+    /// is not JSON: the host answered, so the turn still says what it used.
     pub json: Option<Value>,
     /// The typed answers, when the shape asked for them.
     pub typed: Option<Answers>,

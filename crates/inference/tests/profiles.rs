@@ -73,6 +73,26 @@ fn a_profile_comes_back_from_its_json_the_same() {
     assert_eq!(again, profile);
 }
 
+#[rstest]
+#[case::the_one_named(&["FIRST_KEY"], &[("FIRST_KEY", "one")], Some("one"))]
+#[case::none_set(&["FIRST_KEY"], &[], None)]
+#[case::the_second(&["FIRST_KEY", "SECOND_KEY"], &[("SECOND_KEY", "two")], Some("two"))]
+#[case::both(&["FIRST_KEY", "SECOND_KEY"], &[("FIRST_KEY", "one"), ("SECOND_KEY", "two")], Some("one"))]
+fn a_profiles_key_comes_from_the_first_variable_it_names(
+    #[case] names: &[&str],
+    #[case] env: &[(&str, &str)],
+    #[case] want: Option<&str>,
+) {
+    let mut profile = Profile::from_json(OPENROUTER).expect("a profile");
+    profile.key_env = names.iter().map(|name| (*name).to_owned()).collect();
+    let got = profiles::keys(&[profile], &|name| {
+        env.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| (*value).to_owned())
+    });
+    assert_eq!(got.get("openrouter").map(String::as_str), want);
+}
+
 #[test]
 fn text_that_is_no_profile_is_refused_with_words() {
     let refused = Profile::from_json("not a profile");

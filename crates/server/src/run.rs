@@ -12,6 +12,7 @@ use crate::folder::GitFolders;
 use crate::http::{self, Protocol, Seen, Sent};
 use crate::inner::ours::Ours;
 use crate::log::{FileSlot, LOG_FOLDER, Level, NETWORK, PROGRAM, PROTOCOL, Trace, daily};
+use crate::model_door::ModelDoor;
 use crate::model_host::InProcessHost;
 use crate::notify::LogNotify;
 use crate::relay::{OUTBOX, OutboxRelay};
@@ -560,13 +561,12 @@ fn compose(
                 client.clone(),
                 Arc::new(move |run: &str, sent| tracer.sent(run, &sent)),
             );
-            let adapters = crate::registry::Providers::new(
+            let reach = crate::model_door::registered(
                 Arc::clone(&registry),
                 Arc::new(transport),
                 Arc::clone(&env),
             );
-            let providers: Arc<dyn thread_flow_inference::Providers> = Arc::new(adapters);
-            Ours::new(providers)
+            Ours::new(ModelDoor::new(reach, Arc::new(SystemTime::now)))
         }),
         Arc::new(move |record| {
             // The core's thread is gone only when the program is stopping,

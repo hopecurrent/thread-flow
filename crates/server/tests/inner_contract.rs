@@ -53,7 +53,9 @@ fn request() -> LoopRequest {
 fn inner(name: &str, steps: &[Step]) -> Arc<dyn Loop> {
     match name {
         "the fake" => Arc::new(FakeLoop::new(steps.to_vec())),
-        "ours" => Arc::new(Ours::new(Arc::new(Scripted::new(steps.to_vec())))),
+        "ours" => Arc::new(Ours::new(replay::door(Arc::new(Scripted::new(
+            steps.to_vec(),
+        ))))),
         other => panic!("no inner loop named {other}"),
     }
 }

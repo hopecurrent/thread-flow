@@ -110,6 +110,7 @@ fn zdr_on_a_typed_call_goes_out_in_the_body_as_the_provider_preferences() {
             only: vec![String::from("cloudflare")],
             first: vec![String::from("cloudflare"), String::from("baseten")],
             zdr: true,
+            ..Preferences::default()
         },
     );
     assert_eq!(body["provider"]["only"], json!(["cloudflare"]));

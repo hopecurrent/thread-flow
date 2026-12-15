@@ -57,6 +57,7 @@ stateright = "0.31.0"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json", "registry", "std"] }
 rusqlite = { version = "0.40.2", features = ["bundled"] }
+jsonschema = { version = "0.66.1", default-features = false }
 schemars = { version = "1.2.3", features = ["derive"] }
 toml = "1.2.3"
 tauri = { version = "2", features = [] }

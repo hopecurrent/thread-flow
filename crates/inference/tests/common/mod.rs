@@ -69,7 +69,7 @@ pub fn contract(providers: &dyn Providers, asking: Call) {
     );
 
     let reasons = [
-        (Failed::Retryable(String::from("busy")), true),
+        (Failed::passing("busy"), true),
         (Failed::Quota(String::from("spent")), false),
         (Failed::ContextTooLarge(String::from("long")), false),
         (Failed::Refused(String::from("no")), false),

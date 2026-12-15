@@ -1,34 +1,33 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! thread-flow's own run loop over the inference port:
+//! thread-flow's own run loop over the model door:
 //! call the model, run the tools it asks for, ask the core at every step, and
 //! keep every message in the session. rig's loop did this before, and this
 //! one keeps the same port and the same contract.
 
 use super::{Edges, Loop, LoopRequest, Ran, Stop, pi, steps};
+use crate::model_door::ModelDoor;
 use futures::future::BoxFuture;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced};
-use thread_flow_inference::{
-    Call, Message, Model, Part, Preferences, Providers, Role, Sampling, Shape, Turn,
-};
+use thread_flow_inference::{Call, Message, Model, Part, Preferences, Role, Sampling, Shape, Turn};
 use thread_flow_ports::host::{Ending, Tool};
 
 /// The most model requests one run may make, which the core sets too.
 pub const TURNS_MOST: usize = 1_000;
 
-/// thread-flow's loop, over whatever the program hands in for a host.
+/// thread-flow's loop, over the door every turn goes through.
 #[derive(Clone)]
 pub struct Ours {
-    providers: Arc<dyn Providers>,
+    door: ModelDoor,
 }
 
 impl Ours {
-    /// The loop over `providers`.
+    /// The loop over `door`.
     #[must_use]
-    pub fn new(providers: Arc<dyn Providers>) -> Ours {
-        Ours { providers }
+    pub fn new(door: ModelDoor) -> Ours {
+        Ours { door }
     }
 }
 
@@ -39,8 +38,8 @@ impl Loop for Ours {
         edges: Arc<dyn Edges>,
         stop: Stop,
     ) -> BoxFuture<'static, Ran> {
-        let providers = Arc::clone(&self.providers);
-        Box::pin(async move { ran(providers.as_ref(), request, edges.as_ref(), &stop).await })
+        let door = self.door.clone();
+        Box::pin(async move { ran(&door, request, edges.as_ref(), &stop).await })
     }
 }
 
@@ -98,12 +97,7 @@ impl Session {
     }
 }
 
-async fn ran(
-    providers: &dyn Providers,
-    request: LoopRequest,
-    edges: &dyn Edges,
-    stop: &Stop,
-) -> Ran {
+async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &Stop) -> Ran {
     if stop.is_stopped() {
         return Ran::stopped(0);
     }
@@ -137,15 +131,16 @@ async fn ran(
             preferences: Preferences::default(),
         };
         let started = Instant::now();
+        let asked = thread_flow_inference::Stop::new();
         let answer = tokio::select! {
-            answer = providers.call(call, thread_flow_inference::Stop::new()) => Some(answer),
+            answer = door.turn(call, &asked) => Some(answer),
             () = stop.stopped() => None,
         };
         let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         spent += ms;
         let turn = match answer {
             None => return Ran::stopped(spent),
-            Some(Err(why)) => return Ran::failed(why.why().to_owned(), spent),
+            Some(Err(why)) => return Ran::failed(why.to_string(), spent),
             Some(Ok(turn)) => turn,
         };
         let named = format!("{}/{}", request.model.provider, request.model.model);

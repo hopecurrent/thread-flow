@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
+)]
+//! The model door (`specs/13-model-door.md`): what it sends for a small job,
+//! what it does when a provider asks for a wait, and how it says no. The
+//! clock of every wait is the test's, so no test waits.
+
+#[path = "common/replay.rs"]
+mod replay;
+
+use rstest::rstest;
+use serde_json::{Value, json};
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
+use thread_flow_inference::{
+    Call, Ending, Failed, FakeProviders, Reply, Request, Sampling, Shape, Stop, Turn, Usage, Wire,
+};
+use thread_flow_persistence::MemoryStore;
+use thread_flow_server::model_door::{Job, ModelDoor, Refusal, registered};
+use thread_flow_server::registry;
+
+/// The time now, in every test.
+fn now() -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_000_000)
+}
+
+/// The turn a model gives that says `text`, as JSON when it is.
+fn said(text: &str) -> Turn {
+    Turn {
+        text: Some(text.to_owned()),
+        thought: None,
+        tool_calls: Vec::new(),
+        json: serde_json::from_str(text).ok(),
+        typed: None,
+        usage: Usage::default(),
+        ended: Ending::Stop,
+    }
+}
+
+fn wait(secs: Option<u64>) -> Failed {
+    Failed::Retryable {
+        why: String::from("slow down"),
+        after: secs.map(Duration::from_secs),
+    }
+}
+
+/// A door to a host that answers `script`, and the host.
+fn door(script: Vec<Result<Turn, Failed>>) -> (ModelDoor, Arc<FakeProviders>) {
+    let host = Arc::new(FakeProviders::new());
+    script.into_iter().for_each(|one| host.then(one));
+    let reached = Arc::clone(&host);
+    let door = ModelDoor::new(
+        Arc::new(move |_| Ok(Arc::clone(&reached) as _)),
+        Arc::new(now),
+    );
+    (door, host)
+}
+
+fn schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "ready": { "type": "boolean" } },
+        "required": ["ready"],
+        "additionalProperties": false,
+    })
+}
+
+fn job() -> Job {
+    Job::new(
+        "Say whether the card is ready.",
+        "It is.",
+        schema(),
+        200,
+        50,
+    )
+    .expect("a job")
+}
+
+/// A turn of a run that names `model` at the openrouter profile.
+fn turn() -> Call {
+    Call {
+        model: thread_flow_inference::Model {
+            profile: String::from("openrouter"),
+            model: String::from("any/model"),
+        },
+        messages: Vec::new(),
+        tools: Vec::new(),
+        shape: Shape::Text,
+        sampling: Sampling::default(),
+        preferences: thread_flow_inference::Preferences::default(),
+    }
+}
+
+/// A transport that answers `replies` in order and keeps what it was sent.
+struct Kept {
+    replies: Mutex<VecDeque<Reply>>,
+    sent: Mutex<Vec<Request>>,
+}
+
+impl Wire for Kept {
+    fn post(&self, asked: Request) -> futures::future::BoxFuture<'_, Result<Reply, String>> {
+        self.sent.lock().expect("the lock").push(asked);
+        let next = self.replies.lock().expect("the lock").pop_front();
+        Box::pin(async move { next.ok_or_else(|| String::from("nothing more to answer")) })
+    }
+}
+
+/// A door over the shipped profiles and `env`, and the transport it uses.
+fn shipped(env: &'static [(&'static str, &'static str)]) -> (ModelDoor, Arc<Kept>) {
+    let wire = Arc::new(Kept {
+        replies: Mutex::new(VecDeque::from([Reply {
+            status: 200,
+            headers: Vec::new(),
+            body: json!({"choices": [{"message": {"content": "{\"ready\":true}"}}]}).to_string(),
+        }])),
+        sent: Mutex::new(Vec::new()),
+    });
+    let held = registry::load(&MemoryStore::new()).expect("the shipped profiles");
+    let reach = registered(
+        Arc::new(Mutex::new(held)),
+        Arc::clone(&wire) as _,
+        Arc::new(move |name| {
+            env.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_owned())
+        }),
+    );
+    (ModelDoor::new(reach, Arc::new(now)), wire)
+}
+
+/// The instructions go first and the input last, with no reasoning, the
+/// cheapest provider under the price, and one that keeps nothing
+/// (`DOOR-order`, `DOOR-job`, `DOOR-price`).
+#[tokio::test]
+async fn a_small_job_goes_out_as_kept() {
+    let (door, wire) = shipped(&[("OPENROUTER_API_KEY", "a-test-key")]);
+
+    let got = door.job(job()).await;
+
+    assert_eq!(got, Ok(json!({"ready": true})));
+    let sent = wire.sent.lock().expect("the lock").remove(0);
+    let body: Value = serde_json::from_str(&sent.body).expect("the body is JSON");
+    assert_eq!(
+        body,
+        json!({
+            "model": "deepseek/deepseek-v4-flash",
+            "messages": [
+                {"role": "system", "content": "Say whether the card is ready."},
+                {"role": "user", "content": "It is."},
+            ],
+            "stream": false,
+            "temperature": 0.0,
+            "max_tokens": 50,
+            "reasoning": {"effort": "none"},
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "answer", "schema": schema(), "strict": true},
+            },
+            "provider": {
+                "zdr": true,
+                "sort": "price",
+                "max_price": {"prompt": 0.1, "completion": 0.3},
+                "require_parameters": true,
+            },
+        })
+    );
+}
+
+/// A provider that needs a key gets no request without one (`DOOR-key`).
+#[rstest]
+#[case::not_set(&[])]
+#[case::empty(&[("OPENROUTER_API_KEY", "")])]
+#[tokio::test]
+async fn with_no_key_nothing_is_asked_and_the_door_says_so(
+    #[case] env: &'static [(&'static str, &'static str)],
+) {
+    let (door, wire) = shipped(env);
+
+    let got = door.job(job()).await;
+
+    assert!(matches!(got, Err(Refusal::NoKey(_))), "{got:?}");
+    assert!(wire.sent.lock().expect("the lock").is_empty());
+}
+
+#[tokio::test]
+async fn a_provider_the_registry_does_not_hold_is_refused_by_name() {
+    let (door, _wire) = shipped(&[]);
+    let mut asked = turn();
+    asked.model.profile = String::from("nowhere");
+
+    let got = door.turn(asked, &Stop::new()).await;
+
+    assert_eq!(
+        got,
+        Err(Refusal::Refused(String::from(
+            "the provider nowhere is missing or disabled"
+        )))
+    );
+}
+
+/// The door waits what the provider asks for, and no less (`DOOR-retry`).
+#[tokio::test(start_paused = true)]
+async fn the_door_asks_again_after_the_wait_the_provider_names() {
+    let (door, host) = door(vec![Err(wait(Some(7))), Ok(said(r#"{"ready":true}"#))]);
+    let began = tokio::time::Instant::now();
+
+    let got = door.job(job()).await;
+
+    assert_eq!(got, Ok(json!({"ready": true})));
+    assert_eq!((host.calls().len(), began.elapsed().as_secs()), (2, 7));
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_no_wait_named_the_door_waits_longer_each_time_and_stops_at_three_tries() {
+    let (door, host) = door(vec![Err(wait(None)), Err(wait(None)), Err(wait(None))]);
+    let began = tokio::time::Instant::now();
+
+    let got = door.job(job()).await;
+
+    assert_eq!(
+        got,
+        Err(Refusal::Busy {
+            why: String::from("slow down"),
+            until: now() + Duration::from_secs(60),
+        })
+    );
+    assert_eq!((host.calls().len(), began.elapsed().as_secs()), (3, 3));
+}
+
+/// A wait longer than the job has is the caller's to keep: it is told when to
+/// come back (`DOOR-refusal`).
+#[tokio::test(start_paused = true)]
+async fn a_wait_past_the_jobs_time_is_given_back_at_once_with_its_end() {
+    let (door, host) = door(vec![Err(wait(Some(3600)))]);
+    let began = tokio::time::Instant::now();
+
+    let got = door.job(job()).await;
+
+    assert_eq!(
+        got,
+        Err(Refusal::Busy {
+            why: String::from("slow down"),
+            until: now() + Duration::from_secs(3600),
+        })
+    );
+    assert_eq!((host.calls().len(), began.elapsed().as_secs()), (1, 0));
+}
+
+/// Once a run is stopped, nothing more is asked for it (`DOOR-turn`).
+#[tokio::test(start_paused = true)]
+async fn a_stopped_run_is_not_tried_again() {
+    let (door, host) = door(vec![Err(wait(None)), Ok(said("late"))]);
+    let stop = Stop::new();
+    stop.stop();
+
+    let got = door.turn(turn(), &stop).await;
+
+    assert!(matches!(got, Err(Refusal::Busy { .. })), "{got:?}");
+    assert_eq!(host.calls().len(), 1);
+}
+
+/// A host that never answers.
+struct Silent;
+
+impl thread_flow_inference::Providers for Silent {
+    fn call(
+        &self,
+        _call: Call,
+        _stop: Stop,
+    ) -> futures::future::BoxFuture<'_, Result<Turn, Failed>> {
+        Box::pin(std::future::pending())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_provider_that_never_answers_is_given_up_after_the_jobs_time() {
+    let door = replay::door(Arc::new(Silent));
+    let began = tokio::time::Instant::now();
+
+    let got = door.job(job()).await;
+
+    assert!(matches!(got, Err(Refusal::Busy { .. })), "{got:?}");
+    assert_eq!(began.elapsed().as_secs(), 60);
+}
+
+/// What the provider says no to is not asked again (`DOOR-retry`).
+#[rstest]
+#[case::quota(
+    Failed::Quota(String::from("no")),
+    Refusal::Refused(String::from("no"))
+)]
+#[case::refused(
+    Failed::Refused(String::from("no")),
+    Refusal::Refused(String::from("no"))
+)]
+#[case::key(Failed::Fatal(String::from("no")), Refusal::NoKey(String::from("no")))]
+#[case::context(
+    Failed::ContextTooLarge(String::from("no")),
+    Refusal::TooLarge(String::from("no"))
+)]
+#[tokio::test]
+async fn a_refusal_is_named_and_not_tried_again(#[case] failed: Failed, #[case] want: Refusal) {
+    let (door, host) = door(vec![Err(failed)]);
+
+    let got = door.job(job()).await;
+
+    assert_eq!((got, host.calls().len()), (Err(want), 1));
+}
+
+/// The door knows shapes, and its words never quote the answer
+/// (`DOOR-shape`).
+#[rstest]
+#[case::words("It is ready.", "the model's answer is not JSON")]
+#[case::another_type(
+    r#"{"ready":"secret"}"#,
+    "the model's answer does not fit the shape at \"/ready\""
+)]
+#[case::another_key(
+    r#"{"ready":true,"secret":1}"#,
+    "the model's answer does not fit the shape at \"\""
+)]
+#[tokio::test]
+async fn an_answer_in_another_shape_is_refused_and_not_quoted(
+    #[case] answer: &str,
+    #[case] why: &str,
+) {
+    let (door, _host) = door(vec![Ok(said(answer))]);
+
+    let got = door.job(job()).await;
+
+    assert_eq!(got, Err(Refusal::WrongShape(why.to_owned())));
+}
+
+/// A request over its cap is never sent: it is refused as it is made
+/// (`DOOR-caps`).
+#[rstest]
+#[case::input(schema(), 30, 50, "too large")]
+#[case::cap_in(schema(), 16_001, 50, "refused")]
+#[case::cap_out(schema(), 200, 4_001, "refused")]
+#[case::no_answer(schema(), 200, 0, "refused")]
+#[case::no_schema(json!({"type": "nonsense"}), 200, 50, "refused")]
+fn a_job_over_a_cap_or_with_no_schema_is_not_made(
+    #[case] schema: Value,
+    #[case] most_in: u32,
+    #[case] most_out: u32,
+    #[case] kind: &str,
+) {
+    let made = Job::new(
+        "Say whether the card is ready.",
+        "It is.",
+        schema,
+        most_in,
+        most_out,
+    );
+
+    let got = match made {
+        Err(Refusal::TooLarge(_)) => "too large",
+        Err(Refusal::Refused(_)) => "refused",
+        _ => "made",
+    };
+    assert_eq!(got, kind);
+}

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The program's registry: the built-in provider profiles and character
-//! templates, the one shared registry, live provider adapters, and the
-//! provider test (`specs/06-resources.md`).
+//! templates, the one shared registry, and the provider test (`specs/06-resources.md`).
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use thread_flow_inference::profile::{Api, Profile, Quirks};
-use thread_flow_inference::{Adapters, Call, Failed, Providers as Inference, Stop, Turn, Wire};
 
 /// Where the program reads a provider's key or address variable.
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -134,48 +132,6 @@ pub fn seed(
         .keep_setting(BOOTSTRAP, b"1")
         .map_err(|err| format!("the bootstrap: {err}"))?;
     Ok(true)
-}
-
-/// The provider adapters over the shared registry. A call resolves its
-/// profile and key each time, so a profile changed in Settings is used by
-/// the next call without a restart.
-pub struct Providers {
-    registry: Arc<Mutex<Registry>>,
-    wire: Arc<dyn Wire>,
-    env: Env,
-}
-
-impl Providers {
-    /// The adapters over `wire`, reading `registry` and `env` on each call.
-    #[must_use]
-    pub fn new(registry: Arc<Mutex<Registry>>, wire: Arc<dyn Wire>, env: Env) -> Providers {
-        Providers {
-            registry,
-            wire,
-            env,
-        }
-    }
-}
-
-impl Inference for Providers {
-    fn call(&self, call: Call, stop: Stop) -> futures::future::BoxFuture<'_, Result<Turn, Failed>> {
-        let profile = {
-            let registry = self.registry.lock().unwrap_or_else(PoisonError::into_inner);
-            registry.provider(&call.model.profile).cloned()
-        };
-        let Some(profile) = profile.filter(|one| one.enabled) else {
-            return Box::pin(async move {
-                Err(Failed::Fatal(format!(
-                    "the profile {} is missing or disabled",
-                    call.model.profile
-                )))
-            });
-        };
-        let profile = wire_profile(&profile, self.env.as_ref());
-        let keys = crate::inference::keys(std::slice::from_ref(&profile), self.env.as_ref());
-        let adapters = Adapters::new(self.wire.clone(), vec![profile], keys);
-        Box::pin(async move { adapters.call(call, stop).await })
-    }
 }
 
 /// Tests a provider by asking for its model list, with no completion.

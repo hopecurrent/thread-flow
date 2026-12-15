@@ -1,0 +1,11 @@
+{
+  "model": { "profile": "PROFILE", "model": "small" },
+  "messages": [
+    { "role": "system", "parts": [{ "part": "text", "text": "Say whether the card is ready." }] },
+    { "role": "person", "parts": [{ "part": "text", "text": "The hall is booked." }] }
+  ],
+  "tools": [],
+  "shape": { "shape": "json", "schema": { "type": "object", "properties": { "ready": { "type": "boolean" } }, "required": ["ready"], "additionalProperties": false } },
+  "sampling": { "temperature": 0, "max_tokens": 64, "stop": [], "reasoning": "none" },
+  "preferences": { "only": [], "first": [], "zdr": true, "max_price": { "input": 0.1, "output": 0.3 }, "require_parameters": true }
+}

@@ -77,7 +77,9 @@ decides that OpenAI-compatible HTTP is a model-turn adapter, not an agent protoc
 | failure class | oracle |
 |---|---|
 | the host answers a status that is retryable, a quota, a context too large, a refusal, or fatal | the status table in `crates/inference/tests/chat.rs`, and the fake's named failure |
-| the answer is not JSON, or not the shape the call asked for | `a_body_that_is_no_json_is_refused_with_words` and `a_json_shape_reads_the_answers_json` |
+| the body is not JSON | `a_body_that_is_no_json_is_refused_with_words` |
+| the answer is not the JSON the call asked for | a turn with no JSON, and its usage: `an_answer_that_is_not_the_json_asked_for_still_says_what_it_used` |
+| the host names a fault in a reply of 200 | `a_fault_named_in_a_reply_of_200_is_the_fault_it_names` |
 | the host answers a typed question it was not asked | `an_answer_of_a_kind_this_crate_does_not_know_is_refused` and `a_reply_with_no_answers_is_refused` |
 | a recorded call changes shape | `each_call_goes_to_each_host_as_kept` |
 | a host's words are too long for a record | `a_reason_keeps_the_hosts_words_short` |
@@ -88,7 +90,8 @@ decides that OpenAI-compatible HTTP is a model-turn adapter, not an agent protoc
 - No policy: zero data retention, the data's class, and approval for code are the caller's fields
   (`INF-nopolicy`).
 - No agent loop, no tool execution, no session, no cost record. Those are the service's.
-- No retry, backoff, or failover. A `Failed` names a reason so the caller can choose.
+- No retry, backoff, or failover. A `Failed` names a reason, and the wait the host asks for, so the
+  model door can choose (`specs/13-model-door.md`).
 - No model catalogue of its own beyond the hosts the crate ships; pricing is `catalog.rs`.
 - No socket. The transport belongs to the composition root, which logs it (`INF-nosocket`).
 
