@@ -1050,7 +1050,7 @@ fn threading_under(data: &Path, id: &str) -> PathBuf {
 /// Starts the stand-in at `stol` as `stol --host THREADING`, and waits
 /// until it says it is ready. With `leads` it leads a process group of its
 /// own, as a process an earlier run started does.
-fn earlier_run(stol: &Path, threading: &Path, leads: bool) -> std::process::Child {
+fn earlier_run(stol: &Path, threading: &Path, leads: bool) -> common::StandIn {
     let child = common::started_as_stol(stol, threading, leads);
     common::within("the stand-in says ready", {
         let ready = threading.with_file_name("ready");
@@ -1066,7 +1066,7 @@ fn earlier_run(stol: &Path, threading: &Path, leads: bool) -> std::process::Chil
 /// A process an earlier run left behind as the weave `a` under `data`,
 /// noted as the supervisor notes one: the stand-in `body`, its process, and
 /// its threading.
-fn left_behind(scratch: &Scratch, data: &Path, body: &str) -> (std::process::Child, PathBuf) {
+fn left_behind(scratch: &Scratch, data: &Path, body: &str) -> (common::StandIn, PathBuf) {
     let threading = threading_under(data, "a");
     let child = earlier_run(&stand_in(scratch, body), &threading, true);
     leftover::write(&threading, child.id()).expect("the process is noted");
@@ -1074,7 +1074,7 @@ fn left_behind(scratch: &Scratch, data: &Path, body: &str) -> (std::process::Chi
 }
 
 /// Ends `child` and everything it started, and waits for its end.
-fn ended(mut child: std::process::Child) {
+fn ended(mut child: common::StandIn) {
     let group = format!("-{}", child.id());
     Command::new("/bin/kill")
         .args(["-KILL", "--", &group])
@@ -1206,7 +1206,7 @@ fn weave_left_a_process_left_behind_is_asked_to_stop_and_its_note_removed() {
 
     let refused = supervisor.stop_left(&data);
 
-    let status = child.wait().expect("the stand-in ended");
+    let status = child.ends().expect("the stand-in ended");
     assert_eq!(
         (
             refused,
@@ -1230,10 +1230,10 @@ fn weave_left_a_process_left_behind_that_ignores_the_signal_is_killed_with_its_g
 
     let refused = supervisor.stop_left(&data);
 
-    child.wait().expect("the stand-in ended");
+    let ended = child.ends().is_some();
     assert_eq!(
-        (refused, remains(&group), noted(&threading)),
-        (Vec::new(), false, None)
+        (refused, ended, remains(&group), noted(&threading)),
+        (Vec::new(), true, false, None)
     );
 }
 

@@ -981,7 +981,7 @@ fn weave_runs_start_a_session_that_keeps_a_tape_starts_no_weave() {
 /// notes it as the supervisor does, and gives its process once it says it
 /// is ready. The stand-in's own word of its process id is removed, so the
 /// next one to say it is a later start's.
-fn earlier_run(stol: &Path, data: &Path, id: &str, leads: bool) -> std::process::Child {
+fn earlier_run(stol: &Path, data: &Path, id: &str, leads: bool) -> common::StandIn {
     fs::create_dir_all(threading::folder(data, id)).expect("the weave's folder");
     let threading = threading::path(data, id);
     let child = common::started_as_stol(stol, &threading, leads);
