@@ -3,8 +3,10 @@
 //! and 2.4): which running weave a body names, what Settings asks of the
 //! port when a weave is added or tested, the send of a card's words as one
 //! record, the wait that names that record, what one read of a waiting
-//! card's record showed and the time to the next read (section 2.5), and the
-//! port that stands in until the composition root wires the HTTP adapter.
+//! card's record showed and the time to the next read (section 2.5), the
+//! reading of a record at rest that is kept for a restart
+//! (`WEAVE-record-kept`), and the port that stands in until the composition
+//! root wires the HTTP adapter.
 
 use crate::resources::{WeaveBody, WeaveTest};
 use crate::weave_reading::{Reading, Rest};
@@ -14,7 +16,7 @@ use thread_flow_domain::assignment::{AssignmentLedger, WaitOn};
 use thread_flow_domain::entry::{Change, Entry};
 use thread_flow_domain::graph::TaskId;
 use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running};
-use thread_flow_ports::{Weave, WeaveError};
+use thread_flow_ports::{Store, Weave, WeaveError};
 use thread_flow_protocol::{LIMITS, NAME_BYTES, WEAVE_FIELDS, WeaveFieldView, cut};
 
 /// The running weave a body names: its address and its token variable.
@@ -90,7 +92,8 @@ pub fn test(port: &dyn Weave, weave: &WeaveBody, now: SystemTime) -> WeaveTest {
 pub const STATEMENT: &str = "statement";
 
 /// What the service keeps of a record it sent: the weave's id and the record
-/// id, and nothing else (`WEAVE-send`, `WEAVE-record-outside`).
+/// id (`WEAVE-send`). The one other thing persistence holds of a record is
+/// the reading of it at rest, [`Kept`] (`WEAVE-record-outside`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sent {
     /// The weave's id.
@@ -389,6 +392,119 @@ pub struct Rested {
     pub why: Option<String>,
     /// The record's fields.
     pub fields: Fields,
+}
+
+/// The reading of a record at rest, as a card shows it: the two ids, the
+/// state's name, its kind of rest or none, its `why`, and the fields as
+/// text within the view's bounds, with the count of the rest. It is kept in
+/// persistence so that a restart shows the same (`WEAVE-record-kept`,
+/// ADR 0023). It is a copy for showing: the running weave owns the record,
+/// and nothing is ever sent from here.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Kept {
+    /// The weave's id.
+    pub weave: String,
+    /// The id the running weave holds the record under.
+    pub record: String,
+    /// The name of the state the record rests in.
+    pub state: String,
+    /// The state's kind of rest, or none when it says no `rests`.
+    pub rest: Option<Rest>,
+    /// What the weave says the state is for, or none.
+    pub why: Option<String>,
+    /// The fields as the card shows them (`WEAVE-shown-as-text`).
+    pub fields: Vec<WeaveFieldView>,
+    /// How many more fields the record holds.
+    pub more: u64,
+}
+
+impl Kept {
+    /// The reading of the record `sent` names, at rest as `rested`.
+    #[must_use]
+    pub fn of(sent: &Sent, rested: &Rested) -> Kept {
+        let (fields, more) = fields_as_text(&rested.fields);
+        Kept {
+            weave: sent.weave.clone(),
+            record: sent.record.clone(),
+            state: rested.state.clone(),
+            rest: rested.rest,
+            why: rested.why.clone(),
+            fields,
+            more,
+        }
+    }
+}
+
+/// The setting a card's kept reading lives under: one for each card, so a
+/// newer rest takes the place of the one before (`WEAVE-record-kept`).
+#[must_use]
+pub fn kept_name(card: TaskId) -> String {
+    format!("weave-reading-{}", card.number())
+}
+
+/// Keeps `reading` as the one reading of `card`, in place of any it had
+/// (`WEAVE-record-kept`).
+///
+/// # Errors
+///
+/// When the store refuses the setting.
+pub fn keep(store: &mut dyn Store, card: TaskId, reading: &Kept) -> std::io::Result<()> {
+    let text = serde_json::to_vec(reading).map_err(std::io::Error::other)?;
+    store.keep_setting(&kept_name(card), &text)
+}
+
+/// The reading the store holds for `card`, whatever record it is of. A
+/// setting that is empty, cannot be read, or is no reading is none.
+fn held(store: &dyn Store, card: TaskId) -> Option<Kept> {
+    let bytes = store.setting(&kept_name(card)).ok()??;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// The kept reading of the record `sent` names, when the store holds one
+/// for `card`. A reading of any other record is none: a card shows the
+/// reading of its current record only (`WEAVE-record-kept`).
+#[must_use]
+pub fn reading(store: &dyn Store, card: TaskId, sent: &Sent) -> Option<Kept> {
+    held(store, card).filter(|kept| kept.weave == sent.weave && kept.record == sent.record)
+}
+
+/// Lets go of the reading kept for `card`: the setting is left empty, with
+/// no word of the reading in it. A card with no reading is written nothing
+/// (`WEAVE-record-kept`).
+///
+/// # Errors
+///
+/// When the store refuses the setting.
+pub fn forget(store: &mut dyn Store, card: TaskId) -> std::io::Result<()> {
+    if held(store, card).is_none() {
+        return Ok(());
+    }
+    store.keep_setting(&kept_name(card), b"")
+}
+
+/// Lets go of every kept reading of a record in the weave `weave`, as
+/// removing the weave must (`WEAVE-record-kept`). The cards are the ones
+/// the entries say waited on a record in it; a card whose kept reading is
+/// of a record in another weave keeps it.
+///
+/// # Errors
+///
+/// When the store refuses a setting.
+pub fn forget_weave(store: &mut dyn Store, entries: &[Entry], weave: &str) -> std::io::Result<()> {
+    let cards: std::collections::BTreeSet<u64> = entries
+        .iter()
+        .filter_map(|entry| match &entry.change {
+            Change::Wait { card, .. } => Some(card.number()),
+            _ => None,
+        })
+        .collect();
+    cards
+        .into_iter()
+        .map(TaskId::numbered)
+        .filter(|card| held(store, *card).is_some_and(|kept| kept.weave == weave))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .try_for_each(|card| forget(store, card))
 }
 
 /// Every wait on a record, with the running weave the registry names for

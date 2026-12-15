@@ -133,6 +133,8 @@ Thread Flow names its states.
 - How two weaves are tied when one forwards a record.
 - A cap on what a character's runs spend, which this feature does not add.
 - Where the last reading of a record is kept across a restart. Today it is read again.
+  Settled by ADR 0023 (`WEAVE-record-kept`): the reading of a record at rest is kept in
+  persistence, one for each card, as a copy for showing.
 
 ## Amendment, 2026-12-14: which weaves Thread Flow runs
 

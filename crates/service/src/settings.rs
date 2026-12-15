@@ -212,6 +212,10 @@ pub fn apply(
                     card.number()
                 ));
             }
+            // The readings kept of the weave's records go with it
+            // (`WEAVE-record-kept`).
+            crate::weaves::forget_weave(store, &board.entries, &id)
+                .map_err(|err| format!("the readings kept of the weave {id}: {err}"))?;
             registry.remove_weave(store, &id)
         }
         SettingsOp::AddFolder { folder } => registry.add_folder(store, folder_body(folder)?, now),

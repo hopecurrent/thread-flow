@@ -330,13 +330,15 @@ struct CardState {
     /// answers with its end.
     gate: Option<GateRun>,
     /// What the running weave last answered about the record the card was
-    /// sent as. Memory only: persistence holds nothing of a record
-    /// (`WEAVE-record-outside`), and a restart reads it again.
+    /// sent as, while it is on its way. Memory only: a restart reads the
+    /// record again. The reading of a record at rest is not here: it is in
+    /// persistence (`WEAVE-record-kept`).
     record: RecordShown,
 }
 
-/// What the card's view shows of its record: where it stands, the trouble of
-/// the last read while no read has answered since, and the record at rest.
+/// What the card's view shows of its record besides the kept reading of it
+/// at rest: where it stands, and the trouble of the last read while no read
+/// has answered since.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct RecordShown {
     /// The name of the state the record was last seen in.
@@ -346,47 +348,46 @@ struct RecordShown {
     /// Why the last read failed, until a read answers
     /// (`WEAVE-ask-trouble`).
     trouble: Option<String>,
-    /// The record as it came to rest, for what the card then does (items
-    /// T19 to T22 of `design/notes/2026-12-14-weaves.md`).
-    rested: Option<crate::weaves::Rested>,
     /// The person's answer to a returned record, while the patch that
     /// carried it has failed (`WEAVE-answer-failed`).
     answer: Option<String>,
 }
 
 /// The card's view of its record: the two ids, what the running weave last
-/// answered, and whether the card asks the person about it. The state's
-/// name, the `why`, and the fields go out as text and are followed nowhere
-/// (`WEAVE-shown-as-text`).
+/// answered, and whether the card asks the person about it. A record at
+/// rest is shown from `kept`, the reading persistence holds, and from
+/// nothing else, so the view is the same before and after a restart
+/// (`WEAVE-record-kept`). The state's name, the `why`, and the fields go
+/// out as text and are followed nowhere (`WEAVE-shown-as-text`).
 fn record_view(
     sent: crate::weaves::Sent,
     shown: RecordShown,
+    kept: Option<crate::weaves::Kept>,
     asks: bool,
     waits: bool,
 ) -> thread_flow_protocol::WeaveRecordView {
-    let rest = shown
-        .rested
-        .as_ref()
-        .and_then(|rested| rested.rest)
-        .map(crate::weave_view::rest_name);
-    let rested = shown.rested.is_some();
-    let (fields, fields_more) = shown
-        .rested
-        .map(|rested| crate::weaves::fields_as_text(&rested.fields))
-        .unwrap_or_default();
-    thread_flow_protocol::WeaveRecordView {
+    let moving = thread_flow_protocol::WeaveRecordView {
         weave: sent.weave,
         record: sent.record,
         state: shown.state,
         why: shown.why,
         trouble: shown.trouble,
         asks,
-        rested,
-        rest,
         answer: shown.answer,
-        fields,
-        fields_more,
         waits,
+        ..thread_flow_protocol::WeaveRecordView::default()
+    };
+    let Some(kept) = kept else {
+        return moving;
+    };
+    thread_flow_protocol::WeaveRecordView {
+        state: Some(kept.state),
+        why: kept.why,
+        rested: true,
+        rest: kept.rest.map(crate::weave_view::rest_name),
+        fields: kept.fields,
+        fields_more: kept.more,
+        ..moving
     }
 }
 
@@ -1360,7 +1361,20 @@ impl Core {
             Seen::Resting(rested) => {
                 shown.state = Some(rested.state.clone());
                 shown.why.clone_from(&rested.why);
-                shown.rested = Some(rested.clone());
+                // The reading the card shows is kept, in place of any the
+                // card had, so a restart shows the same
+                // (`WEAVE-record-kept`).
+                let reading = crate::weaves::Kept::of(&sent, &rested);
+                if let Err(err) = crate::weaves::keep(self.store.as_mut(), id, &reading) {
+                    self.fault(
+                        Part::Run,
+                        Some(card),
+                        &format!(
+                            "the reading of the record {} was not kept: {err}",
+                            sent.record
+                        ),
+                    );
+                }
                 self.record_rests(&mut board, id, &sent, &rested)
             }
         };
@@ -2215,15 +2229,30 @@ impl Core {
             Some(crate::weaves::FIRST_CHECK),
         )?;
         // The record is on its way again: the view keeps the state it was
-        // last seen in until the next read, and no longer its fields.
+        // last seen in until the next read, and no longer its fields. The
+        // kept reading goes: the record no longer rests
+        // (`WEAVE-record-kept`).
+        self.forget_reading(id);
         let shown = &mut self.card_mut(card).record;
-        shown.rested = None;
         shown.answer = None;
         shown.trouble = None;
         self.remember(request, card);
         let entries = self.attention_entries(&board);
         self.notice_transition(&entries);
         self.view(&ViewRef::Card { number: card })
+    }
+
+    /// Lets go of the reading kept for a card, since its record is on its
+    /// way again or the card was sent as a new one (`WEAVE-record-kept`). A
+    /// store that refuses is a fault on the card.
+    fn forget_reading(&mut self, id: TaskId) {
+        if let Err(err) = crate::weaves::forget(self.store.as_mut(), id) {
+            self.fault(
+                Part::Run,
+                Some(id.number()),
+                &format!("the reading kept for the card was not let go: {err}"),
+            );
+        }
     }
 
     /// Records the answer and starts the character again, once the question
@@ -2549,6 +2578,9 @@ impl Core {
                 return Err(failed(ErrorKind::Refused, &cut(&text, LIMITS.text_bytes)));
             }
         };
+        // The card is a new record now: the reading kept of the one before
+        // goes (`WEAVE-record-kept`).
+        self.forget_reading(id);
         // The wait is what keeps the two ids: its name holds them, and it
         // has a next check, when the record is first read (`WEAVE-wait`).
         let writer = assignments::writer_for(&board, id);
@@ -2770,7 +2802,8 @@ impl Core {
                 let waited = crate::weaves::waited(&board.assignments, id);
                 card.weave = crate::weaves::last_sent(&board.entries, id).map(|sent| {
                     let waits = waited.as_ref() == Some(&sent);
-                    record_view(sent, shown, asks, waits)
+                    let kept = crate::weaves::reading(self.store.as_ref(), id, &sent);
+                    record_view(sent, shown, kept, asks, waits)
                 });
                 card.weaves = self.weave_choices();
                 View::Card(Box::new(card))

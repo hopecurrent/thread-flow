@@ -22,7 +22,9 @@ state. Reading a weave is a pure function over the weave as written.
 A card is a place, and a record lives in the weave. A card sends its words down as one post, keeps
 only the record's id, and waits on it with the assignment's one wait. While it waits, Thread Flow
 reads that one record, with a growing time between reads. What the card then does follows how the
-record rests, `finished`, `failed`, `returned`, or `forwarded`, and never the state's name.
+record rests, `finished`, `failed`, `returned`, or `forwarded`, and never the state's name. When
+the record comes to rest, Thread Flow keeps the reading the card shows, as a copy, so the card
+shows the same after the app starts again.
 
 A weave may say that Thread Flow runs it, with the weave's file and a port. Thread Flow fetches
 `stol` from a pinned release, starts each such weave when it starts and when the person adds
@@ -52,6 +54,7 @@ follow.
 | kind of rest | `finished`, `failed`, `returned`, or `forwarded` |
 | resting state | a state that says `rests`, or a state that says none and has no way out |
 | reading | what reading a weave answers: its `why`, its start, and its states |
+| kept reading | the copy Thread Flow keeps of what a card shows of its record at rest |
 | card | a task as a person sees it: a place where work is said and looked at |
 | send | a card's words posted to a weave as one record |
 | threading | the file that tells `stol` how one weave runs: its port, its data, its token variable |
@@ -224,8 +227,8 @@ registry holds no weave.
 
 **`WEAVE-send`.** Sending a card to a weave MUST make exactly one post, to the weave's start or
 to a state the send names. The record MUST hold the card's words. The service MUST keep the
-record id the post answers, with the weave's id, and MUST keep nothing else of the record in
-persistence.
+record id the post answers, with the weave's id, and a send MUST keep nothing else of the record
+in persistence.
 
 **`WEAVE-send-words`.** The record of a send MUST hold exactly one field, `statement`, and its
 value MUST be the card's work in the person's words.
@@ -246,8 +249,33 @@ the name alone. The wait MUST have a next check. The service MUST add no card st
 assignment state for a weave. An outside fact (`OUT-event`) MUST NOT be taken as about a card
 for the reason alone that the card waits on a weave's record, or on the person's answer to one.
 
-**`WEAVE-record-outside`.** Persistence MUST NOT hold a record's fields, a record's state, or a
-weave as written. A view that shows them MUST show what the running weave last answered.
+**`WEAVE-record-outside`.** The running weave MUST stay the owner of a record. Of a record,
+persistence MUST hold only the two ids of `WEAVE-send` and the one kept reading of
+`WEAVE-record-kept`. Persistence MUST NOT hold a record's fields beyond that reading's bounds,
+the state or the fields of a record that is not at rest, or a weave as written. A view that shows
+a record on its way, or a weave, MUST show what the running weave last answered. The service
+MUST NOT send anything to a running weave from a kept reading.
+
+**`WEAVE-record-kept`.** When a read shows a card's record in a resting state, of any kind of rest
+or of none, the service MUST keep in persistence the reading the card shows: the weave's id, the
+record id, the state's name, its kind of rest or none, its `why` or none, and the record's fields
+as `WEAVE-shown-as-text` bounds them, with the count of the fields left out. It MUST keep the
+reading as one setting for each card, so a newer rest takes the place of the reading before it
+and a card has at most one. The card's view of a record at rest MUST come from the kept reading
+and from nothing held in memory, so the view is the same before and after a restart. The view
+MUST NOT show a kept reading whose two ids are not those of the record the card was last sent
+as. The service MUST let a card's kept reading go, leaving no word of it in the setting, when the
+person's answer to the record is sent as a patch, when the card is sent again, and when the
+weave the record is in is removed. A reading persistence refuses to keep MUST become a fault
+among the card's faults, and the card MUST still do what its kind of rest asks. The service MUST
+refuse to remove a weave whose kept readings persistence refuses to let go.
+
+*Informative.* The kept reading is a copy for showing, and ADR 0023 has the decision. Removing a
+weave is `WEAVE-remove`'s, and the readings go with it. No requirement removes a card today:
+persistence only adds entries (`TASK-store`), so a card and its kept reading stay until one of the
+three occasions above. A requirement that later removes a card lets its reading go too. A
+session that keeps a tape has no adapter (`WEAVE-adapter`): it reads no record, so it keeps no
+reading, and a tape holds none.
 
 ### 2.5 Asking again
 
@@ -289,16 +317,18 @@ outside.
 
 **`WEAVE-rest-finished`.** A record in a state whose kind of rest is `finished` MUST wake the
 assignment to `finished`. The card's view MUST show the record's fields as the result, with the
-state's name and its `why`.
+state's name and its `why`, from the kept reading (`WEAVE-record-kept`).
 
 **`WEAVE-rest-failed`.** A record in a state whose kind of rest is `failed` MUST wake the
 assignment to `failed`. The service MUST add a fault to the card's faults that holds the state's
-name, its `why`, and the record id.
+name, its `why`, and the record id. The card's view MUST show the state's name, its `why`, and
+the record's fields as what went wrong, from the kept reading (`WEAVE-record-kept`).
 
 **`WEAVE-rest-returned`.** A record in a state whose kind of rest is `returned` MUST make the
 card's wait a `Person` wait on the owner, and the card MUST be in the attention set. The card's
-view MUST show the state's `why` and the record's fields as the reasons. The server MUST stop
-reading the record while the card waits on the person.
+view MUST show the state's `why` and the record's fields as the reasons, from the kept reading
+(`WEAVE-record-kept`). The server MUST stop reading the record while the card waits on the
+person.
 
 **`WEAVE-answer`.** The person's answer to a returned record MUST go to the running weave as
 exactly one patch of that record. The answer MUST come by the `Answer` intent that names the
@@ -317,10 +347,12 @@ keep the person's answer in the card's view, and MUST show the reason of `WEAVE-
 
 **`WEAVE-rest-forwarded`.** A record in a state whose kind of rest is `forwarded` MUST wake the
 assignment to `finished`. The card's view MUST say that the weave forwarded the record, with the
-state's name and its `why`. The service MUST NOT post the record to another weave by itself.
+state's name, its `why`, and the record's fields, from the kept reading (`WEAVE-record-kept`).
+The service MUST NOT post the record to another weave by itself.
 
 **`WEAVE-rest-none`.** A record in a resting state that says no `rests` MUST wake the assignment
-to `finished`. The card's view MUST show the state's name and the record's fields as they are.
+to `finished`. The card's view MUST show the state's name and the record's fields as they are,
+from the kept reading (`WEAVE-record-kept`).
 
 **`WEAVE-rest-not-done`.** A record at rest MUST NOT move a card to `accepted`. Only the person's
 accept does (`TASK-moves`). The accept of a card that waits on a weave's record, or on the
@@ -417,7 +449,11 @@ This spec makes no security claim, so it names no attacker.
 - **An address without TLS.** An `http` address sends the token and the record in the clear. It is
   meant for a weave on the same device.
 - **A record after it rests.** A running weave may move, change, or let go of a record after
-  Thread Flow last read it. A view shows the last answer.
+  Thread Flow last read it. A view shows the last answer, and a kept reading is that answer as
+  it was when the record came to rest.
+- **A secret in a kept reading.** A record's fields are shown and kept as they are, within the
+  view's bounds. Thread Flow does not look for a secret in them: a weave that puts one in a field
+  puts it on the person's screen and in the data folder's store, until the reading is let go.
 - **A lost change between reads.** A record that enters and leaves a state between two reads is
   seen only where it stands at the next read.
 - **A weave that changes under a card.** A running weave started again with another weave answers
@@ -445,6 +481,10 @@ for each waiting card.
 
 **`WEAVE-rest-test`.** One test for each kind of rest, and one for a resting state that says
 none, MUST use a weave whose states' names appear nowhere in Thread Flow's code.
+
+**`WEAVE-record-kept-test`.** A test MUST rebuild the core over the same persistence and compare
+the card's whole view before and after, once for each kind of rest and once for a resting state
+that says none.
 
 **`WEAVE-stop-test`.** A test MUST start the server with a child that ignores the stop signal,
 stop the server, and show that no process the server started remains after ten seconds. One

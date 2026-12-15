@@ -5,8 +5,9 @@ import type { WeaveFieldView } from "./WeaveFieldView.ts";
 
 /**
  * The record a card was sent to a weave as: the two ids the service keeps,
- * and what the running weave last answered of it, which is never kept in
- * persistence (`WEAVE-send`, `WEAVE-record-outside`).
+ * and what the running weave last answered of it. Of that, persistence
+ * holds only the reading of a record at rest (`WEAVE-send`,
+ * `WEAVE-record-outside`, `WEAVE-record-kept`).
  */
 export type WeaveRecordView = { 
 /**

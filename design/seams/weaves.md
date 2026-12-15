@@ -15,7 +15,8 @@ port fails. The root also starts each weave Thread Flow runs, with
 `thread_flow_server::weave_runs`, and stops it at its stop.
 
 The requirements are `WEAVE-*` in [`specs/11-weaves.md`](../../specs/11-weaves.md). ADR 0021
-has the decision and what is still open.
+has the decision and what is still open; ADR 0023 changes one part of it, the reading of a record
+at rest, which Thread Flow now keeps as a copy.
 
 ## What the seam owns
 
@@ -27,7 +28,8 @@ has the decision and what is still open.
 - the loop that reads a waiting card's record
 - the `stol` process Thread Flow starts and stops
 
-It does not own a record. A record lives in the running weave. It does not own the weave's
+It does not own a record. A record lives in the running weave, and what Thread Flow keeps of
+one at rest is a copy for showing (`WEAVE-record-kept`). It does not own the weave's
 states: they are data the weave serves. It does not own where a forwarded record goes next;
 ADR 0021 leaves that open.
 
@@ -120,9 +122,16 @@ sequenceDiagram
   S->>C: by the kind of rest
 ```
 
-The card keeps the weave's id and the record id in its wait, and nothing else of the record
-(`WEAVE-send`, `WEAVE-record-outside`). The wait is `WaitOn::Work`, so the assignment gains no
-state (`WEAVE-wait`, `ASG-wait`).
+The card keeps the weave's id and the record id in its wait (`WEAVE-send`). The wait is
+`WaitOn::Work`, so the assignment gains no state (`WEAVE-wait`, `ASG-wait`).
+
+When the record comes to rest, the service keeps the reading the card shows: the two ids, the
+state's name, its kind of rest, its `why`, and the fields as text within the view's bounds
+(`WEAVE-record-kept`, ADR 0023). It is one setting for each card, `weave-reading-N`, written by
+`thread_flow_service::weaves::keep`, and the card's view of a record at rest is drawn from it and
+from nothing in memory, so a restart shows the same. A newer rest replaces it. It is let go when
+the person's answer is sent, when the card is sent again, and when the weave is removed. Nothing
+is sent from it: the running weave owns the record (`WEAVE-record-outside`).
 
 | the record's state | what the card does | ids |
 |---|---|---|
@@ -209,7 +218,8 @@ and the end of its output says to run `cargo xtask stol`.
 ## No new table
 
 A weave is a new value in the resource table's `kind` column. Persistence gains no table and no
-column, and holds no record and no weave as written.
+column, and holds no weave as written. Of a record it holds the two ids, in the wait's name, and
+the kept reading of it at rest, as a setting.
 
 ## The ids this seam carries
 
@@ -218,12 +228,12 @@ column, and holds no record and no weave as written.
 `WEAVE-error`, `WEAVE-key`, `WEAVE-fake`, `WEAVE-adapter`, `WEAVE-read`, `WEAVE-read-rest`,
 `WEAVE-read-refuse`, `WEAVE-no-names`, `WEAVE-send-intent`, `WEAVE-send`, `WEAVE-send-words`,
 `WEAVE-send-key`, `WEAVE-send-failed`,
-`WEAVE-wait`, `WEAVE-record-outside`, `WEAVE-ask-again`, `WEAVE-ask-tell`, `WEAVE-ask-backoff`,
+`WEAVE-wait`, `WEAVE-record-outside`, `WEAVE-record-kept`, `WEAVE-ask-again`, `WEAVE-ask-tell`, `WEAVE-ask-backoff`,
 `WEAVE-ask-trouble`, `WEAVE-ask-gone`, `WEAVE-ask-moving`, `WEAVE-rest-finished`,
 `WEAVE-rest-failed`, `WEAVE-rest-returned`, `WEAVE-answer`, `WEAVE-answer-failed`,
 `WEAVE-rest-forwarded`, `WEAVE-rest-none`, `WEAVE-rest-not-done`, `WEAVE-shown-as-text`,
 `WEAVE-view`, `WEAVE-view-bounds`, `WEAVE-view-trouble`, `WEAVE-runs`, `WEAVE-runs-start`,
 `WEAVE-runs-fault`, `WEAVE-runs-same-weave`, `WEAVE-pin`, `WEAVE-threading`,
 `WEAVE-start`, and `WEAVE-stop`. Their tests are `WEAVE-tests`, `WEAVE-contract`,
-`WEAVE-property`, `WEAVE-ask-test`, `WEAVE-rest-test`, `WEAVE-stop-test`, `WEAVE-runs-test`, and
+`WEAVE-property`, `WEAVE-ask-test`, `WEAVE-rest-test`, `WEAVE-record-kept-test`, `WEAVE-stop-test`, `WEAVE-runs-test`, and
 `WEAVE-tests-mutation`.
