@@ -330,6 +330,31 @@ fn line_3_a_context_that_errs_sends_no_request_and_fails_the_run_with_its_words(
     );
 }
 
+/// `CHAR-run`: the instructions go first in every request, and are no entry of
+/// the session.
+#[test]
+fn line_3_every_model_request_begins_with_the_runs_instructions() {
+    let edges = Arc::new(Recording::new());
+    let (ours, wire) = replay::ours_and_wire(&steps(), replay::reply);
+    let ours: Arc<dyn Loop> = Arc::new(ours);
+
+    run_with(&ours, request(), &edges);
+
+    let first: Vec<Value> = wire
+        .messages()
+        .iter()
+        .map(|messages| messages[0].clone())
+        .collect();
+    let instructions = json!({ "role": "system", "content": "You are a test." });
+    assert_eq!(first, [instructions.clone(), instructions]);
+    assert!(
+        edges
+            .entries()
+            .iter()
+            .all(|entry| !entry.to_string().contains("You are a test."))
+    );
+}
+
 #[test]
 fn line_3_the_model_gets_the_context_the_core_built() {
     // The loop sends a request; the recorded run under it sees what the core

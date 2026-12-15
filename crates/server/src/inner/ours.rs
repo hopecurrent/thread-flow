@@ -119,12 +119,16 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
             Ok(messages) => messages,
             Err(why) => return Ran::failed(why, spent),
         };
+        // The instructions go first in every request, and the session keeps
+        // none of them: the core writes them afresh for each run (`CHAR-run`).
+        let mut messages = vec![Message::text(Role::System, &request.system)];
+        messages.extend(pi::messages(&context));
         let call = Call {
             model: Model {
                 profile: request.model.provider.clone(),
                 model: request.model.model.clone(),
             },
-            messages: pi::messages(&context),
+            messages,
             tools: steps::defs(&request.tools),
             shape: Shape::Text,
             sampling: Sampling::default(),

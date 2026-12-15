@@ -124,6 +124,17 @@ pub struct Replied {
     sent: Mutex<Vec<thread_flow_inference::Request>>,
 }
 
+impl Replied {
+    /// The messages of each request it was sent, as the wire wrote them.
+    pub fn messages(&self) -> Vec<Value> {
+        let sent = self.sent.lock().expect("the lock");
+        sent.iter()
+            .map(|asked| serde_json::from_str::<Value>(&asked.body).expect("a request is JSON"))
+            .map(|body| body["messages"].clone())
+            .collect()
+    }
+}
+
 impl thread_flow_inference::Wire for Replied {
     fn post(
         &self,
@@ -159,6 +170,12 @@ pub fn door(host: Arc<dyn Providers>) -> ModelDoor {
 /// A loop of thread-flow's own over a recorded wire, one reply for each step.
 #[must_use]
 pub fn ours_of(steps: &[Step], reply: fn(usize, &Step) -> String) -> Ours {
+    ours_and_wire(steps, reply).0
+}
+
+/// The same loop, with the wire that keeps what it was sent.
+#[must_use]
+pub fn ours_and_wire(steps: &[Step], reply: fn(usize, &Step) -> String) -> (Ours, Arc<Replied>) {
     let bodies = steps
         .iter()
         .enumerate()
@@ -178,18 +195,19 @@ pub fn ours_of(steps: &[Step], reply: fn(usize, &Step) -> String) -> Ours {
             preferences: true,
         },
     };
+    let wire = Arc::new(Replied {
+        bodies: Mutex::new(bodies),
+        sent: Mutex::new(Vec::new()),
+    });
     let adapters = Adapters::new(
-        std::sync::Arc::new(Replied {
-            bodies: Mutex::new(bodies),
-            sent: Mutex::new(Vec::new()),
-        }),
+        Arc::clone(&wire) as Arc<dyn thread_flow_inference::Wire>,
         vec![profile],
         std::collections::BTreeMap::from([(
             String::from("openrouter"),
             String::from("a-replay-key"),
         )]),
     );
-    Ours::new(door(std::sync::Arc::new(adapters)))
+    (Ours::new(door(Arc::new(adapters))), wire)
 }
 
 /// A loop of thread-flow's own over the recorded replies of `steps`.
