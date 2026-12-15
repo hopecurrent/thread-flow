@@ -16,6 +16,8 @@ it does not settle.
   hub, core, resources, cast, policy and ledger, screens, deployment, billing, and data.
 - `2026-12-14-angles.md` — eight questions to put to a statement, each drawing out one kind of
   meaning, and what each meaning is held against. Resolves with `2026-11-30-exchange.md`.
+- `2026-12-15-mvp.md` — the first working design loop: the path, what is missing, and what is
+  paused and where. Resolves when the path has run once on a real model.
 - `2026-12-14-weaves.md` — the weaves feature: how its items are checked (read first), its words,
   its items T1 to T33, and the lanes they run in. Resolves with `2026-11-30-exchange.md`,
   `2026-12-14-angles.md`, and `AGENTS.md`.
