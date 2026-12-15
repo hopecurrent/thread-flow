@@ -104,7 +104,7 @@ impl GitFolders {
         folder
             .check()
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
-        let setting = of_body(folder)?;
+        let setting = self.of_body(folder)?;
         self.folders.insert(folder.id.clone(), setting);
         Ok(())
     }
@@ -168,6 +168,37 @@ impl GitFolders {
         Ok(())
     }
 
+    /// A folder resource's body as the adapter reaches it. The body is one
+    /// the service already checked (`FOLD-validate`), so a location that has
+    /// since gone fails as `FOLD-gone` says. A body that names no place root
+    /// gets one under the adapter's own, unless that lies inside the folder
+    /// itself: then the folder hosts no place (`FOLD-body`).
+    fn of_body(&self, folder: &thread_flow_service::resources::Folder) -> io::Result<Configured> {
+        let location = folder.location.path().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!("the folder {} has no path on this device", folder.id),
+            )
+        })?;
+        let named = folder.place_root.as_ref().and_then(Location::path);
+        let setting = settle(
+            &folder.id,
+            location,
+            folder.remote.clone(),
+            &folder.branch,
+            named.map(Path::to_path_buf),
+        )?;
+        let own = self.places.join(&folder.id);
+        let place_root = setting
+            .place_root
+            .or_else(|| (!own.starts_with(&setting.location)).then_some(own));
+        Ok(Configured {
+            resource: true,
+            place_root,
+            ..setting
+        })
+    }
+
     /// The setting of the folder `folder` names, when the adapter knows one.
     /// An adapter that follows a registry reads the folder there on every
     /// call, and then a setting a resource's body made stands for nothing:
@@ -182,7 +213,7 @@ impl GitFolders {
             .folder(folder)
             .cloned();
         match body {
-            Some(body) => of_body(&body).map(Some),
+            Some(body) => self.of_body(&body).map(Some),
             None => Ok(self
                 .folders
                 .get(folder)
@@ -225,7 +256,7 @@ impl GitFolders {
         let root = setting.place_root.as_ref().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::Unsupported,
-                format!("the folder {folder} has no place root"),
+                format!("the folder {folder} holds Thread Flow's own data, so name a folder outside it for the cards' places"),
             )
         })?;
         Ok(root.join(card.to_string()))
@@ -266,7 +297,7 @@ impl Folder for GitFolders {
         let place_root = setting.place_root.as_ref().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::Unsupported,
-                format!("the folder {folder} has no place root"),
+                format!("the folder {folder} holds Thread Flow's own data, so name a folder outside it for the cards' places"),
             )
         })?;
         self.remember_card(folder, card)?;
@@ -656,34 +687,6 @@ fn gained(folder: &Path, old: &str, new: &str) -> io::Result<BTreeSet<Sha>> {
     }
     let listed = git(folder, &["rev-list", &format!("{old}..{new}")])?;
     Ok(listed.lines().map(str::to_owned).collect())
-}
-
-/// A folder resource's body as the adapter reaches it. The body is one the
-/// service already checked (`FOLD-validate`), so a location that has since
-/// gone fails as `FOLD-gone` says.
-fn of_body(folder: &thread_flow_service::resources::Folder) -> io::Result<Configured> {
-    let location = folder.location.path().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::Unsupported,
-            format!("the folder {} has no path on this device", folder.id),
-        )
-    })?;
-    let place_root = folder
-        .place_root
-        .as_ref()
-        .and_then(Location::path)
-        .map(Path::to_path_buf);
-    let setting = settle(
-        &folder.id,
-        location,
-        folder.remote.clone(),
-        &folder.branch,
-        place_root,
-    )?;
-    Ok(Configured {
-        resource: true,
-        ..setting
-    })
 }
 
 /// One folder's setting from its parts, with its real location and a place

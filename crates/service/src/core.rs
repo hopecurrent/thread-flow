@@ -3554,15 +3554,6 @@ impl Core {
         let Some(folder) = self.folder_for(board, id) else {
             return Ok(None);
         };
-        if folder.places().is_none() {
-            return Err(failed(
-                ErrorKind::Refused,
-                &format!(
-                    "the folder {} cannot host a card's place, so card {card} cannot change it",
-                    folder.id
-                ),
-            ));
-        }
         let task = board
             .graph
             .task(id)
@@ -3613,7 +3604,6 @@ impl Core {
             return Some((branch, at.place.head.clone()));
         }
         let folder = self.folder_for(board, TaskId::numbered(number))?;
-        folder.places()?;
         let head = self.forge.head(&folder.id, number).ok()?;
         Some((branch, head.sha))
     }

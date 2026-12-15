@@ -45,6 +45,26 @@ fn a_shell_in_the_source_trees_target_names_the_sandbox() {
     );
 }
 
+/// `GATE-run`: a folder's gate may be cargo's, whose toolchain is in the
+/// person's home, which the sandbox closes.
+#[cfg(unix)]
+#[test]
+fn a_developers_shell_lets_scripts_read_the_rust_toolchain_that_is_there() {
+    let env = |name: &str| (name == "HOME").then(|| String::from("/me"));
+    let args = core_args(
+        &env,
+        Some(Path::new("/src/target/debug/thread-flow-shell")),
+        &manifest(),
+        &|path| path.ends_with("cli.js") || path == Path::new("/me/.cargo"),
+    );
+    let reads: Vec<&str> = args
+        .windows(2)
+        .filter(|pair| pair[0] == "--script-read")
+        .map(|pair| pair[1].as_str())
+        .collect();
+    assert_eq!(reads, ["/me/.cargo"]);
+}
+
 #[test]
 fn an_installed_shell_names_no_sandbox() {
     let args = core_args(

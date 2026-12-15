@@ -3,7 +3,7 @@
 //! words, so one reader of options serves both apps. Pure: the environment
 //! and the disk are handed in, so a test can say what is there.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The core's `--log` word for the shell's `THREAD_FLOW_LOG`; `verbose`,
 /// `debug`, and `trace` all mean the core's `verbose`, since a word the
@@ -57,6 +57,15 @@ pub fn core_args(
     let mut args = Vec::new();
     if cfg!(unix) && developers && exists(&runtime) {
         args.extend([String::from("--sandbox"), runtime.display().to_string()]);
+        // A folder's gate may be cargo's, and the sandbox closes the home
+        // its toolchain is in.
+        let home = env("HOME").map(PathBuf::from);
+        let toolchain = home
+            .iter()
+            .flat_map(|home| [".cargo", ".rustup"].map(|dir| home.join(dir)));
+        for dir in toolchain.filter(|dir| exists(dir)) {
+            args.extend([String::from("--script-read"), dir.display().to_string()]);
+        }
     }
     if let Some(data) = env("THREAD_FLOW_DATA").filter(|path| !path.is_empty()) {
         args.extend([String::from("--data"), data]);

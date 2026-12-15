@@ -110,6 +110,25 @@ fn a_failing_script_gives_its_status_and_standard_error() {
     );
 }
 
+/// `GATE-run`: a gate may need a file for a moment, as cargo's doc tests
+/// do. Each script has a folder of its own for them, gone when it ends.
+#[test]
+fn gate_run_a_script_has_a_folder_for_its_temporary_files() {
+    let scratch = Scratch::new("runner-temporary");
+    let (_, _, outcome) = run_in(
+        &scratch,
+        &[
+            "/bin/sh",
+            "-c",
+            "echo made > \"$TMPDIR/one\" && cat \"$TMPDIR/one\"",
+        ],
+        runner::TIME_LIMIT,
+    );
+    assert_eq!(ran(outcome), (Some(0), String::from("made\n")));
+    let left = fs::read_dir(scratch.join("settings")).expect("the settings' folder");
+    assert_eq!(left.count(), 0);
+}
+
 #[test]
 fn a_script_writes_in_its_folder() {
     let scratch = Scratch::new("runner-writes");
@@ -194,10 +213,11 @@ fn the_tail_keeps_the_end_of_a_long_output() {
 }
 
 #[test]
-fn the_settings_close_the_home_and_open_only_the_folder_to_writing() {
+fn the_settings_close_the_home_and_open_only_the_folder_and_temporary_files_to_writing() {
     let walls = runner::settings(
         Some(Path::new("/Users/someone")),
         Path::new("/data/scratch/card-1"),
+        Path::new("/data/temporary"),
         &[PathBuf::from("/Users/someone/.cargo")],
     );
     assert_eq!(
@@ -206,11 +226,15 @@ fn the_settings_close_the_home_and_open_only_the_folder_to_writing() {
     );
     assert_eq!(
         walls["filesystem"]["allowRead"],
-        serde_json::json!(["/data/scratch/card-1", "/Users/someone/.cargo"])
+        serde_json::json!([
+            "/data/scratch/card-1",
+            "/data/temporary",
+            "/Users/someone/.cargo"
+        ])
     );
     assert_eq!(
         walls["filesystem"]["allowWrite"],
-        serde_json::json!(["/data/scratch/card-1"])
+        serde_json::json!(["/data/scratch/card-1", "/data/temporary"])
     );
     assert_eq!(walls["network"]["allowedDomains"], serde_json::json!([]));
 }
@@ -275,6 +299,7 @@ fn prog_script_stol_the_settings_name_the_one_file_and_nothing_else_new() {
     let walls = runner::settings(
         Some(Path::new("/Users/someone")),
         Path::new("/data/place/1"),
+        Path::new("/data/temporary"),
         &runner::reads_with(&reads, runner::stol_here(Some(&kept))),
     );
     assert_eq!(
@@ -283,8 +308,8 @@ fn prog_script_stol_the_settings_name_the_one_file_and_nothing_else_new() {
             "network": { "allowedDomains": [], "deniedDomains": [] },
             "filesystem": {
                 "denyRead": ["/Users/someone"],
-                "allowRead": ["/data/place/1", "/opt/node", kept.display().to_string()],
-                "allowWrite": ["/data/place/1"],
+                "allowRead": ["/data/place/1", "/data/temporary", "/opt/node", kept.display().to_string()],
+                "allowWrite": ["/data/place/1", "/data/temporary"],
                 "denyWrite": [],
             },
         })

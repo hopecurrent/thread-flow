@@ -25,3 +25,9 @@ test("RUN-change-shown: a change that was cut says so", () => {
 test("RUN-change-shown: a card that changes nothing shows none", () => {
   assert.deepEqual(byTag(drawn(), "pre"), []);
 });
+
+test("GATE-run: a gate that failed shows what it said last", () => {
+  const gate = { folder: "code", sha: "abc", outcome: "red" as const, log_tail: "1 test failed" };
+  const root = card({ ...cardPerson, gate }, () => {}, REQUEST);
+  assert.deepEqual(byTag(root, "pre").map(textOf), ["1 test failed"]);
+});
