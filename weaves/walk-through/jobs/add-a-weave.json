@@ -3,13 +3,17 @@
   "wanted": [
     {
       "name": "file",
-      "question": "Which file holds the weave?",
+      "question": "Which file holds the weave? For example ~/work/tiny.stol.json.",
+      "description": "The file that holds the weave.",
+      "example": "~/work/tiny.stol.json",
       "form": "file",
       "suffix": ".stol.json"
     },
     {
       "name": "name",
-      "question": "What do you want to call it?",
+      "question": "What do you want to call the weave at {file}?",
+      "description": "What to call the weave in Thread Flow.",
+      "example": "Tiny",
       "form": "text"
     }
   ]

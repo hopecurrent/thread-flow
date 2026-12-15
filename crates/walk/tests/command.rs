@@ -10,6 +10,7 @@
 
 mod common;
 
+use common::walked::{fact, wanted};
 use common::{Host, Scratch, host_says, walk, walk_bytes, walk_in};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -23,10 +24,7 @@ fn record(more: &Value) -> String {
         .as_object_mut()
         .expect("an object")
         .extend(more.as_object().expect("an object").clone());
-    record["walk"]["wanted"] = json!([
-        {"name": "file", "question": "Which file holds the weave?", "form": "file", "suffix": ".stol.json"},
-        {"name": "name", "question": "What do you want to call it?", "form": "text"},
-    ]);
+    record["walk"]["wanted"] = wanted();
     record.to_string()
 }
 
@@ -53,7 +51,10 @@ fn walk_command_the_first_run_prints_the_record_with_the_first_question_and_need
 fn walk_command_an_answer_is_read_by_the_model_over_http_with_the_key_from_the_environment() {
     let scratch = Scratch::new("model");
     let file = scratch.file("tiny.stol.json", "{}");
-    let host = Host::answering(vec![(200, host_says(&json!({"value": file}).to_string()))]);
+    let host = Host::answering(vec![(
+        200,
+        host_says(&json!({"slots": {"file": file}}).to_string()),
+    )]);
     let ended = walk(
         &answered(&format!("it is {file}, I think")),
         &[],
@@ -82,47 +83,30 @@ fn walk_command_an_answer_is_read_by_the_model_over_http_with_the_key_from_the_e
     assert!(body.contains("deepseek/deepseek-v4-flash"), "{body}");
 }
 
-/// `WALK-candidates`: the home and the folders Thread Flow was told of come
-/// from the environment, and what code found there is what the model is
-/// shown.
+/// `WALK-places`: the home and the folders Thread Flow works in come from
+/// the environment, and what code found there is what the model is shown.
 #[rstest::rstest]
-#[case::the_home(
-    "HOME",
-    "HERE",
-    "the tiny one on my desktop",
-    "Choices:\\n1. HERE/Desktop/tiny.stol.json\\n"
-)]
-#[case::a_home_that_is_not_absolute(
-    "HOME",
-    "Desktop",
-    "the tiny one on my desktop",
-    "Choices: none was found on this device."
-)]
+#[case::the_home("HOME", "HERE", "desktop", "  1. ~/Desktop/tiny.stol.json\\n")]
 #[case::the_folders(
     "THREAD_FLOW_WALK_FOLDERS",
     "/nowhere:HERE/work",
-    "the w one",
-    "Choices:\\n1. HERE/work/w.stol.json\\n"
+    "work",
+    "  1. HERE/work/w.stol.json\\n"
 )]
-#[case::a_folder_that_is_not_absolute(
-    "THREAD_FLOW_WALK_FOLDERS",
-    "work:Desktop",
-    "the w one",
-    "Choices: none was found on this device."
-)]
-fn walk_candidates_the_home_and_the_folders_come_from_the_environment(
+fn walk_places_the_home_and_the_folders_come_from_the_environment(
     #[case] variable: &str,
     #[case] value: &str,
-    #[case] answer: &str,
+    #[case] place: &str,
     #[case] shown: &str,
 ) {
     let scratch = Scratch::new("places");
     scratch.file("Desktop/tiny.stol.json", "{}");
     scratch.file("work/w.stol.json", "{}");
-    let host = Host::answering(vec![(200, host_says(r#"{"value": null}"#))]);
-    let ended = walk_in(
-        scratch.root(),
-        &answered(answer),
+    let there = json!({"slots": {"file": {"in": place}}}).to_string();
+    let host = Host::answering(vec![(200, host_says(&there))]);
+    let ended = walk(
+        &answered("the one there"),
+        &[],
         &[
             ("OPENROUTER_API_KEY", "sk-test"),
             ("THREAD_FLOW_WALK_BASE", &host.base),
@@ -130,16 +114,40 @@ fn walk_candidates_the_home_and_the_folders_come_from_the_environment(
         ],
     );
     let heard = host.heard();
-    let (_, body) = heard.first().expect("one request");
-    assert_eq!(ended.code, Some(0));
-    assert!(body.contains(&scratch.here(shown)), "{body}");
+    assert_eq!((ended.code, heard.len()), (Some(0), 2));
+    assert!(heard[1].1.contains(&scratch.here(shown)), "{}", heard[1].1);
+}
+
+/// `WALK-places`: a home or a folder that is not an absolute path is none.
+#[rstest::rstest]
+#[case::a_home("HOME", "Desktop")]
+#[case::a_folder("THREAD_FLOW_WALK_FOLDERS", "work:Desktop")]
+fn walk_places_a_place_that_is_not_absolute_is_not_offered(
+    #[case] variable: &str,
+    #[case] value: &str,
+) {
+    let scratch = Scratch::new("places");
+    scratch.file("Desktop/tiny.stol.json", "{}");
+    let host = Host::answering(vec![(200, host_says("{}"))]);
+    let ended = walk_in(
+        scratch.root(),
+        &answered("the one there"),
+        &[
+            ("OPENROUTER_API_KEY", "sk-test"),
+            ("THREAD_FLOW_WALK_BASE", &host.base),
+            (variable, value),
+        ],
+    );
+    let heard = host.heard();
+    assert_eq!((ended.code, heard.len()), (Some(0), 1));
+    assert!(!heard[0].1.contains("Places: "), "{}", heard[0].1);
 }
 
 #[test]
 fn walk_command_a_refused_answer_still_prints_a_record_and_exits_zero() {
     let host = Host::answering(vec![(
         200,
-        host_says(r#"{"value": null, "say": "Give the full path."}"#),
+        host_says(r#"{"slots": {"file": null}, "say": "Give the full path."}"#),
     )]);
     let ended = walk(
         &answered("the tiny one"),
@@ -250,7 +258,7 @@ fn walk_choose_a_record_with_only_a_statement_is_walked_through_the_job_the_mode
     let scratch = Scratch::new("jobs");
     scratch.file(
         "open-a-port.json",
-        r#"{"for": "Open a port.", "wanted": [{"name": "port", "question": "Which port?", "form": "port"}]}"#,
+        &json!({"for": "Open a port.", "wanted": [fact("port", "port", &json!({}))]}).to_string(),
     );
     let host = Host::answering(vec![(200, host_says(r#"{"job": "open-a-port"}"#))]);
     let ended = walk(
@@ -271,7 +279,7 @@ fn walk_choose_a_record_with_only_a_statement_is_walked_through_the_job_the_mode
         ),
         (
             Some(0),
-            json!("Which port?"),
+            json!("What port?"),
             json!("open a port"),
             json!("open-a-port"),
             1
@@ -370,7 +378,10 @@ fn walk_thinking_settings_that_state_no_reasoning_and_no_json_mode_send_neither(
     let mut settings = Settings::kept().expect("the kept settings");
     settings.reasoning = None;
     settings.json_object = false;
-    let wire = Arc::new(Recorded::answering(200, &host_says(r#"{"value": null}"#)));
+    let wire = Arc::new(Recorded::answering(
+        200,
+        &host_says(r#"{"slots": {"file": null}}"#),
+    ));
     let ran = futures::executor::block_on(thread_flow_walk::command::run(
         &settings,
         &answered("the tiny one"),

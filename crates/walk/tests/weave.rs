@@ -29,7 +29,7 @@ fn kept(name: &str) -> Value {
 }
 
 #[test]
-fn walk_weave_the_kept_weave_has_five_states_and_the_one_command() {
+fn walk_weave_the_kept_weave_has_six_states_and_the_one_command() {
     let weave = kept("walk-through.stol.json");
     let states = weave["state"].as_object().expect("the states");
     assert_eq!(
@@ -39,13 +39,17 @@ fn walk_weave_the_kept_weave_has_five_states_and_the_one_command() {
             weave["state"]["reading"]["take"].clone(),
             weave["state"]["asking"]["rests"].clone(),
             weave["state"]["gathered"]["rests"].clone(),
+            weave["state"]["stopped"]["rests"].clone(),
             weave["state"]["broken"]["rests"].clone(),
         ),
         (
-            vec!["asking", "broken", "deciding", "gathered", "reading"],
+            vec![
+                "asking", "broken", "deciding", "gathered", "reading", "stopped"
+            ],
             json!("reading"),
             json!("walk"),
             json!("returned"),
+            json!("finished"),
             json!("finished"),
             json!("failed"),
         )
@@ -56,17 +60,24 @@ fn walk_weave_the_kept_weave_has_five_states_and_the_one_command() {
 #[test]
 fn walk_jobs_the_kept_jobs_add_a_folder_and_add_a_weave() {
     let kept = jobs(&weave_folder().join("jobs").to_string_lossy()).expect("the kept jobs read");
-    let fact = |name: &str, question: &str, form: Form| Fact {
+    let fact = |name: &str, question: &str, description: &str, example: &str, form: Form| Fact {
         name: name.to_owned(),
         question: question.to_owned(),
+        description: description.to_owned(),
+        example: example.to_owned(),
         form,
+        optional: false,
+    };
+    let weave = Form::File {
+        suffix: String::from(".stol.json"),
     };
     assert_eq!(
         kept.iter()
             .map(|job| (
                 job.name.as_str(),
                 job.purpose.as_str(),
-                wanted(&job.wanted).expect("its facts read")
+                wanted(&job.wanted).expect("its facts read"),
+                job.confirm.clone()
             ))
             .collect::<Vec<_>>(),
         vec![
@@ -74,9 +85,22 @@ fn walk_jobs_the_kept_jobs_add_a_folder_and_add_a_weave() {
                 "add-a-folder",
                 "Add a folder Thread Flow works in.",
                 vec![
-                    fact("path", "Which folder?", Form::Folder),
-                    fact("name", "What do you want to call it?", Form::Text),
-                ]
+                    fact(
+                        "path",
+                        "Which folder? For example ~/work.",
+                        "The folder Thread Flow works in.",
+                        "~/work",
+                        Form::Folder
+                    ),
+                    fact(
+                        "name",
+                        "What do you want to call the folder at {path}?",
+                        "What to call the folder in Thread Flow.",
+                        "Work",
+                        Form::Text
+                    ),
+                ],
+                None
             ),
             (
                 "add-a-weave",
@@ -84,13 +108,20 @@ fn walk_jobs_the_kept_jobs_add_a_folder_and_add_a_weave() {
                 vec![
                     fact(
                         "file",
-                        "Which file holds the weave?",
-                        Form::File {
-                            suffix: String::from(".stol.json")
-                        }
+                        "Which file holds the weave? For example ~/work/tiny.stol.json.",
+                        "The file that holds the weave.",
+                        "~/work/tiny.stol.json",
+                        weave
                     ),
-                    fact("name", "What do you want to call it?", Form::Text),
-                ]
+                    fact(
+                        "name",
+                        "What do you want to call the weave at {file}?",
+                        "What to call the weave in Thread Flow.",
+                        "Tiny",
+                        Form::Text
+                    ),
+                ],
+                None
             ),
         ]
     );
@@ -205,7 +236,7 @@ fn walk_weave_the_real_stol_finds_no_fault(#[case] words: &[&str]) {
 fn walk_weave_the_real_stol_passes_every_case_and_every_way_out_is_taken() {
     let (code, said) = stol_says(&["test", "cases"]);
     assert_eq!(code, Some(0), "{said}");
-    assert!(said.contains("was taken\n5 passed, 0 failed"), "{said}");
+    assert!(said.contains("was taken\n6 passed, 0 failed"), "{said}");
 }
 
 /// The weave run by the real `stol` from the kept threading, at a port of
@@ -288,103 +319,103 @@ impl Drop for Running {
     }
 }
 
+/// What a card shows of a record at rest.
+fn shown((rests, record): &(Value, Value)) -> Value {
+    json!([
+        rests,
+        record["question"],
+        record["said"],
+        record["have"],
+        record["complete"],
+        record["cost"]["calls"],
+    ])
+}
+
 /// `WALK-tests-stol`: the real `stol` runs the kept weave from the kept
 /// threading. A record with only a statement is posted, as a card sends
-/// one; the model chooses its job; each answer is patched as Thread Flow
-/// would and read by the model, one call each; the record rests `returned`
+/// one; the model chooses its job and reads the same words for the file;
+/// each answer is patched as Thread Flow would; the record rests `returned`
 /// with each question and `finished` with both facts. The home is a scratch
-/// folder with one weave's file on its desktop.
+/// folder with two weaves' files on its desktop.
 #[test]
 #[ignore = "needs the binary cargo xtask stol fetches, in the data folder THREAD_FLOW_STOL_DATA names"]
 fn walk_tests_stol_the_real_stol_walks_a_statement_to_finished() {
     let home = Scratch::new("stol");
-    let file = home.file("Desktop/tiny.stol.json", "{}");
-    let host = Host::answering(vec![
-        (200, host_says(r#"{"job": "add-a-weave"}"#)),
-        (
-            200,
-            host_says(r#"{"value": null, "say": "Say where the file is."}"#),
-        ),
-        (200, host_says(&json!({"value": file}).to_string())),
-        (200, host_says(r#"{"value": "Tiny"}"#)),
-    ]);
+    let tiny = home.file("Desktop/tiny.stol.json", "{}");
+    let other = home.file("Desktop/loop.stol.json", "{}");
+    let host = Host::answering(
+        [
+            r#"{"job": "add-a-weave", "slots": {"file": {"in": "desktop"}, "name": null}}"#,
+            r#"{"slots": {"file": null}, "say": "Two are there."}"#,
+            r#"{"slots": {"file": "~/Desktop/loop.stol.json", "name": null}}"#,
+            r#"{"slots": {"file": "~/Desktop/tiny.stol.json", "name": null}}"#,
+            r#"{"slots": {"file": null, "name": "Tiny"}}"#,
+        ]
+        .map(|reply| (200, host_says(reply)))
+        .to_vec(),
+    );
     let weave = Running::start(&host, &home);
 
-    let id = weave.post(&json!({"statement": "add the tiny weave on my desktop"}));
+    let id = weave.post(&json!({"statement": "add the weave on my desktop"}));
     let first = weave.rests(&id);
-    weave.answer(&id, "the red one");
-    let again = weave.rests(&id);
-    weave.answer(&id, "the tiny one on my desktop");
+    weave.answer(&id, "the first one");
     let second = weave.rests(&id);
+    weave.answer(&id, "no, the other one");
+    let third = weave.rests(&id);
     weave.answer(&id, "call it Tiny");
     let last = weave.rests(&id);
 
-    let asked = |(rests, record): &(Value, Value)| {
-        (
-            rests.clone(),
-            record["walk"]["job"].clone(),
-            record["walk"]["asked"].clone(),
-            record["question"].clone(),
-            record["said"].clone(),
-            record["have"].clone(),
-        )
-    };
     assert_eq!(
-        asked(&first),
-        (
-            json!("returned"),
-            json!("add-a-weave"),
-            json!("file"),
-            json!("Which file holds the weave?"),
-            Value::Null,
-            json!({})
-        )
+        [shown(&first), shown(&second), shown(&third), shown(&last)],
+        [
+            json!([
+                "returned",
+                "I found loop.stol.json and tiny.stol.json on your desktop. Which one?",
+                "Two are there.",
+                {},
+                false,
+                2
+            ]),
+            json!(["returned", "What do you want to call the weave at ~/Desktop/loop.stol.json?", null, {"file": other}, false, 3]),
+            json!(["returned", "What do you want to call the weave at ~/Desktop/tiny.stol.json?", null, {"file": tiny}, false, 4]),
+            json!(["finished", null, null, {"file": tiny, "name": "Tiny"}, true, 5]),
+        ]
     );
     assert_eq!(
-        asked(&again),
-        (
-            json!("returned"),
-            json!("add-a-weave"),
-            json!("file"),
-            json!("Which file holds the weave?"),
-            json!("Say where the file is."),
-            json!({})
-        )
+        (last.1["cost"]["dollars"].clone(), host.heard().len()),
+        (json!(0.000_092_88), 5)
     );
+}
+
+/// `WALK-tests-stol`, `WALK-stop`: a person who stops ends the record at
+/// rest, not complete, with what was given.
+#[test]
+#[ignore = "needs the binary cargo xtask stol fetches, in the data folder THREAD_FLOW_STOL_DATA names"]
+fn walk_tests_stol_the_real_stol_rests_a_stopped_walk_not_complete() {
+    let home = Scratch::new("stol-stop");
+    let host = Host::answering(vec![
+        (200, host_says(r#"{"job": "add-a-weave", "slots": {}}"#)),
+        (200, host_says(r#"{"stop": true}"#)),
+    ]);
+    let weave = Running::start(&host, &home);
+
+    let id = weave.post(&json!({"statement": "add a weave"}));
+    weave.rests(&id);
+    weave.answer(&id, "never mind, leave it");
+    let last = weave.rests(&id);
+
     assert_eq!(
-        asked(&second),
+        (shown(&last), last.1["stopped"].clone()),
         (
-            json!("returned"),
-            json!("add-a-weave"),
-            json!("name"),
-            json!("What do you want to call it?"),
-            Value::Null,
-            json!({"file": file})
+            json!([
+                "finished",
+                null,
+                "You stopped this. Nothing was done with what you gave.",
+                {},
+                false,
+                2
+            ]),
+            json!(true)
         )
-    );
-    assert_eq!(
-        (
-            last.0,
-            last.1["complete"].clone(),
-            last.1["have"].clone(),
-            last.1["cost"].clone(),
-            last.1.get("answer").cloned()
-        ),
-        (
-            json!("finished"),
-            json!(true),
-            json!({"file": file, "name": "Tiny"}),
-            json!({"model": "deepseek/deepseek-v4-flash", "calls": 4, "tokens_in": 920, "tokens_out": 56, "dollars": 0.000_074_304}),
-            None,
-        )
-    );
-    let heard = host.heard();
-    assert_eq!(heard.len(), 4);
-    assert!(
-        heard[2]
-            .1
-            .contains(&format!("Choices:\\n1. {file}\\nThe person's answer")),
-        "{}",
-        heard[2].1
     );
 }

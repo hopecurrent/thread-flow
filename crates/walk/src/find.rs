@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The paths a person's answer could mean (`WALK-candidates`). Code lists
-//! them, within fixed bounds, and the model picks one; so a model never
-//! makes a path up. Only names are read: no file is opened.
+//! The places code can look, and the paths it finds there
+//! (`WALK-places`, `WALK-candidates`). The model says which place a person's
+//! words mean; code lists what is there, within fixed bounds, and the model
+//! picks one, so a model never makes a path up. Only names are read: no
+//! file is opened.
 
-use crate::form::{Form, expanded};
+use crate::form::{Form, NAME_MOST, PATH_MOST, bounded, expanded, shown};
 use serde::Deserialize;
-use serde_json::Value;
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// The home folder's well-known places, each with the word in an answer
-/// that names it.
-pub const PLACES: [(&str, &str); 3] = [
-    ("desktop", "Desktop"),
-    ("document", "Documents"),
-    ("download", "Downloads"),
+/// The home folder's well-known places: the name the model gives one by, the
+/// folder's own name, and how a sentence to the person says it.
+const WELL_KNOWN: [(&str, &str, &str); 3] = [
+    ("desktop", "Desktop", "on your desktop"),
+    ("documents", "Documents", "in your documents"),
+    ("downloads", "Downloads", "in your downloads"),
 ];
+/// The name of every place at once, for a person who does not say where.
+pub const ANYWHERE: &str = "anywhere";
+/// The most folders Thread Flow works in that are offered by name.
+pub const FOLDERS_MOST: usize = 20;
 
 /// How far the search goes.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -51,24 +56,92 @@ pub struct Found {
     pub more: bool,
 }
 
-/// The folders `answer` could mean: the folders Thread Flow was told of, the
-/// home's well-known places the answer names, and the answer itself when it
-/// is a folder's path.
-fn places(answer: &str, named: &str, places: &Places) -> Vec<PathBuf> {
-    let lower = answer.to_lowercase();
-    let mut folders = places.folders.clone();
-    if let Some(home) = &places.home {
-        folders.extend(
-            PLACES
+/// One place code can look.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The name the model gives it by, or its path when the person named a
+    /// folder.
+    pub name: String,
+    /// How a sentence to the person says it, as in "on your desktop".
+    pub label: String,
+    /// The folders it stands for.
+    pub roots: Vec<PathBuf>,
+}
+
+impl Places {
+    /// The places the model may name: the home's well-known ones, each
+    /// folder Thread Flow works in by its own name, and every one at once.
+    /// A folder whose name is taken, or no name to offer, is looked in only
+    /// with every other one.
+    #[must_use]
+    pub fn offered(&self) -> Vec<Place> {
+        let mut offered: Vec<Place> = self
+            .home
+            .iter()
+            .flat_map(|home| {
+                WELL_KNOWN.map(|(name, folder, label)| Place {
+                    name: name.to_owned(),
+                    label: label.to_owned(),
+                    roots: vec![home.join(folder)],
+                })
+            })
+            .collect();
+        for folder in self.folders.iter().take(FOLDERS_MOST) {
+            let name = folder
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let taken = |name: &str| {
+                name.eq_ignore_ascii_case(ANYWHERE)
+                    || offered
+                        .iter()
+                        .any(|place| place.name.eq_ignore_ascii_case(name))
+            };
+            if bounded(&name, NAME_MOST) && !taken(&name) {
+                offered.push(Place {
+                    label: format!("in the folder {name}"),
+                    name,
+                    roots: vec![folder.clone()],
+                });
+            }
+        }
+        let mut roots = self.folders.clone();
+        roots.extend(
+            self.home
                 .iter()
-                .filter(|(word, _)| lower.contains(word))
-                .map(|(_, place)| home.join(place)),
+                .flat_map(|home| WELL_KNOWN.map(|(_, folder, _)| home.join(folder))),
         );
+        if !roots.is_empty() {
+            offered.push(Place {
+                name: ANYWHERE.to_owned(),
+                label: String::from("in the places I can look"),
+                roots,
+            });
+        }
+        offered
     }
-    if named.starts_with('/') {
-        folders.push(PathBuf::from(named));
+
+    /// The place `named` names: one that is offered, or a folder on this
+    /// device by its path.
+    #[must_use]
+    pub fn named(&self, named: &str) -> Option<Place> {
+        let named = named.trim();
+        let offered = self
+            .offered()
+            .into_iter()
+            .find(|place| place.name.eq_ignore_ascii_case(named));
+        offered.or_else(|| {
+            let home = self.home.as_deref();
+            let path = expanded(named, home);
+            let there =
+                bounded(&path, PATH_MOST) && path.starts_with('/') && Path::new(&path).is_dir();
+            there.then(|| Place {
+                label: format!("in {}", shown(&path, home)),
+                roots: vec![PathBuf::from(&path)],
+                name: path,
+            })
+        })
     }
-    folders
 }
 
 /// A folder's entries that are not hidden, by name: each one's path, and
@@ -88,20 +161,11 @@ fn entries(folder: &Path) -> Vec<(PathBuf, bool)> {
     entries
 }
 
-/// The candidates for a fact of `form` that `answer` could mean. An answer
-/// that is itself a path of the form is the one candidate. Otherwise the
-/// places the answer could mean are read, nearest entries first, within
-/// `bounds`: hidden entries are passed over and links are not followed.
+/// The candidates for a fact of `form` at `place`, nearest entries first,
+/// within `bounds`: hidden entries are passed over and links are not
+/// followed.
 #[must_use]
-pub fn candidates(form: &Form, answer: &str, places_known: &Places, bounds: &Bounds) -> Found {
-    let home = places_known.home.as_deref();
-    let named = expanded(answer.trim(), home);
-    if let Ok(Value::String(path)) = form.take(&Value::from(named.as_str()), home) {
-        return Found {
-            paths: vec![path],
-            more: false,
-        };
-    }
+pub fn candidates(form: &Form, place: &Place, bounds: &Bounds) -> Found {
     let wants_folder = matches!(form, Form::Folder);
     let suffix = match form {
         Form::File { suffix } => suffix.as_str(),
@@ -111,10 +175,11 @@ pub fn candidates(form: &Form, answer: &str, places_known: &Places, bounds: &Bou
     let within = Duration::from_millis(bounds.millis);
     let mut found = Found::default();
     let mut seen: HashSet<PathBuf> = HashSet::new();
-    let mut waiting: VecDeque<(PathBuf, bool, usize)> = places(answer, &named, places_known)
-        .into_iter()
-        .filter(|place| place.is_dir())
-        .map(|place| (place, true, 0))
+    let mut waiting: VecDeque<(PathBuf, bool, usize)> = place
+        .roots
+        .iter()
+        .filter(|root| root.is_dir())
+        .map(|root| (root.clone(), true, 0))
         .collect();
     while let Some((path, is_folder, depth)) = waiting.pop_front() {
         if !seen.insert(path.clone()) {

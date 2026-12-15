@@ -3,11 +3,14 @@
 //! of files, each one job, read at each run.
 
 use crate::form;
+use crate::read;
 use serde_json::Value;
 use std::path::Path;
 
 /// The most jobs one folder may hold.
 pub const JOBS_MOST: usize = 20;
+/// The most bytes a folder's jobs may take as the model is told them.
+pub const JOBS_BYTES_MOST: usize = 8000;
 /// The most bytes of the line that says what a job is for.
 pub const FOR_MOST: usize = 200;
 
@@ -20,6 +23,9 @@ pub struct Job {
     pub purpose: String,
     /// The job's `wanted` list, as its file holds it.
     pub wanted: Value,
+    /// The question asked outright before the record is complete, for a job
+    /// that is hard to undo (`WALK-confirm`).
+    pub confirm: Option<String>,
 }
 
 /// The jobs in `folder`, by name: each file there whose name ends in
@@ -27,10 +33,11 @@ pub struct Job {
 ///
 /// # Errors
 ///
-/// Words that name the place, for a folder that cannot be read or holds
-/// more than [`JOBS_MOST`] jobs, and for a job that is not JSON, has a name
-/// that is not 1 to [`form::NAME_MOST`] bytes, has no `for` of 1 to [`FOR_MOST`] bytes on one line, or whose `wanted` does not
-/// read.
+/// Words that name the place, for a folder that cannot be read, holds more
+/// than [`JOBS_MOST`] jobs, or takes more than [`JOBS_BYTES_MOST`] bytes to
+/// tell the model, and for a job that is not JSON, has a name that is not 1
+/// to [`form::NAME_MOST`] bytes, has no `for` of 1 to [`FOR_MOST`] bytes on
+/// one line, or whose `wanted` or `confirm` does not read.
 pub fn jobs(folder: &str) -> Result<Vec<Job>, String> {
     let mut files: Vec<_> = std::fs::read_dir(folder)
         .map_err(|err| format!("the jobs' folder {folder}: {err}"))?
@@ -44,7 +51,16 @@ pub fn jobs(folder: &str) -> Result<Vec<Job>, String> {
             "the jobs' folder {folder} holds more than {JOBS_MOST} jobs"
         ));
     }
-    files.iter().map(|file| job(file)).collect()
+    let jobs: Vec<Job> = files
+        .iter()
+        .map(|file| job(file))
+        .collect::<Result<_, _>>()?;
+    if read::jobs(&jobs).len() > JOBS_BYTES_MOST {
+        return Err(format!(
+            "the jobs' folder {folder} takes more than {JOBS_BYTES_MOST} bytes to tell the model"
+        ));
+    }
+    Ok(jobs)
 }
 
 /// The job one file holds.
@@ -69,10 +85,16 @@ fn job(file: &Path) -> Result<Job, String> {
         .filter(|purpose| form::bounded(purpose, FOR_MOST))
         .ok_or_else(|| place(format!("`for` is 1 to {FOR_MOST} bytes on one line")))?;
     let wanted = held.get("wanted").cloned().unwrap_or(Value::Null);
-    form::wanted(&wanted).map_err(place)?;
+    let facts = form::wanted(&wanted).map_err(place)?;
+    let confirm = held
+        .get("confirm")
+        .map(|confirm| form::confirm(confirm, &facts))
+        .transpose()
+        .map_err(place)?;
     Ok(Job {
         purpose: purpose.to_owned(),
         wanted,
+        confirm,
         name,
     })
 }

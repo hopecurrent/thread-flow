@@ -11,10 +11,11 @@
 mod common;
 
 use common::Scratch;
+use common::walked::fact;
 use rstest::rstest;
 use serde_json::{Value, json};
 use std::path::Path;
-use thread_flow_walk::form::{Fact, Form, expanded, wanted};
+use thread_flow_walk::form::{Fact, Form, confirm, expanded, shown, wanted};
 
 fn file() -> Form {
     Form::File {
@@ -105,7 +106,7 @@ fn walk_forms_a_value_without_the_form_is_refused_with_the_form_in_one_sentence(
     #[case] value: Value,
 ) {
     let taken = form.take(&value, None);
-    assert_eq!(taken, Err(format!("Give {}.", form.sentence())));
+    assert_eq!(taken, Err(format!("That is not {}.", form.sentence())));
 }
 
 #[rstest]
@@ -121,13 +122,7 @@ fn walk_forms_a_path_that_is_not_on_this_device_is_refused_and_says_so(
 ) {
     let device = device();
     let taken = form.take(&json!(device.here(value)), Some(device.root()));
-    assert_eq!(
-        taken,
-        Err(format!(
-            "No {what} is at that path. Give {}.",
-            form.sentence()
-        ))
-    );
+    assert_eq!(taken, Err(format!("No {what} is at that path.")));
 }
 
 /// `WALK-forms`: a leading `~` stands for the home, and nothing else does.
@@ -149,23 +144,11 @@ fn walk_forms_a_leading_tilde_is_written_out_as_the_home(
 
 #[rstest]
 #[case::text(Form::Text, "one line of text, at most 200 bytes", false)]
-#[case::file(
-    file(),
-    "a file on this device ending in .stol.json, by its full path or by where it is",
-    true
-)]
-#[case::any_file(
-    any_file(),
-    "a file on this device, by its full path or by where it is",
-    true
-)]
-#[case::folder(
-    Form::Folder,
-    "a folder on this device, by its full path or by where it is",
-    true
-)]
-#[case::one_of(one_of(), "exactly one of: Red, green", false)]
-#[case::port(Form::Port, "a port: a whole number from 1 to 65535", false)]
+#[case::file(file(), "a file on this device ending in .stol.json", true)]
+#[case::any_file(any_file(), "a file on this device", true)]
+#[case::folder(Form::Folder, "a folder on this device", true)]
+#[case::one_of(one_of(), "exactly one of the choices", false)]
+#[case::port(Form::Port, "a whole number from 1 to 65535", false)]
 fn walk_forms_each_form_has_one_sentence_and_says_whether_its_value_is_a_path(
     #[case] form: Form,
     #[case] sentence: &str,
@@ -174,39 +157,60 @@ fn walk_forms_each_form_has_one_sentence_and_says_whether_its_value_is_a_path(
     assert_eq!((form.sentence().as_str(), form.path()), (sentence, path));
 }
 
+/// `WALK-forms`: a path under the home is shown as the person says it.
+#[rstest]
+#[case::the_home("/people/a", Some("/people/a"), "~")]
+#[case::under_the_home("/people/a/x/y", Some("/people/a"), "~/x/y")]
+#[case::beside_the_home("/people/ab/x", Some("/people/a"), "/people/ab/x")]
+#[case::no_home_known("/people/a/x", None, "/people/a/x")]
+#[case::no_path("Tiny", Some("/people/a"), "Tiny")]
+fn walk_forms_a_path_under_the_home_is_shown_with_a_tilde(
+    #[case] path: &str,
+    #[case] home: Option<&str>,
+    #[case] as_shown: &str,
+) {
+    assert_eq!(shown(path, home.map(Path::new)), as_shown);
+}
+
 #[test]
 fn walk_wanted_a_list_reads_as_its_facts_in_order() {
     let list = json!([
-        {"name": "file", "question": "Which file?", "form": "file", "suffix": ".stol.json"},
-        {"name": "where", "question": "Any file?", "form": "file"},
-        {"name": "name", "question": "What name?", "form": "text"},
-        {"name": "colour", "question": "Which colour?", "form": "one-of", "choices": ["Red", "green"]},
-        {"name": "port", "question": "Which port?", "form": "port"},
-        {"name": "path", "question": "Which folder?", "form": "folder"},
+        {"name": "file", "question": "Which file?", "description": "The file.", "example": "~/a.stol.json", "form": "file", "suffix": ".stol.json"},
+        {"name": "note", "question": "Any note on {file}?", "description": "A note.", "example": "Red", "form": "file", "optional": true},
     ]);
-    let fact = |name: &str, question: &str, form: Form| Fact {
-        name: name.to_owned(),
-        question: question.to_owned(),
-        form,
-    };
     assert_eq!(
         wanted(&list),
         Ok(vec![
-            fact("file", "Which file?", file()),
-            fact("where", "Any file?", any_file()),
-            fact("name", "What name?", Form::Text),
-            fact("colour", "Which colour?", one_of()),
-            fact("port", "Which port?", Form::Port),
-            fact("path", "Which folder?", Form::Folder),
+            Fact {
+                name: String::from("file"),
+                question: String::from("Which file?"),
+                description: String::from("The file."),
+                example: String::from("~/a.stol.json"),
+                form: file(),
+                optional: false,
+            },
+            Fact {
+                name: String::from("note"),
+                question: String::from("Any note on {file}?"),
+                description: String::from("A note."),
+                example: String::from("Red"),
+                form: any_file(),
+                optional: true,
+            },
         ])
     );
+}
+
+/// A list of one `text` named `a`, with `more` laid over it.
+fn one(more: &Value) -> Value {
+    json!([fact("a", "text", more)])
 }
 
 /// A list of `count` facts, each well formed.
 fn facts(count: usize) -> Value {
     Value::Array(
         (0..count)
-            .map(|at| json!({"name": format!("f{at}"), "question": "Q?", "form": "text"}))
+            .map(|at| fact(&format!("f{at}"), "text", &json!({})))
             .collect(),
     )
 }
@@ -215,23 +219,31 @@ fn facts(count: usize) -> Value {
 #[case::not_a_list(json!({"name": "a"}), "`wanted` is a list of 1 to 20 facts")]
 #[case::an_empty_list(json!([]), "`wanted` is a list of 1 to 20 facts")]
 #[case::too_many_facts(facts(21), "`wanted` is a list of 1 to 20 facts")]
-#[case::no_name(json!([{"question": "Q?", "form": "text"}]), "`wanted[0]`: `name` is 1 to 64 bytes on one line")]
-#[case::an_empty_name(json!([{"name": "", "question": "Q?", "form": "text"}]), "`wanted[0]`: `name` is 1 to 64 bytes on one line")]
-#[case::a_long_name(json!([{"name": "n".repeat(65), "question": "Q?", "form": "text"}]), "`wanted[0]`: `name` is 1 to 64 bytes on one line")]
-#[case::a_name_of_two_lines(json!([{"name": "a\nb", "question": "Q?", "form": "text"}]), "`wanted[0]`: `name` is 1 to 64 bytes on one line")]
-#[case::a_name_twice(json!([{"name": "a", "question": "Q?", "form": "text"}, {"name": "a", "question": "Q?", "form": "text"}]), "`wanted[1]`: the name a is given twice")]
-#[case::no_question(json!([{"name": "a", "form": "text"}]), "`wanted[0]`: `question` is 1 to 300 bytes on one line")]
-#[case::a_long_question(json!([{"name": "a", "question": "q".repeat(301), "form": "text"}]), "`wanted[0]`: `question` is 1 to 300 bytes on one line")]
-#[case::no_form(json!([{"name": "a", "question": "Q?"}]), "`wanted[0]`: `form` is one of text, file, folder, one-of, and port")]
-#[case::another_form(json!([{"name": "a", "question": "Q?", "form": "date"}]), "`wanted[0]`: `form` is one of text, file, folder, one-of, and port")]
-#[case::a_suffix_that_is_no_text(json!([{"name": "a", "question": "Q?", "form": "file", "suffix": 1}]), "`wanted[0]`: a suffix is 1 to 32 bytes on one line")]
-#[case::an_empty_suffix(json!([{"name": "a", "question": "Q?", "form": "file", "suffix": ""}]), "`wanted[0]`: a suffix is 1 to 32 bytes on one line")]
-#[case::a_long_suffix(json!([{"name": "a", "question": "Q?", "form": "file", "suffix": "s".repeat(33)}]), "`wanted[0]`: a suffix is 1 to 32 bytes on one line")]
-#[case::no_choices(json!([{"name": "a", "question": "Q?", "form": "one-of"}]), "`wanted[0]`: `choices` is 1 to 20 texts, each 1 to 100 bytes on one line")]
-#[case::empty_choices(json!([{"name": "a", "question": "Q?", "form": "one-of", "choices": []}]), "`wanted[0]`: `choices` is 1 to 20 texts, each 1 to 100 bytes on one line")]
-#[case::a_choice_that_is_no_text(json!([{"name": "a", "question": "Q?", "form": "one-of", "choices": ["x", 1]}]), "`wanted[0]`: `choices` is 1 to 20 texts, each 1 to 100 bytes on one line")]
-#[case::a_long_choice(json!([{"name": "a", "question": "Q?", "form": "one-of", "choices": ["c".repeat(101)]}]), "`wanted[0]`: `choices` is 1 to 20 texts, each 1 to 100 bytes on one line")]
-#[case::too_many_choices(json!([{"name": "a", "question": "Q?", "form": "one-of", "choices": vec!["c"; 21]}]), "`wanted[0]`: `choices` is 1 to 20 texts, each 1 to 100 bytes on one line")]
+#[case::no_name(one(&json!({"name": null})), "`wanted[0]`: `name` is 1 to 64 bytes on one line")]
+#[case::an_empty_name(one(&json!({"name": ""})), "`wanted[0]`: `name` is 1 to 64 bytes on one line")]
+#[case::a_long_name(one(&json!({"name": "n".repeat(65)})), "`wanted[0]`: `name` is 1 to 64 bytes on one line")]
+#[case::a_name_of_two_lines(one(&json!({"name": "a\nb"})), "`wanted[0]`: `name` is 1 to 64 bytes on one line")]
+#[case::a_name_twice(json!([fact("a", "text", &json!({})), fact("a", "text", &json!({}))]), "`wanted[1]`: the name a is given twice")]
+#[case::no_question(one(&json!({"question": null})), "`wanted[0]`: `question` is 1 to 300 bytes on one line")]
+#[case::a_long_question(one(&json!({"question": "q".repeat(301)})), "`wanted[0]`: `question` is 1 to 300 bytes on one line")]
+#[case::no_description(one(&json!({"description": null})), "`wanted[0]`: `description` is 1 to 200 bytes on one line")]
+#[case::a_long_description(one(&json!({"description": "d".repeat(201)})), "`wanted[0]`: `description` is 1 to 200 bytes on one line")]
+#[case::no_example(one(&json!({"example": ""})), "`wanted[0]`: `example` is 1 to 100 bytes on one line")]
+#[case::a_long_example(one(&json!({"example": "e".repeat(101)})), "`wanted[0]`: `example` is 1 to 100 bytes on one line")]
+#[case::a_question_with_an_open_brace(one(&json!({"question": "What {a?"})), "`wanted[0]`: a `{` has no `}` after it")]
+#[case::a_question_that_shows_no_earlier_fact(one(&json!({"question": "What {a}?"})), "`wanted[0]`: `question` names {a}, which is no earlier fact that is always given")]
+#[case::a_question_that_shows_an_optional_fact(json!([fact("b", "text", &json!({"optional": true})), fact("a", "text", &json!({"question": "What of {b}?"}))]), "`wanted[1]`: `question` names {b}, which is no earlier fact that is always given")]
+#[case::an_optional_that_is_no_boolean(one(&json!({"optional": "yes"})), "`wanted[0]`: `optional` is true or false")]
+#[case::no_form(one(&json!({"form": null})), "`wanted[0]`: `form` is one of text, file, folder, one-of, and port")]
+#[case::another_form(one(&json!({"form": "date"})), "`wanted[0]`: `form` is one of text, file, folder, one-of, and port")]
+#[case::a_suffix_that_is_no_text(one(&json!({"form": "file", "suffix": 1})), "`wanted[0]`: a suffix is 1 to 32 bytes on one line")]
+#[case::an_empty_suffix(one(&json!({"form": "file", "suffix": ""})), "`wanted[0]`: a suffix is 1 to 32 bytes on one line")]
+#[case::a_long_suffix(one(&json!({"form": "file", "suffix": "s".repeat(33)})), "`wanted[0]`: a suffix is 1 to 32 bytes on one line")]
+#[case::no_choices(one(&json!({"form": "one-of"})), "`wanted[0]`: `choices` is 1 to 20 texts, each 1 to 100 bytes on one line")]
+#[case::empty_choices(one(&json!({"form": "one-of", "choices": []})), "`wanted[0]`: `choices` is 1 to 20 texts, each 1 to 100 bytes on one line")]
+#[case::a_choice_that_is_no_text(one(&json!({"form": "one-of", "choices": ["x", 1]})), "`wanted[0]`: `choices` is 1 to 20 texts, each 1 to 100 bytes on one line")]
+#[case::a_long_choice(one(&json!({"form": "one-of", "choices": ["c".repeat(101)]})), "`wanted[0]`: `choices` is 1 to 20 texts, each 1 to 100 bytes on one line")]
+#[case::too_many_choices(one(&json!({"form": "one-of", "choices": vec!["c"; 21]})), "`wanted[0]`: `choices` is 1 to 20 texts, each 1 to 100 bytes on one line")]
 fn walk_wanted_a_list_that_is_not_one_is_refused_by_its_place(
     #[case] list: Value,
     #[case] why: &str,
@@ -241,10 +253,87 @@ fn walk_wanted_a_list_that_is_not_one_is_refused_by_its_place(
 
 #[rstest]
 #[case::facts(facts(20), 20)]
-#[case::a_name(json!([{"name": "n".repeat(64), "question": "Q?", "form": "text"}]), 1)]
-#[case::a_question(json!([{"name": "a", "question": "q".repeat(300), "form": "text"}]), 1)]
-#[case::a_suffix(json!([{"name": "a", "question": "Q?", "form": "file", "suffix": "s".repeat(32)}]), 1)]
-#[case::choices(json!([{"name": "a", "question": "Q?", "form": "one-of", "choices": vec!["c".repeat(100); 20]}]), 1)]
+#[case::a_name(one(&json!({"name": "n".repeat(64)})), 1)]
+#[case::a_question(one(&json!({"question": "q".repeat(300)})), 1)]
+#[case::a_description(one(&json!({"description": "d".repeat(200)})), 1)]
+#[case::an_example(one(&json!({"example": "e".repeat(100)})), 1)]
+#[case::a_suffix(one(&json!({"form": "file", "suffix": "s".repeat(32)})), 1)]
+#[case::choices(one(&json!({"form": "one-of", "choices": vec!["c".repeat(100); 20]})), 1)]
 fn walk_wanted_a_list_at_its_largest_sizes_is_read(#[case] list: Value, #[case] count: usize) {
     assert_eq!(wanted(&list).map(|facts| facts.len()), Ok(count));
+}
+
+/// One fact that takes exactly `bytes` to tell the model beside another that
+/// takes 2,181: its example is as long as is left.
+fn facts_of(bytes: usize) -> Value {
+    let choices = |count: usize| json!({"form": "one-of", "choices": vec!["c".repeat(100); count]});
+    let list = |example: usize| {
+        let mut last = fact("b", "one-of", &choices(16));
+        last["example"] = json!("e".repeat(example));
+        json!([fact("a", "one-of", &choices(20)), last])
+    };
+    let told: usize = wanted(&list(1))
+        .expect("the facts read")
+        .iter()
+        .map(|fact| thread_flow_walk::read::told(fact).len())
+        .sum();
+    list(1 + bytes - told)
+}
+
+/// `WALK-wanted`: what a job's facts take to tell the model is capped.
+#[rstest]
+#[case::at_the_cap(4000, Ok(2))]
+#[case::over_the_cap(
+    4001,
+    Err(String::from("`wanted` takes more than 4000 bytes to tell the model"))
+)]
+fn walk_wanted_facts_over_the_bytes_of_one_message_are_refused(
+    #[case] bytes: usize,
+    #[case] read: Result<usize, String>,
+) {
+    assert_eq!(wanted(&facts_of(bytes)).map(|facts| facts.len()), read);
+}
+
+/// `WALK-secrets`: named, asked for, or described as a secret.
+#[rstest]
+#[case::by_its_name(json!({"name": "api_key"}), "key")]
+#[case::by_its_name_in_one_word(json!({"name": "ApiKey"}), "apikey")]
+#[case::by_its_question(json!({"question": "What is the PASSWORD?"}), "password")]
+#[case::by_its_description(json!({"description": "The host's access-token."}), "token")]
+#[case::in_the_plural(json!({"description": "Any secrets it needs."}), "secrets")]
+fn walk_secrets_a_fact_that_asks_for_a_secret_is_refused(#[case] more: Value, #[case] word: &str) {
+    let refused = wanted(&one(&more)).expect_err("refused");
+    assert!(
+        refused.ends_with(&format!(
+            "asks for a secret (`{word}`): a secret is never asked for through a model (design/policies/models.md, Asking 7)"
+        )),
+        "{refused}"
+    );
+}
+
+#[rstest]
+#[case::a_keyboard(json!({"question": "Which keyboard?"}))]
+#[case::a_secretary(json!({"description": "The secretary of the board."}))]
+fn walk_secrets_a_word_that_only_holds_one_is_not_refused(#[case] more: Value) {
+    assert!(wanted(&one(&more)).is_ok());
+}
+
+/// `WALK-confirm`: a job's `confirm` shows every fact, and nothing else.
+#[rstest]
+#[case::every_fact(json!("Send {a} to {b}?"), Ok(String::from("Send {a} to {b}?")))]
+#[case::no_text(json!(true), Err(String::from("`confirm` is 1 to 300 bytes on one line")))]
+#[case::too_long(json!("c".repeat(301)), Err(String::from("`confirm` is 1 to 300 bytes on one line")))]
+#[case::a_fact_not_shown(json!("Send {a}?"), Err(String::from("`confirm` does not show {b}")))]
+#[case::a_name_that_is_no_fact(json!("Send {a} to {b} and {c}?"), Err(String::from("`confirm` names {c}, which is no fact")))]
+#[case::an_open_brace(json!("Send {a} to {b?"), Err(String::from("a `{` has no `}` after it")))]
+fn walk_confirm_the_question_shows_every_fact(
+    #[case] held: Value,
+    #[case] read: Result<String, String>,
+) {
+    let facts = wanted(&json!([
+        fact("a", "text", &json!({})),
+        fact("b", "text", &json!({}))
+    ]))
+    .expect("the facts read");
+    assert_eq!(confirm(&held, &facts), read);
 }

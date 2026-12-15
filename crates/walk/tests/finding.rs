@@ -4,15 +4,15 @@
     clippy::panic,
     reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
 )]
-//! The paths an answer could mean (`WALK-candidates`): what code finds, and
-//! each bound it keeps. The home is a scratch folder of the test's own,
+//! The places code can look (`WALK-places`) and the paths it finds there
+//! (`WALK-candidates`), with each bound it keeps. The home is a scratch folder of the test's own,
 //! never the person's.
 
 mod common;
 
 use common::Scratch;
 use rstest::rstest;
-use thread_flow_walk::find::{Bounds, Found, Places, candidates};
+use thread_flow_walk::find::{Bounds, Found, Place, Places, candidates};
 use thread_flow_walk::form::Form;
 
 fn weave() -> Form {
@@ -58,6 +58,12 @@ fn places(home: &Scratch, folders: &[&str]) -> Places {
     }
 }
 
+/// What a search for a weave's file at the place `named` finds.
+fn search(home: &Scratch, folders: &[&str], named: &str, bounds: &Bounds) -> Found {
+    let place = places(home, folders).named(&home.here(named));
+    candidates(&weave(), &place.expect("the place is known"), bounds)
+}
+
 /// What was found, with each `HERE` in `paths` the scratch folder.
 fn found(home: &Scratch, paths: &[&str], more: bool) -> Found {
     Found {
@@ -72,12 +78,7 @@ fn found(home: &Scratch, paths: &[&str], more: bool) -> Found {
 #[test]
 fn walk_candidates_the_files_under_the_place_the_answer_names_are_found_nearest_first() {
     let home = home();
-    let got = candidates(
-        &weave(),
-        "the tiny one on my desktop",
-        &places(&home, &[]),
-        &bounds(),
-    );
+    let got = search(&home, &[], "desktop", &bounds());
     assert_eq!(
         got,
         found(
@@ -91,68 +92,113 @@ fn walk_candidates_the_files_under_the_place_the_answer_names_are_found_nearest_
     );
 }
 
+/// `WALK-places`: what the model may name, in the order it is offered.
 #[rstest]
-#[case::the_desktop_in_any_case("on my DESKTOP", &["HERE/person/Desktop/tiny.stol.json", "HERE/person/Desktop/a/b/deep.stol.json"])]
-#[case::documents("it is in Documents", &["HERE/person/Documents/doc.stol.json"])]
-#[case::one_document("a document of mine", &["HERE/person/Documents/doc.stol.json"])]
-#[case::downloads_that_are_not_there("in my downloads", &[])]
-#[case::no_place_named("the tiny one", &[])]
-#[case::two_places("desktop or documents", &["HERE/person/Desktop/tiny.stol.json", "HERE/person/Documents/doc.stol.json", "HERE/person/Desktop/a/b/deep.stol.json"])]
-fn walk_candidates_only_the_well_known_places_the_answer_names_are_read(
-    #[case] answer: &str,
-    #[case] paths: &[&str],
+#[case::a_home_and_a_folder(true, &["work"], &["desktop", "documents", "downloads", "work", "anywhere"])]
+#[case::no_home(false, &["work"], &["work", "anywhere"])]
+#[case::a_folder_twice(false, &["work", "person/../work"], &["work", "anywhere"])]
+#[case::a_folder_named_as_a_place_is(true, &["Desktop", "Anywhere"], &["desktop", "documents", "downloads", "anywhere"])]
+#[case::a_folder_with_no_name(false, &["work/.."], &["anywhere"])]
+#[case::nothing(false, &[], &[])]
+fn walk_places_the_homes_and_thread_flows_folders_are_offered_by_name(
+    #[case] with_home: bool,
+    #[case] folders: &[&str],
+    #[case] names: &[&str],
 ) {
     let home = home();
-    let got = candidates(&weave(), answer, &places(&home, &[]), &bounds());
-    assert_eq!(got, found(&home, paths, false));
+    let known = places(&home, folders);
+    let known = Places {
+        home: known.home.filter(|_| with_home),
+        ..known
+    };
+    let offered = known.offered();
+    assert_eq!(
+        offered
+            .iter()
+            .map(|place| place.name.as_str())
+            .collect::<Vec<_>>(),
+        names
+    );
 }
 
 #[test]
-fn walk_candidates_with_no_home_known_no_well_known_place_is_read() {
-    let got = candidates(&weave(), "on my desktop", &Places::default(), &bounds());
-    assert_eq!(got, Found::default());
+fn walk_places_no_more_than_twenty_folders_are_offered_by_name() {
+    let known = Places {
+        home: None,
+        folders: (0..21).map(|at| format!("/f{at}").into()).collect(),
+    };
+    let offered = known.offered();
+    assert_eq!(
+        (offered.len(), offered[20].roots.len()),
+        (21, 21),
+        "{offered:?}"
+    );
+}
+
+/// `WALK-places`: a place is known by its offered name, letter case aside,
+/// or by a folder's path, and by nothing else.
+#[rstest]
+#[case::the_desktop("desktop", Some(("desktop", "on your desktop", "HERE/person/Desktop")))]
+#[case::in_any_case(" Documents ", Some(("documents", "in your documents", "HERE/person/Documents")))]
+#[case::downloads_that_are_not_there("downloads", Some(("downloads", "in your downloads", "HERE/person/Downloads")))]
+#[case::a_folder_by_name("work", Some(("work", "in the folder work", "HERE/work")))]
+#[case::a_folder_by_its_path("HERE/person/Desktop/a", Some(("HERE/person/Desktop/a", "in ~/Desktop/a", "HERE/person/Desktop/a")))]
+#[case::a_folder_under_the_home("~/Desktop/a", Some(("HERE/person/Desktop/a", "in ~/Desktop/a", "HERE/person/Desktop/a")))]
+#[case::a_file("~/Desktop/notes.txt", None)]
+#[case::a_path_that_is_not_there("/nowhere", None)]
+#[case::a_path_that_is_not_absolute("src", None)]
+#[case::a_word("attic", None)]
+fn walk_places_a_place_is_known_by_its_name_or_by_a_folders_path(
+    #[case] named: &str,
+    #[case] known: Option<(&str, &str, &str)>,
+) {
+    let home = home();
+    let got = places(&home, &["work"]).named(&home.here(named));
+    assert_eq!(
+        got,
+        known.map(|(name, label, root)| Place {
+            name: home.here(name),
+            label: label.to_owned(),
+            roots: vec![home.here(root).into()],
+        })
+    );
+}
+
+/// `WALK-places`: every place at once, the folders Thread Flow works in
+/// first.
+#[test]
+fn walk_candidates_anywhere_is_every_place_at_once() {
+    let home = home();
+    let got = search(&home, &["work"], "anywhere", &bounds());
+    assert_eq!(
+        got,
+        found(
+            &home,
+            &[
+                "HERE/work/w.stol.json",
+                "HERE/person/Desktop/tiny.stol.json",
+                "HERE/person/Documents/doc.stol.json",
+                "HERE/person/Desktop/a/b/deep.stol.json"
+            ],
+            false
+        )
+    );
 }
 
 #[rstest]
-#[case::once(&["work"])]
 #[case::named_twice(&["work", "work"])]
 #[case::beside_one_that_is_not_there(&["missing", "work"])]
-fn walk_candidates_the_folders_thread_flow_was_told_of_are_read_once_each(
+fn walk_candidates_a_folder_is_read_once_and_one_that_is_not_there_is_passed_over(
     #[case] folders: &[&str],
 ) {
     let home = home();
-    let got = candidates(&weave(), "the w one", &places(&home, folders), &bounds());
+    let known = Places {
+        home: None,
+        ..places(&home, folders)
+    };
+    let place = known.named("anywhere").expect("every place");
+    let got = candidates(&weave(), &place, &bounds());
     assert_eq!(got, found(&home, &["HERE/work/w.stol.json"], false));
-}
-
-#[rstest]
-#[case::its_full_path(
-    "HERE/person/Desktop/a/b/c/deeper.stol.json",
-    "HERE/person/Desktop/a/b/c/deeper.stol.json"
-)]
-#[case::under_the_home(" ~/Desktop/tiny.stol.json ", "HERE/person/Desktop/tiny.stol.json")]
-fn walk_candidates_an_answer_that_is_a_path_of_the_form_is_the_one_candidate(
-    #[case] answer: &str,
-    #[case] path: &str,
-) {
-    let home = home();
-    let got = candidates(
-        &weave(),
-        &home.here(answer),
-        &places(&home, &["work"]),
-        &bounds(),
-    );
-    assert_eq!(got, found(&home, &[path], false));
-}
-
-#[rstest]
-#[case::its_full_path("HERE/work")]
-#[case::under_the_home("~/../work")]
-fn walk_candidates_an_answer_that_is_a_folders_path_is_read_as_a_place(#[case] answer: &str) {
-    let home = home();
-    let got = candidates(&weave(), &home.here(answer), &places(&home, &[]), &bounds());
-    assert_eq!(got.paths.len(), 1, "{got:?}");
-    assert!(got.paths[0].ends_with("/work/w.stol.json"), "{got:?}");
 }
 
 #[rstest]
@@ -164,10 +210,10 @@ fn walk_candidates_no_more_than_the_cap_are_listed_and_more_is_said(
     #[case] more: bool,
 ) {
     let home = home();
-    let got = candidates(
-        &weave(),
-        "on my desktop",
-        &places(&home, &[]),
+    let got = search(
+        &home,
+        &[],
+        "desktop",
         &Bounds {
             candidates: cap,
             ..bounds()
@@ -184,22 +230,17 @@ fn walk_candidates_the_search_goes_as_deep_as_its_bound(
     #[case] paths: &[&str],
 ) {
     let home = home();
-    let got = candidates(
-        &weave(),
-        "on my desktop",
-        &places(&home, &[]),
-        &Bounds { depth, ..bounds() },
-    );
+    let got = search(&home, &[], "desktop", &Bounds { depth, ..bounds() });
     assert_eq!(got, found(&home, paths, false));
 }
 
 #[test]
 fn walk_candidates_a_search_out_of_time_stops_and_says_more() {
     let home = home();
-    let got = candidates(
-        &weave(),
-        "on my desktop",
-        &places(&home, &[]),
+    let got = search(
+        &home,
+        &[],
+        "desktop",
         &Bounds {
             millis: 0,
             ..bounds()
@@ -214,10 +255,10 @@ fn walk_candidates_a_search_out_of_time_stops_and_says_more() {
 fn walk_candidates_a_path_over_its_bytes_is_left_out(#[case] under: usize, #[case] paths: &[&str]) {
     let home = home();
     let longest = home.here("HERE/work/w.stol.json").len();
-    let got = candidates(
-        &weave(),
-        "the w one",
-        &places(&home, &["work"]),
+    let got = search(
+        &home,
+        &["work"],
+        "work",
         &Bounds {
             path_bytes: longest - under,
             ..bounds()
@@ -234,7 +275,7 @@ fn walk_candidates_a_link_is_not_followed() {
         home.root().join("person/Documents/link"),
     )
     .expect("a link");
-    let got = candidates(&weave(), "in documents", &places(&home, &[]), &bounds());
+    let got = search(&home, &[], "documents", &bounds());
     assert_eq!(
         got,
         found(&home, &["HERE/person/Documents/doc.stol.json"], false)
@@ -248,8 +289,7 @@ fn walk_candidates_for_a_folder_the_place_and_the_folders_under_it_are_found() {
     let home = home();
     let got = candidates(
         &Form::Folder,
-        "the one on my desktop",
-        &places(&home, &[]),
+        &places(&home, &[]).named("desktop").expect("the desktop"),
         &bounds(),
     );
     assert_eq!(
@@ -265,16 +305,4 @@ fn walk_candidates_for_a_folder_the_place_and_the_folders_under_it_are_found() {
             false
         )
     );
-}
-
-#[test]
-fn walk_candidates_an_answer_that_is_a_folder_is_the_one_candidate_for_a_folder() {
-    let home = home();
-    let got = candidates(
-        &Form::Folder,
-        "~/Desktop",
-        &places(&home, &["work"]),
-        &bounds(),
-    );
-    assert_eq!(got, found(&home, &["HERE/person/Desktop"], false));
 }
