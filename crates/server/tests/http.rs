@@ -912,6 +912,24 @@ async fn a_refused_host_takes_no_stream() {
     let _open = open_the_most_streams(&fixture).await;
 }
 
+/// A refused host is refused before the service hears of the request
+/// (`PROG-guard`).
+#[tokio::test]
+async fn an_intent_to_a_refused_host_does_not_reach_the_core() {
+    let fixture = Fixture::new();
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(INTENT_PATH)
+        .header(header::HOST, "evil.example")
+        .body(Body::from(SHOW_LIST))
+        .expect("the request is well formed");
+    let response = fixture.ask(request).await;
+    assert_eq!(
+        (response.status(), fixture.seen()),
+        (StatusCode::FORBIDDEN, Vec::new())
+    );
+}
+
 // The guard: the Origin header.
 
 async fn answer_for_origin(origin: &str) -> (Response, Vec<(Intent, Option<String>)>) {

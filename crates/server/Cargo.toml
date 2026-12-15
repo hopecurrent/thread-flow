@@ -1,10 +1,10 @@
 # thread-flow-server: the process that hosts the service and serves the
-# screens. The screen, the page, and HTTP are its read side; the rest is the
-# process host that fills the ports and runs the hub.
+# screens. HTTP is its read side; the rest is the process host that fills the
+# ports and runs the hub.
 # `design/decisions/0009-parts-are-named-for-what-they-answer.md`.
 [package]
 name = "thread-flow-server"
-description = "thread-flow's server: the process host, the views, the page, and HTTP"
+description = "thread-flow's server: the process host, HTTP, and the served screens"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

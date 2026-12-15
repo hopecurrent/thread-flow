@@ -66,7 +66,23 @@ pub fn words() -> Result<Words, String> {
     words_from(CATALOG)
 }
 
-pub use thread_flow_server::page::escape;
+/// Text made safe to stand inside HTML, as text or inside an attribute in
+/// double quotes.
+#[must_use]
+pub fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            other => out.push(other),
+        }
+    }
+    out
+}
 
 const STYLE: &str = "body{font:1rem/1.5 system-ui,sans-serif;margin:3rem auto;max-width:44rem;\
 padding:0 1.5rem;color:#1c1c1c;background:#fff}h1{font-size:1.5rem}h2{font-size:1rem;\

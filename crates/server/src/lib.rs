@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The server: the process that hosts the service and serves the screens.
-//! [`screen`] is the view a person sees, [`page`] draws it as one page,
-//! [`serve`] answers HTTP with either, and the modules beside them are the
-//! process host: it fills the ports with the device's real things, starts and
+//! [`http`] answers the screens, and the modules beside it are the process
+//! host: it fills the ports with the device's real things, starts and
 //! supervises the model host, and listens on the protocol
 //! (`design/decisions/0009-parts-are-named-for-what-they-answer.md`).
 #![cfg_attr(
@@ -35,15 +34,12 @@ pub mod log;
 pub mod model_host;
 pub mod models;
 pub mod notify;
-pub mod page;
 pub mod places;
 pub mod registry;
 pub mod relay;
 pub mod run;
 pub mod runner;
 pub mod sandbox;
-pub mod screen;
-pub mod serve;
 pub mod source;
 pub mod stol;
 pub mod strands;

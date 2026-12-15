@@ -33,9 +33,10 @@ ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape.
    visited, or a test that a shared prefix is not faster than a differing first byte.
 5. **A request from an address other than the listening address, or from an origin not allowed, is
    refused; every answer carries the content security policy, `nosniff`, and `no-referrer`**
-   (`PROG-guard`). Held by the `serve.rs` cases
-   (`a_request_at_another_name_is_forbidden`, `a_request_with_no_host_is_forbidden`,
-   `a_forbidden_host_does_not_touch_the_store`, `the_content_security_policy_lets_a_page_reach_only_itself`).
+   (`PROG-guard`). Held by the cases in `crates/server/tests/http.rs`, including
+   `a_request_to_another_name_is_answered_403`, `a_request_with_no_host_is_answered_403`,
+   `an_intent_to_a_refused_host_does_not_reach_the_core`, and
+   `the_content_security_policy_lets_a_page_reach_only_itself`.
 6. **The log is one JSON object on a line, at the level asked for, with words only under
    `verbose`, and with a file a day in `DATA/logs`, seven kept** (`LOG-contract`, `LOG-fields`,
    `LOG-words`, `LOG-folder`). Held by the cases in `crates/server/tests/log.rs`, including
@@ -82,7 +83,7 @@ ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape.
 |---|---|
 | the command line is unreadable | `crates/server/tests/run.rs` and `args.rs`; exit 2 |
 | a start cannot open the data folder, store, or audit file | `crates/server/tests/run.rs`; exit 3, and nothing is left behind |
-| a request is refused by the guard or the token | `crates/server/tests/serve.rs` and `door.rs` |
+| a request is refused by the guard or the token | `crates/server/tests/http.rs` |
 | an intent is too large | `PROG-body`; the HTTP status and one JSON object |
 | the store or a session fails during a run | the fault path, asserted in `crates/service/tests/faults.rs` and the trace |
 | a model host is not ready | `a_run_the_host_did_not_take_is_a_warning_with_why_and_no_trace` and `a_host_that_is_ready_is_a_line_with_its_versions` |

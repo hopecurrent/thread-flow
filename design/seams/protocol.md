@@ -40,7 +40,7 @@ server carries it. The generated types are held by `C-generated-types`, quoted i
    `a_character_name_one_byte_past_the_limit_is_refused`
    (`crates/protocol/tests/pick_doer.rs`).
 8. **An error answer is one object with `error` and one plain sentence** (`PROG-error`). Held by
-   the server's HTTP tests (`crates/server/tests/serve.rs`, `crates/server/tests/http.rs`).
+   the server's HTTP tests (`crates/server/tests/http.rs`).
 9. **The token never rides in a URL.** Held on the screens' side by
    `the_token_never_rides_on_the_stream's_address` (`app/screens/test/transport.test.ts`).
 
