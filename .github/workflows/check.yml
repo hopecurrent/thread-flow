@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+# The lint and every test, on a machine that is not the author's: the fast
+# full run (`cargo xtask check --fast`), then the tests that need the pinned
+# `stol`. It leaves out the coverage report and the mutation check, which
+# take longer than a pull request should wait.
+#
+# The runner is macOS on Apple silicon, because the app is for macOS:
+# `cargo xtask setup` installs the lint's tools only there, the shell builds
+# against the system's web view, the scripts' tests run in the macOS sandbox,
+# and `stol.pin` holds the macOS binary for Apple silicon alone. A standard
+# runner costs a public repository nothing.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The lint compares with the newest release's tag.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Only main writes the cache; a pull request reads it.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Each of these fails when its tool is not there afterwards.
+      - name: Install the lint's tools and the screens' packages
+        run: cargo xtask setup
+      - name: Install the test runner, the browser, and the pinned stol
+        run: |
+          brew install --quiet cargo-nextest
+          (cd app && npx playwright install --only-shell chromium)
+          cargo xtask stol --data "$RUNNER_TEMP/data"
+
+      # A check whose tool is missing is skipped and the run still passes, so
+      # the run's own record must say that nothing was skipped.
+      - name: Lint and test
+        env:
+          THREAD_FLOW_RECORDS: ${{ runner.temp }}/records
+        run: |
+          cargo xtask check --fast
+          grep -rq '<testsuites .*skipped="0"' "$THREAD_FLOW_RECORDS"
+
+      - name: Test with the pinned stol
+        env:
+          THREAD_FLOW_STOL_DATA: ${{ runner.temp }}/data
+        run: cargo nextest run --workspace --run-ignored only --no-fail-fast
