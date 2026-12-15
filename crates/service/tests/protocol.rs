@@ -90,6 +90,7 @@ fn card_view() -> CardView {
         branch: None,
         head: None,
         gate: None,
+        change: None,
         merge: None,
         wait: None,
         last_event: None,

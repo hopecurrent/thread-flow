@@ -21,7 +21,7 @@ use thread_flow_ports::folder::{
 use thread_flow_service::resources::Registry;
 
 /// One registered folder, as the adapter reaches it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct Configured {
     location: PathBuf,
     remote: Option<String>,
@@ -439,6 +439,26 @@ impl Folder for GitFolders {
             merged?;
         }
         Ok(Merge::Done)
+    }
+
+    fn diff(&self, folder: &str, card: u64) -> io::Result<String> {
+        let place = self.place_path(folder, card)?;
+        if !place.is_dir() {
+            return Ok(String::new());
+        }
+        let base = self.known(folder)?.unwrap_or_default().branch;
+        // No program of the folder's own settings runs to make the text.
+        git(
+            &place,
+            &[
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                &format!("refs/heads/{base}...HEAD"),
+                "--",
+            ],
+        )
     }
 
     fn forget(&mut self, folder: &str, card: u64) -> io::Result<()> {

@@ -14,7 +14,9 @@ use common::{Kit, code_card, folder_kit};
 use thread_flow_domain::entry::Change;
 use thread_flow_ports::Folder as FolderPort;
 use thread_flow_ports::host::Outcome;
-use thread_flow_protocol::{Action, ActionKind, ErrorKind, GateOutcome, Intent, StateName, View};
+use thread_flow_protocol::{
+    Action, ActionKind, DIFF_BYTES, ErrorKind, GateOutcome, Intent, StateName, View,
+};
 use thread_flow_service::runs;
 
 fn gate(kit: &mut Kit, card: u64, code: i32, output: &str) {
@@ -194,4 +196,32 @@ fn merge_once_a_merge_kind_has_no_default_row_and_no_tool_reaches_it() {
         thread_flow_protocol::Permission::Never
     );
     assert_eq!(thread_flow_service::permissions::kind_of("merge"), None);
+}
+
+/// `RUN-change-shown`: the card's view holds its branch's change whole up to
+/// the view's bound, and says when it was cut.
+#[rstest::rstest]
+#[case::at_the_bound(DIFF_BYTES, false)]
+#[case::past_the_bound(DIFF_BYTES + 1, true)]
+fn run_change_shown_the_view_holds_the_change_up_to_its_bound(
+    #[case] bytes: usize,
+    #[case] more: bool,
+) {
+    let (_scratch, mut kit) = folder_kit("change-shown", &["true"]);
+    let (card, _head) = code_card(&mut kit);
+    let text = "+".repeat(bytes);
+    kit.folders.differs("repo", card, &text);
+
+    let change = kit.card(card).change.expect("the change");
+
+    assert_eq!((change.text.len(), change.more), (DIFF_BYTES, more));
+}
+
+/// `RUN-change-shown`: a card whose branch changes nothing shows none.
+#[test]
+fn run_change_shown_a_card_that_changes_nothing_shows_none() {
+    let (_scratch, mut kit) = folder_kit("change-none", &["true"]);
+    let (card, _head) = code_card(&mut kit);
+
+    assert_eq!(kit.card(card).change, None);
 }

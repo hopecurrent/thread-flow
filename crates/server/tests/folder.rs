@@ -127,6 +127,74 @@ fn fold_push_puts_the_place_on_another_branch() {
     assert!(scratch.join("places/1").is_dir());
 }
 
+/// `FOLD-calls`: the change is git's text of it, from where the card's work
+/// left; what landed on the folder's branch since is no part of it.
+#[test]
+fn fold_calls_diff_answers_what_the_card_changed_and_nothing_once_it_landed() {
+    let (_scratch, root, mut folders) = adapter("fold-diff", "places");
+    let (_place, sha) = committed(&mut folders);
+    outside_commit(&root, "other.txt");
+
+    let before = folders.diff("repo", 1).expect("the change");
+    folders.merge("repo", "main", &sha).expect("merge");
+    let after = folders.diff("repo", 1).expect("no change left");
+
+    assert!(before.contains("-before\n+after"), "{before}");
+    assert!(!before.contains("other.txt"), "{before}");
+    assert_eq!(after, "");
+}
+
+/// `FOLD-calls`: a card with no place changed nothing.
+#[test]
+fn fold_calls_diff_of_a_card_with_no_place_is_empty() {
+    let (_scratch, _root, folders) = adapter("fold-diff-none", "places");
+    assert_eq!(folders.diff("repo", 1).expect("no change"), "");
+}
+
+/// `FOLD-calls`: a card's branch that is only on the folder's remote is
+/// shown as any other.
+#[test]
+fn fold_calls_diff_shows_work_pushed_to_a_remote() {
+    let (scratch, root) = repo_with("fold-diff-remote", &[("notes.txt", "before\n")]);
+    let remote = scratch.join("remote.git");
+    git(
+        &root,
+        &["init", "--quiet", "--bare", &remote.to_string_lossy()],
+    );
+    let mut folder = body("repo", &root, Some(&scratch.join("places")));
+    folder.remote = Some(remote.to_string_lossy().into_owned());
+    let mut folders = GitFolders::new(scratch.join("fallback"));
+    folders.register(&folder).expect("the folder registers");
+    let (_place, sha) = committed(&mut folders);
+    folders.push("repo", 1, "card-1", &sha).expect("push");
+
+    let change = folders.diff("repo", 1).expect("the change");
+
+    assert!(change.contains("+after"), "{change}");
+}
+
+/// `FOLD-calls`: a program the folder's own settings name for diffs is not
+/// run.
+#[test]
+fn fold_calls_diff_runs_no_program_of_the_folders_settings() {
+    let (scratch, root, mut folders) = adapter("fold-diff-ext", "places");
+    committed(&mut folders);
+    let ran = scratch.join("ran");
+    git(
+        &root,
+        &[
+            "config",
+            "diff.external",
+            &format!("touch {}", ran.display()),
+        ],
+    );
+
+    let change = folders.diff("repo", 1).expect("the change");
+
+    assert!(change.contains("+after"), "{change}");
+    assert!(!ran.exists());
+}
+
 #[test]
 fn fold_merge_lands_once_and_then_answers_already() {
     let (_scratch, root, mut folders) = adapter("fold-merge", "places");

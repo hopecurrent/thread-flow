@@ -2759,6 +2759,7 @@ impl Core {
                 });
                 card.weaves = self.weave_choices();
                 card.first = self.first_view(&board, id)?;
+                card.change = self.card_change(&board, id);
                 View::Card(Box::new(card))
             }
             ViewRef::New => {
@@ -3615,6 +3616,19 @@ impl Core {
         folder.places()?;
         let head = self.forge.head(&folder.id, number).ok()?;
         Some((branch, head.sha))
+    }
+
+    /// What the card's branch changes in its folder, cut to what a view
+    /// holds (`RUN-change-shown`). None when it changes nothing that has not
+    /// landed, or git does not say.
+    fn card_change(&self, board: &Board, id: TaskId) -> Option<thread_flow_protocol::ChangeView> {
+        use thread_flow_protocol::{ChangeView, DIFF_BYTES};
+        let folder = self.folder_for(board, id)?;
+        let whole = self.forge.diff(&folder.id, id.number()).ok()?;
+        (!whole.is_empty()).then(|| ChangeView {
+            text: cut(&whole, DIFF_BYTES),
+            more: whole.len() > DIFF_BYTES,
+        })
     }
 
     fn start(&mut self, board: &mut Board, id: TaskId) -> Result<(), Failed> {

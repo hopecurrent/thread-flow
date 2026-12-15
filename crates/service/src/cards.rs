@@ -656,6 +656,7 @@ pub fn card(
         branch: None,
         head: None,
         gate: gate_of(&board.entries, number),
+        change: None,
         merge: merge_of(&board.entries, number),
         wait: status_wait(board, id),
         last_event: session.last_event.clone(),

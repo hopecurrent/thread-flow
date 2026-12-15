@@ -3,6 +3,7 @@
 import type { Action } from "./Action.ts";
 import type { AttentionView } from "./AttentionView.ts";
 import type { CardLink } from "./CardLink.ts";
+import type { ChangeView } from "./ChangeView.ts";
 import type { CostView } from "./CostView.ts";
 import type { DraftView } from "./DraftView.ts";
 import type { FirstView } from "./FirstView.ts";
@@ -144,6 +145,11 @@ head?: string,
  * (`GATE-run`).
  */
 gate?: GateView, 
+/**
+ * What the card's branch changes in its folder, when it changes anything
+ * that has not landed (`RUN-change-shown`).
+ */
+change?: ChangeView, 
 /**
  * The merge that landed the card's sha, when one has
  * (`MERGE-once`).
