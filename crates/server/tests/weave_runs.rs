@@ -65,13 +65,13 @@ deaf*)
   trap '' TERM
   echo $$ > "$here/pid"
   : > "$here/ready"
-  while :; do sleep 1; done
+  for _ in $(seq 120); do sleep 1; done
   ;;
 calm*)
   trap 'exit 0' TERM
   echo $$ > "$here/pid"
   : > "$here/ready"
-  while :; do sleep 1 & wait $!; done
+  for _ in $(seq 120); do sleep 1 & wait $!; done
   ;;
 esac
 echo $$ > "$here/pid"

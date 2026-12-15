@@ -46,9 +46,13 @@ pub fn path(threading: &Path) -> PathBuf {
 
 /// One column of what the system says of the process `pid`, or none when
 /// no such process is there. The words do not depend on the person's
-/// language or time zone, so two runs read the same start time.
-#[cfg(unix)]
+/// language or time zone, so two runs read the same start time. Where
+/// there is no `ps`, nothing is known of a process, so none is ever taken
+/// for the supervisor's own.
 fn ps(pid: u32, column: &str) -> Option<String> {
+    if cfg!(not(unix)) {
+        return None;
+    }
     let said = std::process::Command::new("/bin/ps")
         .args(["-ww", "-p", &pid.to_string(), "-o", column])
         .env("LC_ALL", "C")
@@ -57,15 +61,9 @@ fn ps(pid: u32, column: &str) -> Option<String> {
         .stderr(std::process::Stdio::null())
         .output()
         .ok()?;
+    // Of a process that is not there `ps` says nothing.
     let text = String::from_utf8_lossy(&said.stdout).trim().to_owned();
-    (said.status.success() && !text.is_empty()).then_some(text)
-}
-
-/// Where there is no `ps`, nothing is known of a process, so none is ever
-/// taken for the supervisor's own.
-#[cfg(not(unix))]
-fn ps(_pid: u32, _column: &str) -> Option<String> {
-    None
+    (!text.is_empty()).then_some(text)
 }
 
 /// Whether a process of this id runs now. One that has ended and waits

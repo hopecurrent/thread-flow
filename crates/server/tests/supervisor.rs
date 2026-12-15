@@ -34,14 +34,15 @@ use thread_flow_server::disk::DiskFiles;
 use thread_flow_server::leftover::{self, Note};
 use thread_flow_server::registry::Env;
 use thread_flow_server::supervisor::{
-    ANSWER_WITHIN, ASK_EVERY, ASK_TO_STOP, ASKS_MOST, Fault, KILL_WITHIN, LOOKS_MOST, Pause,
+    ANSWER_WITHIN, ASK_EVERY, ASK_TO_STOP, ASKS_MOST, Fault, KILL_WITHIN, Kill, LOOKS_MOST, Pause,
     SAID_BYTES, STOP_WITHIN, Signal, Sleep, Start, Supervisor, Why,
 };
 use thread_flow_server::threading::{self, Run};
 use thread_flow_testkit::weave::FakeWeave;
 
 // The stand-ins for `stol`. Each is handed `--host THREADING`, and `here`
-// is the threading's folder.
+// is the threading's folder. Each ends by itself in the end, so a test that
+// fails before its process is stopped leaves none behind for long.
 
 /// Says what it was handed, says it is ready, and then waits to be stopped.
 const WAITS: &str = r#"here=$(dirname "$2")
@@ -56,14 +57,14 @@ exec sleep 600
 const POLITE: &str = r#"here=$(dirname "$2")
 trap ': > "$here/asked"; kill $!; exit 0' TERM
 : > "$here/ready"
-while :; do sleep 600 & wait $!; done
+sleep 600 & wait $!
 "#;
 
 /// Ignores the stop signal, as does the process it starts.
 const DEAF: &str = r#"here=$(dirname "$2")
 trap '' TERM
 : > "$here/ready"
-while :; do sleep 1; done
+for _ in $(seq 120); do sleep 1; done
 "#;
 
 /// Ends at once with a status and words on its standard error.
@@ -1027,7 +1028,7 @@ fn weave_start_fault_tells_what_an_ended_process_said_inside_the_second_it_may_w
 // What an earlier run left behind.
 
 /// Waits, and says nothing.
-const ONLY_WAITS: &str = "while :; do sleep 1; done\n";
+const ONLY_WAITS: &str = "for _ in $(seq 120); do sleep 1; done\n";
 
 /// Whether a process runs whose command line holds `words`. Only a test
 /// looks a process up by its words; the supervisor never does.
@@ -1251,7 +1252,7 @@ fn weave_left_an_id_that_now_belongs_to_another_process_is_left_alone(
     let scratch = Scratch::new(&format!("left-other-{started_for}"));
     let data = scratch.join("data");
     let threading = threading_under(&data, "a");
-    let child = earlier_run(
+    let mut child = earlier_run(
         &stand_in(&scratch, DEAF),
         &threading_under(&data, started_for),
         true,
@@ -1272,11 +1273,28 @@ fn weave_left_an_id_that_now_belongs_to_another_process_is_left_alone(
 
     let refused = supervisor.stop_left(&data);
 
+    // A killed child the test has not asked about still holds its id: only
+    // asking tells whether it still runs.
+    let ended_as = child.try_wait().expect("the stand-in can be asked");
     assert_eq!(
-        (refused, remains(&child.id().to_string()), noted(&threading)),
-        (Vec::new(), true, None)
+        (refused, ended_as, noted(&threading)),
+        (Vec::new(), None, None)
     );
     ended(child);
+}
+
+/// `WEAVE-stop`: a signal the system refuses is an error with the system's
+/// words: here the signal goes to a process that has ended.
+#[test]
+fn weave_stop_a_signal_the_system_refuses_is_an_error() {
+    let mut gone = Command::new("/usr/bin/true")
+        .spawn()
+        .expect("the program starts");
+    gone.wait().expect("the program ended");
+
+    let sent = Kill.send("-TERM", &gone.id().to_string());
+
+    assert_eq!(sent, Err(String::from("exit status: 1")));
 }
 
 /// `WEAVE-left`: a note whose process is gone stops nothing and is removed.

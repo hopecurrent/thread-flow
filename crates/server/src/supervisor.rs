@@ -307,8 +307,10 @@ pub trait Signal {
 pub struct Kill;
 
 impl Signal for Kill {
-    #[cfg(unix)]
     fn send(&self, signal: &str, target: &str) -> Result<(), String> {
+        if cfg!(not(unix)) {
+            return Err(String::from("this system sends no signal"));
+        }
         match Command::new("/bin/kill")
             .args([signal, "--", target])
             .stderr(Stdio::null())
@@ -318,11 +320,6 @@ impl Signal for Kill {
             Ok(status) => Err(status.to_string()),
             Err(err) => Err(err.to_string()),
         }
-    }
-
-    #[cfg(not(unix))]
-    fn send(&self, _signal: &str, _target: &str) -> Result<(), String> {
-        Err(String::from("this system sends no signal"))
     }
 }
 
