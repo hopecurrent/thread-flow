@@ -10,9 +10,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use thread_flow_domain::resource::Source;
-use thread_flow_ports::folder::{
-    Committed, Fact, Folder, Location, Merge, OutsideEvent, OutsideKind,
-};
+use thread_flow_ports::folder::{Committed, Folder, Location, Merge, OutsideEvent, OutsideKind};
 use thread_flow_service::resources::{Folder as FolderBody, MergePolicy};
 use thread_flow_testkit::folder::{FakeFolders, Trouble};
 
@@ -185,26 +183,6 @@ fn the_fake_forgets_a_place_and_keeps_the_card_rule() {
 }
 
 #[test]
-fn the_fake_observes_outside_facts_from_a_cursor() {
-    let mut folders = fake();
-    let (none, cursor) = folders.observe("repo", 0).expect("observe");
-    assert!(none.is_empty());
-    assert_eq!(cursor, 0);
-    folders.outside(
-        "repo",
-        Fact {
-            sha: String::from("abc"),
-            branch: String::from("main"),
-            message: String::from("outside"),
-        },
-    );
-    let (facts, next) = folders.observe("repo", cursor).expect("observe");
-    assert_eq!(facts.len(), 1);
-    assert_eq!(facts[0].sha, "abc");
-    assert_eq!(next, 1);
-}
-
-#[test]
 fn the_fake_refuses_a_second_folder_for_one_card() {
     let mut folders = fake();
     folders
@@ -244,25 +222,28 @@ fn the_fake_answers_each_trouble_by_its_own_kind() {
     );
 }
 
-#[test]
-fn outside_events_observe_from_their_own_cursor() {
-    let mut folders = fake();
-    let (none, cursor) = folders.observe_events("repo", 0).expect("observe");
-    assert!(none.is_empty());
-    folders.outside_event(OutsideEvent::new(
+fn a_gate_pass(id: &str) -> OutsideEvent {
+    OutsideEvent::new(
         "repo",
-        "gate-1",
+        id,
         OutsideKind::GatePassed {
             sha: String::from("abc"),
             entry: String::from("ok"),
         },
-    ));
-    let (events, next) = folders.observe_events("repo", cursor).expect("observe");
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0].external_id, "gate-1");
-    assert_eq!(events[0].kind.word(), "gate-passed");
-    assert_eq!(events[0].key(), events[0].key());
-    assert_eq!(next, 1);
-    let (again, _) = folders.observe_events("repo", next).expect("observe again");
-    assert!(again.is_empty());
+    )
+}
+
+/// `OUT-cursor`: with no cursor the fake starts now, and from a cursor it
+/// answers each event once.
+#[test]
+fn the_fake_observes_outside_events_from_a_cursor() {
+    let mut folders = fake();
+    folders.outside(a_gate_pass("gate-old"));
+    let (none, cursor) = folders.observe("repo", None).expect("observe");
+    assert_eq!(none, []);
+    folders.outside(a_gate_pass("gate-new"));
+    let (events, next) = folders.observe("repo", Some(&cursor)).expect("observe");
+    assert_eq!(events, [a_gate_pass("gate-new")]);
+    let (again, _) = folders.observe("repo", Some(&next)).expect("observe again");
+    assert_eq!(again, []);
 }

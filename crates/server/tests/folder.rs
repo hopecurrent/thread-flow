@@ -10,43 +10,25 @@
 
 mod common;
 
+#[path = "common/desk.rs"]
+mod desk;
+
 use common::{Scratch, git, put, repo_with};
+use desk::Desk;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
-use thread_flow_domain::resource::Source;
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Folder;
-use thread_flow_ports::folder::{Committed, Merge, OutsideKind};
-use thread_flow_ports::host::{Ending, FromHost, Model, Outcome, Tool};
-use thread_flow_protocol::{
-    Action, ActionKind, DoerChoice, Intent, Permission, View, ViewRef, WaitName,
-};
+use thread_flow_ports::folder::{Committed, Merge, OutsideEvent, OutsideKind};
+use thread_flow_protocol::WaitName;
 use thread_flow_server::folder::GitFolders;
-use thread_flow_server::source::FolderSource;
-use thread_flow_service::core::{Core, Event, Ports, Settings};
-use thread_flow_service::fakes::{
-    FakeBanty, FakeMail, FakeProbe, FakeRunner, FixedClock, MemoryFiles, RecordingHost,
-};
-use thread_flow_service::permissions::Permissions;
-use thread_flow_service::resources::{Folder as FolderBody, MergePolicy, Registry};
+use thread_flow_service::resources::{Folder as FolderBody, Registry};
 use thread_flow_service::runs;
 
 fn body(id: &str, root: &Path, place_root: Option<&Path>) -> FolderBody {
-    FolderBody {
-        id: id.to_owned(),
-        name: id.to_owned(),
-        location: thread_flow_ports::Location::local(root),
-        remote: None,
-        branch: String::from("main"),
-        gate: vec![String::from("true")],
-        place_root: place_root.map(thread_flow_ports::Location::local),
-        merge: MergePolicy::Person,
-        scripts: Vec::new(),
-        patience: std::time::Duration::from_secs(86_400),
-        source: Source::User,
-    }
+    desk::folder(id, root.to_path_buf(), place_root.map(Path::to_path_buf))
 }
 
 fn adapter(test: &str, place: &str) -> (Scratch, PathBuf, GitFolders) {
@@ -58,10 +40,10 @@ fn adapter(test: &str, place: &str) -> (Scratch, PathBuf, GitFolders) {
     (scratch, root, folders)
 }
 
-/// Commits one change outside the card's place and answers its sha.
-fn outside_commit(root: &Path) -> String {
-    put(&root.join("outside.txt"), "outside\n");
-    git(root, &["add", "outside.txt"]);
+/// Commits one new file outside the card's place and answers its sha.
+fn outside_commit(root: &Path, file: &str) -> String {
+    put(&root.join(file), "outside\n");
+    git(root, &["add", file]);
     git(root, &["commit", "--quiet", "-m", "outside"]);
     git(root, &["rev-parse", "HEAD"])
 }
@@ -170,28 +152,60 @@ fn fold_calls_forget_removes_the_place_and_keeps_the_branch() {
     assert_eq!(git(&root, &["rev-parse", "refs/heads/work"]), sha);
 }
 
+/// `FOLD-calls`: a branch that moved is one push, however many commits it
+/// moved by, and its next look has no news.
 #[test]
-fn fold_calls_observe_answers_what_happened_outside() {
+fn fold_calls_observe_answers_a_moved_branch_once() {
     let (_scratch, root, mut folders) = adapter("fold-observe", "places");
-    let (_, cursor) = folders.observe("repo", 0).expect("observe");
-    let sha = outside_commit(&root);
-    let (facts, next) = folders.observe("repo", cursor).expect("observe again");
-    assert_eq!(facts.len(), 1);
-    assert_eq!(facts[0].sha, sha);
-    assert!(next > cursor);
+    let (old, cursor) = folders.observe("repo", None).expect("observe");
+    assert_eq!(old, []);
+    outside_commit(&root, "one.txt");
+    let sha = outside_commit(&root, "two.txt");
+    let (events, next) = folders.observe("repo", Some(&cursor)).expect("observe");
+    let pushed = OutsideKind::Pushed {
+        branch: String::from("main"),
+        sha: sha.clone(),
+    };
+    assert_eq!(
+        events,
+        [OutsideEvent::new("repo", format!("main@{sha}"), pushed)]
+    );
+    let (again, last) = folders.observe("repo", Some(&next)).expect("observe again");
+    assert_eq!((again, &last), (Vec::new(), &next));
 }
 
+/// `FOLD-calls`: a deleted branch leaves the cursor, and is no news.
 #[test]
-fn fold_calls_observe_events_maps_a_default_branch_fact_to_a_merge() {
-    let (_scratch, root, mut folders) = adapter("fold-observe-events", "places");
-    let (_, cursor) = folders.observe("repo", 0).expect("observe");
-    let _sha = outside_commit(&root);
-    let (events, next) = folders
-        .observe_events("repo", cursor)
-        .expect("observe events");
-    assert_eq!(events.len(), 1);
-    assert!(matches!(events[0].kind, OutsideKind::Merged { .. }));
-    assert!(next > cursor);
+fn fold_calls_observe_forgets_a_deleted_branch() {
+    let (_scratch, root, mut folders) = adapter("fold-observe-gone", "places");
+    let (_, start) = folders.observe("repo", None).expect("observe");
+    git(&root, &["branch", "old"]);
+    let (_, with_old) = folders.observe("repo", Some(&start)).expect("observe");
+    git(&root, &["branch", "--quiet", "-D", "old"]);
+    let (events, without) = folders.observe("repo", Some(&with_old)).expect("observe");
+    assert_eq!((events, without), (Vec::new(), start));
+}
+
+/// `FOLD-calls`: when git no longer has the commit a branch stood on, the
+/// branch is taken where it stands and nothing counts as merged.
+#[test]
+fn fold_calls_observe_takes_a_rewritten_branch_at_its_new_commit() {
+    let (_scratch, root, mut folders) = adapter("fold-observe-rewritten", "places");
+    git(&root, &["branch", "old"]);
+    let (_, mut cursor) = folders.observe("repo", None).expect("observe");
+    cursor.insert(String::from("refs/heads/main"), "1".repeat(40));
+    let (events, _) = folders.observe("repo", Some(&cursor)).expect("observe");
+    let pushed = OutsideKind::Pushed {
+        branch: String::from("main"),
+        sha: git(&root, &["rev-parse", "HEAD"]),
+    };
+    assert_eq!(
+        events
+            .into_iter()
+            .map(|event| event.kind)
+            .collect::<Vec<_>>(),
+        [pushed]
+    );
 }
 
 #[test]
@@ -479,121 +493,34 @@ fn fold_calls_a_folder_path_still_opens_beside_a_registry() {
 
 #[test]
 fn run_forge_flow_a_real_run_commits_and_pushes_one_branch_and_waits() {
-    let (scratch, root) = repo_with("forge-run", &[("notes.txt", "before\n")]);
-    let before = git(&root, &["rev-parse", "main"]);
-    let place_root = scratch.join("places");
-    let folder = body("repo", &root, Some(&place_root));
-    let mut registry_store = MemoryStore::new();
-    let mut registry = Registry::load(&registry_store, Vec::new(), Vec::new()).expect("a registry");
-    registry
-        .add_folder(&mut registry_store, folder.clone(), SystemTime::UNIX_EPOCH)
-        .expect("the folder registers");
-    let mut folders = GitFolders::new(scratch.join("fallback"));
-    folders.register(&folder).expect("the adapter registers");
-    let settings = Settings {
-        dealer_speaks: false,
-        character: String::from("coder"),
-        model: Some(Model {
-            provider: String::from("test"),
-            model: String::from("model"),
-        }),
-        tools: vec![Tool::Read, Tool::Edit, Tool::Write, Tool::Run],
-        folder: root.clone(),
-        data: scratch.join("data"),
-        permissions: Permissions::none()
-            .with(ActionKind::ChangeFile, Permission::Alone)
-            .with(ActionKind::Publish, Permission::Propose),
-        registry: Arc::new(Mutex::new(registry)),
-        version: String::from("test"),
-    };
-    let runner = FakeRunner::new();
-    let ports = Ports {
-        source: Box::new(FolderSource::new(root.clone())),
-        forge: Box::new(folders),
-        store: Box::new(MemoryStore::new()),
-        clock: Box::new(FixedClock::at_the_first_build()),
-        files: Box::new(MemoryFiles::new()),
-        banty: Box::new(FakeBanty::new()),
-        host: Box::new(RecordingHost::new()),
-        runner: Box::new(runner.clone()),
-        doers: Vec::new(),
-        probe: Box::new(FakeProbe::new()),
-        mail: Box::new(FakeMail::new()),
-        notify: Box::new(thread_flow_service::fakes::FakeNotify::new()),
-    };
-    let mut core = Core::new(ports, settings);
-    core.handle(Event::Host(FromHost::Ready {
-        versions: String::from("test"),
-    }));
-    let views = core.handle(Event::Intent(Intent::NewCard {
-        what: String::from("make the change"),
-        doer: DoerChoice::Character,
-        waits_on: Vec::new(),
-        request: String::from("forge-real"),
-    }));
-    let card = views
-        .iter()
-        .find_map(|view| match view {
-            View::Go {
-                view: ViewRef::Card { number },
-            } => Some(*number),
-            _ => None,
-        })
-        .expect("a new card");
-    put(
-        &scratch.join(&format!("places/{card}/notes.txt")),
-        "after\n",
-    );
-    core.handle(Event::Host(FromHost::Settled {
-        run: runs::run_id(card),
-        ending: Ending::Done {
-            text: String::from("done"),
-        },
-        spent_ms: 0,
-    }));
+    let mut desk = Desk::new("forge-run");
+    let before = git(&desk.root, &["rev-parse", "main"]);
+    let card = desk.card();
+    let sha = desk.work(card);
     let branch = runs::branch(card);
-    let sha = git(&root, &["rev-parse", &format!("refs/heads/{branch}")]);
     assert_ne!(sha, before);
-    assert_eq!(git(&root, &["rev-parse", "main"]), before);
-    let message = git(&root, &["log", "-1", "--format=%B", &branch]);
+    assert_eq!(git(&desk.root, &["rev-parse", &branch]), sha);
+    assert_eq!(git(&desk.root, &["rev-parse", "main"]), before);
+    let message = git(&desk.root, &["log", "-1", "--format=%B", &branch]);
     assert!(
         message.contains(&format!("Thread-Flow-Card: {card}")),
         "{message}"
     );
     assert!(message.contains("card 0"), "{message}");
-    let views = core.handle(Event::Intent(Intent::Show {
-        view: ViewRef::Card { number: card },
-    }));
-    let View::Card(view) = &views[0] else {
-        panic!("a card, not {:?}", views[0]);
-    };
+    let view = desk.view(card);
     let wait = view.wait.as_ref().expect("the card waits");
     assert_eq!(wait.on, WaitName::Work);
     assert_eq!(view.branch.as_deref(), Some(branch.as_str()));
     assert_eq!(view.head.as_deref(), Some(sha.as_str()));
-    let gate = runner
+    let gate = desk
+        .runner
         .started()
         .into_iter()
         .find(|start| start.id == runs::gate_question(card))
         .expect("the gate started");
     assert_eq!(gate.words, vec![String::from("true")]);
-    core.handle(Event::Ran {
-        card,
-        id: runs::gate_question(card),
-        outcome: Outcome::Ran {
-            code: Some(0),
-            output: String::from("the gate passed"),
-        },
-    });
-    let views = core.handle(Event::Intent(Intent::Move {
-        card,
-        action: Action::Accept,
-    }));
-    assert!(
-        !views.iter().any(|view| matches!(view, View::Failed(_))),
-        "{views:?}"
-    );
-    assert_eq!(git(&root, &["rev-parse", "main"]), sha);
-    let place = format!("places/{card}");
-    assert!(!scratch.join(&place).exists());
+    desk.pass(card);
+    desk.accept(card);
+    assert_eq!(git(&desk.root, &["rev-parse", "main"]), sha);
+    assert!(!desk.scratch.join(&format!("places/{card}")).exists());
 }

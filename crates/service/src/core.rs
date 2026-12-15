@@ -1516,57 +1516,34 @@ impl Core {
         )
     }
 
-    /// The card an outside fact is about: the one its branch names, else the
-    /// one in its folder whose place stands on its sha, else a card waiting
-    /// in that folder. A fact about no card is still kept (`OUT-stale`). A
-    /// card that waits on a weave's record, or on the person's answer to
-    /// one, is in no folder for that wait, so neither fallback picks it
-    /// (`WEAVE-wait`).
+    /// The commit a card's place in `folder` stands on, when it has one.
+    fn place_head(&self, folder: &str, card: u64) -> Option<String> {
+        self.run(card)
+            .and_then(|run| run.at.as_ref())
+            .filter(|at| at.folder == folder)
+            .map(|at| at.place.head.clone())
+            .or_else(|| self.forge.head(folder, card).ok().map(|head| head.sha))
+    }
+
+    /// The card an outside fact is about: the one whose branch it names, or
+    /// the one card whose place stands on the sha it names. Any other fact is
+    /// about no card, and none is picked for it (`OUT-card`).
     fn event_card(&self, board: &Board, event: &OutsideEvent) -> Option<TaskId> {
-        if let OutsideKind::Pushed { branch, .. } = &event.kind
-            && let Some(number) = branch.strip_prefix("card-")
-            && let Ok(number) = number.parse::<u64>()
-            && board.graph.task(TaskId::numbered(number)).is_some()
-        {
-            return Some(TaskId::numbered(number));
+        let head = |id: &TaskId| self.place_head(&event.folder, id.number());
+        if let Some(branch) = event.kind.branch() {
+            return runs::card_of_branch(branch)
+                .map(TaskId::numbered)
+                .filter(|id| board.graph.task(*id).is_some() && head(id).is_some());
         }
-        let in_folder = |id: &TaskId| {
-            self.folder_for(board, *id)
-                .is_none_or(|folder| folder.id == event.folder)
-        };
-        let sha = event.sha();
-        if !sha.is_empty() {
-            for id in board.graph.ids().into_iter().filter(in_folder) {
-                let head = self
-                    .run(id.number())
-                    .and_then(|run| run.at.as_ref())
-                    .map(|at| at.place.head.clone())
-                    .or_else(|| {
-                        self.forge
-                            .head(&event.folder, id.number())
-                            .ok()
-                            .map(|head| head.sha)
-                    });
-                if head.as_deref() == Some(sha) {
-                    return Some(id);
-                }
-            }
+        let mut there = board
+            .graph
+            .ids()
+            .into_iter()
+            .filter(|id| head(id).as_deref() == Some(event.sha()));
+        match (there.next(), there.next()) {
+            (Some(id), None) => Some(id),
+            _ => None,
         }
-        let on_a_weave = |id: &TaskId| {
-            crate::weaves::waited(&board.assignments, *id).is_some()
-                || crate::weaves::returned(&board.entries, &board.assignments, *id).is_some()
-        };
-        let candidates = || {
-            board
-                .graph
-                .ids()
-                .into_iter()
-                .filter(in_folder)
-                .filter(|id| !on_a_weave(id))
-        };
-        candidates()
-            .find(|id| board.assignments.wait(*id).is_some())
-            .or_else(|| candidates().next())
     }
 
     /// Why an outside fact does not change its card, when it does not. A
@@ -1582,27 +1559,11 @@ impl Core {
                 event.folder, folder.id
             ));
         }
-        if matches!(
-            event.kind,
-            OutsideKind::Merged { .. } | OutsideKind::Closed { .. }
-        ) {
-            return None;
-        }
         let sha = event.sha();
         if sha.is_empty() {
             return None;
         }
-        let head = self
-            .run(card)
-            .and_then(|run| run.at.as_ref())
-            .map(|at| at.place.head.clone())
-            .or_else(|| {
-                self.forge
-                    .head(&event.folder, card)
-                    .ok()
-                    .map(|head| head.sha)
-            });
-        match head {
+        match self.place_head(&event.folder, card) {
             Some(head) if head != sha => Some(format!(
                 "the fact is for sha {sha}, and card {card} is at {head}"
             )),
@@ -1612,11 +1573,13 @@ impl Core {
 
     /// Applies what the outside reported once (`OUT-once`). A duplicate key
     /// changes nothing. A fact for another sha is recorded with its reason
-    /// and ignored (`OUT-stale`).
+    /// and ignored (`OUT-stale`), and a fact about no card is not kept
+    /// (`OUT-card`).
     fn outside(&mut self, event: OutsideEvent) -> Vec<View> {
         self.ensure_outside();
         let key = event.key();
-        if self.outside.has(&key) {
+        let strange = |branch| runs::card_of_branch(branch).is_none();
+        if self.outside.has(&key) || event.kind.branch().is_some_and(strange) {
             return Vec::new();
         }
         let Ok(mut board) = cards::load(self.store.as_ref()) else {
@@ -1625,21 +1588,21 @@ impl Core {
                 "the outside fact could not be read against the cards",
             ))];
         };
-        let card = self.event_card(&board, &event);
-        let reason = card.and_then(|id| self.outside_ignored(&board, id, &event));
-        let applied = reason.is_none() && card.is_some();
+        let Some(id) = self.event_card(&board, &event) else {
+            return Vec::new();
+        };
+        let reason = self.outside_ignored(&board, id, &event);
+        let applied = reason.is_none();
         let view = outside::view(&event, applied, reason.clone());
-        self.outside.record(key, card, view);
+        self.outside.record(key, id, view);
         if let Err(err) = self.outside.keep(self.store.as_mut()) {
             self.fault(
                 Part::Store,
-                card.map(TaskId::number),
+                Some(id.number()),
                 &format!("the outside fact was not kept: {err}"),
             );
         }
-        if let (true, Some(id)) = (applied, card)
-            && let Err(broken) = self.apply_outside(&mut board, id, &event)
-        {
+        if applied && let Err(broken) = self.apply_outside(&mut board, id, &event) {
             self.fault(Part::Run, Some(id.number()), &broken.text);
         }
         let entries = self.attention_entries(&board);
@@ -1648,8 +1611,9 @@ impl Core {
     }
 
     /// Reads every folder from the cursor the last poll reached, and answers
-    /// the outside events it found. A poll that finds nothing writes nothing
-    /// (`OUT-cursor`); a cursor never goes backwards.
+    /// the outside events it found. A folder never polled starts at its
+    /// branches as they are now, and a poll that finds nothing writes nothing
+    /// (`OUT-cursor`).
     pub fn poll_outside(&mut self) -> Vec<OutsideEvent> {
         self.ensure_outside();
         let folders = {
@@ -1661,34 +1625,21 @@ impl Core {
             registry
                 .folders()
                 .iter()
-                .map(|folder| (folder.id.clone(), folder.branch.clone()))
+                .map(|folder| folder.id.clone())
                 .collect::<Vec<_>>()
         };
         let mut found = Vec::new();
         let mut moved = false;
-        for (id, branch) in folders {
+        for id in folders {
             let after = self.outside.cursor(&id);
-            let observed = self.forge.observe(&id, after);
-            let Ok((facts, next)) = observed else {
+            let Ok((events, next)) = self.forge.observe(&id, after) else {
                 continue;
             };
-            if facts.is_empty() {
-                continue;
+            if after != Some(&next) {
+                self.outside.advance(&id, next);
+                moved = true;
             }
-            self.outside.advance(&id, next);
-            moved = true;
-            for fact in facts {
-                let sha = fact.sha.clone();
-                let kind = if fact.branch == branch {
-                    OutsideKind::Merged { sha }
-                } else {
-                    OutsideKind::Pushed {
-                        branch: fact.branch,
-                        sha,
-                    }
-                };
-                found.push(OutsideEvent::new(&id, fact.sha, kind));
-            }
+            found.extend(events);
         }
         if moved && let Err(err) = self.outside.keep(self.store.as_mut()) {
             self.fault(
@@ -1715,32 +1666,8 @@ impl Core {
         let waiting = board.assignments.wait(id).is_some();
         let fail = |text: &str| failed(ErrorKind::Refused, &cut(text, LIMITS.text_bytes));
         match &event.kind {
-            OutsideKind::Pushed { .. } => {
-                if !waiting {
-                    assignments::ensure_running(
-                        self.store.as_mut(),
-                        board,
-                        writer.clone(),
-                        now,
-                        id,
-                    )?;
-                    let gate = board
-                        .graph
-                        .task(id)
-                        .and_then(|_| self.folder_for(board, id))
-                        .map_or_else(|| String::from("gate"), |folder| folder.gate.join(" "));
-                    assignments::wait(
-                        self.store.as_mut(),
-                        board,
-                        writer,
-                        now,
-                        id,
-                        WaitOn::Work { run: gate },
-                        None,
-                        Some(assignments::CHECK_AGAIN),
-                    )?;
-                }
-            }
+            // The run that pushed the branch entered the wait on its gate.
+            OutsideKind::Pushed { .. } => {}
             OutsideKind::GatePassed { sha, entry } => {
                 let log = if entry.trim().is_empty() {
                     String::from("the gate passed")
@@ -1812,7 +1739,7 @@ impl Core {
                     assignments::ensure_running(self.store.as_mut(), board, writer, now, id)?;
                 }
             }
-            OutsideKind::ReviewAsked { who } => {
+            OutsideKind::ReviewAsked { who, .. } => {
                 if waiting {
                     assignments::wake(
                         self.store.as_mut(),
@@ -1849,35 +1776,27 @@ impl Core {
                     assignments::ensure_running(self.store.as_mut(), board, writer, now, id)?;
                 }
             }
-            OutsideKind::Merged { sha } => {
-                let branch = runs::branch(card);
-                let already = board.entries.iter().any(|entry| {
-                    matches!(
-                        &entry.change,
-                        Change::Merge {
-                            card: about,
-                            folder,
-                            branch: on,
-                            sha: at,
-                        } if about == &id && folder == &event.folder && on == &branch && at == sha
-                    )
-                });
-                if !already {
+            OutsideKind::Merged { sha, .. } => {
+                let Some(branch) = self.folder_for(board, id).map(|folder| folder.branch) else {
+                    return Ok(());
+                };
+                let landed = Change::Merge {
+                    card: id,
+                    folder: event.folder.clone(),
+                    branch,
+                    sha: sha.clone(),
+                };
+                if !board.entries.iter().any(|entry| entry.change == landed) {
                     cards::write(
                         self.store.as_mut(),
                         &mut board.graph,
                         Writer::Person,
                         now,
-                        Change::Merge {
-                            card: id,
-                            folder: event.folder.clone(),
-                            branch,
-                            sha: sha.clone(),
-                        },
+                        landed,
                     )?;
                 }
             }
-            OutsideKind::Closed { why } => {
+            OutsideKind::Closed { why, .. } => {
                 let why = cut(why, LIMITS.text_bytes);
                 if waiting {
                     assignments::wake(self.store.as_mut(), board, writer, now, id, WakeTo::Failed)?;
@@ -2763,12 +2682,7 @@ impl Core {
                         .card(*number)
                         .is_some_and(|state| state.explaining.is_some()),
                     waiting: board.assignments.wait(id).is_some(),
-                    last_event: self.outside.last(
-                        *number,
-                        self.folder_for(&board, id)
-                            .map(|folder| folder.id)
-                            .as_deref(),
-                    ),
+                    last_event: self.outside.last(*number),
                     draft: board
                         .graph
                         .task(id)

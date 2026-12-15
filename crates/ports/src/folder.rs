@@ -12,6 +12,7 @@
 //! The contract is git-only and has seven calls. It holds no gate: a gate is
 //! the service's [`crate::Runner`]'s business, not this adapter's opinion.
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io;
 use std::ops::Deref;
@@ -22,8 +23,9 @@ use serde::{Deserialize, Serialize};
 /// A commit's identity, as git writes it.
 pub type Sha = String;
 
-/// Where an observation starts: the number of commits seen the last time.
-pub type Cursor = u64;
+/// Where an observation starts: the commit each branch stood on at the last
+/// one, by the branch's full name (`OUT-cursor`).
+pub type Cursor = BTreeMap<String, Sha>;
 
 /// Where a folder, a place, or a place root is.
 ///
@@ -268,17 +270,6 @@ pub enum Merge {
     Conflict(Vec<PathBuf>),
 }
 
-/// One thing that happened to a folder outside Thread Flow.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Fact {
-    /// The commit the fact names.
-    pub sha: Sha,
-    /// The branch it moved, when the fact names one.
-    pub branch: String,
-    /// Its subject, for a person who reads the facts.
-    pub message: String,
-}
-
 /// What happened outside, as the core applies it (`OUT-*`).
 ///
 /// The kind names the fact and carries the sha the fact is about. The
@@ -362,6 +353,8 @@ pub enum OutsideKind {
     },
     /// A person was asked to review.
     ReviewAsked {
+        /// The branch they were asked about.
+        branch: String,
         /// Who was asked.
         who: String,
     },
@@ -372,13 +365,17 @@ pub enum OutsideKind {
         /// The sha they approved.
         sha: Sha,
     },
-    /// The default branch moved.
+    /// The folder's default branch newly holds a branch's head.
     Merged {
-        /// The sha the default branch holds.
+        /// The branch that landed.
+        branch: String,
+        /// The head of it that landed.
         sha: Sha,
     },
     /// The work was dropped.
     Closed {
+        /// The branch that was dropped.
+        branch: String,
         /// Why it was dropped.
         why: String,
     },
@@ -407,23 +404,22 @@ impl OutsideKind {
             | OutsideKind::GatePassed { sha, .. }
             | OutsideKind::GateFailed { sha, .. }
             | OutsideKind::ReviewApproved { sha, .. }
-            | OutsideKind::Merged { sha } => sha,
+            | OutsideKind::Merged { sha, .. } => sha,
             OutsideKind::ReviewAsked { .. } | OutsideKind::Closed { .. } => "",
         }
     }
-}
 
-impl From<Fact> for OutsideKind {
-    /// A fact from a folder's history as the event the core applies. A fact
-    /// on the default branch is a merge; any other is a push.
-    fn from(fact: Fact) -> OutsideKind {
-        if fact.branch == "main" || fact.branch == "master" {
-            OutsideKind::Merged { sha: fact.sha }
-        } else {
-            OutsideKind::Pushed {
-                branch: fact.branch,
-                sha: fact.sha,
-            }
+    /// The branch the kind names, when it names one (`OUT-card`).
+    #[must_use]
+    pub fn branch(&self) -> Option<&str> {
+        match self {
+            OutsideKind::Pushed { branch, .. }
+            | OutsideKind::ReviewAsked { branch, .. }
+            | OutsideKind::Merged { branch, .. }
+            | OutsideKind::Closed { branch, .. } => Some(branch),
+            OutsideKind::GatePassed { .. }
+            | OutsideKind::GateFailed { .. }
+            | OutsideKind::ReviewApproved { .. } => None,
         }
     }
 }
@@ -485,36 +481,17 @@ pub trait Folder {
     fn forget(&mut self, folder: &str, card: u64) -> io::Result<()>;
 
     /// What happened to the folder outside since `after`, and the cursor the
-    /// next observation starts at.
+    /// next observation starts at. With no `after` the observation starts
+    /// now: it answers no event (`OUT-cursor`).
     ///
     /// # Errors
     ///
     /// When the folder is gone or git refuses.
-    fn observe(&mut self, folder: &str, after: Cursor) -> io::Result<(Vec<Fact>, Cursor)>;
-
-    /// The same observation as the core's outside events. An adapter that
-    /// knows more than a commit, such as a gate's result, overrides this;
-    /// the default reads [`Folder::observe`] and maps each fact by its
-    /// branch.
-    ///
-    /// # Errors
-    ///
-    /// As [`Folder::observe`].
-    fn observe_events(
+    fn observe(
         &mut self,
         folder: &str,
-        after: Cursor,
-    ) -> io::Result<(Vec<OutsideEvent>, Cursor)> {
-        let (facts, next) = self.observe(folder, after)?;
-        let events = facts
-            .into_iter()
-            .map(|fact| {
-                let sha = fact.sha.clone();
-                OutsideEvent::new(folder, sha, fact.into())
-            })
-            .collect();
-        Ok((events, next))
-    }
+        after: Option<&Cursor>,
+    ) -> io::Result<(Vec<OutsideEvent>, Cursor)>;
 }
 
 /// The same seam under its plural name, as a port that answers folders.

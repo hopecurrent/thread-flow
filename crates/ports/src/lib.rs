@@ -30,8 +30,8 @@ pub mod places {
 }
 
 pub use folder::{
-    Committed, Cursor, Fact, Folder, FolderPort, Folders, Forge, Head, Location, Merge, Place,
-    Places, Sha, place_name,
+    Committed, Cursor, Folder, FolderPort, Folders, Forge, Head, Location, Merge, Place, Places,
+    Sha, place_name,
 };
 pub use host::{PartDraft, ProposalDraft};
 pub use knowledge::{

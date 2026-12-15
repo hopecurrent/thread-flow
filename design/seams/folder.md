@@ -17,7 +17,7 @@ The requirements are `FOLD-kind`, `FOLD-body`, `FOLD-patience`, `FOLD-validate`,
 | side | what it knows |
 |---|---|
 | `service` | the folder is a resource; its body says its location, branch, gate, place root, merge policy, patience, and source; it depends on `ports`, never on git |
-| `ports` | the seven calls and their answers: `Place`, `Head`, `Committed`, `Merge`, `Fact`, `Cursor`, and `Location` |
+| `ports` | the seven calls and their answers: `Place`, `Head`, `Committed`, `Merge`, `OutsideEvent`, `Cursor`, and `Location` |
 | `server` | the git adapter: `worktree add`, staging and commit, push without force, a merge that answers `Already`, `forget`, and `observe` |
 | `testkit` | the fake, with one trouble class for each refusal |
 
@@ -51,8 +51,7 @@ branch; a failed or stopped run leaves both for the next try.
 | `push(folder, card, branch, sha)` | refuses the default branch and force |
 | `merge(folder, branch, sha)` | `Done`, `Already`, or `Conflict(paths)` |
 | `forget(folder, card)` | removes the place, keeps the branch |
-| `observe(folder, after)` | `(Vec<Fact>, Cursor)` for what happened outside |
-| `observe_events(folder, after)` | `(Vec<OutsideEvent>, Cursor)`, the same facts as the core applies once |
+| `observe(folder, after)` | `(Vec<OutsideEvent>, Cursor)` for what happened outside since `after` |
 
 `Already` is the idempotency key: one `(folder, branch, sha)` lands once. There is no `fetch`,
 `diff`, or `changed` call. `open` resolves the revision and fetches when it must; the place is a
@@ -71,12 +70,19 @@ the folder and the place as they were (`GATE-run`, `GATE-fresh`, `MERGE-once`, `
 
 ## The outside's facts
 
-An adapter may know more than a commit: a gate's result, a review, a merge, or a close. It reports
-one `OutsideEvent` with its folder, its kind, an external id at the source, and the sha the fact is
-about. The core applies the fact once by `(folder, kind, external id, sha)` and keeps the applied
-keys and each folder's cursor in the store. The wake table belongs to the card's routine, not to
-this seam: the adapter says what happened, and the core says what that means for the card
-(`OUT-*` in [`specs/03-service.md`](../../specs/03-service.md)).
+The cursor is the commit each branch stood on at the last look, as `git for-each-ref` lists them. The
+git adapter compares it with the branches now: a branch that moved is a push, and a branch whose head
+is among the commits the default branch gained (`git rev-list new ^old`) is a merge of that branch.
+The adapter counts nothing, so a deleted or rewritten branch hides nothing, and a folder first seen
+now starts now.
+
+An adapter that knows a gate's result, a review, or a close reports that too. Each report is one
+`OutsideEvent` with its folder, its kind, an external id at the source, and the branch or the sha
+the fact is about. The core finds the card from that name and never picks one for a fact that names
+none (`OUT-card`). The core applies the fact once by `(folder, kind, external id, sha)` and keeps
+the applied keys and each folder's cursor in the store. The wake table belongs to the card's
+routine, not to this seam: the adapter says what happened, and the core says what that means for the
+card (`OUT-*` in [`specs/03-service.md`](../../specs/03-service.md)).
 
 ## One card, one folder
 

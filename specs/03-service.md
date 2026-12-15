@@ -328,30 +328,49 @@ The outside reports what happened to a card's work as an event the service appli
 mailbox poller reads and the service takes an `Event`; an outside fact also carries an id at its
 source, because a poller, a webhook, and a retry may all deliver the same fact.
 
-**`OUT-event`.** The service MUST take `Event::Outside(OutsideEvent)`. The event MUST name its folder,
-its kind, an external id, and the sha it is about. Its kinds MUST be `Pushed { branch, sha }`,
-`GatePassed { sha, entry }`, `GateFailed { sha, log_tail }`, `ReviewAsked { who }`,
-`ReviewApproved { who, sha }`, `Merged { sha }`, and `Closed { why }`.
+**`OUT-event`.** The service MUST take `Event::Outside(OutsideEvent)`. The event MUST name its
+folder, its kind, an external id, and its branch or its sha. Its kinds MUST be
+`Pushed { branch, sha }`, `GatePassed { sha, entry }`, `GateFailed { sha, log_tail }`, `ReviewAsked { branch, who }`,
+`ReviewApproved { who, sha }`, `Merged { branch, sha }`, and `Closed { branch, why }`. A branch in
+an event MUST be the one that truly moved, landed, or closed, and never the one the folder has
+checked out for that reason alone. A `Merged` MUST name the branch whose head landed on the folder's
+default branch, and that head.
+
+**`OUT-card`.** An event that names a card's branch (`RUN-branch`) MUST be about that card, while
+that card has a place in the event's folder. An event that names only a sha MUST be about the one
+card whose place stands on that sha. Any other event is about no card: the service MUST NOT choose a
+card for it, MUST change nothing for it, and MUST NOT show it on a card. The service keeps no such
+event, since the folder's own history already holds it.
 
 **`OUT-once`.** The service MUST apply an event once by the key `(folder, kind, external id, sha)`.
 The applied-key set MUST live in persistence, so a restart keeps it. A duplicate MUST change no
 card, no wait, and no entry, and MUST add no history.
 
-**`OUT-stale`.** An event whose sha is not the card's place head MUST NOT wake the card. The service
-MUST record it and MUST ignore it with a reason that names the sha it read.
+**`OUT-stale`.** An event that names a card's branch, with a sha that is not the card's place head,
+MUST NOT wake the card, and a `Merged` of such a sha MUST make no merge entry. The service MUST record the event and MUST ignore
+it with a reason that names the sha it read.
 
 **`OUT-wake`.** The wake table MUST be the routine's, and the service MUST apply it by name. A
-`Pushed` MUST keep the card waiting on its gate. A `GatePassed` MUST make the wait `Person` with
+`Pushed` MUST leave the card's wait unchanged and MUST enter none: the run that pushed the branch
+entered the wait on the gate (`RUN-forge-flow`). A `GatePassed` MUST make the wait `Person` with
 the reviewer a `review` routine names, or `running` when the routine has no review. A
 `GateFailed` MUST record the gate red, keep the end of its output bounded by `GATE_LOG_BYTES`,
 and make the card `running`. A `ReviewAsked` MUST wait on the person named. A `ReviewApproved`
-MUST make the card `running`. A `Merged` MUST be a fact: it MUST NOT report the card done and
-MUST NOT accept it. A `Closed` MUST end the wait `failed` with the reason. An event MUST NOT move
+MUST make the card `running`. A `Merged` MUST be a fact: the service MUST keep it as one merge entry
+with the default branch it landed on and the sha, MUST NOT keep a second one for a merge an accept
+already kept (`MERGE-after`), MUST NOT report the card done, and MUST NOT accept it. A `Closed` MUST end the wait `failed` with the reason. An event MUST NOT move
 a card to `accepted`; only the person's accept does (`TASK-moves`).
 
 **`OUT-cursor`.** A poll MUST read each folder from the last cursor persistence kept and MUST keep
-the next one. A pull that delivers nothing MUST write nothing. A poller restart MUST re-read from
-that cursor and apply no duplicate.
+the next one. A folder's cursor MUST be the last commit seen on each of its branches. A folder with
+no cursor MUST start at its branches' commits of that moment, with no event for what is older. A
+pull that delivers nothing MUST write nothing. A poller restart MUST re-read from that cursor and
+apply no duplicate.
+
+*Informative.* An earlier release kept the cursor as a count of commits. Such a cursor reads as no
+cursor, so its folder starts at the commits of that moment. That release also kept merges that never
+happened, on cards that had nothing to do with them. Those entries are in the person's history,
+which only grows, and nothing tells them from true ones for certain, so they stay as they are.
 
 **`OUT-view`.** A card's view MUST show the last outside event it saw, whether the service applied
 it, and the reason when it ignored it.

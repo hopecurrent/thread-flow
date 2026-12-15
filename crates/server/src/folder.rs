@@ -9,13 +9,15 @@
 //! the folder itself. Nothing here writes a folder's own checkout except a
 //! merge, and a merge is the caller's accept.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use thread_flow_ports::folder::{Committed, Cursor, Fact, Folder, Head, Location, Merge, Place};
+use thread_flow_ports::folder::{
+    Committed, Cursor, Folder, Head, Location, Merge, OutsideEvent, OutsideKind, Place, Sha,
+};
 use thread_flow_service::resources::Registry;
 
 /// One registered folder, as the adapter reaches it.
@@ -464,7 +466,11 @@ impl Folder for GitFolders {
         Ok(())
     }
 
-    fn observe(&mut self, folder: &str, after: Cursor) -> io::Result<(Vec<Fact>, Cursor)> {
+    fn observe(
+        &mut self,
+        folder: &str,
+        after: Option<&Cursor>,
+    ) -> io::Result<(Vec<OutsideEvent>, Cursor)> {
         let setting = self.configure(folder)?;
         if !is_git(&setting.location) {
             return Err(io::Error::new(
@@ -475,37 +481,91 @@ impl Folder for GitFolders {
                 ),
             ));
         }
-        let total: u64 = git(&setting.location, &["rev-list", "--all", "--count"])?
-            .parse()
-            .map_err(|err| {
-                io::Error::new(io::ErrorKind::InvalidData, format!("a git count: {err}"))
-            })?;
-        let new = total.saturating_sub(after);
-        if new == 0 {
-            return Ok((Vec::new(), total));
-        }
-        let limit = new.to_string();
-        let log = git(
-            &setting.location,
-            &["log", "--all", "--max-count", &limit, "--format=%H%x09%s"],
-        )?;
-        let branch = git(&setting.location, &["rev-parse", "--abbrev-ref", "HEAD"])
-            .unwrap_or_else(|_| String::from("HEAD"));
-        let mut facts = Vec::new();
-        for line in log.lines() {
-            let mut parts = line.splitn(2, '\t');
-            let sha = parts.next().unwrap_or("");
-            let message = parts.next().unwrap_or("");
-            if !sha.is_empty() {
-                facts.push(Fact {
-                    sha: sha.to_owned(),
-                    branch: branch.clone(),
-                    message: message.to_owned(),
-                });
-            }
-        }
-        Ok((facts, total))
+        let now = tips(&setting.location)?;
+        let Some(before) = after else {
+            return Ok((Vec::new(), now));
+        };
+        let pushed = now
+            .iter()
+            .filter(|&(name, sha)| before.get(name) != Some(sha))
+            .map(|(name, sha)| OutsideKind::Pushed {
+                branch: short(name).to_owned(),
+                sha: sha.clone(),
+            });
+        let target = format!("refs/heads/{}", setting.branch);
+        let landed = match (before.get(&target), now.get(&target)) {
+            (Some(old), Some(new)) => gained(&setting.location, old, new)?,
+            _ => BTreeSet::new(),
+        };
+        // A branch deleted since the last look may have landed first.
+        let gone = before.iter().filter(|&(name, _)| !now.contains_key(name));
+        let merged = now
+            .iter()
+            .chain(gone)
+            .filter(|&(name, sha)| short(name) != setting.branch && landed.contains(sha))
+            .map(|(name, sha)| OutsideKind::Merged {
+                branch: short(name).to_owned(),
+                sha: sha.clone(),
+            });
+        let events = pushed
+            .chain(merged)
+            .map(|kind| {
+                let id = format!("{}@{}", kind.branch().unwrap_or_default(), kind.sha());
+                OutsideEvent::new(folder, id, kind)
+            })
+            .collect();
+        Ok((events, now))
     }
+}
+
+/// The commit each branch of `folder` stands on, by the branch's full name:
+/// its own branches and those it knows of its remotes. A name that only
+/// points at another branch, as a remote's `HEAD` does, is left out.
+fn tips(folder: &Path) -> io::Result<Cursor> {
+    let listed = git(
+        folder,
+        &[
+            "for-each-ref",
+            "--format=%(refname) %(objectname) %(symref)",
+            "refs/heads",
+            "refs/remotes",
+        ],
+    )?;
+    Ok(listed
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let tip = (words.next()?.to_owned(), words.next()?.to_owned());
+            words.next().is_none().then_some(tip)
+        })
+        .collect())
+}
+
+/// A branch's name without where it is kept: `card-7` for
+/// `refs/heads/card-7` and for `refs/remotes/origin/card-7`.
+fn short(name: &str) -> &str {
+    name.strip_prefix("refs/heads/")
+        .or_else(|| {
+            name.strip_prefix("refs/remotes/")
+                .and_then(|rest| rest.split_once('/'))
+                .map(|(_, branch)| branch)
+        })
+        .unwrap_or(name)
+}
+
+/// The commits a branch gained by moving from `old` to `new`. A commit git
+/// no longer has says nothing about what is new, so a branch rewritten away
+/// from it gained none.
+fn gained(folder: &Path, old: &str, new: &str) -> io::Result<BTreeSet<Sha>> {
+    if old == new {
+        return Ok(BTreeSet::new());
+    }
+    let known = crate::git::run(folder, &["cat-file", "-e", &format!("{old}^{{commit}}")])?;
+    if !known.status.success() {
+        return Ok(BTreeSet::new());
+    }
+    let listed = git(folder, &["rev-list", &format!("{old}..{new}")])?;
+    Ok(listed.lines().map(str::to_owned).collect())
 }
 
 /// A folder resource's body as the adapter reaches it. The body is one the
