@@ -11,6 +11,11 @@ marked *Informative* is informative too, and so is every example.
 
 ## Summary
 
+**No index is built.** The service keeps a knowledge base as a resource (section 2.1), and no screen
+or command offers one yet. Sections 2.2 and 2.3 say what an index owes once one is written: its port
+and a fake for tests are in the tree, no adapter is, and nothing in Thread Flow builds or searches
+an index.
+
 A knowledge base is an indexed, rebuildable view over one or more folders: a codebase, a reference
 document set, or both together. The folders are the authority. The index is not a second truth and
 never becomes one. Every answer is a pointer with a revision and a line range on it, so a claim
@@ -161,6 +166,9 @@ This spec makes no security claim, so it names no attacker.
 ## 4. Tests
 
 Each test's name or its doc comment holds the id it covers.
+
+Until an index is built, `KB-tests` holds for section 2.1 and for the fake alone, and
+`KB-property` and `KB-rebuild-test` wait for the index.
 
 **`KB-tests`.** The knowledge tests MUST cover `KB-kind`, `KB-body`, `KB-validate`, `KB-cover`,
 `KB-derived`, `KB-location`, `KB-rebuild`, `KB-state`, `KB-stale`, `KB-ignore`, `KB-deny`,

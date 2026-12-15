@@ -4730,7 +4730,6 @@ dependencies = [
  "base64 0.23.1",
  "futures",
  "getrandom 0.4.3",
- "globset",
  "humantime",
  "insta",
  "jsonschema",
