@@ -340,9 +340,10 @@ fn the_explanation_run_may_ask_for_its_context_and_nothing_else() {
         Question::ReadFile {
             path: String::from("a"),
         },
-        Question::Tell {
-            to: String::from("bob"),
-            text: String::from("hi"),
+        Question::Email {
+            to: vec![String::from("bob")],
+            subject: String::from("Hello"),
+            body: String::from("hi"),
         },
     ]
     .into_iter()

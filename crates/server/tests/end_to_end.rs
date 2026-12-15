@@ -7,7 +7,7 @@
 //! One run end to end through the real program: the `thread-flow-hub`
 //! binary, started over a recorded model on the loopback address, takes a
 //! new character card over the protocol, runs its character on rig inside the
-//! program, asks the person before it tells anyone, and reports the card
+//! program, asks the person before it writes a file, and reports the card
 //! done. Nothing reaches the network but the loopback address.
 
 mod common;
@@ -115,7 +115,9 @@ impl Views {
     }
 }
 
-/// The card's view, once one comes after `show`.
+/// The card's view, once one comes after `show`. An intent on a card may be
+/// handled before the one that makes the card, so this asks again at each
+/// change, as the screens do.
 fn card(port: u16, views: &mut Views, number: u64, until: Instant) -> Value {
     let show = json!({ "kind": "show", "view": { "kind": "card", "number": number } });
     assert_eq!(post(port, &show), 202);
@@ -124,6 +126,9 @@ fn card(port: u16, views: &mut Views, number: u64, until: Instant) -> Value {
         let view = views.next();
         if view["kind"] == "card" && view["number"] == number {
             return view;
+        }
+        if view["kind"] == "changed" {
+            assert_eq!(post(port, &show), 202);
         }
     }
 }
@@ -183,13 +188,6 @@ fn an_character_card_runs_on_rig_through_the_program_and_is_reported_done() {
         ),
         replay::reply(
             1,
-            &replay::tool(
-                "tell",
-                json!({ "to": "a colleague", "text": "The practice note is written." }),
-            ),
-        ),
-        replay::reply(
-            2,
             &replay::text("I wrote practice-note.md in the working folder."),
         ),
     ]);
@@ -212,6 +210,26 @@ fn an_character_card_runs_on_rig_through_the_program_and_is_reported_done() {
         .expect("the program starts");
     let _program = Program(child);
     let mut views = Views::open(port);
+
+    // The character asks before it changes a file.
+    let careful = json!({
+        "kind": "settings",
+        "op": { "kind": "update-character", "character": {
+            "id": "character",
+            "name": "character",
+            "provider": "llamacpp",
+            "model": "replay",
+            "prompt": "Do the work.",
+            "tools": ["write"],
+            "permissions": [
+                { "action": "call-ai", "permission": "alone" },
+                { "action": "write-entry", "permission": "alone" },
+                { "action": "change-file", "permission": "propose" },
+            ],
+            "enabled": true,
+        }},
+    });
+    assert_eq!(post(port, &careful), 202);
 
     let new = json!({
         "kind": "new-card",
@@ -239,7 +257,11 @@ fn an_character_card_runs_on_rig_through_the_program_and_is_reported_done() {
             .and_then(|all| all.first())
             .filter(|_| !allowed)
         {
-            assert_eq!(asked["tool"], "tell", "{asked}");
+            assert_eq!(asked["tool"], "write", "{asked}");
+            assert!(
+                !folder.join("practice-note.md").exists(),
+                "not before a yes"
+            );
             let decide = json!({
                 "kind": "decide",
                 "card": 0,
@@ -255,7 +277,7 @@ fn an_character_card_runs_on_rig_through_the_program_and_is_reported_done() {
 
     assert!(
         allowed,
-        "the person was asked before the character told anyone"
+        "the person was asked before the character wrote the file"
     );
     assert_eq!(
         done["result"],
@@ -265,12 +287,6 @@ fn an_character_card_runs_on_rig_through_the_program_and_is_reported_done() {
         std::fs::read_to_string(folder.join("practice-note.md"))
             .expect("the note is in the working folder"),
         "A note from the practice model.\n"
-    );
-    let outbox = std::fs::read_to_string(data.join("banty-outbox.jsonl")).expect("the outbox");
-    assert_eq!(
-        outbox.lines().count(),
-        1,
-        "one message went out through the relay"
     );
 
     let session =
@@ -285,15 +301,5 @@ fn an_character_card_runs_on_rig_through_the_program_and_is_reported_done() {
         .iter()
         .filter_map(|entry| entry.pointer("/message/role").and_then(Value::as_str))
         .collect();
-    assert_eq!(
-        roles,
-        [
-            "user",
-            "assistant",
-            "toolResult",
-            "assistant",
-            "toolResult",
-            "assistant"
-        ]
-    );
+    assert_eq!(roles, ["user", "assistant", "toolResult", "assistant"]);
 }

@@ -138,6 +138,10 @@ capabilities, each 1 to 200 bytes.
 the template id and version it was cloned from. Its name MUST be unique among characters. A clone
 MUST be editable without changing its template.
 
+**`CHAR-migration`.** Persistence older than shape 8 MUST come forward to shape 8 after a copy. The
+migration at shape 8 MUST take the tool `tell`, which no longer exists, out of each character that
+holds it, and MUST change nothing else.
+
 **`CHAR-edit`.** A person MUST be able to change a user character's name, prompt, capabilities,
 tools, permissions, provider, model, and enabled state. A built-in template MUST NOT be edited.
 Changing a character MUST NOT change another character or a template.

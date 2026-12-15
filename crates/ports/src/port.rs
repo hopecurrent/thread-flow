@@ -189,16 +189,6 @@ pub trait Runner {
     fn start(&mut self, card: u64, id: u64, folder: &Path, words: &[String]) -> io::Result<()>;
 }
 
-/// Banty: everything thread-flow says to other people (`C-through-banty`).
-pub trait Banty {
-    /// Sends `text` to `to`.
-    ///
-    /// # Errors
-    ///
-    /// When the relay refuses or cannot be reached.
-    fn send(&mut self, to: &str, text: &str) -> io::Result<()>;
-}
-
 /// The model host: the process that holds the model's turns. The core sends
 /// through this port; what the host sends back arrives as events
 /// (`crate::core::Event`).
@@ -247,9 +237,8 @@ impl Slots {
     }
 }
 
-/// A source of doers: the person, the person's characters,
-/// later Banty's contacts and others. A source that cannot be reached
-/// gives no doer.
+/// A source of doers: the person, the person's characters, and others later.
+/// A source that cannot be reached gives no doer.
 pub trait DoerSource {
     /// The doers this source knows, as they are now, in a steady order.
     fn doers(&self, slots: &Slots) -> Vec<DoerInfo>;

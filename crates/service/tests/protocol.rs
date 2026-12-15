@@ -68,8 +68,8 @@ fn card_view() -> CardView {
         proposals: vec![Proposal {
             ask: String::from("7"),
             action: ActionKind::Send,
-            tool: String::from("tell"),
-            summary: String::from("tell bob: hi"),
+            tool: String::from("email"),
+            summary: String::from("email bob: Hello"),
         }],
         scripts: Vec::new(),
         log: vec![LogLine {
@@ -670,7 +670,7 @@ fn c_generated_types_the_card_view_keeps_its_value_and_its_tag() {
             "actions": ["accept", "reject"],
             "reporting": "none",
             "run": "idle",
-            "proposals": [{ "ask": "7", "action": "send", "tool": "tell", "summary": "tell bob: hi" }],
+            "proposals": [{ "ask": "7", "action": "send", "tool": "email", "summary": "email bob: Hello" }],
             "scripts": [],
             "log": [{ "writer": "character", "text": "done" }],
             "log_more": 2,

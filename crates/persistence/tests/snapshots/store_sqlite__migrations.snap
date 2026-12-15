@@ -26,3 +26,9 @@ CREATE TABLE IF NOT EXISTS practices (
         version INTEGER NOT NULL, source TEXT NOT NULL, body BLOB NOT NULL,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
         PRIMARY KEY (workspace, id), UNIQUE (workspace, name))
+;
+UPDATE resources SET body = CAST(json_set(CAST(body AS TEXT), '$.tools', json((
+            SELECT json_group_array(value) FROM json_each(CAST(resources.body AS TEXT), '$.tools')
+            WHERE value <> 'tell'))) AS BLOB)
+        WHERE kind = 'character' AND EXISTS (
+            SELECT 1 FROM json_each(CAST(resources.body AS TEXT), '$.tools') WHERE value = 'tell')

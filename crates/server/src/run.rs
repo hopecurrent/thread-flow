@@ -15,7 +15,6 @@ use crate::log::{FileSlot, LOG_FOLDER, Level, NETWORK, PROGRAM, PROTOCOL, Trace,
 use crate::model_door::ModelDoor;
 use crate::model_host::InProcessHost;
 use crate::notify::LogNotify;
-use crate::relay::{OUTBOX, OutboxRelay};
 use crate::runner::{self, NoRunner, ScriptRunner};
 use crate::sandbox;
 use crate::source::FolderSource;
@@ -664,7 +663,6 @@ fn compose(
             Tool::Find,
             Tool::Grep,
             Tool::Run,
-            Tool::Tell,
         ],
         folder,
         data: data.clone(),
@@ -686,7 +684,6 @@ fn compose(
             }
         }),
     );
-    let relay = OutboxRelay::new(data.join(OUTBOX));
     let doers = crate::doers::sources_of(Arc::clone(&registry));
     // A tape starts from the store as it stands before the core's writer
     // opens it.
@@ -723,7 +720,6 @@ fn compose(
         store: Box::new(writer),
         clock: Box::new(SystemClock),
         files: Box::new(files),
-        banty: Box::new(relay),
         host: Box::new(TracedHost::new(Box::new(link), tracer.clone())),
         source: Box::new(TracedSource::new(cards_source, tracer.clone())),
         runner: Box::new(TracedRunner::new(cards_runner, tracer.clone())),

@@ -23,14 +23,14 @@ use thread_flow_service::runs::{
     steps_of,
 };
 
-const STEPS: [Step; 3] = [Step::Read, Step::Write, Step::Tell];
+const STEPS: [Step; 3] = [Step::Read, Step::Write, Step::Email];
 
 fn pending(id: u64) -> Pending {
     Pending {
         id,
-        tool: String::from("tell"),
+        tool: String::from("email"),
         action: ActionKind::Send,
-        summary: String::from("tell bob: hi"),
+        summary: String::from("email bob: hi"),
         bound: String::from("bob\nhi"),
     }
 }
@@ -107,8 +107,8 @@ fn steps_of_edit_and_write_are_a_read_and_a_write() {
 }
 
 #[test]
-fn steps_of_tell_is_one_tell() {
-    assert_eq!(steps_of("tell"), &[Step::Tell]);
+fn steps_of_email_is_one_email() {
+    assert_eq!(steps_of("email"), &[Step::Email]);
 }
 
 #[rstest]
@@ -116,7 +116,7 @@ fn steps_of_tell_is_one_tell() {
 #[case("bash")]
 #[case("Read")]
 #[case("write ")]
-#[case("tell,read")]
+#[case("email,read")]
 fn steps_of_a_tool_the_core_does_not_know_are_none(#[case] tool: &str) {
     assert!(steps_of(tool).is_empty(), "{tool:?}");
 }
@@ -128,8 +128,8 @@ fn pending_proposal_is_what_a_cards_view_shows() {
         Proposal {
             ask: String::from("41"),
             action: ActionKind::Send,
-            tool: String::from("tell"),
-            summary: String::from("tell bob: hi"),
+            tool: String::from("email"),
+            summary: String::from("email bob: hi"),
         }
     );
 }
@@ -142,7 +142,7 @@ fn a_new_run_is_on_its_card_with_nothing_waiting() {
 }
 
 #[rstest]
-fn a_new_run_has_no_grant_for_any_step(#[values(Step::Read, Step::Write, Step::Tell)] step: Step) {
+fn a_new_run_has_no_grant_for_any_step(#[values(Step::Read, Step::Write, Step::Email)] step: Step) {
     let mut run = Run::new(5);
     assert!(!run.take(step), "{step:?}");
 }
@@ -166,7 +166,7 @@ proptest! {
         run.grant("read", Lasting::TheRun);
         prop_assert!((0..count).all(|_| run.take(Step::Read)));
         prop_assert!(!run.take(Step::Write));
-        prop_assert!(!run.take(Step::Tell));
+        prop_assert!(!run.take(Step::Email));
     }
 }
 
@@ -188,7 +188,7 @@ proptest! {
         let mut run = Run::new(5);
         run.grant(tool, Lasting::TheRun);
         prop_assert!((0..count).all(|_| run.take(Step::Write) && run.take(Step::Read)));
-        prop_assert!(!run.take(Step::Tell));
+        prop_assert!(!run.take(Step::Email));
     }
 }
 
@@ -202,25 +202,25 @@ fn granting_write_for_one_step_lets_it_write_once_and_read_for_the_run(
     assert!(run.take(Step::Write));
     assert!(!run.take(Step::Write), "{tool}: one write only");
     assert!(run.take(Step::Read));
-    assert!(!run.take(Step::Tell));
+    assert!(!run.take(Step::Email));
 }
 
 #[test]
-fn granting_tell_for_one_step_lets_it_tell_once() {
+fn granting_email_for_one_step_lets_it_email_once() {
     let mut run = Run::new(5);
-    run.grant("tell", Lasting::OneStep);
+    run.grant("email", Lasting::OneStep);
     assert!(!run.take(Step::Read));
     assert!(!run.take(Step::Write));
-    assert!(run.take(Step::Tell));
-    assert!(!run.take(Step::Tell));
+    assert!(run.take(Step::Email));
+    assert!(!run.take(Step::Email));
 }
 
 proptest! {
     #[test]
-    fn granting_tell_for_the_run_lets_it_tell_again_and_again(count in 1usize..100) {
+    fn granting_email_for_the_run_lets_it_email_again_and_again(count in 1usize..100) {
         let mut run = Run::new(5);
-        run.grant("tell", Lasting::TheRun);
-        prop_assert!((0..count).all(|_| run.take(Step::Tell)));
+        run.grant("email", Lasting::TheRun);
+        prop_assert!((0..count).all(|_| run.take(Step::Email)));
         prop_assert!(!run.take(Step::Read));
     }
 }
@@ -228,19 +228,19 @@ proptest! {
 #[test]
 fn each_one_step_grant_is_good_for_one_step() {
     let mut run = Run::new(5);
-    run.grant("tell", Lasting::OneStep);
-    run.grant("tell", Lasting::OneStep);
+    run.grant("email", Lasting::OneStep);
+    run.grant("email", Lasting::OneStep);
     run.grant("write", Lasting::OneStep);
-    assert!(run.take(Step::Tell));
-    assert!(run.take(Step::Tell));
-    assert!(!run.take(Step::Tell));
+    assert!(run.take(Step::Email));
+    assert!(run.take(Step::Email));
+    assert!(!run.take(Step::Email));
     assert!(run.take(Step::Write));
     assert!(!run.take(Step::Write));
 }
 
 #[rstest]
 fn granting_a_tool_the_core_does_not_know_grants_nothing(
-    #[values(Step::Read, Step::Write, Step::Tell)] step: Step,
+    #[values(Step::Read, Step::Write, Step::Email)] step: Step,
 ) {
     let mut run = Run::new(5);
     run.grant("bash", Lasting::TheRun);
@@ -251,9 +251,9 @@ fn granting_a_tool_the_core_does_not_know_grants_nothing(
 #[test]
 fn a_refused_take_uses_up_nothing() {
     let mut run = Run::new(5);
-    run.grant("tell", Lasting::OneStep);
+    run.grant("email", Lasting::OneStep);
     assert!(!run.take(Step::Write));
-    assert!(run.take(Step::Tell));
+    assert!(run.take(Step::Email));
 }
 
 #[rstest]
@@ -283,34 +283,34 @@ fn grant_once_for_read_grants_reading_for_the_run_and_nothing_else(
 }
 
 #[test]
-fn grant_once_for_tell_grants_one_tell_of_what_it_is_bound_to() {
+fn grant_once_for_email_grants_one_email_of_what_it_is_bound_to() {
     let mut run = Run::new(5);
-    run.grant_once("tell", "bob\nhi");
-    assert!(!run.take_for(Step::Tell, "eve\nhi"));
-    assert!(!run.take_for(Step::Tell, "bob\nhi!"));
-    assert!(!run.take_for(Step::Tell, "bob"));
-    assert!(!run.take(Step::Tell));
+    run.grant_once("email", "bob\nhi");
+    assert!(!run.take_for(Step::Email, "eve\nhi"));
+    assert!(!run.take_for(Step::Email, "bob\nhi!"));
+    assert!(!run.take_for(Step::Email, "bob"));
+    assert!(!run.take(Step::Email));
     assert!(!run.take_for(Step::Write, "bob\nhi"));
-    assert!(run.take_for(Step::Tell, "bob\nhi"));
-    assert!(!run.take_for(Step::Tell, "bob\nhi"));
+    assert!(run.take_for(Step::Email, "bob\nhi"));
+    assert!(!run.take_for(Step::Email, "bob\nhi"));
 }
 
 proptest! {
     #[test]
     fn a_take_for_that_does_not_fit_uses_up_nothing(count in 1usize..20) {
         let mut run = Run::new(5);
-        run.grant_once("tell", "bob\nhi");
-        prop_assert!((0..count).all(|_| !run.take_for(Step::Tell, "eve\nhi")));
-        prop_assert!(run.take_for(Step::Tell, "bob\nhi"));
+        run.grant_once("email", "bob\nhi");
+        prop_assert!((0..count).all(|_| !run.take_for(Step::Email, "eve\nhi")));
+        prop_assert!(run.take_for(Step::Email, "bob\nhi"));
     }
 }
 
 #[test]
 fn grant_once_bound_to_nothing_covers_any_one_step() {
     let mut run = Run::new(5);
-    run.grant_once("tell", "");
-    assert!(run.take_for(Step::Tell, "eve\nanything"));
-    assert!(!run.take_for(Step::Tell, "eve\nanything"));
+    run.grant_once("email", "");
+    assert!(run.take_for(Step::Email, "eve\nanything"));
+    assert!(!run.take_for(Step::Email, "eve\nanything"));
 }
 
 #[test]
@@ -327,18 +327,18 @@ fn a_grant_for_the_run_covers_whatever_the_step_is_on(
 ) {
     let mut run = Run::new(5);
     run.grant("write", Lasting::TheRun);
-    run.grant("tell", Lasting::TheRun);
+    run.grant("email", Lasting::TheRun);
     assert!(run.take_for(Step::Write, what));
-    assert!(run.take_for(Step::Tell, what));
+    assert!(run.take_for(Step::Email, what));
 }
 
 #[test]
 fn a_grant_for_the_run_is_used_before_a_bound_one_which_stays() {
     let mut run = Run::new(5);
-    run.grant_once("tell", "bob\nhi");
-    run.grant("tell", Lasting::TheRun);
-    assert!(run.take_for(Step::Tell, "bob\nhi"));
-    assert!(run.take_for(Step::Tell, "eve\nyo"));
+    run.grant_once("email", "bob\nhi");
+    run.grant("email", Lasting::TheRun);
+    assert!(run.take_for(Step::Email, "bob\nhi"));
+    assert!(run.take_for(Step::Email, "eve\nyo"));
 }
 
 #[test]
@@ -374,9 +374,9 @@ proptest! {
         ops in prop::collection::vec(any_op(), 0..60),
     ) {
         let things = ["/work/a.txt", "/work/b.txt", "bob\nhi", "eve\nyo"];
-        let tools = ["write", "edit", "tell", "read", "bash"];
+        let tools = ["write", "edit", "email", "read", "bash"];
         let mut run = Run::new(1);
-        // given[step][thing] and taken[step][thing], for write and tell.
+        // given[step][thing] and taken[step][thing], for write and email.
         let mut given = [[0_usize; 4]; 2];
         let mut taken = [[0_usize; 4]; 2];
         let mut reading = false;
@@ -388,14 +388,14 @@ proptest! {
                     if steps_of(tools[tool]).contains(&Step::Write) {
                         given[0][thing] += 1;
                     }
-                    if steps_of(tools[tool]).contains(&Step::Tell) {
+                    if steps_of(tools[tool]).contains(&Step::Email) {
                         given[1][thing] += 1;
                     }
                 }
                 Op::Take { step, thing } => {
                     if step == 2 {
                         prop_assert_eq!(run.take_for(Step::Read, things[thing]), reading);
-                    } else if run.take_for([Step::Write, Step::Tell][step], things[thing]) {
+                    } else if run.take_for([Step::Write, Step::Email][step], things[thing]) {
                         taken[step][thing] += 1;
                     }
                 }
@@ -421,7 +421,7 @@ proptest! {
     fn take_never_succeeds_more_times_than_one_step_grants_were_given(
         ops in prop::collection::vec(any_op(), 0..40),
     ) {
-        let tools = ["read", "edit", "write", "tell", "bash"];
+        let tools = ["read", "edit", "write", "email", "bash"];
         let mut run = Run::new(1);
         let mut given = [0_usize; 3];
         let mut taken = [0_usize; 3];

@@ -71,7 +71,7 @@ impl Permissions {
     }
 }
 
-/// The longest name a message through Banty may be sent to, in bytes. The
+/// The longest line of recipients an email may be sent to, in bytes. The
 /// protocol carries the same limit; it is one number.
 pub use thread_flow_protocol::NAME_BYTES;
 
@@ -160,7 +160,7 @@ const ASK: &str = "ask";
 pub fn kind_of(tool: &str) -> Option<ActionKind> {
     match tool {
         "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" => Some(ActionKind::ChangeFile),
-        "tell" | "email" => Some(ActionKind::Send),
+        "email" => Some(ActionKind::Send),
         "propose" => Some(ActionKind::WriteEntry),
         _ => None,
     }
@@ -246,21 +246,18 @@ pub fn check(
     };
     let summary = match action {
         ActionKind::WriteEntry if tool == "propose" => String::from("propose cards"),
-        ActionKind::Send if tool == "email" => {
+        ActionKind::Send => {
             format!("{tool} {}: {}", recipients(), text("subject"))
         }
-        ActionKind::Send => format!("{tool} {}: {}", text("to"), text("text")),
         _ => format!("{tool} {}", text("path")),
     };
     // The person's yes covers the whole call, so the whole call must fit
     // what the person is shown, with nothing in it that hides or reorders
     // what they read. A call that does not is never proposed.
     let shown = match action {
-        ActionKind::Send if tool == "email" => showable(&recipients(), NAME_BYTES, Lines::One)
+        ActionKind::Send => showable(&recipients(), NAME_BYTES, Lines::One)
             .and_then(|()| showable(text("subject"), LIMITS.text_bytes, Lines::One))
             .and_then(|()| showable(text("body"), LIMITS.text_bytes, Lines::Many)),
-        ActionKind::Send => showable(text("to"), NAME_BYTES, Lines::One)
-            .and_then(|()| showable(text("text"), LIMITS.text_bytes, Lines::Many)),
         _ => showable(text("path"), LIMITS.text_bytes, Lines::One),
     };
     let summary = cut(&summary, SUMMARY_BYTES);

@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use thread_flow_ports::host::ToHost;
 use thread_flow_ports::{
-    Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
+    Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
 };
 
 /// A clock that stands still until it is moved.
@@ -258,59 +258,6 @@ impl Files for MemoryFiles {
             .entry(path.to_path_buf())
             .or_default()
             .extend_from_slice(bytes);
-        Ok(())
-    }
-}
-
-/// What a fake relay saw, shared with the test.
-#[derive(Debug, Default)]
-pub struct Relay {
-    sent: Vec<(String, String)>,
-    down: bool,
-}
-
-/// Banty, wholly faked: a relay that logs and sends nothing anywhere.
-#[derive(Clone, Debug, Default)]
-pub struct FakeBanty {
-    relay: Arc<Mutex<Relay>>,
-}
-
-impl FakeBanty {
-    /// A relay that accepts everything.
-    #[must_use]
-    pub fn new() -> FakeBanty {
-        FakeBanty::default()
-    }
-
-    /// Every message sent so far, as (to, text).
-    #[must_use]
-    pub fn sent(&self) -> Vec<(String, String)> {
-        self.relay
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .sent
-            .clone()
-    }
-
-    /// Makes the relay refuse from now on.
-    pub fn go_down(&self) {
-        self.relay
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .down = true;
-    }
-}
-
-impl Banty for FakeBanty {
-    fn send(&mut self, to: &str, text: &str) -> io::Result<()> {
-        let mut relay = self.relay.lock().unwrap_or_else(PoisonError::into_inner);
-        if relay.down {
-            return Err(io::Error::new(
-                io::ErrorKind::NotConnected,
-                "the relay is down",
-            ));
-        }
-        relay.sent.push((to.to_owned(), text.to_owned()));
         Ok(())
     }
 }

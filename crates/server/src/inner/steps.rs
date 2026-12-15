@@ -58,10 +58,6 @@ fn purpose(tool: Tool) -> &'static str {
         Tool::Read => "Read a file in the working folder.",
         Tool::Edit => "Change part of a file: the first text that matches becomes the new text.",
         Tool::Write => "Write a file, in place of what it held.",
-        Tool::Tell => {
-            "Send a message to another person, through Banty. It reaches other people only: it \
-             never answers the person, and this is not how to end your turn."
-        }
         Tool::Email => {
             "Reply in the email thread this card came from. Give the recipients, the subject, and \
              the body. The person decides whether it is sent."
@@ -126,11 +122,6 @@ fn schema(tool: Tool) -> Value {
             },
             "required": ["to", "subject", "body"]
         }),
-        Tool::Tell => json!({"type": "object",
-            "properties": {"to": {"type": "string",
-                               "description": "Another person, never the person you work for."},
-                           "text": {"type": "string"}},
-            "required": ["to", "text"]}),
         Tool::Draft => json!({"type": "object",
             "properties": {"title": {"type": "string"},
                            "brief": {"type": "string"},
@@ -210,10 +201,6 @@ pub async fn call(edges: &dyn Edges, cwd: &Path, name: &str, args: &Value) -> (S
                 .unwrap_or(false),
         },
         "run" => Question::RunScript { name: text("name") },
-        "tell" => Question::Tell {
-            to: text("to"),
-            text: text("text"),
-        },
         "email" => Question::Email {
             to: args
                 .get("to")

@@ -7,7 +7,7 @@ checks the project already has, and report what you changed and what you ran. As
 when the choice is theirs. When you are done, answer with the result in a few plain sentences.
 """
 capabilities = ["write text", "read and change files", "run local scripts", "write code"]
-tools = ["read", "edit", "write", "ls", "find", "grep", "run", "tell"]
+tools = ["read", "edit", "write", "ls", "find", "grep", "run"]
 
 [permissions]
 call-ai = "alone"
