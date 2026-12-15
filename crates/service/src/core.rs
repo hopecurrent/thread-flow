@@ -3579,7 +3579,10 @@ impl Core {
             ));
         }
         Ok(Some(runs::At {
-            gate: folder.gate.join(" "),
+            gate: cut(
+                &folder.gate.join(" "),
+                thread_flow_domain::assignment::NAME_BYTES,
+            ),
             gate_words: folder.gate,
             folder: folder.id,
             place,

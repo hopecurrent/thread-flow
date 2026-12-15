@@ -108,7 +108,7 @@ pub struct At {
     pub folder: String,
     /// The real place, and the commit it stands on.
     pub place: Place,
-    /// The gate's words, joined as one wait name.
+    /// The gate's words, joined and cut to what a wait's name holds.
     pub gate: String,
     /// The gate's words, as the runner starts them.
     pub gate_words: Vec<String>,
