@@ -373,6 +373,26 @@ fn walk_skip_an_optional_fact_is_left_out_until_the_person_gives_it() {
     );
 }
 
+/// `WALK-skip`: a fact left out stays so while the others are asked for and
+/// given, and the record is complete without it.
+#[test]
+fn walk_skip_a_fact_left_out_stays_left_out_to_the_end() {
+    let home = home();
+    let mut talk = Talk::of(&home, &with_a_note());
+    talk.answer("Tiny", &[r#"{"slots": {"name": "Tiny"}}"#]);
+    talk.answer("no note", &[r#"{"skip": true}"#]);
+    let missed = talk.answer("hm", &["{}"]);
+    let given = talk.answer("port 80", &[r#"{"slots": {"port": 80}}"#]);
+    assert_eq!(
+        (
+            missed.working("asked"),
+            given.field("complete"),
+            given.working("skipped")
+        ),
+        (json!("port"), json!(true), json!(["note"]))
+    );
+}
+
 /// `WALK-skip`: a fact left out may be asked for again.
 #[test]
 fn walk_skip_a_fact_left_out_can_be_taken_up_again() {

@@ -270,6 +270,51 @@ fn walk_corrects_there_is_nothing_to_let_go(#[case] again: &str) {
     );
 }
 
+/// `WALK-corrects`: only a job the model chose is let go, and only when the
+/// person wants another.
+#[rstest]
+#[case::no_fact_and_not_the_job("colour", json!({"wanted": wanted(), "asked": "file", "job": "add-a-weave"}), json!("add-a-weave"))]
+#[case::facts_the_record_brought_itself("job", json!({"wanted": wanted(), "asked": "file"}), Value::Null)]
+fn walk_corrects_the_job_stands_unless_the_person_wants_another(
+    #[case] again: &str,
+    #[case] working: Value,
+    #[case] job: Value,
+) {
+    let reply = json!({"again": again}).to_string();
+    let ran = Given::says(&[&reply]).with_jobs().run(json!({
+        "walk": working,
+        "answered": true,
+        "answer": "change it",
+    }));
+    assert_eq!(
+        (ran.working("job"), ran.working("asked"), ran.sent.len()),
+        (job, json!("file"), 1)
+    );
+}
+
+/// `WALK-corrects`, `WALK-prompt`: an earlier file corrected by its place is
+/// picked by a call that asks for that file, and not for the name.
+#[test]
+fn walk_corrects_an_earlier_file_is_picked_at_another_place() {
+    let home = home();
+    let ran = Talk::of_the_tiny_one(&home).answer(
+        "no, the one in ~/work",
+        &[
+            r#"{"slots": {"file": {"in": "~/work"}}}"#,
+            r#"{"slots": {"file": "~/work/other.stol.json"}}"#,
+        ],
+    );
+    assert!(
+        ran.handed(1).contains("\nAsked for: file\n"),
+        "{}",
+        ran.handed(1)
+    );
+    assert_eq!(
+        ran.field("question"),
+        json!("What do you want to call the weave at ~/work/other.stol.json?")
+    );
+}
+
 /// `WALK-corrects`: the job is an earlier answer too. The same words choose
 /// another, and what the new job wants too is not asked for again.
 #[test]
