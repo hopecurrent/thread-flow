@@ -1,0 +1,72 @@
+# Data: what is kept, who keeps it, and who calls a model
+
+For whoever changes Thread Flow, `stol`, or a weave Thread Flow runs. It says where each fact
+lives and which one part writes it. The choice and the options refused are in
+`decisions/0024-one-home-for-each-fact-one-door-to-a-model.md`.
+
+## The rule
+
+Each fact has one home and one writer (Single Writer). Everyone else reads it, or is told about
+it. A file made so that two programs can pass a fact between them is a sign that the fact has no
+home.
+
+## The homes
+
+| fact | home | writer | kept until |
+|---|---|---|---|
+| A piece of work in a weave: the statement, the angles, the issue, each check's verdict and reasons, the result of CI | the **record** | `stol` | the record is deleted |
+| What the person sees and said: cards, entries, waits, the last reading of a record | Thread Flow's store | Thread Flow | the card is removed |
+| Which weaves and folders there are | Thread Flow's store (resources) | Thread Flow | the person removes it |
+| What each model call cost: when, for whom, the model, tokens in and out, dollars, how it ended | Thread Flow's store, one row a call | the model door | 90 days, then one total a day |
+| The key for a model provider | the device's keychain | the person, through the app's own field | the person removes it |
+| Code and documents | the folder's git repository | whoever commits | git's own rules |
+
+A weave's command keeps nothing of its own. It is handed the record, prints the record, and ends.
+What it learns goes into the record.
+
+## The model door
+
+One part of Thread Flow speaks to model providers (Gateway). Characters, the walk-through and the
+commands of every weave Thread Flow runs all go through it.
+
+- **The caller sends** what the job is: the fixed instructions, the input, the shape of the
+  answer, and the caps. It names no provider, holds no key and sees no address.
+- **The door does** everything that is the same for every call: which provider and model, the
+  key, reasoning off, the request's order (fixed instructions first, the person's words last, so
+  the provider can reuse the repeated start), time limit, retry after the wait the provider asks
+  for, the price guard, the daily limit, and the cost row.
+- **The caller gets** the answer in its shape, or one of a few named refusals (over the daily
+  limit, the provider is busy until a time, no key, the answer did not have the shape). The caller
+  validates the value: the door knows shapes, not meanings.
+
+Prompts stay with the job they belong to and know nothing of each other.
+
+A weave's command reaches the door over loopback, with a token made for that run of that weave.
+The token opens the door and nothing else. The key never enters a command's environment, a
+record, a prompt, or a log.
+
+## How Thread Flow hears a weave
+
+`stol` tells its adapters what happens to a record (Observer), and an adapter may be an address.
+Thread Flow writes the threading of each weave it runs, so it names itself there. The event says
+which record moved; Thread Flow then reads that record once. It also reads each waited-for record
+once when it starts and once when a weave is started again, for what it missed while either was
+away. It does not ask on a timer.
+
+Thread Flow runs every weave it knows: a weave is a file on this device. A weave somebody else
+runs at an address is not supported.
+
+## A result from outside
+
+A result that arrives later, such as CI's, is patched onto the record that waits for it. The
+waiting state has no command and no timer. A new record starts with no result, so an old one can
+never be read as its own.
+
+## What crosses a boundary
+
+| from → to | what | how |
+|---|---|---|
+| Thread Flow → `stol` | post, patch, read a record | HTTP on loopback, the weave's token |
+| `stol` → Thread Flow | a record moved | an adapter's address on loopback, the weave's token |
+| a weave's command → the model door | one job | HTTP on loopback, the weave's token |
+| the model door → a provider | one request | the provider's documented HTTP |

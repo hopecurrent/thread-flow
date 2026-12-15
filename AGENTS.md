@@ -18,6 +18,12 @@ Thread Flow is model driven, by small cheap models. When a person types or must 
 Designing an input, a question, a setting or a prompt: read `design/policies/models.md` first.
 It has the rules, and a table of examples and counter-examples to build from.
 
+## Each fact has one home
+
+Before keeping anything (a file, a setting, a table, a field) or calling a model, read
+`design/data.md`: it names the one home and the one writer of each fact, and the one door to a
+model. A new fact adds its row there first.
+
 ## The parts
 
 | part | where | its job |

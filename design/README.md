@@ -6,14 +6,15 @@ required behaviour; `specs/` does.
 ## Read in this order
 
 1. `architecture.md` — the shape of the system.
-2. `outcomes.md` — why states are the outcome, and why waiting is a first-class state.
-3. `glossary.md` — the words the design depends on.
-4. `policies/` — the standing constraints (security, data, models) that decisions and specs must satisfy.
-5. `decisions/` — the choices behind the shape, one per file.
-6. `seams/` — one contract per part (invariants, illegal states, failure classes, non-goals,
+2. `data.md` — what is kept, who keeps it, and who calls a model.
+3. `outcomes.md` — why states are the outcome, and why waiting is a first-class state.
+4. `glossary.md` — the words the design depends on.
+5. `policies/` — the standing constraints (security, data, models) that decisions and specs must satisfy.
+6. `decisions/` — the choices behind the shape, one per file.
+7. `seams/` — one contract per part (invariants, illegal states, failure classes, non-goals,
    checks), and the seams where two parts meet: the calls, the answers, and the authority.
-7. `notes/` — dated proposals and reconciliations that are not decisions yet.
-8. `../roadmap/0.0.0-first-slice.md` — what ships first.
+8. `notes/` — dated proposals and reconciliations that are not decisions yet.
+9. `../roadmap/0.0.0-first-slice.md` — what ships first.
 
 ## Status
 
