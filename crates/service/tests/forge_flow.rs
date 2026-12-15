@@ -71,6 +71,23 @@ fn run_forge_flow_a_finished_code_run_commits_pushes_and_waits_on_the_gate() {
     );
 }
 
+/// A wait's name holds at most 200 bytes (`ASG-wait`), and a gate's command
+/// line may hold more.
+#[test]
+fn run_forge_flow_a_code_run_waits_on_a_gate_however_long_its_command_line() {
+    let line = format!("cargo test # {}", "é".repeat(150));
+    let (_scratch, mut kit) = folder_kit("forge-long-gate", &["/bin/sh", "-c", &line]);
+    let card = the_card(&mut kit);
+    kit.folders.change("repo", card);
+    kit.settle_done(card, "I changed it");
+    let wait = kit.card(card).wait.expect("the card waits");
+    assert!(
+        wait.what.starts_with("/bin/sh -c cargo test # éé"),
+        "{}",
+        wait.what
+    );
+}
+
 #[test]
 fn run_branch_a_branch_is_named_from_the_card_and_never_from_a_model() {
     assert_eq!(runs::branch(7), "card-7");
