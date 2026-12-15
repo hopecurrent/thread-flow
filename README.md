@@ -52,7 +52,7 @@ Install these before the first build:
 `jscpd`, and the screens' packages); `cargo xtask setup --check` only says what is here.
 
 `cargo xtask build` builds the parts in order (`packages`, `domain`, `cli`, `server`, `rubric`, `protocol`, `inference`,
-`channels`, `ports`, `persistence`, `service`, `testkit`, `screens`, `shell`). Name parts to build only those. `npm ci` in `app/` installs the frontend
+`walk`, `channels`, `ports`, `persistence`, `service`, `testkit`, `screens`, `shell`). Name parts to build only those. `npm ci` in `app/` installs the frontend
 dependencies.
 
 ## Checking and tooling

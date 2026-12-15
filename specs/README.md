@@ -38,6 +38,7 @@ requirements, and every question for the owner, go in a report.
 | [09-practice.md](09-practice.md) | a practice and its routines: the model, the expansion into cards, import, clone, and the shipped forge | `PRAC-` |
 | [10-knowledge.md](10-knowledge.md) | knowledge bases: an indexed, rebuildable reading surface over one or more folders | `KB-` |
 | [11-weaves.md](11-weaves.md) | weaves: the weave resource, the port to a running weave, reading a weave, and the card's wait on a weave's record | `WEAVE-` |
+| [12-walk-through.md](12-walk-through.md) | the walk-through: the weave that asks a person for a job's facts one question at a time, its one command, the forms, and the small model's part | `WALK-` |
 
 ## Where this departs from the org's rules
 

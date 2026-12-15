@@ -1,0 +1,8 @@
+{ "weave": "../walk-through.stol.json",
+  "why": "An answer that does not hold the fact is not taken: the same question is asked again, and said tells the person why.",
+  "post": [ { "id": "r", "wanted": [ { "name": "file", "question": "Which file holds the weave? Give its full path.", "form": "file", "suffix": ".stol.json" }, { "name": "name", "question": "What do you want to call it?", "form": "text" } ] } ],
+  "answers": { "walk": { "r": [
+    { "set": { "complete": false, "asked": "file", "question": "Which file holds the weave? Give its full path.", "have": {}, "answered": true, "answer": "the tiny one on my desktop" } },
+    { "set": { "complete": false, "answered": false, "answer": null, "asked": "file", "question": "Which file holds the weave? Give its full path.", "said": "Give the file's full path, starting with /.", "have": {} } } ] } },
+  "expect": { "r": { "trace": ["reading", "deciding", "asking", "reading", "deciding", "asking"], "rests": "returned",
+    "record": { "asked": "file", "said": "Give the file's full path, starting with /.", "have": {} } } } }

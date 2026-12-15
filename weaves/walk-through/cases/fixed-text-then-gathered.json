@@ -1,0 +1,9 @@
+{ "weave": "../walk-through.stol.json",
+  "why": "Each answer already has its fact's form, so fixed text takes both and no model is called; the record is gathered. A case cannot patch, so the command's answer sets answered as the person's patch would.",
+  "post": [ { "id": "r", "wanted": [ { "name": "file", "question": "Which file holds the weave? Give its full path.", "form": "file", "suffix": ".stol.json" }, { "name": "name", "question": "What do you want to call it?", "form": "text" } ] } ],
+  "answers": { "walk": { "r": [
+    { "set": { "complete": false, "asked": "file", "question": "Which file holds the weave? Give its full path.", "have": {}, "answered": true, "answer": "/weaves/tiny.stol.json" } },
+    { "set": { "complete": false, "asked": "name", "question": "What do you want to call it?", "have": { "file": "/weaves/tiny.stol.json" }, "answered": true, "answer": "Tiny" } },
+    { "set": { "complete": true, "answered": false, "answer": null, "asked": null, "question": null, "have": { "file": "/weaves/tiny.stol.json", "name": "Tiny" }, "cost": { "model": "deepseek/deepseek-v4-flash", "calls": 0, "tokens_in": 0, "tokens_out": 0, "dollars": 0.0 } } } ] } },
+  "expect": { "r": { "trace": ["reading", "deciding", "asking", "reading", "deciding", "asking", "reading", "deciding", "gathered"], "rests": "finished",
+    "record": { "complete": true, "have": { "file": "/weaves/tiny.stol.json", "name": "Tiny" }, "cost": { "model": "deepseek/deepseek-v4-flash", "calls": 0, "tokens_in": 0, "tokens_out": 0, "dollars": 0.0 } } } } }
