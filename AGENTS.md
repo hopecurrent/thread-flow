@@ -13,6 +13,7 @@ their own provider on the same runtime.
 | ports | `crates/ports` | one trait per outside thing, with the messages that cross it. No implementations. |
 | persistence | `crates/persistence` | the store port's two implementations, memory and SQLite, and the shape and migrations. |
 | service | `crates/service` | what the system does: intents, views, dispatch, attention, runs, drafts, calls, doers, scripts, permissions, search. |
+| walk | `crates/walk` | the walk-through weave's one command: a job's facts asked one question at a time, each answer checked by code; the `thread-flow-walk` binary. The weave is in `weaves/walk-through`. |
 | channels | `crates/channels` | email as the first channel: mailbox accounts, threads, messages, and the mail port. |
 | inference | `crates/inference` | how one call becomes one turn: the wire, profiles, the catalog, and the reason a call failed. |
 | protocol | `crates/protocol` | what the screens and the server agree on: intents down, views up. The only part that generates TypeScript. |

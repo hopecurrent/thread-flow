@@ -17,6 +17,8 @@ $ cargo xtask build --plan
    cargo build -p thread-flow-protocol
 == build inference
    cargo build -p thread-flow-inference
+== build walk
+   cargo build -p thread-flow-walk
 == build channels
    cargo build -p thread-flow-channels
 == build ports
@@ -55,6 +57,8 @@ $ cargo xtask test --plan
    cargo test -p thread-flow-protocol --all-targets
 == test inference
    cargo test -p thread-flow-inference --all-targets
+== test walk
+   cargo test -p thread-flow-walk --all-targets
 == test channels
    cargo test -p thread-flow-channels --all-targets
 == test ports

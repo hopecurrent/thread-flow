@@ -1,0 +1,7 @@
+{ "weave": "../walk-through.stol.json",
+  "why": "A record with no facts is asked the first question, with no model called.",
+  "post": [ { "id": "r", "wanted": [ { "name": "file", "question": "Which file holds the weave? Give its full path.", "form": "file", "suffix": ".stol.json" }, { "name": "name", "question": "What do you want to call it?", "form": "text" } ] } ],
+  "answers": { "walk": { "r": [
+    { "set": { "complete": false, "answered": false, "asked": "file", "question": "Which file holds the weave? Give its full path.", "have": {}, "cost": { "model": "deepseek/deepseek-v4-flash", "calls": 0, "tokens_in": 0, "tokens_out": 0, "dollars": 0.0 } } } ] } },
+  "expect": { "r": { "trace": ["reading", "deciding", "asking"], "rests": "returned",
+    "record": { "complete": false, "asked": "file", "question": "Which file holds the weave? Give its full path." } } } }

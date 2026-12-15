@@ -1,0 +1,37 @@
+{
+  "weavecode": 0.1,
+  "why": "A person is asked, one plain question at a time, for the few facts a job needs; a small model only reads an answer that fixed text does not.",
+  "start": "reading",
+  "state": {
+    "reading": {
+      "why": "The command checks the facts the record has, reads the person's last answer if there is one, and writes the next question or says the facts are complete.",
+      "take": "walk",
+      "move": [
+        { "completed": "deciding" },
+        { "failed": "broken" }
+      ]
+    },
+    "deciding": {
+      "why": "A record with every fact goes on; any other goes to the person.",
+      "move": [
+        { "when": { "eq": ["complete", true] }, "go": "gathered" },
+        { "otherwise": "asking" }
+      ]
+    },
+    "asking": {
+      "why": "Answer the question this record holds. When the last answer was not taken, said tells why.",
+      "rests": "returned",
+      "move": [
+        { "when": { "eq": ["answered", true] }, "go": "reading" }
+      ]
+    },
+    "gathered": {
+      "why": "Every fact the job needs is in the record under have, each checked; whoever sent the record does the job.",
+      "rests": "finished"
+    },
+    "broken": {
+      "why": "The command could not run, so nothing was asked or read.",
+      "rests": "failed"
+    }
+  }
+}

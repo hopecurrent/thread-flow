@@ -1,0 +1,11 @@
+{
+  "profile": "openrouter",
+  "model": "deepseek/deepseek-v4-flash",
+  "price": { "input": 0.072, "output": 0.144 },
+  "base_env": "THREAD_FLOW_WALK_BASE",
+  "output_tokens": 100,
+  "answer_bytes": 500,
+  "prompt_bytes": 2000,
+  "tries": 3,
+  "seconds": 30
+}

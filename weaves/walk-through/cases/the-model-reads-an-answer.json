@@ -1,0 +1,8 @@
+{ "weave": "../walk-through.stol.json",
+  "why": "An answer that holds the fact among other words is read by the model, once, and its cost is in the record; the next question is asked.",
+  "post": [ { "id": "r", "wanted": [ { "name": "file", "question": "Which file holds the weave? Give its full path.", "form": "file", "suffix": ".stol.json" }, { "name": "name", "question": "What do you want to call it?", "form": "text" } ] } ],
+  "answers": { "walk": { "r": [
+    { "set": { "complete": false, "asked": "file", "question": "Which file holds the weave? Give its full path.", "have": {}, "answered": true, "answer": "it is /weaves/tiny.stol.json, I think" } },
+    { "set": { "complete": false, "answered": false, "answer": null, "asked": "name", "question": "What do you want to call it?", "have": { "file": "/weaves/tiny.stol.json" }, "cost": { "model": "deepseek/deepseek-v4-flash", "calls": 1, "tokens_in": 230, "tokens_out": 14, "dollars": 0.000018576 } } } ] } },
+  "expect": { "r": { "trace": ["reading", "deciding", "asking", "reading", "deciding", "asking"], "rests": "returned",
+    "record": { "asked": "name", "have": { "file": "/weaves/tiny.stol.json" }, "cost": { "model": "deepseek/deepseek-v4-flash", "calls": 1, "tokens_in": 230, "tokens_out": 14, "dollars": 0.000018576 } } } } }

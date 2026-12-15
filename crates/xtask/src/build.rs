@@ -10,7 +10,7 @@ use crate::run::{self, Failed};
 const BUNDLE_CONFIG: &str = "src-tauri/tauri.bundle.conf.json";
 
 /// The parts, in the order they build.
-pub const PARTS: [&str; 14] = [
+pub const PARTS: [&str; 15] = [
     "packages",
     "domain",
     "cli",
@@ -18,6 +18,7 @@ pub const PARTS: [&str; 14] = [
     "rubric",
     "protocol",
     "inference",
+    "walk",
     "channels",
     "ports",
     "persistence",
@@ -48,6 +49,7 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
         (false, "rubric") => Some(vec!["cargo", "build", "-p", "thread-flow-rubric"]),
         (false, "protocol") => Some(vec!["cargo", "build", "-p", "thread-flow-protocol"]),
         (false, "inference") => Some(vec!["cargo", "build", "-p", "thread-flow-inference"]),
+        (false, "walk") => Some(vec!["cargo", "build", "-p", "thread-flow-walk"]),
         (false, "channels") => Some(vec!["cargo", "build", "-p", "thread-flow-channels"]),
         (false, "ports") => Some(vec!["cargo", "build", "-p", "thread-flow-ports"]),
         (false, "persistence") => Some(vec!["cargo", "build", "-p", "thread-flow-persistence"]),
@@ -108,6 +110,13 @@ fn command(testing: bool, part: &str) -> Option<Vec<&'static str>> {
             "test",
             "-p",
             "thread-flow-inference",
+            "--all-targets",
+        ]),
+        (true, "walk") => Some(vec![
+            "cargo",
+            "test",
+            "-p",
+            "thread-flow-walk",
             "--all-targets",
         ]),
         (true, "channels") => Some(vec![

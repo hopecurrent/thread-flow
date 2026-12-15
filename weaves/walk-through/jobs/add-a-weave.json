@@ -1,0 +1,16 @@
+{
+  "why": "Add a weave Thread Flow runs.",
+  "wanted": [
+    {
+      "name": "file",
+      "question": "Which file holds the weave? Give its full path.",
+      "form": "file",
+      "suffix": ".stol.json"
+    },
+    {
+      "name": "name",
+      "question": "What do you want to call it?",
+      "form": "text"
+    }
+  ]
+}
