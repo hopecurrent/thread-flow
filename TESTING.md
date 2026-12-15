@@ -58,6 +58,11 @@ Audience: a session that writes or changes a test.
 then the screens' tests, the coverage report, and the mutation check. The tooling's own record
 module writes the JUnit record.
 
+thread-flow can be a folder of its own cards. Their gate runs inside the sandbox, where a test may
+not listen on a port, start the sandbox again, or read `.git`, so it runs
+`cargo nextest run --workspace --offline --profile card`: `.config/nextest.toml` names the tests it
+leaves out and why. The pull request's check still runs them all.
+
 ## The sources
 
 - Gerard Meszaros, _xUnit Test Patterns_ (2007). "Conditional Test Logic" is the smell;
