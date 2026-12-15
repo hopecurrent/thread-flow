@@ -32,8 +32,8 @@ pub mod profiles;
 pub mod wire;
 
 pub use call::{
-    Answer, Answers, Call, Ending, Message, Model, Part, Preferences, Question, QuestionKind, Role,
-    Sampling, Shape, ToolCall, ToolDef, Turn, Usage,
+    Answer, Answers, Call, Ending, Message, Model, Part, Preferences, Question, QuestionKind,
+    Reasoning, Role, Sampling, Shape, ToolCall, ToolDef, Turn, Usage,
 };
 pub use catalog::{Catalog, Price};
 pub use failed::Failed;

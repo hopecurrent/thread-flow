@@ -3,8 +3,9 @@
 //! model, its measured price, and every cap. Nothing else in this crate
 //! names a model or a number of tokens.
 
+use crate::find::Bounds;
 use serde::Deserialize;
-use thread_flow_inference::Price;
+use thread_flow_inference::{Price, Reasoning};
 
 /// The kept settings, as JSON.
 pub const KEPT: &str = include_str!("settings.json");
@@ -23,12 +24,23 @@ pub struct Settings {
     /// The variable that may name another address for the host, for a
     /// stand-in of the model's wire.
     pub base_env: String,
+    /// The variable that names the person's home folder.
+    pub home_env: String,
+    /// The variable that may list the folders Thread Flow works in, as a
+    /// search path lists folders.
+    pub folders_env: String,
     /// The most tokens the model may answer with.
     pub output_tokens: u32,
-    /// The most bytes of a person's answer that go to the model.
+    /// How much the model is asked to reason before it answers; none stated
+    /// leaves the host's default.
+    pub reasoning: Option<Reasoning>,
+    /// Whether the host is asked for one JSON object by its JSON mode.
+    pub json_object: bool,
+    /// The most bytes of a person's answer, or statement, that go to the
+    /// model.
     pub answer_bytes: usize,
-    /// The most bytes the prompt and what is handed beside it may hold.
-    pub prompt_bytes: usize,
+    /// How far code looks for the paths an answer could mean.
+    pub search: Bounds,
     /// How many times one call is tried when the host asks to be tried again.
     pub tries: u32,
     /// The longest one request may take, in seconds.

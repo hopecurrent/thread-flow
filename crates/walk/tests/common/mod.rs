@@ -12,28 +12,55 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// A folder of the test's own, removed when the test ends.
+/// A folder of the test's own, removed when the test ends. A test that
+/// needs a home folder uses one of these, never the person's.
 pub struct Scratch {
     root: PathBuf,
 }
 
+/// How many scratch folders this process has made, so each has its own name.
+static MADE: AtomicUsize = AtomicUsize::new(0);
+
 impl Scratch {
     /// A new, empty folder with `test` in its name.
     pub fn new(test: &str) -> Scratch {
-        let root =
-            std::env::temp_dir().join(format!("thread-flow-walk-{test}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "thread-flow-walk-{test}-{}-{}",
+            std::process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed)
+        ));
         std::fs::create_dir_all(&root).expect("the scratch folder can be made");
         Scratch {
             root: std::fs::canonicalize(&root).expect("the scratch folder has a real place"),
         }
     }
 
-    /// Writes `text` to the file `name`, and answers its full path.
+    /// The folder itself.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// `text` with each `HERE` replaced by the folder's full path.
+    pub fn here(&self, text: &str) -> String {
+        text.replace("HERE", &self.root.to_string_lossy())
+    }
+
+    /// Writes `text` to the file `name`, making the folders above it, and
+    /// answers its full path.
     pub fn file(&self, name: &str, text: &str) -> String {
         let path = self.root.join(name);
+        std::fs::create_dir_all(path.parent().expect("a folder above")).expect("the folders");
         std::fs::write(&path, text).expect("the file can be written");
+        path.to_string_lossy().into_owned()
+    }
+
+    /// Makes the folder `name`, and answers its full path.
+    pub fn folder(&self, name: &str) -> String {
+        let path = self.root.join(name);
+        std::fs::create_dir_all(&path).expect("the folder can be made");
         path.to_string_lossy().into_owned()
     }
 }
@@ -164,17 +191,31 @@ impl Ended {
 }
 
 /// Runs the command with `input` on its standard input, `args`, and no
-/// variable of the model's but `env`.
+/// variable of the model's, no home, and no folders but what `env` gives.
 pub fn walk(input: &str, args: &[&str], env: &[(&str, &str)]) -> Ended {
     walk_bytes(input.as_bytes(), args, env)
 }
 
+/// Runs the command as [`walk`] does, with no argument and `folder` as the
+/// folder it runs in.
+pub fn walk_in(folder: &Path, input: &str, env: &[(&str, &str)]) -> Ended {
+    run(input.as_bytes(), &[], env, Some(folder))
+}
+
 /// Runs the command as [`walk`] does, with `input` as bytes.
 pub fn walk_bytes(input: &[u8], args: &[&str], env: &[(&str, &str)]) -> Ended {
+    run(input, args, env, None)
+}
+
+/// Runs the command, in `folder` when one is given.
+fn run(input: &[u8], args: &[&str], env: &[(&str, &str)], folder: Option<&Path>) -> Ended {
     let mut child = Command::new(env!("CARGO_BIN_EXE_thread-flow-walk"))
         .args(args)
+        .current_dir(folder.unwrap_or(Path::new(".")))
         .env_remove("OPENROUTER_API_KEY")
         .env_remove("THREAD_FLOW_WALK_BASE")
+        .env_remove("THREAD_FLOW_WALK_FOLDERS")
+        .env_remove("HOME")
         .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

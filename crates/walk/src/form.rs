@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The facts a job wants, and the form each answer must have. A form is
-//! checked here, by code, whoever read the answer (`WALK-forms`).
+//! checked here, by code, whatever the model gave (`WALK-forms`).
 
 use serde_json::Value;
+use std::path::Path;
 
 /// The most facts one job may want.
 pub const FACTS_MOST: usize = 20;
@@ -31,6 +32,8 @@ pub enum Form {
         /// What the path ends in; empty for any ending.
         suffix: String,
     },
+    /// The absolute path of a folder on this device.
+    Folder,
     /// One of the choices listed.
     OneOf {
         /// The choices, in the order the job lists them.
@@ -58,7 +61,8 @@ fn one_line(text: &str) -> bool {
 }
 
 /// Whether `text` is 1 to `most` bytes on one line.
-fn bounded(text: &str, most: usize) -> bool {
+#[must_use]
+pub fn bounded(text: &str, most: usize) -> bool {
     !text.is_empty() && text.len() <= most && one_line(text)
 }
 
@@ -68,6 +72,7 @@ impl Form {
         match fact.get("form").and_then(Value::as_str) {
             Some("text") => Ok(Form::Text),
             Some("port") => Ok(Form::Port),
+            Some("folder") => Ok(Form::Folder),
             Some("file") => {
                 let suffix = match fact.get("suffix") {
                     None => "",
@@ -107,43 +112,46 @@ impl Form {
                 Ok(Form::OneOf { choices })
             }
             _ => Err(String::from(
-                "`form` is one of text, file, one-of, and port",
+                "`form` is one of text, file, folder, one-of, and port",
             )),
         }
     }
 
     /// The form in one sentence, as the model is told it and as the person is
-    /// told when an answer did not have it.
+    /// told when an answer did not give it.
     #[must_use]
     pub fn sentence(&self) -> String {
         match self {
             Form::Text => format!("one line of text, at most {TEXT_MOST} bytes"),
             Form::File { suffix } if suffix.is_empty() => {
-                String::from("the full path of a file on this device, starting with /")
+                String::from("a file on this device, by its full path or by where it is")
             }
             Form::File { suffix } => format!(
-                "the full path of a file on this device, starting with / and ending in {suffix}"
+                "a file on this device ending in {suffix}, by its full path or by where it is"
             ),
+            Form::Folder => {
+                String::from("a folder on this device, by its full path or by where it is")
+            }
             Form::OneOf { choices } => format!("exactly one of: {}", choices.join(", ")),
             Form::Port => String::from("a port: a whole number from 1 to 65535"),
         }
     }
 
-    /// Whether a value of this form is copied out of the person's answer, so
-    /// one the answer does not hold is not taken.
+    /// Whether a value of this form is a path on this device, so code can
+    /// look for the paths an answer could mean.
     #[must_use]
-    pub fn copied(&self) -> bool {
-        matches!(self, Form::Text | Form::File { .. })
+    pub fn path(&self) -> bool {
+        matches!(self, Form::File { .. } | Form::Folder)
     }
 
-    /// The value as it is kept, when `value` has this form; `is_file` says
-    /// whether a path is a file on this device.
+    /// The value as it is kept, when `value` has this form. A path may start
+    /// with `~`, which stands for `home`.
     ///
     /// # Errors
     ///
     /// One plain sentence to the person, for a value that does not have the
     /// form.
-    pub fn take(&self, value: &Value, is_file: &dyn Fn(&str) -> bool) -> Result<Value, String> {
+    pub fn take(&self, value: &Value, home: Option<&Path>) -> Result<Value, String> {
         let needs = || format!("Give {}.", self.sentence());
         let text = value.as_str().map(str::trim);
         match self {
@@ -151,18 +159,20 @@ impl Form {
                 .filter(|text| bounded(text, TEXT_MOST))
                 .map(Value::from)
                 .ok_or_else(needs),
-            Form::File { suffix } => {
-                let path = text
-                    .filter(|path| bounded(path, PATH_MOST))
-                    .filter(|path| path.starts_with('/') && path.ends_with(suffix.as_str()))
-                    .ok_or_else(needs)?;
-                if is_file(path) {
+            Form::File { .. } | Form::Folder => {
+                let path = text.map(|path| expanded(path, home)).ok_or_else(needs)?;
+                let (ending, what, there): (&str, &str, fn(&std::fs::Metadata) -> bool) = match self
+                {
+                    Form::File { suffix } => (suffix, "file", std::fs::Metadata::is_file),
+                    _ => ("", "folder", std::fs::Metadata::is_dir),
+                };
+                if !bounded(&path, PATH_MOST) || !path.starts_with('/') || !path.ends_with(ending) {
+                    return Err(needs());
+                }
+                if std::fs::metadata(&path).is_ok_and(|found| there(&found)) {
                     Ok(Value::from(path))
                 } else {
-                    Err(format!(
-                        "No file is at that path. Give {}.",
-                        self.sentence()
-                    ))
+                    Err(format!("No {what} is at that path. {}", needs()))
                 }
             }
             Form::OneOf { choices } => text
@@ -180,6 +190,20 @@ impl Form {
                 .ok_or_else(needs),
         }
     }
+}
+
+/// `path` with a leading `~` replaced by `home`, when a home is known: `~`
+/// alone, or `~/` and what follows. Any other text is as it was.
+#[must_use]
+pub fn expanded(path: &str, home: Option<&Path>) -> String {
+    let rest = match path.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => rest,
+        _ => return path.to_owned(),
+    };
+    home.map_or_else(
+        || path.to_owned(),
+        |home| format!("{}{rest}", home.to_string_lossy().trim_end_matches('/')),
+    )
 }
 
 /// The facts a `wanted` list names, in its order.

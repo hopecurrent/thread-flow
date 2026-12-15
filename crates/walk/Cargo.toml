@@ -1,7 +1,8 @@
 # thread-flow-walk: the one command of the walk-through weave
 # (`weaves/walk-through/`, `specs/12-walk-through.md`). It is handed a record,
-# reads the person's last answer for one fact, with a small model only when
-# fixed text does not, and prints the record with the next question.
+# has a small model choose the record's job and read the person's last answer
+# for one fact, checks what the model gave, and prints the record with the
+# next question.
 [package]
 name = "thread-flow-walk"
 description = "thread-flow's walk-through: the command that asks for a job's facts one question at a time"

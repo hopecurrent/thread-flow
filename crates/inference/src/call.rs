@@ -105,6 +105,9 @@ pub struct ToolCall {
 pub enum Shape {
     /// Words.
     Text,
+    /// One JSON object of any shape, asked for by the host's JSON mode. The
+    /// answer comes back as the turn's text, and the caller reads it.
+    Object,
     /// JSON that fits this schema.
     Json {
         /// The schema.
@@ -173,6 +176,22 @@ pub struct Preferences {
     pub zdr: bool,
 }
 
+/// How much a model reasons before it answers, as a caller may ask.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reasoning {
+    /// No reasoning: the model answers at once.
+    None,
+    /// The least reasoning.
+    Minimal,
+    /// A little reasoning.
+    Low,
+    /// Some reasoning.
+    Medium,
+    /// Much reasoning.
+    High,
+}
+
 /// How the model samples.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Sampling {
@@ -182,6 +201,10 @@ pub struct Sampling {
     pub max_tokens: Option<u32>,
     /// Where the answer stops.
     pub stop: Vec<String>,
+    /// How much the model reasons first, when the caller says; none stated
+    /// leaves the host's own default, and the wire writes nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<Reasoning>,
 }
 
 /// One call to a host.

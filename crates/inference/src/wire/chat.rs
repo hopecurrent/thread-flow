@@ -48,6 +48,12 @@ pub(crate) fn request(
                 profile.name
             )));
         }
+        Shape::Object => {
+            object.insert(
+                String::from("response_format"),
+                json!({"type": "json_object"}),
+            );
+        }
         Shape::Typed { .. } => {
             return Err(Failed::Refused(format!(
                 "the profile {} takes no typed questions",
@@ -65,6 +71,11 @@ pub(crate) fn request(
     }
     if !call.sampling.stop.is_empty() {
         object.insert(String::from("stop"), json!(call.sampling.stop));
+    }
+    // OpenRouter's `reasoning` object; no profile states whether its host
+    // takes one, so a caller states it only for a host that does.
+    if let Some(effort) = call.sampling.reasoning {
+        object.insert(String::from("reasoning"), json!({"effort": effort}));
     }
     if profile.quirks.preferences
         && let Some(serving) = super::serving(call)
@@ -184,7 +195,7 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
         _ => Ending::Stop,
     };
     let json = match shape {
-        Shape::Text | Shape::Typed { .. } => None,
+        Shape::Text | Shape::Object | Shape::Typed { .. } => None,
         Shape::Json { .. } => {
             let said = text
                 .clone()

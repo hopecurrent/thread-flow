@@ -7,8 +7,8 @@
 # (specs/12-walk-through.md, WALK-command).
 #
 # It runs the built `thread-flow-walk`, or the program THREAD_FLOW_WALK
-# names, with the job a record that names no `wanted` list is walked
-# through: jobs/add-a-weave.json, or the file THREAD_FLOW_WALK_JOB names.
+# names, with the folder of jobs a record that names no facts is walked
+# through one of: jobs/, or the folder THREAD_FLOW_WALK_JOBS names.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 walk=${THREAD_FLOW_WALK:-$here/../../../target/debug/thread-flow-walk}
@@ -16,4 +16,4 @@ if [ ! -x "$walk" ]; then
   echo "walk: $walk is not built: run weaves/walk-through/run.sh" >&2
   exit 127
 fi
-exec "$walk" "${THREAD_FLOW_WALK_JOB:-$here/../jobs/add-a-weave.json}"
+exec "$walk" "${THREAD_FLOW_WALK_JOBS:-$here/../jobs}"

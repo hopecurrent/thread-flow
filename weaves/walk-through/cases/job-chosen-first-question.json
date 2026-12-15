@@ -1,0 +1,6 @@
+{ "weave": "../walk-through.stol.json",
+  "why": "A record a card sent holds only the statement: the model chooses its job, in one call, the job's facts are copied in, and the first question is asked.",
+  "post": [ {"id": "r", "statement": "add the tiny weave on my desktop"} ],
+  "answers": { "walk": { "r": [
+    {"set": {"complete": false, "answered": false, "question": "Which file holds the weave?", "have": {}, "cost": {"model": "deepseek/deepseek-v4-flash", "calls": 1, "tokens_in": 230, "tokens_out": 14, "dollars": 0.000018576}, "walk": {"job": "add-a-weave", "wanted": [{"name": "file", "question": "Which file holds the weave?", "form": "file", "suffix": ".stol.json"}, {"name": "name", "question": "What do you want to call it?", "form": "text"}], "asked": "file"}}} ] } },
+  "expect": { "r": {"trace": ["reading", "deciding", "asking"], "rests": "returned", "record": {"complete": false, "question": "Which file holds the weave?", "cost": {"model": "deepseek/deepseek-v4-flash", "calls": 1, "tokens_in": 230, "tokens_out": 14, "dollars": 0.000018576}, "walk": {"job": "add-a-weave", "wanted": [{"name": "file", "question": "Which file holds the weave?", "form": "file", "suffix": ".stol.json"}, {"name": "name", "question": "What do you want to call it?", "form": "text"}], "asked": "file"}}} } }

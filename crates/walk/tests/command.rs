@@ -10,7 +10,7 @@
 
 mod common;
 
-use common::{Host, Scratch, host_says, walk, walk_bytes};
+use common::{Host, Scratch, host_says, walk, walk_bytes, walk_in};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use thread_flow_inference::Recorded;
@@ -18,15 +18,21 @@ use thread_flow_walk::settings::Settings;
 
 /// A record that wants one file and one name, with `more` laid over it.
 fn record(more: &Value) -> String {
-    let mut record = json!({"wanted": [
-        {"name": "file", "question": "Which file holds the weave? Give its full path.", "form": "file", "suffix": ".stol.json"},
-        {"name": "name", "question": "What do you want to call it?", "form": "text"},
-    ]});
+    let mut record = json!({});
     record
         .as_object_mut()
         .expect("an object")
         .extend(more.as_object().expect("an object").clone());
+    record["walk"]["wanted"] = json!([
+        {"name": "file", "question": "Which file holds the weave?", "form": "file", "suffix": ".stol.json"},
+        {"name": "name", "question": "What do you want to call it?", "form": "text"},
+    ]);
     record.to_string()
+}
+
+/// A record that was asked for the file and answered with `answer`.
+fn answered(answer: &str) -> String {
+    record(&json!({"walk": {"asked": "file"}, "answered": true, "answer": answer}))
 }
 
 #[test]
@@ -35,47 +41,11 @@ fn walk_command_the_first_run_prints_the_record_with_the_first_question_and_need
     assert_eq!((ended.code, ended.err.as_str()), (Some(0), ""));
     assert_eq!(
         (
-            ended.record()["asked"].clone(),
+            ended.record()["walk"]["asked"].clone(),
             ended.record()["complete"].clone(),
             ended.out.lines().count()
         ),
         (json!("file"), json!(false), 1)
-    );
-}
-
-#[test]
-fn walk_command_a_file_on_this_device_is_taken_by_fixed_text() {
-    let scratch = Scratch::new("fixed");
-    let file = scratch.file("tiny.stol.json", "{}");
-    let ended = walk(
-        &record(&json!({"asked": "file", "answered": true, "answer": file})),
-        &[],
-        &[],
-    );
-    assert_eq!(ended.code, Some(0));
-    assert_eq!(ended.record()["have"], json!({"file": file}));
-}
-
-#[test]
-fn walk_command_a_folder_is_not_a_file_so_fixed_text_does_not_take_it() {
-    let scratch = Scratch::new("folder");
-    let inside = scratch.file("tiny.stol.json", "{}");
-    let folder = inside.trim_end_matches("/tiny.stol.json");
-    let ended = walk(
-        &json!({
-            "wanted": [{"name": "file", "question": "Which file?", "form": "file"}],
-            "asked": "file", "answered": true, "answer": folder,
-        })
-        .to_string(),
-        &[],
-        &[],
-    );
-    assert_eq!(
-        (ended.code, ended.err.as_str()),
-        (
-            Some(1),
-            "walk: no key for the model: OPENROUTER_API_KEY is not set, and this answer needs the model\n"
-        )
     );
 }
 
@@ -85,9 +55,7 @@ fn walk_command_an_answer_is_read_by_the_model_over_http_with_the_key_from_the_e
     let file = scratch.file("tiny.stol.json", "{}");
     let host = Host::answering(vec![(200, host_says(&json!({"value": file}).to_string()))]);
     let ended = walk(
-        &record(
-            &json!({"asked": "file", "answered": true, "answer": format!("it is {file}, I think")}),
-        ),
+        &answered(&format!("it is {file}, I think")),
         &[],
         &[
             ("OPENROUTER_API_KEY", "sk-test"),
@@ -114,6 +82,59 @@ fn walk_command_an_answer_is_read_by_the_model_over_http_with_the_key_from_the_e
     assert!(body.contains("deepseek/deepseek-v4-flash"), "{body}");
 }
 
+/// `WALK-candidates`: the home and the folders Thread Flow was told of come
+/// from the environment, and what code found there is what the model is
+/// shown.
+#[rstest::rstest]
+#[case::the_home(
+    "HOME",
+    "HERE",
+    "the tiny one on my desktop",
+    "Choices:\\n1. HERE/Desktop/tiny.stol.json\\n"
+)]
+#[case::a_home_that_is_not_absolute(
+    "HOME",
+    "Desktop",
+    "the tiny one on my desktop",
+    "Choices: none was found on this device."
+)]
+#[case::the_folders(
+    "THREAD_FLOW_WALK_FOLDERS",
+    "/nowhere:HERE/work",
+    "the w one",
+    "Choices:\\n1. HERE/work/w.stol.json\\n"
+)]
+#[case::a_folder_that_is_not_absolute(
+    "THREAD_FLOW_WALK_FOLDERS",
+    "work:Desktop",
+    "the w one",
+    "Choices: none was found on this device."
+)]
+fn walk_candidates_the_home_and_the_folders_come_from_the_environment(
+    #[case] variable: &str,
+    #[case] value: &str,
+    #[case] answer: &str,
+    #[case] shown: &str,
+) {
+    let scratch = Scratch::new("places");
+    scratch.file("Desktop/tiny.stol.json", "{}");
+    scratch.file("work/w.stol.json", "{}");
+    let host = Host::answering(vec![(200, host_says(r#"{"value": null}"#))]);
+    let ended = walk_in(
+        scratch.root(),
+        &answered(answer),
+        &[
+            ("OPENROUTER_API_KEY", "sk-test"),
+            ("THREAD_FLOW_WALK_BASE", &host.base),
+            (variable, &scratch.here(value)),
+        ],
+    );
+    let heard = host.heard();
+    let (_, body) = heard.first().expect("one request");
+    assert_eq!(ended.code, Some(0));
+    assert!(body.contains(&scratch.here(shown)), "{body}");
+}
+
 #[test]
 fn walk_command_a_refused_answer_still_prints_a_record_and_exits_zero() {
     let host = Host::answering(vec![(
@@ -121,7 +142,7 @@ fn walk_command_a_refused_answer_still_prints_a_record_and_exits_zero() {
         host_says(r#"{"value": null, "say": "Give the full path."}"#),
     )]);
     let ended = walk(
-        &record(&json!({"asked": "file", "answered": true, "answer": "the tiny one"})),
+        &answered("the tiny one"),
         &[],
         &[
             ("OPENROUTER_API_KEY", "sk-test"),
@@ -132,7 +153,7 @@ fn walk_command_a_refused_answer_still_prints_a_record_and_exits_zero() {
         (
             ended.code,
             ended.record()["said"].clone(),
-            ended.record()["asked"].clone()
+            ended.record()["walk"]["asked"].clone()
         ),
         (Some(0), json!("Give the full path."), json!("file"))
     );
@@ -140,17 +161,13 @@ fn walk_command_a_refused_answer_still_prints_a_record_and_exits_zero() {
 
 #[test]
 fn walk_key_an_answer_that_needs_the_model_exits_one_and_prints_no_record() {
-    let ended = walk(
-        &record(&json!({"asked": "file", "answered": true, "answer": "the tiny one"})),
-        &[],
-        &[],
-    );
+    let ended = walk(&answered("the tiny one"), &[], &[]);
     assert_eq!(
         (ended.code, ended.out.as_str(), ended.err.as_str()),
         (
             Some(1),
             "",
-            "walk: no key for the model: OPENROUTER_API_KEY is not set, and this answer needs the model\n"
+            "walk: no key for the model: OPENROUTER_API_KEY is not set, and reading an answer needs the model\n"
         )
     );
 }
@@ -158,7 +175,7 @@ fn walk_key_an_answer_that_needs_the_model_exits_one_and_prints_no_record() {
 #[test]
 fn walk_key_an_empty_key_is_no_key() {
     let ended = walk(
-        &record(&json!({"asked": "file", "answered": true, "answer": "the tiny one"})),
+        &answered("the tiny one"),
         &[],
         &[("OPENROUTER_API_KEY", "")],
     );
@@ -169,7 +186,7 @@ fn walk_key_an_empty_key_is_no_key() {
 fn walk_retry_a_host_that_answers_busy_is_asked_three_times_and_the_command_exits_one() {
     let host = Host::answering(vec![(503, String::from("busy"))]);
     let ended = walk(
-        &record(&json!({"asked": "file", "answered": true, "answer": "the tiny one"})),
+        &answered("the tiny one"),
         &[],
         &[
             ("OPENROUTER_API_KEY", "sk-test"),
@@ -195,7 +212,7 @@ fn walk_retry_a_host_that_answers_busy_is_asked_three_times_and_the_command_exit
 #[test]
 fn walk_retry_a_host_that_cannot_be_reached_fails_the_command() {
     let ended = walk(
-        &record(&json!({"asked": "file", "answered": true, "answer": "the tiny one"})),
+        &answered("the tiny one"),
         &[],
         &[
             ("OPENROUTER_API_KEY", "sk-test"),
@@ -225,49 +242,68 @@ fn walk_command_a_record_that_is_not_json_exits_one() {
     );
 }
 
+/// `WALK-jobs`, `WALK-choose`: the command's one argument is the folder of
+/// jobs, and a record with only a statement is walked through the one the
+/// model chooses.
 #[test]
-fn walk_job_a_record_with_no_facts_is_walked_through_the_job_the_command_is_given() {
-    let scratch = Scratch::new("job");
-    let job = scratch.file(
-        "job.json",
-        r#"{"wanted": [{"name": "port", "question": "Which port?", "form": "port"}]}"#,
+fn walk_choose_a_record_with_only_a_statement_is_walked_through_the_job_the_model_chooses() {
+    let scratch = Scratch::new("jobs");
+    scratch.file(
+        "open-a-port.json",
+        r#"{"for": "Open a port.", "wanted": [{"name": "port", "question": "Which port?", "form": "port"}]}"#,
     );
-    let ended = walk(r#"{"statement": "open a port"}"#, &[&job], &[]);
+    let host = Host::answering(vec![(200, host_says(r#"{"job": "open-a-port"}"#))]);
+    let ended = walk(
+        r#"{"statement": "open a port"}"#,
+        &[&scratch.root().to_string_lossy()],
+        &[
+            ("OPENROUTER_API_KEY", "sk-test"),
+            ("THREAD_FLOW_WALK_BASE", &host.base),
+        ],
+    );
     assert_eq!(
         (
             ended.code,
             ended.record()["question"].clone(),
-            ended.record()["statement"].clone()
+            ended.record()["statement"].clone(),
+            ended.record()["walk"]["job"].clone(),
+            host.heard().len(),
         ),
-        (Some(0), json!("Which port?"), json!("open a port"))
+        (
+            Some(0),
+            json!("Which port?"),
+            json!("open a port"),
+            json!("open-a-port"),
+            1
+        )
     );
 }
 
 #[test]
-fn walk_job_a_job_file_that_is_not_there_exits_one() {
-    let ended = walk(
-        r#"{"statement": "open a port"}"#,
-        &["/nowhere/job.json"],
-        &[],
-    );
+fn walk_jobs_a_folder_of_jobs_that_is_not_there_exits_one() {
+    let ended = walk(r#"{"statement": "open a port"}"#, &["/nowhere/jobs"], &[]);
     assert_eq!(ended.code, Some(1));
     assert!(
         ended
             .err
-            .starts_with("walk: the job's file /nowhere/job.json: "),
+            .starts_with("walk: the jobs' folder /nowhere/jobs: "),
         "{}",
         ended.err
     );
 }
 
 #[test]
-fn walk_job_a_job_file_that_is_not_json_exits_one() {
+fn walk_jobs_a_job_that_is_not_json_exits_one() {
     let scratch = Scratch::new("bad-job");
-    let job = scratch.file("job.json", "wanted: port");
-    let ended = walk(r#"{"statement": "open a port"}"#, &[&job], &[]);
+    scratch.file("job.json", "wanted: port");
+    let ended = walk(
+        r#"{"statement": "open a port"}"#,
+        &[&scratch.root().to_string_lossy()],
+        &[],
+    );
     assert_eq!(ended.code, Some(1));
     assert!(
-        ended.err.starts_with("walk: the job's file is not JSON: "),
+        ended.err.starts_with("walk: the job job: it is not JSON: "),
         "{}",
         ended.err
     );
@@ -292,7 +328,7 @@ fn walk_retry_an_answer_cut_short_is_asked_for_again_and_then_fails_the_command(
         "HTTP/1.1 200 OK\r\ncontent-length: 400\r\nconnection: close\r\n\r\n{\"choices\"",
     )]);
     let ended = walk(
-        &record(&json!({"asked": "file", "answered": true, "answer": "the tiny one"})),
+        &answered("the tiny one"),
         &[],
         &[
             ("OPENROUTER_API_KEY", "sk-test"),
@@ -324,5 +360,31 @@ fn walk_model_settings_that_name_no_profile_fail_the_command() {
     assert_eq!(
         ran,
         Err(String::from("the settings name no profile: nowhere"))
+    );
+}
+
+/// `WALK-thinking`: the reasoning and the JSON mode are the settings' to
+/// state; settings that state neither send neither.
+#[test]
+fn walk_thinking_settings_that_state_no_reasoning_and_no_json_mode_send_neither() {
+    let mut settings = Settings::kept().expect("the kept settings");
+    settings.reasoning = None;
+    settings.json_object = false;
+    let wire = Arc::new(Recorded::answering(200, &host_says(r#"{"value": null}"#)));
+    let ran = futures::executor::block_on(thread_flow_walk::command::run(
+        &settings,
+        &answered("the tiny one"),
+        &[],
+        &|name| (name == "OPENROUTER_API_KEY").then(|| String::from("sk-test")),
+        wire.clone(),
+    ));
+    let body: Value = serde_json::from_str(&wire.sent()[0].body).expect("JSON");
+    assert_eq!(
+        (
+            ran.is_ok(),
+            body.get("reasoning"),
+            body.get("response_format")
+        ),
+        (true, None, None)
     );
 }

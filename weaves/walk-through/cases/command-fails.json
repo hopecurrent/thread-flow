@@ -1,5 +1,6 @@
 { "weave": "../walk-through.stol.json",
-  "why": "A command that cannot run, as with no key when an answer needs the model, leaves the record broken.",
-  "post": [ { "id": "r", "wanted": [ { "name": "file", "question": "Which file holds the weave? Give its full path.", "form": "file", "suffix": ".stol.json" }, { "name": "name", "question": "What do you want to call it?", "form": "text" } ] } ],
-  "answers": { "walk": { "r": [ { "exit": 1, "stderr": "walk: no key for the model: OPENROUTER_API_KEY is not set, and this answer needs the model" } ] } },
-  "expect": { "r": { "trace": ["reading", "broken"], "rests": "failed" } } }
+  "why": "A command that cannot run, as with no key when the model is needed, leaves the record broken.",
+  "post": [ {"id": "r", "statement": "add a weave"} ],
+  "answers": { "walk": { "r": [
+    {"exit": 1, "stderr": "walk: no key for the model: OPENROUTER_API_KEY is not set, and reading an answer needs the model"} ] } },
+  "expect": { "r": {"trace": ["reading", "broken"], "rests": "failed"} } }

@@ -11,7 +11,9 @@ The reader. A session that builds the crate or changes an adapter.
 ## The words
 
 - **call.** One request to a host: a model, messages, tools, the answer's shape, sampling, and the
-  serving preferences.
+  serving preferences. The shape is words, one JSON object of any shape, JSON that fits a schema,
+  or typed questions. The sampling may say how much the model reasons before it answers; the
+  wire writes that only when the call says it.
 - **typed answer.** An answer to one typed question, with its probability, as a decision model gives
   the answer: whether something holds, which one of a named set holds, or where on a scale it
   sits.
