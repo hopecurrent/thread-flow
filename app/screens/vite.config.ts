@@ -5,6 +5,10 @@
 import { defineConfig } from "vite";
 import { configDefaults } from "vitest/config";
 
+// The tests keep what each screen draws, its times included, so they run in
+// one time zone wherever they run. Each test's worker inherits it.
+if (process.env.VITEST !== undefined) process.env.TZ = "UTC";
+
 export default defineConfig({
   base: "./",
   clearScreen: false,
