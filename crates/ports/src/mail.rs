@@ -160,6 +160,18 @@ impl Draft {
     }
 }
 
+/// What became of a draft an account took (`MAIL-send`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    /// It went to its recipients, who may answer.
+    Sent,
+    /// It is in this folder on the device, and nobody was sent anything.
+    Saved {
+        /// The folder.
+        folder: String,
+    },
+}
+
 /// The mail port: an adapter reads the person's mailbox.
 pub trait Mail: Send + Sync {
     /// Every thread in `account`, latest first.
@@ -183,12 +195,12 @@ pub trait Mail: Send + Sync {
     /// Words for an account that cannot be reached.
     fn test(&self, account: &MailAccount) -> Result<String, String>;
 
-    /// Sends one draft and answers the message id it sent.
+    /// Takes one draft, and answers whether it was sent or only saved.
     ///
     /// # Errors
     ///
-    /// Words for an account that cannot send, or a draft that does not fit.
-    fn send(&self, account: &MailAccount, draft: &Draft) -> Result<String, String>;
+    /// Words for an account that can do neither, or a draft that does not fit.
+    fn send(&self, account: &MailAccount, draft: &Draft) -> Result<Delivery, String>;
 }
 
 impl MailAccount {

@@ -60,7 +60,8 @@ fn purpose(tool: Tool) -> &'static str {
         Tool::Write => "Write a file, in place of what it held.",
         Tool::Email => {
             "Reply in the email thread this card came from. Give the recipients, the subject, and \
-             the body. The person decides whether it is sent."
+             the body. The person decides whether it is sent. The answer says whether it was sent \
+             or only saved."
         }
         Tool::Ls => "List a folder in the working folder.",
         Tool::Find => "Find files by a glob pattern.",
@@ -351,8 +352,17 @@ async fn answer(edges: &dyn Edges, name: &str, question: Question) -> (String, b
                 "parts" => String::from("The parts are suggested."),
                 "ready" => String::from("The card maker has enough."),
                 "propose" => String::from("The cards are proposed."),
+                "email" => String::from("The email was sent."),
                 _ => String::from("done"),
             },
+            false,
+        ),
+        // No place on the device is named to a model (`C-ai-unlinkable`).
+        Ok(Outcome::Saved) => (
+            String::from(
+                "The email was saved on this device and was not sent: this mailbox cannot send. \
+                 Nobody has received it. Do not say it was sent.",
+            ),
             false,
         ),
         Ok(Outcome::Bytes { base64 }) => (words(&base64), false),

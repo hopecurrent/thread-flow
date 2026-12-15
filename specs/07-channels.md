@@ -18,8 +18,10 @@ one normalized thread and message shape, so no screen depends on Maildir or IMAP
 The first release reads, and answers. A person adds a mailbox in Settings, opens the Inbox, and
 reads one thread. From a thread, the person can make a card: the card maker reads the thread and
 drafts the work, and the person edits and adds the card. The character that does the card may
-write a reply. Sending is proposed by default: the person approves it, the adapter sends it, and
-the card waits for an answer. A reply that names the sent message resumes the card.
+write a reply. Sending is proposed by default, so the person approves it first. An account that can
+send sends it, and the card waits for an answer; a reply that names the sent message resumes the
+card. No account can send yet: a Maildir account is a folder, so it saves the reply and the card
+says that it was saved and not sent.
 
 ## 1. Words
 
@@ -38,9 +40,10 @@ follow.
 | unread | a thread whose latest message the mailbox marks unseen |
 | thread to task | the action that makes a draft card from one thread's messages |
 | draft | one reply a character wrote: its recipients, subject, body, and the message it answers |
-| send | the mail port's one write: it hands one draft to the account |
-| sent folder | the Maildir folder a Maildir account's sent messages go to |
-| sent message | one message a send wrote, named by the message id the service generated |
+| send | the mail port's one write: it hands one draft to the account, which sends it or only saves it |
+| sent folder | the Maildir folder a Maildir account saves a draft in |
+| sent message | one message an account sent, named by the message id the service generated |
+| saved message | one message an account wrote to a folder and sent to nobody |
 | waiting on external | a card whose send no reply has answered yet |
 | reply | a message whose references name a sent message |
 
@@ -140,9 +143,10 @@ generated for it, and the message id it answers with the thread's references. A 
 least one recipient. A recipient MUST be an address of at most 320 bytes with no control character.
 
 **`MAIL-send`.** The mail port MUST have a send operation that takes one account and one draft and
-returns the message id it sent. A send MUST NOT change the thread the draft answers. A Maildir
-adapter MUST write the draft as one message in the account's sent folder, creating the folder when
-it is not there. An IMAP adapter MUST send the draft over SMTP when it sends; until it can, it
+answers whether the draft was sent, or only saved and in which folder. An adapter MUST NOT answer
+that it sent a draft it gave to no mail server. A send MUST NOT change the thread the draft answers.
+A Maildir adapter reaches no mail server: it MUST write the draft as one message in the account's
+sent folder, creating the folder when it is not there, and MUST answer that it was saved. An IMAP adapter MUST send the draft over SMTP when it sends; until it can, it
 MUST answer with words that say so and MUST NOT write anything.
 
 **`MAIL-email`.** A character whose card came from a thread MUST have an `email` tool: one call
@@ -150,14 +154,19 @@ names the recipients, the subject, and the body. The service MUST treat the call
 the person's permission decides. The service MUST send only when the person allows the call. A card
 that did not come from a thread MUST refuse the call and send nothing.
 
+**`MAIL-saved`.** When a draft was saved and not sent, the service MUST tell the character so without
+naming the folder, the card MUST name the folder and say that the email was not sent, and the card
+MUST NOT wait for a reply to it.
+
 **`MAIL-sent`.** The service MUST keep each send in the card's session: the message id, the account,
-the thread, and the time. A send MUST be kept before the card goes on. The service MUST NOT keep a
+the thread, the time, and the folder when the draft was only saved. A send MUST be kept before the card goes on. The service MUST NOT keep a
 draft or a message body in the send's record.
 
-**`MAIL-wait`.** A card MUST stand as waiting on external while it holds a send no reply answers.
+**`MAIL-wait`.** A card MUST stand as waiting on external while it holds a sent message no reply
+answers.
 The wait MUST be the card's assignment wait, named `WaitOn::Person` for the message's recipients
-(`ASG-wait`); a card MUST NOT keep a second wait for the channel. A card's run that ends after a
-send MUST NOT report the card done (`ASG-wait-done`). A reply MUST wake the wait (`ASG-wake`). A
+(`ASG-wait`); a card MUST NOT keep a second wait for the channel. A card's run that ends while
+a sent message has no reply MUST NOT report the card done (`ASG-wait-done`). A reply MUST wake the wait (`ASG-wake`). A
 card whose every send is answered MUST NOT stand as waiting.
 
 **`MAIL-match`.** Reading the Inbox MUST look for a reply to each send the cards keep. A reply
@@ -197,5 +206,5 @@ takes from the subject, the prompt that carries the thread, one card under one r
 thread that cannot be read. They MUST NOT reach the network.
 
 **`MAIL-send-tests`.** The write-path tests MUST cover `MAIL-draft`, `MAIL-send`, `MAIL-email`,
-`MAIL-sent`, `MAIL-wait`, and `MAIL-match` with a Maildir account or a fake. They MUST NOT reach
+`MAIL-saved`, `MAIL-sent`, `MAIL-wait`, and `MAIL-match` with a Maildir account or a fake. They MUST NOT reach
 the network.

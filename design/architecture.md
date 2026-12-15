@@ -58,7 +58,7 @@ and per-channel spend limits.
 | character templates and cast | built-in templates, user clones, role assignments | built |
 | assignment ledger | task-to-resource assignments, states, the one wait, reasons | built as a record derived from entries, with a blocked reason and a roster |
 | channel port | normalized threads, messages, drafts, sends, watches | reading, thread-to-card, drafts, sends, and reply matching built; watches wait |
-| email adapter | IMAP and SMTP; maildir for tests | IMAP and maildir reading built; maildir sending built; SMTP waits |
+| email adapter | IMAP and SMTP; maildir for tests | IMAP and maildir reading built; maildir saves a reply and sends nothing; SMTP waits |
 | agent runtime | run loop, tools, permissions, sessions, context, cost | built |
 | provider profiles | model endpoint, key reference, models, quirks, preferences | built-ins and user profiles |
 | settings screen | providers, characters, templates, roles, and mailboxes | built |

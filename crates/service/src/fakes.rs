@@ -742,6 +742,7 @@ pub struct FakeMail {
     threads: Arc<Mutex<Vec<(String, thread_flow_ports::Thread)>>>,
     tested: Arc<Mutex<Vec<String>>>,
     sent: Arc<Mutex<Vec<(String, thread_flow_ports::Draft)>>>,
+    saves_in: Arc<Mutex<Option<String>>>,
 }
 
 impl FakeMail {
@@ -759,6 +760,15 @@ impl FakeMail {
             .push((account.to_owned(), thread));
     }
 
+    /// Makes every account save a draft in `folder` from now on, and send
+    /// nothing, as a Maildir account does.
+    pub fn only_saves_in(&self, folder: &str) {
+        *self
+            .saves_in
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(folder.to_owned());
+    }
+
     /// The mailboxes tested so far.
     #[must_use]
     pub fn tested(&self) -> Vec<String> {
@@ -768,7 +778,7 @@ impl FakeMail {
             .clone()
     }
 
-    /// The drafts sent so far, as the account's id and the draft.
+    /// The drafts taken so far, as the account's id and the draft.
     #[must_use]
     pub fn sent(&self) -> Vec<(String, thread_flow_ports::Draft)> {
         self.sent
@@ -854,13 +864,20 @@ impl thread_flow_ports::Mail for FakeMail {
         &self,
         account: &thread_flow_ports::MailAccount,
         draft: &thread_flow_ports::Draft,
-    ) -> Result<String, String> {
+    ) -> Result<thread_flow_ports::Delivery, String> {
         draft.check()?;
         self.sent
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push((account.id.clone(), draft.clone()));
-        Ok(draft.message_id.clone())
+        Ok(self
+            .saves_in
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+            .map_or(thread_flow_ports::Delivery::Sent, |folder| {
+                thread_flow_ports::Delivery::Saved { folder }
+            }))
     }
 }
 

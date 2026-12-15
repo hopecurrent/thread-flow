@@ -825,6 +825,8 @@ export function card(view: CardView, send: Send, request: string): VNode {
     view.owed && h("p", {}, h("strong", { class: "owed" }, S.owed[view.owed])),
     asked(view, send, request),
     record(view, send, request),
+    view.saved_in !== undefined &&
+      h("p", { class: "trouble" }, fill(S.card.saved, { folder: view.saved_in })),
     waits(view),
     failed(view, send),
     brief(view),

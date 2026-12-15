@@ -208,6 +208,8 @@ pub enum Outcome {
     },
     /// The step is done and has nothing to give back.
     Done,
+    /// The email was saved on this device, and nobody was sent anything.
+    Saved,
     /// A script ran to its end, or was stopped.
     Ran {
         /// Its exit status; none when a signal or the time limit stopped it.

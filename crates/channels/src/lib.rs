@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Email as a channel: Maildir and IMAP read into the normalized thread and
-//! message records, and a Maildir account sends into its sent folder
+//! message records, and a Maildir account saves a reply in its sent folder
 //! (`specs/07-channels.md`, ADR 0002).
 
 use imap::types::Flag;
@@ -10,7 +10,9 @@ use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
-use thread_flow_ports::{Draft, Mail, MailAccount, MailKind, Message, Thread, ThreadSummary};
+use thread_flow_ports::{
+    Delivery, Draft, Mail, MailAccount, MailKind, Message, Thread, ThreadSummary,
+};
 
 /// The longest wait for a mail server to accept a connection, and for each read
 /// and write after it. A server that answers takes well under a second, and the
@@ -50,10 +52,10 @@ impl Mail for Mailboxes {
         Ok(thread_of(id, group))
     }
 
-    fn send(&self, account: &MailAccount, draft: &Draft) -> Result<String, String> {
+    fn send(&self, account: &MailAccount, draft: &Draft) -> Result<Delivery, String> {
         draft.check()?;
         match account.kind {
-            MailKind::Maildir => send_maildir(account, draft),
+            MailKind::Maildir => save_maildir(account, draft),
             MailKind::Imap => Err(String::from(
                 "sending over IMAP is not built yet: this mailbox can be read only",
             )),
@@ -90,8 +92,8 @@ struct Parsed {
 }
 
 /// Writes one draft into the account's sent folder, a Maildir beside the
-/// mailbox's own, and answers the message id it wrote.
-fn send_maildir(account: &MailAccount, draft: &Draft) -> Result<String, String> {
+/// mailbox's own. A Maildir is a folder, so this reaches no mail server.
+fn save_maildir(account: &MailAccount, draft: &Draft) -> Result<Delivery, String> {
     let path = account.path.as_deref().unwrap_or_default();
     let sent = Path::new(path).join("sent");
     for folder in ["new", "cur", "tmp"] {
@@ -104,8 +106,10 @@ fn send_maildir(account: &MailAccount, draft: &Draft) -> Result<String, String> 
     let name = format!("{stamp}.{}.thread-flow", std::process::id());
     let at = sent.join("new").join(&name);
     let text = message_text(account, draft, &now);
-    fs::write(&at, text).map_err(|err| format!("the sent message {}: {err}", at.display()))?;
-    Ok(draft.message_id.clone())
+    fs::write(&at, text).map_err(|err| format!("the saved message {}: {err}", at.display()))?;
+    Ok(Delivery::Saved {
+        folder: sent.display().to_string(),
+    })
 }
 
 /// The message as an RFC 5322 text: the headers the draft carries and its

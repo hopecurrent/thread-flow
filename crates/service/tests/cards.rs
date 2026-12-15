@@ -521,6 +521,7 @@ fn card_shows_a_new_card_of_the_persons_own() {
             parts: Vec::new(),
             asked: None,
             waiting: false,
+            saved_in: None,
         }
     );
 }

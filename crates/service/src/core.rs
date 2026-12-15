@@ -43,8 +43,8 @@ use thread_flow_ports::host::{
     Tool,
 };
 use thread_flow_ports::{
-    Clock, DoerInfo, DoerSource, Draft, Files, Forge, Landed, Mail, MailAccount, ModelHost,
-    NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store, Weave,
+    Clock, Delivery, DoerInfo, DoerSource, Draft, Files, Forge, Landed, Mail, MailAccount,
+    ModelHost, NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store, Weave,
 };
 use thread_flow_protocol::{
     Action, ActionKind, AdviceView, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault,
@@ -2671,6 +2671,9 @@ impl Core {
                         .card(*number)
                         .is_some_and(|state| state.explaining.is_some()),
                     waiting: board.assignments.wait(id).is_some(),
+                    saved_in: self
+                        .card(*number)
+                        .and_then(|state| state.notes.sent.last()?.saved_in.clone()),
                     last_event: self.outside.last(*number),
                     draft: board
                         .graph
@@ -2806,7 +2809,7 @@ impl Core {
                 .notes
                 .sent
                 .iter()
-                .filter(|sent| sent.replied.is_none())
+                .filter(|sent| sent.awaits_reply())
                 .cloned()
                 .collect();
             if waiting.is_empty() {
@@ -4313,7 +4316,7 @@ impl Core {
                     .notes
                     .sent
                     .iter()
-                    .find(|sent| sent.replied.is_none())
+                    .find(|sent| sent.awaits_reply())
                     .cloned()
             });
             let running = board
@@ -4705,17 +4708,28 @@ impl Core {
             references: vec![thread.last.clone()],
         };
         match self.mail.send(&mailbox, &draft) {
-            Ok(sent) => {
+            Ok(became) => {
                 let at = sessions::rfc3339(now);
+                let saved_in = match became {
+                    Delivery::Sent => None,
+                    Delivery::Saved { folder } => Some(folder),
+                };
+                let saved = saved_in.is_some();
                 let state = self.card_mut(card);
                 state.notes.sent.push(SentRef {
-                    message_id: sent,
+                    message_id: draft.message_id,
                     account: thread.account.clone(),
                     thread: thread.id,
                     at,
                     replied: None,
+                    saved_in,
                 });
                 self.write_notes(card);
+                if saved {
+                    // Nobody was sent anything, so nobody can answer
+                    // (`MAIL-saved`).
+                    return Outcome::Saved;
+                }
                 // The send enters the card's one wait, on the people who may
                 // answer (`MAIL-wait`, `ASG-wait`).
                 let mut board = match cards::load(self.store.as_ref()) {

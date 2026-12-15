@@ -361,6 +361,8 @@ pub struct Session {
     pub asked: Option<String>,
     /// Whether the card waits for a reply from outside.
     pub waiting: bool,
+    /// The folder an email of the card was saved in and not sent.
+    pub saved_in: Option<String>,
     /// The last outside fact the card saw (`OUT-view`).
     pub last_event: Option<OutsideView>,
 }
@@ -614,6 +616,7 @@ pub fn card(
         parts,
         asked: session.asked,
         waiting: session.waiting,
+        saved_in: session.saved_in,
         number,
         what: task.what().as_str().to_owned(),
         state: state_name(state),

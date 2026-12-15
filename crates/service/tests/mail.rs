@@ -705,6 +705,27 @@ fn a_card_from_a_thread_sends_a_reply_and_waits_for_its_answer() {
     assert_eq!(view.state, stood, "the card stays as it stood");
 }
 
+/// An email the mailbox only saved was sent to nobody: the character is told so, the
+/// card says where it is, and it waits for no reply, so the run's end reports it done
+/// (`MAIL-saved`).
+#[test]
+fn an_email_that_was_only_saved_is_said_to_be_saved_and_waits_for_no_reply() {
+    let (mut kit, card) = a_character_at_work();
+    kit.mail.only_saves_in("/mail/sent");
+    let (args, call) = the_reply();
+    let (ask, _) = kit.propose(card, "email", args);
+    kit.decide(card, ask, Decision::Allow);
+
+    let told = kit.ask(card, call);
+
+    assert_eq!(told, Outcome::Saved);
+    let view = kit.card(card);
+    assert_eq!(view.saved_in.as_deref(), Some("/mail/sent"));
+    assert!(!view.waiting, "nobody can answer it");
+    kit.settle_done(card, "the reply is written");
+    assert_eq!(kit.card(card).state, StateName::ReportedDone);
+}
+
 /// `ASG-derived`: the process stops mid-wait, and the core reopened over the
 /// same store finds the same wait, not a second one.
 #[test]

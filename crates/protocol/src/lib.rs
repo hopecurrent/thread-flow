@@ -1946,6 +1946,11 @@ pub struct CardView {
     /// and no answer has come for.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waiting: bool,
+    /// The folder an email the card wrote was saved in, when its mailbox
+    /// could not send it (`MAIL-saved`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub saved_in: Option<String>,
 }
 
 /// A draft as the card maker and the person are shaping it. The

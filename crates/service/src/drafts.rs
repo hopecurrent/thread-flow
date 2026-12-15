@@ -52,8 +52,8 @@ pub struct Notes {
     pub parts: Vec<PartDraft>,
     /// The email thread the card came from, when it came from one.
     pub thread: Option<ThreadRef>,
-    /// The messages the card sent, oldest first, and whether a reply
-    /// answered each.
+    /// The messages the card wrote, oldest first: whether each was sent or
+    /// only saved, and whether a reply answered it.
     pub sent: Vec<SentRef>,
 }
 
@@ -68,7 +68,7 @@ pub struct ThreadRef {
     pub last: String,
 }
 
-/// One message the card sent, as the card keeps it.
+/// One message the card sent or saved, as the card keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SentRef {
     /// The message id the core generated.
@@ -77,10 +77,21 @@ pub struct SentRef {
     pub account: String,
     /// The thread's external id, so a reply can be matched.
     pub thread: String,
-    /// When it was sent, RFC 3339, UTC.
+    /// When it was sent or saved, RFC 3339, UTC.
     pub at: String,
     /// The message id that answered it, once one has.
     pub replied: Option<String>,
+    /// The folder it was saved in, when the account could not send it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_in: Option<String>,
+}
+
+impl SentRef {
+    /// Whether a reply may still come: it was sent, and none has.
+    #[must_use]
+    pub fn awaits_reply(&self) -> bool {
+        self.saved_in.is_none() && self.replied.is_none()
+    }
 }
 
 /// The title of a card made from the person's words: the first line that

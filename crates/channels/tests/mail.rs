@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use thread_flow_channels::Mailboxes;
-use thread_flow_ports::{Draft, Mail, MailAccount, MailKind};
+use thread_flow_ports::{Delivery, Draft, Mail, MailAccount, MailKind};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -300,19 +300,24 @@ fn draft() -> Draft {
 }
 
 /// A Maildir adapter writes the draft as one message in the account's sent folder,
-/// creating the folder when it is not there (`MAIL-send`).
+/// creating the folder when it is not there, and says it was saved (`MAIL-send`).
 #[test]
-fn a_maildir_sends_a_draft_into_its_sent_folder() {
+fn a_maildir_saves_a_draft_in_its_sent_folder_and_does_not_say_it_was_sent() {
     let scratch = Scratch::new("maildir-send");
     let maildir = scratch.join("mail");
     put(&maildir.join("cur/one:2,S"), &first());
     put(&maildir.join("new/two"), &second());
     let account = account(&maildir);
 
-    let sent = Mailboxes::new()
+    let became = Mailboxes::new()
         .send(&account, &draft())
-        .expect("the maildir sends");
-    assert_eq!(sent, "<reply@thread-flow.invalid>");
+        .expect("the maildir takes the draft");
+    assert_eq!(
+        became,
+        Delivery::Saved {
+            folder: maildir.join("sent").display().to_string()
+        }
+    );
 
     let at = maildir.join("sent/new");
     let mut written: Vec<_> = std::fs::read_dir(&at)

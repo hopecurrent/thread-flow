@@ -39,7 +39,7 @@ pub use knowledge::{
     Knowledge, KnowledgeBases, KnowledgeIndex, KnowledgePort, Lines, Rev, State,
 };
 pub use mail::{
-    ADDRESS_BYTES, Draft, Mail, MailAccount, MailKind, Message, SUBJECT_BYTES, Thread,
+    ADDRESS_BYTES, Delivery, Draft, Mail, MailAccount, MailKind, Message, SUBJECT_BYTES, Thread,
     ThreadSummary,
 };
 pub use notify::{FREE_RULE, Free, NOTICES_MOST, Notice, Notify};

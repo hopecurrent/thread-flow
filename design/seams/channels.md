@@ -3,7 +3,7 @@
 **Question.** How does a channel become threads and messages?
 
 **Answer.** Email is the first channel. A mailbox account is a resource; the mail port reads its
-threads and messages into one normalized shape and sends a draft, and `channels` is the adapter for
+threads and messages into one normalized shape and takes a draft, and `channels` is the adapter for
 Maildir and IMAP. A thread is grouped by the message a reply names, its messages are oldest first,
 and a draft is checked before anything is written.
 
@@ -29,9 +29,12 @@ that email is the first channel; ADR 0001 decides that a thread is first class.
    `a_draft_that_does_not_fit_is_refused_before_anything_is_written`; the bounds are
    `ADDRESS_BYTES` and `SUBJECT_BYTES` in `crates/ports/src/mail.rs`, and the control characters are
    refused.
-5. **A Maildir send writes one message into the account's `sent` folders; an IMAP account cannot
-   send yet** (`MAIL-send`, `MAIL-sent`). Held by
-   `a_maildir_sends_a_draft_into_its_sent_folder` and `an_imap_account_cannot_send_yet`.
+5. **No account can send yet, and none says it did** (`MAIL-send`, `MAIL-saved`). A Maildir account
+   saves one message in its `sent` folder and answers `Delivery::Saved`, and the card waits for no
+   reply to it; an IMAP account refuses with words. Held by
+   `a_maildir_saves_a_draft_in_its_sent_folder_and_does_not_say_it_was_sent`,
+   `an_email_that_was_only_saved_is_said_to_be_saved_and_waits_for_no_reply`, and
+   `an_imap_account_cannot_send_yet`.
 6. **Unread is read from the folder and from the file's flags, not guessed** (`MAIL-message`). Held
    by `a_maildir_reads_unread_from_the_folder_and_the_file_name` and
    `an_imap_thread_is_unread_as_the_server_says`.
@@ -84,8 +87,8 @@ that email is the first channel; ADR 0001 decides that a thread is first class.
 - No scheduling or polling. The service starts an outside read; `OUT-*` owns its cursor.
 - No message authoring beyond a plain-text draft: no HTML, no template, no signature.
 - No attachment content. An attachment is a name in the normalized message.
-- No SMTP yet and no Gmail or Outlook API. Maildir sending is built; the port's IMAP send is refused
-  with words (see `design/architecture.md`).
+- No SMTP yet and no Gmail or Outlook API. A Maildir account saves a reply and sends nothing; the
+  port's IMAP send is refused with words (see `design/architecture.md`).
 - No mailbox triage, filtering, or automatic label. A person turns a thread into a card.
 - No mail store of its own. The mailbox is the record; what thread became a card is an entry
   (`MAIL-to-task`).

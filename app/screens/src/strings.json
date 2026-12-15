@@ -325,7 +325,8 @@
       "fault": "Went wrong",
       "explanation": "Explanation"
     },
-    "waiting": "Waiting for a reply from outside. The card goes on when one arrives."
+    "waiting": "Waiting for a reply from outside. The card goes on when one arrives.",
+    "saved": "An email from this card was saved in {folder}. It was not sent: Thread Flow cannot send mail from this mailbox."
   },
   "new": {
     "heading": "What do you want to do?",
