@@ -8,6 +8,7 @@
 use crate::actor::{Message, Timers};
 use crate::args::{self, Asked, Options};
 use crate::disk::DiskFiles;
+use crate::env_file::{EnvFile, no_key};
 use crate::folder::GitFolders;
 use crate::http::{self, Protocol, Seen, Sent};
 use crate::inner::ours::Ours;
@@ -15,6 +16,7 @@ use crate::log::{FileSlot, LOG_FOLDER, Level, NETWORK, PROGRAM, PROTOCOL, Trace,
 use crate::model_door::ModelDoor;
 use crate::model_host::InProcessHost;
 use crate::notify::LogNotify;
+use crate::registry::keyed;
 use crate::runner::{self, NoRunner, ScriptRunner};
 use crate::sandbox;
 use crate::source::FolderSource;
@@ -410,6 +412,8 @@ fn compose(
         .resolve(&options.data)
         .map_err(|err| made("the data folder", err))?;
     let data_folder = data.clone();
+    let env_file = EnvFile::read(&data)?;
+    let env = env_file.before(Arc::new(|name| std::env::var(name).ok()));
     let plan = plan(options);
     let tracer = Tracer::new();
     let client = reqwest::Client::builder()
@@ -513,20 +517,13 @@ fn compose(
                 if !profile.enabled {
                     return Some(format!("the provider {} is disabled", profile.id));
                 }
-                if profile.key_env.is_empty()
-                    || profile
-                        .key_env
-                        .iter()
-                        .any(|name| std::env::var(name).is_ok_and(|key| !key.is_empty()))
-                {
-                    None
-                } else {
-                    Some(format!(
-                        "no key for {}: set {}",
-                        profile.id,
-                        profile.key_env.join(" or ")
-                    ))
+                if keyed(profile, env.as_ref()) {
+                    return None;
                 }
+                // The file's name alone: the data folder's path names the
+                // person.
+                let name = profile.key_env.first()?;
+                Some(no_key(&profile.id, name, "the file env in the data folder"))
             },
         );
         if let Some(why) = why {
@@ -549,7 +546,6 @@ fn compose(
             token
         }
     };
-    let env: crate::registry::Env = Arc::new(|name| std::env::var(name).ok());
     let (events, inbox) = mpsc::channel::<Message>();
     let tell = events.clone();
     let host = InProcessHost::start(
@@ -564,6 +560,7 @@ fn compose(
                 Arc::clone(&registry),
                 Arc::new(transport),
                 Arc::clone(&env),
+                env_file.path().to_path_buf(),
             );
             Ours::new(ModelDoor::new(reach, Arc::new(SystemTime::now)))
         }),
@@ -729,6 +726,7 @@ fn compose(
             client.clone(),
             runtime.clone(),
             Arc::clone(&env),
+            env_file.path().to_path_buf(),
         )),
         mail: Box::new(thread_flow_channels::Mailboxes::new()),
         notify,
@@ -778,7 +776,8 @@ fn compose(
                 Box::new(SystemClock),
                 Box::new(crate::supervisor::Sleep),
                 Arc::clone(&env),
-            );
+            )
+            .handing(env_file.names().clone());
             let views = views.clone();
             let again = events.clone();
             let runner = crate::weave_runs::Runner::new(

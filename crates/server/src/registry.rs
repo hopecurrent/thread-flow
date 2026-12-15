@@ -2,6 +2,8 @@
 //! The program's registry: the built-in provider profiles and character
 //! templates, the one shared registry, and the provider test (`specs/06-resources.md`).
 
+use crate::env_file::no_key;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use thread_flow_inference::profile::{Api, Profile, Quirks};
 
@@ -134,6 +136,17 @@ pub fn seed(
     Ok(true)
 }
 
+/// Whether a provider has the key it needs: it names no variable, or one it
+/// names holds a key.
+#[must_use]
+pub fn keyed(profile: &ProviderProfile, env: &dyn Fn(&str) -> Option<String>) -> bool {
+    profile.key_env.is_empty()
+        || profile
+            .key_env
+            .iter()
+            .any(|name| env(name).is_some_and(|key| !key.is_empty()))
+}
+
 /// Tests a provider by asking for its model list, with no completion.
 ///
 /// # Errors
@@ -144,7 +157,18 @@ pub fn test(
     client: &reqwest::Client,
     runtime: &tokio::runtime::Handle,
     env: &dyn Fn(&str) -> Option<String>,
+    env_file: &Path,
 ) -> Result<ProviderTest, String> {
+    let at = humantime::format_rfc3339_seconds(SystemTime::now()).to_string();
+    // Some hosts give their list of models to anybody, so an answer to a
+    // request with no key would say that the provider is ready.
+    if let (false, Some(name)) = (keyed(profile, env), profile.key_env.first()) {
+        return Ok(ProviderTest {
+            ok: false,
+            text: no_key(&profile.id, name, &env_file.display().to_string()),
+            at,
+        });
+    }
     let profile = wire_profile(profile, env);
     let url = format!("{}/models", profile.base_url.trim_end_matches('/'));
     let key = profile
@@ -161,7 +185,6 @@ pub fn test(
         }
         request.send().await
     });
-    let at = humantime::format_rfc3339_seconds(SystemTime::now()).to_string();
     match answer {
         Ok(answer) if answer.status().is_success() => Ok(ProviderTest {
             ok: true,
@@ -250,22 +273,36 @@ pub struct Probe {
     client: reqwest::Client,
     runtime: tokio::runtime::Handle,
     env: Env,
+    env_file: PathBuf,
 }
 
 impl Probe {
-    /// A probe over `client`, `runtime`, and `env`.
+    /// A probe over `client`, `runtime`, and `env`, which tells the person
+    /// to write a missing key in `env_file`.
     #[must_use]
-    pub fn new(client: reqwest::Client, runtime: tokio::runtime::Handle, env: Env) -> Probe {
+    pub fn new(
+        client: reqwest::Client,
+        runtime: tokio::runtime::Handle,
+        env: Env,
+        env_file: PathBuf,
+    ) -> Probe {
         Probe {
             client,
             runtime,
             env,
+            env_file,
         }
     }
 }
 
 impl thread_flow_service::probe::ProviderProbe for Probe {
     fn test(&self, profile: &ProviderProfile) -> Result<ProviderTest, String> {
-        test(profile, &self.client, &self.runtime, self.env.as_ref())
+        test(
+            profile,
+            &self.client,
+            &self.runtime,
+            self.env.as_ref(),
+            &self.env_file,
+        )
     }
 }

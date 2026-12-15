@@ -82,8 +82,9 @@ Options:
                      working folder, such as a toolchain's. Scripts run
                      only with --sandbox. May be given more than once.
   --model NAME       The model characters use: PROVIDER/MODEL, as rig's catalog
-                     names it. The provider's key comes from its variable in
-                     the environment, such as ANTHROPIC_API_KEY. Default:
+                     names it. The provider's key comes from its variable,
+                     such as OPENROUTER_API_KEY, on a line NAME=value of
+                     the file DATA/env, or in the environment. Default:
                      $THREAD_FLOW_MODEL, or none, and then no character runs.
   --character NAME   The name of the person's character. Default: character.
   --allow-origin URL An origin, besides the server's own and the shell's,
@@ -159,6 +160,18 @@ may read, write, or reach, and nothing at all when the binary is not there.
 `THREAD_FLOW_MODEL`. It MUST read the protocol's token from `--data`'s `protocol.token`, or from
 `THREAD_FLOW_TOKEN` when that holds 32 characters or more of letters, digits, `-`, and `_`. It
 MUST take an empty variable as not given.
+
+**`PROG-env-file`.** At its start the server MUST read the file `env` in the data folder, when
+there is one, once. A line is `NAME=value`, a comment that starts with `#`, or empty; the space
+around the name and around the value is not part of them, and everything else of the value is
+taken as it is written, quotes too. A name in the file MUST win over the same name in the
+process's environment, wherever the server reads a provider's key or address or a weave's token,
+and each weave the server starts MUST have the file's names in its environment. A card's script
+MUST NOT have them. The server MUST NOT start while an account other than the person's can read or
+write the file, and MUST then say so with the command that closes it; nor while a line is none of
+the three, and MUST then name the line by its number and not show it. No value of the file may be
+in a log, a view, an error, a tape, or persistence. When a provider's key is missing, the server
+MUST tell the person the file's place and the name to write. It MUST NOT make the file.
 
 **`PROG-data-default`.** When `--data` is absent, the server MUST take the data folder
 from `%APPDATA%\thread-flow` on Windows, from `~/Library/Application Support/thread-flow` on a
@@ -345,6 +358,9 @@ persistence is the person's own.
 
 - **A process that runs as the person.** The token file is open to the person's account alone,
   and nothing here hides it from a process that already runs as the person.
+- **A key in the file `env`.** It is plain text, open to the person's account alone. Every command
+  of every weave the server starts has it in its environment. The device's keychain and the model
+  door for weaves replace it (decision 0024).
 - **A screen that holds the token.** The protocol takes any intent from a screen that showed
   the token, and cannot tell one screen from another.
 - **The model's provider.** A run's request leaves for the provider's address, and the provider

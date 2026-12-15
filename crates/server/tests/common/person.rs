@@ -27,14 +27,24 @@ const TOKEN: &str = "a-persons-token-0123456789abcdef0123";
 const PATIENCE: Duration = Duration::from_secs(60);
 
 /// The stand-in for the model's host: the replies it still has, and every
-/// request it got.
+/// request it got, with the key each came with.
 #[derive(Clone, Default)]
 struct Model {
     replies: Arc<Mutex<VecDeque<String>>>,
     asked: Arc<Mutex<Vec<String>>>,
+    keys: Arc<Mutex<Vec<String>>>,
 }
 
-async fn answer(State(model): State<Model>, body: String) -> impl axum::response::IntoResponse {
+async fn answer(
+    State(model): State<Model>,
+    headers: axum::http::HeaderMap,
+    body: String,
+) -> impl axum::response::IntoResponse {
+    let key = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|key| key.to_str().ok())
+        .unwrap_or_default();
+    model.keys.lock().expect("the lock").push(key.to_owned());
     model.asked.lock().expect("the lock").push(body);
     let reply = model.replies.lock().expect("the lock").pop_front();
     (
@@ -130,6 +140,7 @@ pub struct Desk {
     port: u16,
     views: BufReader<TcpStream>,
     model: Model,
+    model_port: u16,
     scratch: Scratch,
 }
 
@@ -201,6 +212,7 @@ impl Desk {
             port,
             views: BufReader::new(stream),
             model,
+            model_port,
             scratch,
         }
     }
@@ -320,6 +332,16 @@ impl Desk {
             })
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// The port of the stand-in for the model's host.
+    pub fn model_port(&self) -> u16 {
+        self.model_port
+    }
+
+    /// The `Authorization` header of each request the model got, in order.
+    pub fn keys(&self) -> Vec<String> {
+        self.model.keys.lock().expect("the lock").clone()
     }
 
     /// What the weave's command was handed, or none when it never ran.

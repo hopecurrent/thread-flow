@@ -27,7 +27,9 @@ The parts were built one at a time, with no design of the data between them. Wha
 2. **Thread Flow has the one door to a model.** A weave's command asks the door over loopback and
    holds no key.
 3. **The key is entered in the app's own field and kept in the device's keychain.** It is never
-   asked for by a character (`policies/models.md`, Asking 7).
+   asked for by a character (`policies/models.md`, Asking 7). Until that field and the door for
+   weaves exist, the key is in the file `env` in the data folder, and a weave's commands do
+   receive it.
 4. **`stol` tells Thread Flow.** The timed asking goes.
 5. **Thread Flow runs every weave it knows.** Adding a weave by address goes.
 6. **The screen of one weave goes.** A person looks at work, and work is a card, which already

@@ -107,8 +107,10 @@ and `llamacpp`. A built-in profile MUST be read-only. A person MUST be able to a
 that copies any built-in profile.
 
 **`PROV-test`.** A provider test MUST send `GET` to the profile's base URL followed by `/models`,
-with the key from the first environment variable the profile names that is set. It MUST wait at
-most ten seconds. A 2xx answer MUST mean the profile answered. A test MUST send no completion and
+with the key from the first variable the profile names that is set, in the file `env` of the data
+folder or in the environment (`PROG-env-file` in [`specs/04-server.md`](04-server.md)). When the
+profile names a variable and none is set, the test MUST send nothing and MUST fail with the words
+that say where to write the key. It MUST wait at most ten seconds. A 2xx answer MUST mean the profile answered. A test MUST send no completion and
 MUST NOT write a key, a header, a query string, or a body to the log.
 
 **`PROV-live`.** A provider profile added, edited, enabled, or disabled MUST be used by the next

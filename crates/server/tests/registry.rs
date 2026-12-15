@@ -7,6 +7,7 @@
 //! The program's registry: built-in profiles, templates, the first seed, and
 //! the id a character name makes (`specs/06-resources.md`).
 
+use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Store;
@@ -204,6 +205,34 @@ fn model_list() -> u16 {
     port
 }
 
+/// A provider with no key under the name it needs is asked nothing, and the
+/// test says where to write it (`PROV-test`, `PROG-env-file`).
+#[test]
+fn prov_test_with_no_key_nothing_is_asked_and_the_person_is_told_where_to_write_it() {
+    let profile = builtin_providers()
+        .expect("the shipped profiles")
+        .into_iter()
+        .find(|one| one.id == "openrouter")
+        .expect("openrouter ships");
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let found = thread_flow_server::registry::test(
+        &profile,
+        &reqwest::Client::new(),
+        runtime.handle(),
+        &|_| None,
+        Path::new("/data/env"),
+    )
+    .expect("a test result");
+    assert_eq!(
+        (found.ok, found.text.as_str()),
+        (
+            false,
+            "no key for openrouter: write the line OPENROUTER_API_KEY=your-key in /data/env, \
+             and start Thread Flow again"
+        )
+    );
+}
+
 /// A provider test sends `GET` to the profile's base URL and `/models`, and a 2xx answer
 /// means the profile answered (`PROV-test`).
 #[test]
@@ -225,8 +254,14 @@ fn prov_test_a_provider_test_asks_for_the_model_list_and_reads_a_2xx() {
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
     let client = reqwest::Client::builder().build().expect("a client");
     let env = |_: &str| None;
-    let found = thread_flow_server::registry::test(&profile, &client, runtime.handle(), &env)
-        .expect("a test result");
+    let found = thread_flow_server::registry::test(
+        &profile,
+        &client,
+        runtime.handle(),
+        &env,
+        Path::new("/data/env"),
+    )
+    .expect("a test result");
     assert!(found.ok, "{}", found.text);
     assert!(found.text.contains("200"), "{}", found.text);
 }

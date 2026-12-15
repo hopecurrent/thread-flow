@@ -21,8 +21,9 @@ Options:
                      working folder, such as a toolchain's. Scripts run
                      only with --sandbox. May be given more than once.
   --model NAME       The model characters use: PROVIDER/MODEL, as rig's catalog
-                     names it. The provider's key comes from its variable in
-                     the environment, such as ANTHROPIC_API_KEY. Default:
+                     names it. The provider's key comes from its variable,
+                     such as OPENROUTER_API_KEY, on a line NAME=value of
+                     the file DATA/env, or in the environment. Default:
                      $THREAD_FLOW_MODEL, or none, and then no character runs.
   --character NAME   The name of the person's character. Default: character.
   --allow-origin URL An origin, besides the server's own and the shell's,

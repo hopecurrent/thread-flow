@@ -21,6 +21,7 @@ mod person;
 use common::Scratch;
 use person::Desk;
 use serde_json::{Value, json};
+use std::path::Path;
 
 /// The program listens on `127.0.0.1` at the port given, and the test reaches it there
 /// (`PROG-listen`).
@@ -107,4 +108,81 @@ fn an_character_card_runs_on_rig_through_the_program_and_is_reported_done() {
         .filter_map(|entry| entry.pointer("/message/role").and_then(Value::as_str))
         .collect();
     assert_eq!(roles, ["user", "assistant", "toolResult", "assistant"]);
+}
+
+/// Every file under `folder` that holds `words`, by its name.
+fn holding(folder: &Path, words: &str) -> Vec<String> {
+    std::fs::read_dir(folder)
+        .expect("the folder is read")
+        .map(|entry| entry.expect("an entry").path())
+        .flat_map(|path| {
+            if path.is_dir() {
+                return holding(&path, words);
+            }
+            let bytes = std::fs::read(&path).expect("the file is read");
+            let held = bytes
+                .windows(words.len())
+                .any(|some| some == words.as_bytes());
+            held.then(|| path.display().to_string())
+                .into_iter()
+                .collect()
+        })
+        .collect()
+}
+
+/// `PROG-env-file`: the model is asked with the key of the file `env`; and
+/// with every log, the network and a tape kept, the key is in no view and in
+/// no file but its own. The key is made up, and the model is on the loopback
+/// address.
+#[test]
+fn prog_env_file_the_key_in_the_env_file_is_used_and_is_written_nowhere_else() {
+    const KEY: &str = "made-up-key-5d1f";
+    let scratch = Scratch::new("end-to-end-env-file");
+    let root = scratch.path().to_path_buf();
+    let file = common::env_file(
+        &scratch.join("data"),
+        &format!("# the practice model\nPRACTICE_KEY={KEY}\n"),
+    );
+    let words = "--network --tape --character Practice --model practice/replay"
+        .split(' ')
+        .map(String::from)
+        .collect::<Vec<_>>();
+    let replies = vec![replay::reply(0, &replay::text("It is done."))];
+    let mut desk = Desk::open_with(scratch, replies, &words);
+    desk.settings(json!({ "kind": "add-provider", "profile": {
+        "id": "practice",
+        "label": "Practice",
+        "baseUrl": format!("http://127.0.0.1:{}/v1", desk.model_port()),
+        "keyEnv": ["PRACTICE_KEY"],
+        "baseEnv": [],
+        "models": [],
+        "hosted": true,
+        "enabled": true,
+    } }));
+    desk.settings(json!({
+        "kind": "clone-character",
+        "template": "assistant",
+        "id": "practice",
+        "name": "Practice",
+        "provider": "practice",
+        "model": "replay",
+    }));
+    desk.intent(&json!({
+        "kind": "new-card",
+        "what": "Say that it is done",
+        "doer": "character",
+        "waits_on": [],
+        "request": "env-file-1",
+    }));
+
+    let card = desk.card_once(|card| card["state"] == "reported-done");
+    let settings = desk.view_once(&json!({ "kind": "settings" }), &|_| true);
+
+    assert_eq!(desk.keys(), [format!("Bearer {KEY}")]);
+    assert!(!format!("{card}{settings}").contains(KEY));
+    assert!(
+        !holding(&root.join("data/tapes"), "PRACTICE_KEY").is_empty(),
+        "the tape was kept"
+    );
+    assert_eq!(holding(&root, KEY), [file.display().to_string()]);
 }

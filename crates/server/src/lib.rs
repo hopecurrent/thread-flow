@@ -19,6 +19,7 @@ pub mod asking;
 pub mod disk;
 pub mod doers;
 pub mod dump;
+pub mod env_file;
 pub mod folder;
 mod git;
 /// The folder adapter under its plural name.
