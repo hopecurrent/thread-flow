@@ -43,7 +43,7 @@ use thread_flow_ports::host::{
     Tool,
 };
 use thread_flow_ports::{
-    Banty, Clock, DoerInfo, DoerSource, Draft, Files, Forge, Landed, Mail, MailAccount, ModelHost,
+    Clock, DoerInfo, DoerSource, Draft, Files, Forge, Landed, Mail, MailAccount, ModelHost,
     NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store, Weave,
 };
 use thread_flow_protocol::{
@@ -224,8 +224,6 @@ pub struct Ports {
     pub clock: Box<dyn Clock + Send>,
     /// The device's files.
     pub files: Box<dyn Files + Send>,
-    /// Messages to other people.
-    pub banty: Box<dyn Banty + Send>,
     /// The process that holds the model's turns.
     pub host: Box<dyn ModelHost + Send>,
     /// The cards' files and their scratch areas.
@@ -249,7 +247,6 @@ pub struct Core {
     store: Box<dyn Store + Send>,
     clock: Box<dyn Clock + Send>,
     files: Box<dyn Files + Send>,
-    banty: Box<dyn Banty + Send>,
     host: Box<dyn ModelHost + Send>,
     source: Box<dyn Source + Send>,
     runner: Box<dyn Runner + Send>,
@@ -444,12 +441,6 @@ fn device(error: &io::Error) -> Outcome {
     }
 }
 
-/// A message through Banty as one text, for binding a yes to it. The name's
-/// length comes first, so no other name and text make the same binding.
-fn told(to: &str, text: &str) -> String {
-    format!("{}\n{to}\n{text}", to.len())
-}
-
 /// The message id the core gives a draft it sends: unique enough for one
 /// mailbox, and the card it belongs to.
 fn message_id(now: std::time::SystemTime, card: u64) -> String {
@@ -502,7 +493,6 @@ impl Core {
             store,
             clock,
             files,
-            banty,
             host,
             source,
             runner,
@@ -516,7 +506,6 @@ impl Core {
             store,
             clock,
             files,
-            banty,
             host,
             source,
             runner,
@@ -4676,31 +4665,12 @@ impl Core {
                 Some(refused(HostError::Never, "this run has no such tool"))
             }
             Question::RunScript { name } => self.run_script(card, id, &name),
-            Question::Tell { to, text } => {
-                if !self.run_mut(card)?.take_for(Step::Tell, &told(&to, &text)) {
-                    return Some(refused(
-                        HostError::Never,
-                        "no permission was given for this step",
-                    ));
-                }
-                // The same rule as at the permit, so a grant for the run
-                // covers nothing a person could not have been shown.
-                let shown = permissions::showable(&to, NAME_BYTES, Lines::One)
-                    .and_then(|()| permissions::showable(&text, LIMITS.text_bytes, Lines::Many));
-                if let Err(why) = shown {
-                    return Some(refused(HostError::TooLarge, &why));
-                }
-                Some(match self.banty.send(&to, &text) {
-                    Ok(()) => Outcome::Done,
-                    Err(err) => refused(HostError::Device, &err.to_string()),
-                })
-            }
             Question::Email { to, subject, body } => Some(self.email(card, &to, &subject, &body)),
         }
     }
 
     /// The `email` tool: sends a reply in the thread the card came from. The
-    /// person's yes to the proposal is the run's grant, as for `tell`.
+    /// person's yes to the proposal is the run's grant.
     fn email(&mut self, card: u64, to: &[String], subject: &str, body: &str) -> Outcome {
         if !self
             .run_mut(card)
@@ -5054,7 +5024,7 @@ impl Core {
         };
         let place = match step {
             Step::Write => self.source.write_place(card, rel),
-            Step::Read | Step::Tell | Step::Email => self.source.read_place(card, rel),
+            Step::Read | Step::Email => self.source.read_place(card, rel),
         };
         match place {
             Ok(place) => act(self.files.as_mut(), &place).unwrap_or_else(|err| device(&err)),
@@ -5071,9 +5041,6 @@ impl Core {
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("")
         };
-        if tool == "tell" {
-            return told(text("to"), text("text"));
-        }
         if tool == "email" {
             let to: Vec<String> = args
                 .get("to")

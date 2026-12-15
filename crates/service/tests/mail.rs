@@ -10,7 +10,8 @@
 
 mod common;
 
-use common::{kit_with, kit_with_doers, settings};
+use common::{email, kit_with, kit_with_doers, settings};
+use rstest::rstest;
 use std::time::SystemTime;
 use thread_flow_domain::resource::Kind;
 use thread_flow_persistence::MemoryStore;
@@ -19,10 +20,10 @@ use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, To
 use thread_flow_ports::{DoerId, DoerInfo};
 use thread_flow_ports::{Draft, Mail, MailAccount, MailKind, Message, Thread};
 use thread_flow_protocol::{
-    ActionKind, Decision, DoerChoice, ErrorKind, Intent, MailboxInput, MailboxKind, Permission,
-    SettingsOp, StateName, View, ViewRef,
+    ActionKind, Decision, DoerChoice, ErrorKind, Intent, LIMITS, MailboxInput, MailboxKind,
+    Permission, SettingsOp, StateName, View, ViewRef,
 };
-use thread_flow_service::core::Settings;
+use thread_flow_service::core::{NAME_BYTES, Settings};
 use thread_flow_service::fakes::FakeDoers;
 use thread_flow_service::mail::{PROMPT_BYTES, prompt_for};
 use thread_flow_service::permissions::Permissions;
@@ -575,10 +576,13 @@ fn a_character() -> Vec<Box<dyn thread_flow_ports::DoerSource + Send>> {
 /// A kit with the bridge thread and one character free, and the card the
 /// person made from it, whose run has started.
 fn a_character_at_work() -> (common::Kit, u64) {
-    let mut kit = kit_with_doers(
-        with_mailboxes(&[mailbox("work", "Work", true)]),
-        a_character(),
-    );
+    a_character_at_work_with(Permissions::for_a_new_character())
+}
+
+fn a_character_at_work_with(permissions: Permissions) -> (common::Kit, u64) {
+    let mut settings = with_mailboxes(&[mailbox("work", "Work", true)]);
+    settings.permissions = permissions;
+    let mut kit = kit_with_doers(settings, a_character());
     add_the_bridge(&mut kit);
     kit.ready();
     let card = a_card_from_a_thread(&mut kit, "work", "bridge");
@@ -847,4 +851,155 @@ fn mail_sent_keeps_the_send_in_the_session_without_the_body() {
         (Some("work"), Some("bridge"))
     );
     assert!(sent["at"].is_string(), "{sent:?}");
+}
+
+// ------------------------------------------------ what a yes to a send covers
+
+const NO_GRANT: &str = "no permission was given for this step";
+
+fn the_error(outcome: &Outcome) -> (HostError, &str) {
+    match outcome {
+        Outcome::Failed { error, text } => (*error, text),
+        other => panic!("a failure, not {other:?}"),
+    }
+}
+
+/// A character whose permissions let it send alone, and which asked once.
+fn a_character_that_sends_alone() -> (common::Kit, u64) {
+    let (mut kit, card) = a_character_at_work_with(
+        Permissions::for_a_new_character().with(ActionKind::Send, Permission::Alone),
+    );
+    assert_eq!(
+        kit.permit(card, "email", common::email_args("bob", "hi")),
+        Outcome::Allowed
+    );
+    (kit, card)
+}
+
+/// The person's yes is good for one send (`MAIL-email`).
+#[test]
+fn an_allowed_email_is_sent_once() {
+    let (mut kit, card) = a_character_at_work();
+    let (ask, _) = kit.propose(card, "email", common::email_args("bob", "hi"));
+    kit.decide(card, ask, Decision::Allow);
+
+    let first = kit.ask(card, email("bob", "hi"));
+    let second = kit.ask(card, email("bob", "hi"));
+
+    assert_eq!(first, Outcome::Done);
+    assert_eq!(the_error(&second), (HostError::Never, NO_GRANT));
+    assert_eq!(kit.mail.sent().len(), 1);
+}
+
+/// The person's yes covers the recipients and the body as they saw them, and stays
+/// good for that email (`MAIL-email`).
+#[rstest]
+#[case("eve", "the room is booked")]
+#[case("bob", "the door code is 1234")]
+#[case("bob", "the room is booked!")]
+#[case("Bob", "the room is booked")]
+#[case("bob ", "the room is booked")]
+#[case("", "the room is booked")]
+#[case("bob", "")]
+#[case("bob", "the room is booked\u{200B}")]
+fn an_allowed_email_is_good_only_for_what_the_person_saw(#[case] to: &str, #[case] body: &str) {
+    let (mut kit, card) = a_character_at_work();
+    let args = common::email_args("bob", "the room is booked");
+    let (ask, _) = kit.propose(card, "email", args);
+    kit.decide(card, ask, Decision::Allow);
+
+    let other = kit.ask(card, email(to, body));
+    let seen = kit.ask(card, email("bob", "the room is booked"));
+
+    assert_eq!(the_error(&other), (HostError::Never, NO_GRANT));
+    assert_eq!(seen, Outcome::Done);
+    assert_eq!(kit.mail.sent().len(), 1);
+}
+
+/// A character allowed to send alone sends for the rest of its run, and an email is no
+/// file grant.
+#[test]
+fn a_character_that_may_send_alone_sends_for_the_rest_of_the_run() {
+    let (mut kit, card) = a_character_that_sends_alone();
+
+    let first = kit.ask(card, email("bob", "one"));
+    let second = kit.ask(card, email("ann", "two"));
+    let file = kit.ask(card, common::read_file("a.txt"));
+
+    assert_eq!((first, second), (Outcome::Done, Outcome::Done));
+    assert_eq!(the_error(&file), (HostError::Never, NO_GRANT));
+    assert_eq!(
+        kit.mail
+            .sent()
+            .into_iter()
+            .map(|(_, draft)| (draft.to.join(", "), draft.body))
+            .collect::<Vec<_>>(),
+        [
+            (String::from("bob"), String::from("one")),
+            (String::from("ann"), String::from("two"))
+        ]
+    );
+}
+
+/// An email a person could not be shown whole is not sent, even under a grant for the
+/// run, and the grant stands.
+#[rstest]
+#[case("bob", "hi\u{200B}\u{202E}", "holds a character that does not show")]
+#[case("bob\u{3164}", "hi", "holds a character that does not show")]
+#[case("bob\nhi", "there", "holds a character that does not show")]
+#[case("bob", "hi\r", "holds a character that does not show")]
+#[case("", "hi", "is empty")]
+#[case("bob", "", "is empty")]
+#[case(&"n".repeat(NAME_BYTES + 1), "hi", "is too long to show whole")]
+#[case("bob", &"x".repeat(LIMITS.text_bytes + 1), "is too long to show whole")]
+fn an_email_that_cannot_be_shown_is_not_sent(
+    #[case] to: &str,
+    #[case] body: &str,
+    #[case] why: &str,
+) {
+    let (mut kit, card) = a_character_that_sends_alone();
+
+    let hidden = kit.ask(card, email(to, body));
+    let longest = kit.ask(
+        card,
+        email(&"n".repeat(NAME_BYTES), &"x".repeat(LIMITS.text_bytes)),
+    );
+
+    assert_eq!(
+        the_error(&hidden),
+        (
+            HostError::TooLarge,
+            format!("a name, a text or a path {why}").as_str()
+        )
+    );
+    assert_eq!(longest, Outcome::Done);
+    assert_eq!(kit.mail.sent().len(), 1);
+}
+
+/// A mailbox that refuses the draft is answered as the device's failure, with its words,
+/// and uses up the person's one yes.
+#[test]
+fn an_email_the_mailbox_refuses_is_a_failure_and_uses_up_the_yes() {
+    let (mut kit, card) = a_character_at_work();
+    let long = "s".repeat(thread_flow_ports::SUBJECT_BYTES + 1);
+    let call = Question::Email {
+        to: vec![String::from("bob")],
+        subject: long.clone(),
+        body: String::from("hi"),
+    };
+    let (ask, _) = kit.propose(card, "email", email_args(&["bob"], &long, "hi"));
+    kit.decide(card, ask, Decision::Allow);
+
+    let first = kit.ask(card, call.clone());
+    let second = kit.ask(card, call);
+
+    assert_eq!(
+        the_error(&first),
+        (
+            HostError::Device,
+            "a subject is too long or holds a control character"
+        )
+    );
+    assert_eq!(the_error(&second), (HostError::Never, NO_GRANT));
+    assert!(kit.mail.sent().is_empty());
 }

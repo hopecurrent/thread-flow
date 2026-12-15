@@ -211,8 +211,6 @@ pub enum Step {
     Read,
     /// Writing a file.
     Write,
-    /// Sending a message through Banty.
-    Tell,
     /// Sending an email reply in the card's thread.
     Email,
 }
@@ -233,7 +231,6 @@ pub fn steps_of(tool: &str) -> &'static [Step] {
     match tool {
         "read" | "ls" | "find" | "grep" => &[Step::Read],
         "edit" | "write" | "run" => &[Step::Read, Step::Write],
-        "tell" => &[Step::Tell],
         "email" => &[Step::Email],
         _ => &[],
     }

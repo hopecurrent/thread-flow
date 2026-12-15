@@ -90,7 +90,7 @@ is a notice: nothing in the weave waits for it, and no way out is chosen by it. 
 each record's trace and the ways out no case took.
 """
 capabilities = ["write text", "read and change files", "run local scripts", "write weaves"]
-tools = ["read", "edit", "write", "ls", "find", "grep", "run", "tell"]
+tools = ["read", "edit", "write", "ls", "find", "grep", "run"]
 
 [permissions]
 call-ai = "alone"

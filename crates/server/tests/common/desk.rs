@@ -20,7 +20,7 @@ use thread_flow_server::folder::GitFolders;
 use thread_flow_server::source::FolderSource;
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::fakes::{
-    FakeBanty, FakeMail, FakeNotify, FakeProbe, FakeRunner, FixedClock, MemoryFiles, RecordingHost,
+    FakeMail, FakeNotify, FakeProbe, FakeRunner, FixedClock, MemoryFiles, RecordingHost,
 };
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::{Folder, MergePolicy, Registry};
@@ -105,7 +105,6 @@ impl Desk {
             store: Box::new(store),
             clock: Box::new(FixedClock::at_the_first_build()),
             files: Box::new(MemoryFiles::new()),
-            banty: Box::new(FakeBanty::new()),
             host: Box::new(RecordingHost::new()),
             runner: Box::new(runner.clone()),
             doers: Vec::new(),

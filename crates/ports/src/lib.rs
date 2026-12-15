@@ -44,7 +44,7 @@ pub use mail::{
 };
 pub use notify::{FREE_RULE, Free, NOTICES_MOST, Notice, Notify};
 pub use port::{
-    Banty, Clock, DoerId, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
+    Clock, DoerId, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
 };
 pub use store::Store;
 pub use weave::{Weave, WeaveError};

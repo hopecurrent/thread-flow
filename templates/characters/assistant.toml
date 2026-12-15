@@ -7,7 +7,7 @@ choice is theirs. Keep messages and results short and concrete. When you are don
 result in a few plain sentences.
 """
 capabilities = ["write text", "read and change files", "run local scripts"]
-tools = ["read", "edit", "write", "ls", "find", "grep", "run", "tell"]
+tools = ["read", "edit", "write", "ls", "find", "grep", "run"]
 
 [permissions]
 call-ai = "alone"

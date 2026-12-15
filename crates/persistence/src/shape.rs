@@ -56,7 +56,12 @@ pub const SHAPE: u32 = MIGRATIONS.len() as u32;
 /// Shape 7 adds the practices table: a practice's workspace, id, name, version,
 /// source, and JSON body, with the two times. A practice carries definitions,
 /// not data, so the table has no task, session, artifact, or entry column.
-pub const MIGRATIONS: [&str; 7] = [
+///
+/// Shape 8 takes the tool `tell` out of each character that holds it. The
+/// tool wrote a file and sent nothing, and it is gone; every character cloned
+/// from a template held it, and a character whose tools do not read stops the
+/// start (`CHAR-migration`).
+pub const MIGRATIONS: [&str; 8] = [
     "CREATE TABLE IF NOT EXISTS entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kind TEXT NOT NULL, writer TEXT, at_s INTEGER NOT NULL, at_n INTEGER NOT NULL,
@@ -75,6 +80,11 @@ pub const MIGRATIONS: [&str; 7] = [
         version INTEGER NOT NULL, source TEXT NOT NULL, body BLOB NOT NULL,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
         PRIMARY KEY (workspace, id), UNIQUE (workspace, name))",
+    "UPDATE resources SET body = CAST(json_set(CAST(body AS TEXT), '$.tools', json((
+            SELECT json_group_array(value) FROM json_each(CAST(resources.body AS TEXT), '$.tools')
+            WHERE value <> 'tell'))) AS BLOB)
+        WHERE kind = 'character' AND EXISTS (
+            SELECT 1 FROM json_each(CAST(resources.body AS TEXT), '$.tools') WHERE value = 'tell')",
 ];
 
 /// The first copy a migration keeps of the store at `path` while it holds

@@ -54,8 +54,8 @@ fn proposing() -> Permissions {
         .with(ActionKind::Send, Permission::Propose)
 }
 
-fn tell_args(to: &str, text: &str) -> Value {
-    json!({ "to": to, "text": text })
+fn email_args(to: &str, body: &str) -> Value {
+    json!({ "to": [to], "subject": "Hello", "body": body })
 }
 
 fn within(files: &MemoryFiles, path: &str) -> Result<PathBuf, String> {
@@ -175,8 +175,8 @@ fn kind_of_names_a_file_tool_as_changing_a_file(#[case] tool: &str) {
 }
 
 #[test]
-fn kind_of_names_tell_as_sending() {
-    assert_eq!(kind_of("tell"), Some(ActionKind::Send));
+fn kind_of_names_email_as_sending() {
+    assert_eq!(kind_of("email"), Some(ActionKind::Send));
 }
 
 #[rstest]
@@ -185,7 +185,7 @@ fn kind_of_names_tell_as_sending() {
 #[case("Read")]
 #[case("read ")]
 #[case("WRITE")]
-#[case("tell\n")]
+#[case("email\n")]
 #[case("rm")]
 fn kind_of_has_no_kind_for_a_tool_it_does_not_know(#[case] tool: &str) {
     assert_eq!(kind_of(tool), None, "{tool:?}");
@@ -405,23 +405,23 @@ fn c_actions_checked_a_file_tool_is_never_when_the_device_cannot_resolve_its_pat
 }
 
 #[rstest]
-fn c_actions_checked_tell_gets_what_the_permissions_say_for_sending(
+fn c_actions_checked_email_gets_what_the_permissions_say_for_sending(
     #[values(Permission::Alone, Permission::Propose, Permission::Never)] permission: Permission,
 ) {
     let files = MemoryFiles::new();
-    let args = json!({ "to": "bob", "text": "the room is booked" });
+    let args = email_args("bob", "the room is booked");
     let permissions = Permissions::none().with(ActionKind::Send, permission);
-    let it = checked(&permissions, &files, "tell", &args);
+    let it = checked(&permissions, &files, "email", &args);
     assert_eq!(it.permission, permission);
     assert_eq!(it.action, Some(ActionKind::Send));
-    assert_eq!(it.summary, "tell bob: the room is booked");
+    assert_eq!(it.summary, "email bob: Hello");
 }
 
 #[test]
-fn c_actions_checked_tell_is_not_a_file_tool_and_asks_the_device_nothing() {
+fn c_actions_checked_email_is_not_a_file_tool_and_asks_the_device_nothing() {
     let files = MemoryFiles::new();
-    let args = json!({ "to": "bob", "text": "hi", "path": "/etc/passwd" });
-    let it = checked(&Permissions::for_a_new_character(), &files, "tell", &args);
+    let args = json!({ "to": ["bob"], "subject": "Hello", "body": "hi", "path": "/etc/passwd" });
+    let it = checked(&Permissions::for_a_new_character(), &files, "email", &args);
     assert_eq!(it.permission, Permission::Propose);
     assert!(files.requests().is_empty());
 }
@@ -432,22 +432,23 @@ fn c_actions_checked_a_kind_with_no_row_is_never_with_its_reason() {
     let it = checked(
         &Permissions::none(),
         &files,
-        "tell",
-        &json!({ "to": "bob", "text": "hi" }),
+        "email",
+        &email_args("bob", "hi"),
     );
     assert_eq!(it.permission, Permission::Never);
     assert_eq!(it.reason, "the permissions never allow this");
 }
 
 #[test]
-fn c_actions_checked_the_summary_of_the_longest_tell_holds_the_whole_name_and_text() {
+fn c_actions_checked_the_summary_of_the_longest_email_holds_the_whole_name_and_subject() {
     let files = MemoryFiles::new();
     let name = "n".repeat(NAME_BYTES);
     let text = format!("{}the very end", "é".repeat((LIMITS.text_bytes - 12) / 2));
     assert_eq!(text.len(), LIMITS.text_bytes);
-    let it = checked(&proposing(), &files, "tell", &tell_args(&name, &text));
+    let args = json!({ "to": [name], "subject": text, "body": "hi" });
+    let it = checked(&proposing(), &files, "email", &args);
     assert_eq!(it.permission, Permission::Propose);
-    assert_eq!(it.summary, format!("tell {name}: {text}"));
+    assert_eq!(it.summary, format!("email {name}: {text}"));
     assert!(it.summary.len() <= SUMMARY_BYTES);
 }
 
@@ -467,20 +468,20 @@ fn c_actions_checked_the_summary_of_a_call_too_long_to_show_is_cut_on_a_characte
     let it = checked(
         &proposing(),
         &files,
-        "tell",
-        &tell_args("bob", &"é".repeat(SUMMARY_BYTES)),
+        "email",
+        &json!({ "to": ["bob"], "subject": "é".repeat(SUMMARY_BYTES), "body": "hi" }),
     );
     assert_eq!(it.permission, Permission::Never);
     assert!(it.summary.len() <= SUMMARY_BYTES);
     assert!(it.summary.len() >= SUMMARY_BYTES - 1);
-    assert!(it.summary.starts_with("tell bob: é"));
+    assert!(it.summary.starts_with("email bob: é"));
 }
 
 #[test]
-fn the_summary_bound_holds_the_longest_name_and_text_with_the_words_between() {
+fn the_summary_bound_holds_the_longest_name_and_subject_with_the_words_between() {
     assert_eq!(NAME_BYTES, 200);
     assert_eq!(thread_flow_service::core::NAME_BYTES, NAME_BYTES);
-    assert!(SUMMARY_BYTES >= "tell ".len() + NAME_BYTES + ": ".len() + LIMITS.text_bytes);
+    assert!(SUMMARY_BYTES >= "email ".len() + NAME_BYTES + ": ".len() + LIMITS.text_bytes);
 }
 
 #[rstest]
@@ -688,25 +689,30 @@ fn showable_refuses_the_other_characters_that_draw_nothing_or_reorder_reading() 
     String::from("bob\u{0}"),
     "a name, a text or a path holds a character that does not show"
 )]
-fn c_actions_checked_a_tell_to_a_name_that_cannot_be_shown_is_never(
+fn c_actions_checked_an_email_to_a_name_that_cannot_be_shown_is_never(
     #[case] name: String,
     #[case] reason: &str,
 ) {
     let files = MemoryFiles::new();
-    let it = checked(&everything_alone(), &files, "tell", &tell_args(&name, "hi"));
+    let it = checked(
+        &everything_alone(),
+        &files,
+        "email",
+        &email_args(&name, "hi"),
+    );
     assert_eq!(it.permission, Permission::Never, "{name:?}");
     assert_eq!(it.action, Some(ActionKind::Send));
     assert_eq!(it.reason, reason, "{name:?}");
 }
 
 #[test]
-fn c_actions_checked_a_tell_to_a_name_of_exactly_most_bytes_is_alone() {
+fn c_actions_checked_an_email_to_a_name_of_exactly_most_bytes_is_alone() {
     let files = MemoryFiles::new();
     let most = checked(
         &everything_alone(),
         &files,
-        "tell",
-        &tell_args(&"n".repeat(NAME_BYTES), "hi"),
+        "email",
+        &email_args(&"n".repeat(NAME_BYTES), "hi"),
     );
     assert_eq!(most.permission, Permission::Alone);
 }
@@ -720,13 +726,13 @@ fn c_actions_checked_a_tell_to_a_name_of_exactly_most_bytes_is_alone() {
 #[case(String::from("\u{202E}evil"))]
 #[case(String::from("soft\u{AD}hyphen"))]
 #[case(String::from("\u{FEFF}hi"))]
-fn c_actions_checked_a_tell_with_a_text_that_cannot_be_shown_is_never(#[case] text: String) {
+fn c_actions_checked_an_email_with_a_text_that_cannot_be_shown_is_never(#[case] text: String) {
     let files = MemoryFiles::new();
     let it = checked(
         &everything_alone(),
         &files,
-        "tell",
-        &tell_args("bob", &text),
+        "email",
+        &email_args("bob", &text),
     );
     assert_eq!(it.permission, Permission::Never, "{text:?}");
     assert!(!it.reason.is_empty());
@@ -735,28 +741,31 @@ fn c_actions_checked_a_tell_with_a_text_that_cannot_be_shown_is_never(#[case] te
 #[rstest]
 #[case("x".repeat(LIMITS.text_bytes))]
 #[case(String::from("one\n\ttwo\n"))]
-fn c_actions_checked_a_tell_with_a_text_that_can_be_shown_is_alone(#[case] text: String) {
+fn c_actions_checked_an_email_with_a_text_that_can_be_shown_is_alone(#[case] text: String) {
     let files = MemoryFiles::new();
     let it = checked(
         &everything_alone(),
         &files,
-        "tell",
-        &tell_args("bob", &text),
+        "email",
+        &email_args("bob", &text),
     );
     assert_eq!(it.permission, Permission::Alone, "{text:?}");
 }
 
 #[rstest]
 #[case("{}")]
-#[case(r#"{ "to": "bob" }"#)]
-#[case(r#"{ "text": "hi" }"#)]
-#[case(r#"{ "to": 5, "text": "hi" }"#)]
-#[case(r#"{ "to": "bob", "text": ["hi"] }"#)]
+#[case(r#"{ "to": ["bob"], "subject": "Hello" }"#)]
+#[case(r#"{ "to": ["bob"], "body": "hi" }"#)]
+#[case(r#"{ "subject": "Hello", "body": "hi" }"#)]
+#[case(r#"{ "to": 5, "subject": "Hello", "body": "hi" }"#)]
+#[case(r#"{ "to": ["bob"], "subject": "Hello", "body": ["hi"] }"#)]
 #[case("null")]
-fn c_actions_checked_a_tell_with_a_missing_or_wrongly_typed_argument_is_never(#[case] args: &str) {
+fn c_actions_checked_an_email_with_a_missing_or_wrongly_typed_argument_is_never(
+    #[case] args: &str,
+) {
     let files = MemoryFiles::new();
     let args: Value = serde_json::from_str(args).expect("JSON");
-    let it = checked(&everything_alone(), &files, "tell", &args);
+    let it = checked(&everything_alone(), &files, "email", &args);
     assert_eq!(it.permission, Permission::Never, "{args}");
     assert_eq!(it.reason, "a name, a text or a path is empty", "{args}");
 }
@@ -795,7 +804,7 @@ fn c_actions_checked_a_file_tool_with_a_path_of_exactly_most_bytes_is_alone() {
 #[test]
 fn c_actions_checked_a_call_that_cannot_be_shown_is_never_before_the_permissions_are_read() {
     let files = MemoryFiles::new();
-    let it = checked(&Permissions::none(), &files, "tell", &tell_args("", "hi"));
+    let it = checked(&Permissions::none(), &files, "email", &email_args("", "hi"));
     assert_eq!(it.reason, "a name, a text or a path is empty");
 }
 

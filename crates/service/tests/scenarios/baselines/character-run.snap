@@ -75,13 +75,12 @@ expression: turns
           },
           "prompt": "The task: Tidy the shopping notes",
           "run": "card-0",
-          "system": "You do one task for one person, and nothing else.\nRules, which the program checks before every step you take:\n- Work only on files in the working folder.\n- A step the program refuses stays refused. Do not try it another way.\n- tell sends a message to another person, through Banty, and to other people only. It never answers the person you work for: to answer, end your turn with the result in plain words.\n- When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.\n- When you are done, answer with the result in a few plain sentences.\nName every file by its path from the working folder.",
+          "system": "You do one task for one person, and nothing else.\nRules, which the program checks before every step you take:\n- Work only on files in the working folder.\n- A step the program refuses stays refused. Do not try it another way.\n- When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.\n- When you are done, answer with the result in a few plain sentences.\nName every file by its path from the working folder.",
           "t": "run",
           "tools": [
             "read",
             "edit",
             "write",
-            "tell",
             "ask"
           ]
         },
@@ -451,10 +450,13 @@ expression: turns
         "run": "card-0",
         "question": {
           "kind": "permit",
-          "tool": "tell",
+          "tool": "email",
           "args": {
-            "text": "The shopping list is tidy.",
-            "to": "Sam"
+            "body": "The shopping list is tidy.",
+            "subject": "The shopping list",
+            "to": [
+              "sam@example.invalid"
+            ]
           }
         }
       }
@@ -526,8 +528,8 @@ expression: turns
           {
             "ask": "6",
             "action": "send",
-            "tool": "tell",
-            "summary": "tell Sam: The shopping list is tidy."
+            "tool": "email",
+            "summary": "email sam@example.invalid: The shopping list"
           }
         ],
         "scripts": [],
@@ -568,8 +570,8 @@ expression: turns
               "rule": "ATTN-action",
               "what": "Tidy the shopping notes",
               "ask": "6",
-              "tool": "tell",
-              "summary": "tell Sam: The shopping list is tidy.",
+              "tool": "email",
+              "summary": "email sam@example.invalid: The shopping list",
               "unblocks": 0,
               "group": 0
             }
@@ -589,7 +591,7 @@ expression: turns
         "kind": "decide",
         "card": 0,
         "ask": "6",
-        "decision": "allow"
+        "decision": "refuse"
       }
     },
     "calls": [
@@ -612,7 +614,7 @@ expression: turns
       {
         "call": "files.append",
         "args": {
-          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"tell\",\"action\":\"send\",\"permission\":\"propose\",\"decided\":\"allowed\",\"summary\":\"tell Sam: The shopping list is tidy.\"}\n",
+          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"email\",\"action\":\"send\",\"permission\":\"propose\",\"decided\":\"refused\",\"summary\":\"email sam@example.invalid: The shopping list\"}\n",
           "path": "/data/audit.jsonl"
         },
         "answer": {
@@ -624,7 +626,8 @@ expression: turns
         "args": {
           "id": 6,
           "outcome": {
-            "kind": "allowed"
+            "kind": "refused",
+            "reason": "the person refused this"
           },
           "t": "reply"
         },
@@ -705,48 +708,6 @@ expression: turns
         "parts": []
       }
     ],
-    "faults": [],
-    "alarms": []
-  },
-  {
-    "event": {
-      "host": {
-        "t": "ask",
-        "id": 7,
-        "run": "card-0",
-        "question": {
-          "kind": "tell",
-          "to": "Sam",
-          "text": "The shopping list is tidy."
-        }
-      }
-    },
-    "calls": [
-      {
-        "call": "banty.send",
-        "args": {
-          "text": "The shopping list is tidy.",
-          "to": "Sam"
-        },
-        "answer": {
-          "ok": null
-        }
-      },
-      {
-        "call": "host.send",
-        "args": {
-          "id": 7,
-          "outcome": {
-            "kind": "done"
-          },
-          "t": "reply"
-        },
-        "answer": {
-          "ok": null
-        }
-      }
-    ],
-    "views": [],
     "faults": [],
     "alarms": []
   },

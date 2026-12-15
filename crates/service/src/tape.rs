@@ -28,20 +28,19 @@ use thread_flow_ports::Store;
 use thread_flow_ports::folder::{Committed, Cursor, Folder, Head, Merge, OutsideEvent, Place};
 use thread_flow_ports::host::{Model, ToHost, Tool};
 use thread_flow_ports::{
-    Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
+    Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
 };
 use thread_flow_protocol::{Fault, PermissionRow, View};
 
 /// The calls that change something outside the core. A replay checks these,
 /// in order; every other call only answers a question, and a replay takes
 /// its answer from the tape whatever the order.
-pub const CHANGES: [&str; 17] = [
+pub const CHANGES: [&str; 16] = [
     "files.write",
     "files.append",
     "store.append",
     "store.keep-setting",
     "host.send",
-    "banty.send",
     "runner.start",
     "source.open",
     "source.land",
@@ -576,28 +575,6 @@ impl ModelHost for TapedHost {
     }
 }
 
-/// The relay to other people, taped.
-pub struct TapedBanty {
-    tape: TapeDeck,
-    real: Option<Box<dyn Banty + Send>>,
-}
-
-impl TapedBanty {
-    /// The relay over `real`, or over the tape alone when none.
-    #[must_use]
-    pub fn new(tape: TapeDeck, real: Option<Box<dyn Banty + Send>>) -> TapedBanty {
-        TapedBanty { tape, real }
-    }
-}
-
-impl Banty for TapedBanty {
-    fn send(&mut self, to: &str, text: &str) -> io::Result<()> {
-        let real = self.real.as_mut().map(|real| move || real.send(to, text));
-        self.tape
-            .through("banty.send", json!({ "to": to, "text": text }), real)
-    }
-}
-
 /// The runner of scripts, taped.
 pub struct TapedRunner {
     tape: TapeDeck,
@@ -830,7 +807,6 @@ impl TapeDeck {
             store: Box::new(TapedStore::new(self.clone(), ports.store)),
             clock: Box::new(TapedClock::new(self.clone(), Some(ports.clock))),
             files: Box::new(TapedFiles::new(self.clone(), Some(ports.files))),
-            banty: Box::new(TapedBanty::new(self.clone(), Some(ports.banty))),
             host: Box::new(TapedHost::new(self.clone(), Some(ports.host))),
             source: Box::new(TapedSource::new(self.clone(), Some(ports.source))),
             runner: Box::new(TapedRunner::new(self.clone(), Some(ports.runner))),
@@ -858,7 +834,6 @@ impl TapeDeck {
             store: Box::new(TapedStore::new(self.clone(), store)),
             clock: Box::new(TapedClock::new(self.clone(), None)),
             files: Box::new(TapedFiles::new(self.clone(), None)),
-            banty: Box::new(TapedBanty::new(self.clone(), None)),
             host: Box::new(TapedHost::new(self.clone(), None)),
             source: Box::new(TapedSource::new(self.clone(), None)),
             runner: Box::new(TapedRunner::new(self.clone(), None)),

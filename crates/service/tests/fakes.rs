@@ -19,10 +19,8 @@ use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use thread_flow_ports::host::ToHost;
-use thread_flow_ports::{Banty, Clock, Files, ModelHost};
-use thread_flow_service::fakes::{
-    FakeBanty, FileRequest, FixedClock, MemoryFiles, RecordingHost, normalize,
-};
+use thread_flow_ports::{Clock, Files, ModelHost};
+use thread_flow_service::fakes::{FileRequest, FixedClock, MemoryFiles, RecordingHost, normalize};
 use thread_flow_service::sessions::rfc3339;
 
 fn stop(run: &str) -> ToHost {
@@ -292,44 +290,6 @@ fn normalize_leaves_no_dot_or_dot_dot_and_is_stable() {
         );
         assert_eq!(normalize(&plain), plain, "{path}");
     });
-}
-
-#[test]
-fn fake_banty_new_has_sent_nothing() {
-    assert!(FakeBanty::new().sent().is_empty());
-}
-
-#[test]
-fn fake_banty_logs_each_message_in_order() {
-    let mut banty = FakeBanty::new();
-    banty.send("bob", "hi").expect("the relay is up");
-    banty.send("eve", "yo").expect("the relay is up");
-    assert_eq!(
-        banty.sent(),
-        vec![
-            (String::from("bob"), String::from("hi")),
-            (String::from("eve"), String::from("yo"))
-        ]
-    );
-}
-
-#[test]
-fn fake_banty_go_down_refuses_and_sends_nothing() {
-    let mut banty = FakeBanty::new();
-    banty.go_down();
-    let err = banty.send("bob", "hi").expect_err("the relay is down");
-    assert_eq!(err.kind(), ErrorKind::NotConnected);
-    assert!(banty.sent().is_empty());
-}
-
-#[test]
-fn fake_banty_a_clone_shares_the_relay() {
-    let banty = FakeBanty::new();
-    let mut taken = banty.clone();
-    taken.send("bob", "hi").expect("the relay is up");
-    assert_eq!(banty.sent().len(), 1);
-    banty.go_down();
-    assert!(taken.send("bob", "again").is_err());
 }
 
 #[test]

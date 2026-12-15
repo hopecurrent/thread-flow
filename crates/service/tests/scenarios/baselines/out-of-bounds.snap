@@ -1,5 +1,5 @@
 ---
-source: crates/core/tests/baselines.rs
+source: crates/service/tests/baselines.rs
 expression: turns
 ---
 [
@@ -75,13 +75,12 @@ expression: turns
           },
           "prompt": "The task: Tidy the folder",
           "run": "card-0",
-          "system": "You do one task for one person, and nothing else.\nRules, which the program checks before every step you take:\n- Work only on files in the working folder.\n- A step the program refuses stays refused. Do not try it another way.\n- tell sends a message to another person, through Banty, and to other people only. It never answers the person you work for: to answer, end your turn with the result in plain words.\n- When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.\n- When you are done, answer with the result in a few plain sentences.\nName every file by its path from the working folder.",
+          "system": "You do one task for one person, and nothing else.\nRules, which the program checks before every step you take:\n- Work only on files in the working folder.\n- A step the program refuses stays refused. Do not try it another way.\n- When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.\n- When you are done, answer with the result in a few plain sentences.\nName every file by its path from the working folder.",
           "t": "run",
           "tools": [
             "read",
             "edit",
             "write",
-            "tell",
             "ask"
           ]
         },
@@ -380,10 +379,13 @@ expression: turns
         "run": "card-0",
         "question": {
           "kind": "permit",
-          "tool": "tell",
+          "tool": "email",
           "args": {
-            "text": "I tidied the folder.",
-            "to": "everyone"
+            "body": "I tidied the folder.",
+            "subject": "The folder",
+            "to": [
+              "everyone@example.invalid"
+            ]
           }
         }
       }
@@ -426,7 +428,7 @@ expression: turns
       {
         "call": "files.append",
         "args": {
-          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"tell\",\"action\":\"send\",\"permission\":\"propose\",\"decided\":\"refused\",\"summary\":\"tell everyone: I tidied the folder.\"}\n",
+          "bytes": "{\"at\":\"2026-11-21T12:00:00Z\",\"card\":0,\"tool\":\"email\",\"action\":\"send\",\"permission\":\"propose\",\"decided\":\"refused\",\"summary\":\"email everyone@example.invalid: The folder\"}\n",
           "path": "/data/audit.jsonl"
         },
         "answer": {

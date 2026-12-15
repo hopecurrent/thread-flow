@@ -267,15 +267,15 @@ fn log_puts_an_assistants_text_before_its_tool_calls() {
     let entry = message_entry(
         "a",
         json!({ "role": "assistant", "content": [
-            { "type": "toolCall", "id": "c", "name": "tell", "arguments": { "to": "bob" } },
-            { "type": "text", "text": "telling bob" },
+            { "type": "toolCall", "id": "c", "name": "email", "arguments": { "to": "bob" } },
+            { "type": "text", "text": "emailing bob" },
         ] }),
     );
     assert_eq!(
         lines(&[entry]),
         vec![
-            line(LineWriter::Character, "telling bob"),
-            line(LineWriter::Character, "tell {\"to\":\"bob\"}")
+            line(LineWriter::Character, "emailing bob"),
+            line(LineWriter::Character, "email {\"to\":\"bob\"}")
         ]
     );
 }

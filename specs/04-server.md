@@ -48,7 +48,6 @@ here. This server's own words follow.
 | persistence | the file that holds every entry of every card |
 | audit file | the file that records every check the service made on an action |
 | session file | one card's session, in the model host's format |
-| outbox | the file that holds every message a character sent, which went nowhere |
 | model | the AI a run asks: `PROVIDER/MODEL` |
 | character | the name the person's runs act under |
 | sandbox | the operating-system walls a card's local scripts run inside |
@@ -225,7 +224,6 @@ folder when absent.
 | `audit.jsonl` | every check the service made on an action |
 | `protocol.token` | the protocol's token for this start |
 | `logs/` | the log, a file for each day in UTC, the newest seven kept |
-| `banty-outbox.jsonl` | every message a character sent, which went nowhere |
 | `work/` | the working folder, unless `--folder` names another |
 | `stol/TAG/stol` | the `stol` binary of the pinned release TAG, fetched and checked by `cargo xtask stol` (`WEAVE-pin`) |
 | `weaves/ID/threading.json` | the threading of the weave ID that the server runs (`WEAVE-threading`) |
