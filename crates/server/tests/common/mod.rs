@@ -267,6 +267,24 @@ pub fn started(most: Level) -> (TracedHost<RecordingHost>, Tracer, Captured, Str
     (host, tracer, kept, trace)
 }
 
+/// Starts the stand-in at `stol` as the supervisor starts `stol`, as `stol
+/// --host THREADING` with nothing to read and nowhere to write. With
+/// `leads` it leads a process group of its own, as a process the
+/// supervisor started does.
+pub fn started_as_stol(stol: &Path, threading: &Path, leads: bool) -> std::process::Child {
+    let mut command = Command::new(stol);
+    command
+        .arg("--host")
+        .arg(threading)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    if leads {
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    }
+    command.spawn().expect("the stand-in starts")
+}
+
 /// What a double of a running weave's health answers.
 pub trait AnswersHealth {
     /// The health of the weave at `at`.

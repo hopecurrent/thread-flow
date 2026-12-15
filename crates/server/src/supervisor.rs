@@ -9,6 +9,9 @@
 //!
 //! - once, [`Supervisor::new`], with the binary [`crate::stol::built`]
 //!   names, the clock, a [`Pause`], and where a token is read;
+//! - at its start, before any weave is started, [`Supervisor::stop_left`],
+//!   which stops each process an earlier run of the same data folder left
+//!   behind and can be shown to be its own ([`crate::leftover`]);
 //! - at its start, for each weave it runs, [`Supervisor::run`], which
 //!   writes the weave's threading ([`crate::threading`]) and starts its
 //!   process, or answers the [`Fault`] the person is to see;
@@ -30,10 +33,11 @@ use std::process::{Child, ChildStderr, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 use thread_flow_ports::weave::{Health, Reason, Running, Weave};
 use thread_flow_ports::{Clock, Files};
 
+use crate::leftover;
 use crate::registry::Env;
 use crate::threading::{self, LISTEN, Run};
 
@@ -53,6 +57,28 @@ pub const STOP_WITHIN: Duration = Duration::from_secs(10);
 
 /// The time between two looks at processes asked to stop.
 const LOOK_EVERY: Duration = Duration::from_millis(50);
+
+/// The most looks one wait of a stop takes: the looks that fit in
+/// [`ASK_TO_STOP`], so a wait ends by its count whatever a clock says.
+const LOOKS_MOST: u32 = 100;
+
+/// Waits while `still` says a process runs: for at most `within` by the
+/// steady clock, which does not move while the device sleeps, and for at
+/// most [`LOOKS_MOST`] looks, [`LOOK_EVERY`] apart. It answers whether the
+/// process still ran at the last look.
+fn wait_while(pause: &dyn Pause, within: Duration, mut still: impl FnMut() -> bool) -> bool {
+    let began = Instant::now();
+    for _look in 0..LOOKS_MOST {
+        if !still() {
+            return false;
+        }
+        if began.elapsed() >= within {
+            return true;
+        }
+        pause.pause(LOOK_EVERY);
+    }
+    still()
+}
 
 /// The most bytes kept of the end of what a process wrote to its standard
 /// error: what a fault says of a weave that did not start.
@@ -131,6 +157,9 @@ pub enum Why {
     NoToken(String),
     /// The system did not start the process, with its words.
     NotStarted(String),
+    /// The process was started and could not be noted for a later start to
+    /// find (`WEAVE-left`), with why. It was stopped.
+    NotNoted(String),
     /// The process ended before it answered: its exit status, or none when
     /// a signal ended it, and the end of what it wrote to standard error.
     Ended {
@@ -166,6 +195,10 @@ impl fmt::Display for Fault {
             Why::NoThreading(why) => write!(f, "{why}"),
             Why::NoToken(name) => write!(f, "its token variable {name} is not set, or is empty"),
             Why::NotStarted(why) => write!(f, "the system did not start stol: {why}"),
+            Why::NotNoted(why) => write!(
+                f,
+                "its process could not be noted for a later start, and it was stopped: {why}"
+            ),
             Why::Ended {
                 code: Some(code),
                 said,
@@ -231,6 +264,8 @@ struct Started {
     id: String,
     child: Child,
     said: Said,
+    /// The weave's threading, beside which the process is noted.
+    threading: PathBuf,
 }
 
 /// Whether the process has not ended yet.
@@ -406,47 +441,103 @@ impl Supervisor {
             .spawn()
             .map_err(|err| fault(Why::NotStarted(err.to_string())))?;
         let said = Said::of(child.stderr.take());
+        let mut one = Started {
+            id: start.id.clone(),
+            child,
+            said,
+            threading: start.threading.clone(),
+        };
+        // The process is noted before anything waits on it, so a start of
+        // this data folder after a crash can find it (`WEAVE-left`). One
+        // that has ended already has nothing to note, and its end is the
+        // fault, below.
+        if let Err(err) = leftover::write(&one.threading, one.child.id())
+            && runs(&mut one.child)
+        {
+            // What the system refused while stopping changes nothing of
+            // the fault.
+            drop(self.stop_these(std::slice::from_mut(&mut one)));
+            return Err(fault(Why::NotNoted(err.to_string())));
+        }
         let began = self.clock.now();
         loop {
             if self.leave.load(Ordering::Relaxed) {
-                self.started.push(Started {
-                    id: start.id.clone(),
-                    child,
-                    said,
-                });
+                self.started.push(one);
                 return Err(fault(Why::Leaving));
             }
-            if let Ok(Some(status)) = child.try_wait() {
+            if let Ok(Some(status)) = one.child.try_wait() {
+                leftover::remove(&one.threading);
                 return Err(fault(Why::Ended {
                     code: status.code(),
-                    said: said.text(),
+                    said: one.said.text(),
                 }));
             }
             let last = match weave.health(&start.running) {
                 Ok(health) => {
-                    self.started.push(Started {
-                        id: start.id.clone(),
-                        child,
-                        said,
-                    });
+                    self.started.push(one);
                     return Ok(health);
                 }
                 Err(err) => err.reason(),
             };
             if self.since(began) >= ANSWER_WITHIN {
-                let mut one = vec![Started {
-                    id: start.id.clone(),
-                    child,
-                    said,
-                }];
                 // What the system refused while stopping changes nothing
                 // of the fault.
-                drop(self.stop_these(&mut one));
-                let said = one.first().map(|one| one.said.text()).unwrap_or_default();
-                return Err(fault(Why::NoAnswer { last, said }));
+                drop(self.stop_these(std::slice::from_mut(&mut one)));
+                return Err(fault(Why::NoAnswer {
+                    last,
+                    said: one.said.text(),
+                }));
             }
             self.pause.pause(ASK_EVERY);
         }
+    }
+
+    /// Stops each `stol` process an earlier run of the data folder `data`
+    /// left behind (`WEAVE-left`): a note under `DATA/weaves/ID/` whose
+    /// process still runs and is still the one noted
+    /// ([`leftover::is_own`]) is stopped by the steps of
+    /// [`Supervisor::stop`], and its note is removed. A note whose process
+    /// is gone, or whose id now belongs to another process, stops nothing:
+    /// the note is removed and the process is left alone. No process is
+    /// looked up by its name. The root calls this before it starts any
+    /// weave. It answers each process that could not be stopped, as words;
+    /// such a note stays for the next start.
+    pub fn stop_left(&self, data: &Path) -> Vec<String> {
+        let mut refused = Vec::new();
+        for (id, note) in leftover::notes(data) {
+            let threading = threading::path(data, &id);
+            let own = note.filter(|note| leftover::is_own(note, &threading));
+            if let Some(note) = own
+                && self.stop_other(&note, &threading)
+            {
+                refused.push(format!(
+                    "the weave {id} an earlier run left behind, process {}, was not stopped",
+                    note.pid
+                ));
+                continue;
+            }
+            leftover::remove(&threading);
+        }
+        refused
+    }
+
+    /// Stops a process this supervisor did not start itself but that is
+    /// shown to be an earlier run's: it is asked to stop, and killed with
+    /// its group when it is still that process after [`ASK_TO_STOP`]. Each
+    /// look shows again that the id is still that process's, so a signal
+    /// never goes to an id the system has given away. It answers whether
+    /// the process still runs.
+    fn stop_other(&self, note: &leftover::Note, threading: &Path) -> bool {
+        let mut still = || leftover::is_own(note, threading);
+        // A refusal shows as a process that still runs.
+        #[cfg(unix)]
+        drop(send("-TERM", &note.pid.to_string()));
+        if !wait_while(self.pause.as_ref(), ASK_TO_STOP, &mut still) {
+            return false;
+        }
+        #[cfg(unix)]
+        drop(send("-KILL", &format!("-{}", note.pid)));
+        wait_while(self.pause.as_ref(), ASK_TO_STOP, &mut still)
     }
 
     /// Stops every process the supervisor started (`WEAVE-stop`): each is
@@ -501,6 +592,9 @@ impl Supervisor {
                     one.id
                 ));
             }
+            // The process has ended: nothing is left for a later start to
+            // find (`WEAVE-left`).
+            leftover::remove(&one.threading);
         }
         notes
     }

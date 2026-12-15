@@ -28,7 +28,7 @@ use thread_flow_server::http::{Seen, TOKEN_BYTES_LEAST};
 use thread_flow_server::log::{FileSlot, LOG_FOLDER, Level, Trace};
 use thread_flow_server::run::{
     BAD_COMMAND_LINE, CANNOT_START, STORE, TOKEN_FILE, keep_token, log_fault, log_seen, main,
-    new_token, start,
+    new_token, start, stop_signals,
 };
 
 /// A port for options that must never get as far as listening.
@@ -851,4 +851,26 @@ fn migrate_twice_says_the_store_is_at_the_newest_shape() {
         "{}",
         again.out
     );
+}
+
+/// `WEAVE-stop-signal`: the program hears each signal that tells it to
+/// stop: the interrupt, SIGTERM, and SIGHUP. The signal goes to this test's
+/// own process, which listens before it is sent.
+#[rstest::rstest]
+#[case("-INT")]
+#[case("-TERM")]
+#[case("-HUP")]
+fn weave_stop_signal_each_signal_that_tells_the_program_to_stop_is_heard(#[case] signal: &str) {
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+
+    let heard = runtime.block_on(async {
+        let told = stop_signals().expect("the program listens");
+        Command::new("/bin/kill")
+            .args([signal, "--", &std::process::id().to_string()])
+            .status()
+            .expect("kill runs");
+        tokio::time::timeout(WAIT, told).await
+    });
+
+    assert_eq!(heard, Ok(()));
 }

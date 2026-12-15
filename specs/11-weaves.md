@@ -28,7 +28,10 @@ shows the same after the app starts again.
 
 A weave may say that Thread Flow runs it, with the weave's file and a port. Thread Flow fetches
 `stol` from a pinned release, starts each such weave when it starts and when the person adds
-one, and stops it when it stops. Any other weave is one somebody else started.
+one, and stops it when it stops, whichever signal tells it to. Thread Flow is an app on a
+person's device, so it can be force-quit or crash: it notes each process it starts, and at its
+next start it stops one it left behind, once it has shown the process to be its own. Any other
+weave is one somebody else started.
 
 ## 1. Words
 
@@ -435,6 +438,38 @@ process MUST be stopped with the others. The stop begins when the server is told
 server MUST NOT wait for a screen's open stream before it stops them. A stopped weave MUST keep
 its records in its data file.
 
+**`WEAVE-stop-signal`.** On a system with signals, the server MUST take the interrupt, SIGTERM,
+and SIGHUP alike as being told to stop, and MUST stop the weaves it runs for each as `WEAVE-stop`
+says. It MUST listen for the three before it listens for a screen.
+
+**`WEAVE-left`.** For each `stol` process it starts, the server MUST keep a note under the data
+folder, as `weaves/ID/process.json`, that holds the process's id, which is its process group's
+too, and the time the system says the process started. The note MUST be written whole or not at
+all, before the server first asks the weave's health, and MUST be removed once the process has
+ended. A process that still runs and cannot be noted MUST be stopped, and the weave MUST become a
+fault the person sees.
+
+At its start, before it starts any weave, the server MUST read every such note of its data
+folder. A process MUST be taken as the server's own only when all of these hold: a process of the
+noted id runs, the system says it started at the noted time, and its command line ends with
+`--host` and the path of that weave's threading under this data folder. The server MUST stop a
+process that is its own by the steps of `WEAVE-stop`: it is asked to stop, and killed with its
+group when it is still that process five seconds later; each wait MUST end by a count of looks
+and by a steady clock. The server MUST show again that the id is still that process's before each
+look, and MUST send no signal to an id that is not. For any other note, of a process that is
+gone, of an id that now belongs to another process, or one that cannot be read, the server MUST
+stop nothing and MUST remove the note. It MUST NOT find a process by its name. A process that is
+its own and could not be stopped MUST be written to the log, and its note MUST stay for the next
+start.
+
+*Informative.* A killed app cannot stop anything, so the next start does. The start time and the
+command line are what tie an id to the process that was noted: the system gives an id again once
+its process has ended, and a process that got the id later started at another time, or was not
+started from this data folder's threading. A data folder opened under another spelling of its
+path does not match its own notes, and such a process is left alone. A session that keeps a tape
+starts no weave and reads no note. A screen's open stream still keeps the app itself from ending
+at once after it is told to stop; the weaves are stopped first all the same (`WEAVE-stop`).
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.
@@ -490,6 +525,12 @@ that says none.
 stop the server, and show that no process the server started remains after ten seconds. One
 such test MUST be of the supervisor alone, and one of the server as a whole, with a weave it
 runs added through the `Settings` intent.
+
+**`WEAVE-left-test`.** The tests of `WEAVE-left` MUST use stand-ins for the `stol` process and
+never the real one. One MUST show that a process left behind is stopped, and one that a process
+whose id is noted but which is not the noted process is left alone: once for another start time
+and once for another command line. One MUST be of the server as a whole: the built program is
+killed, and the next start on its data folder stops the process it left.
 
 **`WEAVE-runs-test`.** The tests of `WEAVE-runs-start`, `WEAVE-runs-fault`, and
 `WEAVE-runs-same-weave` MUST use a stand-in for the `stol` process and the fake or a loopback

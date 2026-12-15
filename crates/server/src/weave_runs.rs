@@ -202,6 +202,13 @@ impl Runner {
         }
     }
 
+    /// Stops each process an earlier run of this data folder left behind
+    /// (`WEAVE-left`), and answers each that could not be stopped. [`start`]
+    /// calls it before the first look, so before any weave is started.
+    pub fn clear(&mut self) -> Vec<String> {
+        self.supervisor.stop_left(&self.data)
+    }
+
     /// Stops every process started (`WEAVE-stop`), and answers each step
     /// the system refused.
     pub fn stop(&mut self) -> Vec<String> {
@@ -261,7 +268,8 @@ impl Drop for Runs {
 }
 
 /// Puts `runner` on a thread of its own and asks for its first look, so
-/// the caller's start does not wait for a weave (`WEAVE-runs-start`).
+/// the caller's start does not wait for a weave (`WEAVE-runs-start`). The
+/// thread first stops what an earlier run left behind (`WEAVE-left`).
 ///
 /// # Errors
 ///
@@ -272,6 +280,10 @@ pub fn start(mut runner: Runner) -> std::io::Result<Runs> {
     let thread = thread::Builder::new()
         .name(String::from("weave-runs"))
         .spawn(move || {
+            let left = runner.clear();
+            if !left.is_empty() {
+                (runner.changed)(&left);
+            }
             while let Ok(Tell::Look) = told.recv() {
                 runner.look();
             }
