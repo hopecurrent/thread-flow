@@ -389,6 +389,25 @@ fn weave_shown_as_text_fields_past_the_most_are_counted() {
     assert_eq!((shown.len(), more), (WEAVE_FIELDS, 4));
 }
 
+/// `WEAVE-shown-as-text`, `WEAVE-record-kept`: the card's view says how many
+/// fields of a record at rest it does not hold.
+#[test]
+fn weave_shown_as_text_the_cards_view_counts_the_fields_it_leaves_out() {
+    let many: Fields = (0..WEAVE_FIELDS + 4)
+        .map(|n| (format!("field-{n:03}"), json!(n)))
+        .collect();
+    let (mut kit, _fake, card) = rested_as(Seen::Resting(Rested {
+        state: String::from("tang"),
+        rest: Some(Rest::Finished),
+        why: None,
+        fields: many,
+    }));
+
+    let view = record_of(&mut kit, card);
+
+    assert_eq!((view.fields.len(), view.fields_more), (WEAVE_FIELDS, 4));
+}
+
 const SAID: &str = "true it on the coarse stone first";
 
 /// The person's answer to what the card asks, under the request key `key`.

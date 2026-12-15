@@ -271,7 +271,7 @@ pub fn started(most: Level) -> (TracedHost<RecordingHost>, Tracer, Captured, Str
 /// --host THREADING` with nothing to read and nowhere to write. With
 /// `leads` it leads a process group of its own, as a process the
 /// supervisor started does.
-pub fn started_as_stol(stol: &Path, threading: &Path, leads: bool) -> std::process::Child {
+pub fn started_as_stol(stol: &Path, threading: &Path, leads: bool) -> StandIn {
     let mut command = Command::new(stol);
     command
         .arg("--host")
@@ -282,7 +282,66 @@ pub fn started_as_stol(stol: &Path, threading: &Path, leads: bool) -> std::proce
     if leads {
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
     }
-    command.spawn().expect("the stand-in starts")
+    StandIn {
+        child: command.spawn().expect("the stand-in starts"),
+        leads,
+    }
+}
+
+/// A stand-in process a test started. When the test lets go of it, whether
+/// it passed or not, the stand-in and what it started are killed: a test
+/// that fails leaves no process behind.
+pub struct StandIn {
+    child: std::process::Child,
+    leads: bool,
+}
+
+impl StandIn {
+    /// How the stand-in ended, waiting [`ENDS_WITHIN`] at most; nothing
+    /// when it still runs then, so a stand-in that nothing stopped fails
+    /// its test and does not hang it.
+    pub fn ends(&mut self) -> Option<std::process::ExitStatus> {
+        let began = std::time::Instant::now();
+        loop {
+            match self.child.try_wait().expect("the stand-in can be asked") {
+                Some(status) => return Some(status),
+                None if began.elapsed() >= ENDS_WITHIN => return None,
+                None => thread::sleep(Duration::from_millis(5)),
+            }
+        }
+    }
+}
+
+/// How long a test waits for a stand-in that something else is to stop.
+pub const ENDS_WITHIN: Duration = Duration::from_secs(5);
+
+impl std::ops::Deref for StandIn {
+    type Target = std::process::Child;
+
+    fn deref(&self) -> &std::process::Child {
+        &self.child
+    }
+}
+
+impl std::ops::DerefMut for StandIn {
+    fn deref_mut(&mut self) -> &mut std::process::Child {
+        &mut self.child
+    }
+}
+
+impl Drop for StandIn {
+    fn drop(&mut self) {
+        // It is the test's own child, by its id; one that is gone already
+        // is what the test wanted.
+        if self.leads {
+            let _ = Command::new("/bin/kill")
+                .args(["-KILL", "--", &format!("-{}", self.child.id())])
+                .stderr(std::process::Stdio::null())
+                .status();
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 /// What a double of a running weave's health answers.

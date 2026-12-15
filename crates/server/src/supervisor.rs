@@ -18,6 +18,12 @@
 //! - at its stop, [`Supervisor::stop`], which stops every process started
 //!   and leaves none ten seconds after it began.
 //!
+//! No wait here is without an end. A stop counts its time by the steady
+//! clock, which does not move while the device sleeps, and by a count of
+//! looks; a start counts its time by the clock port and by a count of
+//! asks. So a stop gives up after its bound and says what it could not
+//! stop, and never waits for ever on a process that will not end.
+//!
 //! Which weaves Thread Flow runs is the root's to say. Every call blocks
 //! its thread, as a call of the weave port does, so the root makes it from
 //! a thread that is not one of the runtime's own.
@@ -47,6 +53,10 @@ pub const ANSWER_WITHIN: Duration = Duration::from_secs(30);
 /// The time between two asks of a started weave's health.
 pub const ASK_EVERY: Duration = Duration::from_millis(250);
 
+/// The most asks of one started weave's health: twice the asks that fit in
+/// [`ANSWER_WITHIN`], so a start ends by its count whatever a clock says.
+pub const ASKS_MOST: u32 = 240;
+
 /// How long a process asked to stop has before it is killed. It is half of
 /// [`STOP_WITHIN`], so the kill and its wait fit in the other half.
 pub const ASK_TO_STOP: Duration = Duration::from_secs(5);
@@ -55,12 +65,17 @@ pub const ASK_TO_STOP: Duration = Duration::from_secs(5);
 /// (`WEAVE-stop`).
 pub const STOP_WITHIN: Duration = Duration::from_secs(10);
 
+/// How long a killed process has to be gone before the stop gives up on it
+/// and says so: the other half of [`STOP_WITHIN`].
+pub const KILL_WITHIN: Duration = Duration::from_secs(5);
+
 /// The time between two looks at processes asked to stop.
 const LOOK_EVERY: Duration = Duration::from_millis(50);
 
-/// The most looks one wait of a stop takes: the looks that fit in
-/// [`ASK_TO_STOP`], so a wait ends by its count whatever a clock says.
-const LOOKS_MOST: u32 = 100;
+/// The most looks one wait of a stop takes: twice the looks that fit in
+/// [`ASK_TO_STOP`], so a wait ends by its count whatever a clock says, and
+/// the steady clock ends it first when the wait between looks is real.
+pub const LOOKS_MOST: u32 = 200;
 
 /// Waits while `still` says a process runs: for at most `within` by the
 /// steady clock, which does not move while the device sleeps, and for at
@@ -273,43 +288,60 @@ fn runs(child: &mut Child) -> bool {
     !matches!(child.try_wait(), Ok(Some(_)))
 }
 
-/// Sends `signal` to `target`, a process's id, or with a `-` before it a
-/// process group's, and answers the system's words when it refused. What
-/// `kill` itself says goes nowhere: the server's standard error is its log.
-#[cfg(unix)]
-fn send(signal: &str, target: &str) -> Result<(), String> {
-    match Command::new("/bin/kill")
-        .args([signal, "--", target])
-        .stderr(Stdio::null())
-        .status()
-    {
-        Ok(status) if status.success() => Ok(()),
-        Ok(status) => Err(status.to_string()),
-        Err(err) => Err(err.to_string()),
+/// How a process is sent a signal, beside the clock and the wait: the
+/// supervisor signals only through this, so a test can stand in a system
+/// that refuses, and see the stop give up.
+pub trait Signal {
+    /// Sends `signal`, `-TERM` or `-KILL`, to `target`: a process's id, or
+    /// with a `-` before it a process group's.
+    ///
+    /// # Errors
+    ///
+    /// The system's words when it refused.
+    fn send(&self, signal: &str, target: &str) -> Result<(), String>;
+}
+
+/// The system's own `kill`. What `kill` itself says goes nowhere: the
+/// server's standard error is its log.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Kill;
+
+impl Signal for Kill {
+    fn send(&self, signal: &str, target: &str) -> Result<(), String> {
+        if cfg!(not(unix)) {
+            return Err(String::from("this system sends no signal"));
+        }
+        match Command::new("/bin/kill")
+            .args([signal, "--", target])
+            .stderr(Stdio::null())
+            .status()
+        {
+            Ok(status) if status.success() => Ok(()),
+            Ok(status) => Err(status.to_string()),
+            Err(err) => Err(err.to_string()),
+        }
     }
 }
 
 /// Asks a process to stop, with the signal `stol` ends cleanly on. Adds to
 /// `notes` when the system refused.
-fn ask(one: &Started, notes: &mut Vec<String>) {
-    #[cfg(unix)]
-    if let Err(why) = send("-TERM", &one.child.id().to_string()) {
+fn ask(signal: &dyn Signal, one: &Started, notes: &mut Vec<String>) {
+    if let Err(why) = signal.send("-TERM", &one.child.id().to_string()) {
         notes.push(format!("the weave {} was not asked to stop: {why}", one.id));
     }
 }
 
 /// Kills a process and everything it started: it leads a process group of
 /// its own. Adds to `notes` each step the system refused.
-fn kill(one: &mut Started, notes: &mut Vec<String>) {
-    #[cfg(unix)]
-    if let Err(why) = send("-KILL", &format!("-{}", one.child.id())) {
+fn kill(signal: &dyn Signal, one: &Started, notes: &mut Vec<String>) {
+    if let Err(why) = signal.send("-KILL", &format!("-{}", one.child.id())) {
         notes.push(format!(
             "the process group of the weave {} was not killed: {why}",
             one.id
         ));
     }
-    if let Err(err) = one.child.kill() {
-        notes.push(format!("the weave {} was not killed: {err}", one.id));
+    if let Err(why) = signal.send("-KILL", &one.child.id().to_string()) {
+        notes.push(format!("the weave {} was not killed: {why}", one.id));
     }
 }
 
@@ -319,6 +351,7 @@ pub struct Supervisor {
     stol: PathBuf,
     clock: Box<dyn Clock + Send>,
     pause: Box<dyn Pause + Send>,
+    signal: Box<dyn Signal + Send>,
     env: Env,
     leave: Arc<AtomicBool>,
     started: Vec<Started>,
@@ -338,6 +371,7 @@ impl Supervisor {
             stol,
             clock,
             pause,
+            signal: Box::new(Kill),
             env,
             leave: Arc::new(AtomicBool::new(false)),
             started: Vec::new(),
@@ -352,6 +386,14 @@ impl Supervisor {
     #[must_use]
     pub fn leaving(mut self, leave: Arc<AtomicBool>) -> Supervisor {
         self.leave = leave;
+        self
+    }
+
+    /// The same supervisor, sending each signal through `signal` in place
+    /// of the system's own `kill`.
+    #[must_use]
+    pub fn signalling(mut self, signal: Box<dyn Signal + Send>) -> Supervisor {
+        self.signal = signal;
         self
     }
 
@@ -460,7 +502,8 @@ impl Supervisor {
             return Err(fault(Why::NotNoted(err.to_string())));
         }
         let began = self.clock.now();
-        loop {
+        let mut last = Reason::Unreachable;
+        for _ask in 0..ASKS_MOST {
             if self.leave.load(Ordering::Relaxed) {
                 self.started.push(one);
                 return Err(fault(Why::Leaving));
@@ -472,7 +515,7 @@ impl Supervisor {
                     said: one.said.text(),
                 }));
             }
-            let last = match weave.health(&start.running) {
+            last = match weave.health(&start.running) {
                 Ok(health) => {
                     self.started.push(one);
                     return Ok(health);
@@ -480,16 +523,17 @@ impl Supervisor {
                 Err(err) => err.reason(),
             };
             if self.since(began) >= ANSWER_WITHIN {
-                // What the system refused while stopping changes nothing
-                // of the fault.
-                drop(self.stop_these(std::slice::from_mut(&mut one)));
-                return Err(fault(Why::NoAnswer {
-                    last,
-                    said: one.said.text(),
-                }));
+                break;
             }
             self.pause.pause(ASK_EVERY);
         }
+        // The time is up, or the asks are: what the system refused while
+        // stopping changes nothing of the fault.
+        drop(self.stop_these(std::slice::from_mut(&mut one)));
+        Err(fault(Why::NoAnswer {
+            last,
+            said: one.said.text(),
+        }))
     }
 
     /// Stops each `stol` process an earlier run of the data folder `data`
@@ -530,23 +574,24 @@ impl Supervisor {
     fn stop_other(&self, note: &leftover::Note, threading: &Path) -> bool {
         let mut still = || leftover::is_own(note, threading);
         // A refusal shows as a process that still runs.
-        #[cfg(unix)]
-        drop(send("-TERM", &note.pid.to_string()));
+        drop(self.signal.send("-TERM", &note.pid.to_string()));
         if !wait_while(self.pause.as_ref(), ASK_TO_STOP, &mut still) {
             return false;
         }
-        #[cfg(unix)]
-        drop(send("-KILL", &format!("-{}", note.pid)));
-        wait_while(self.pause.as_ref(), ASK_TO_STOP, &mut still)
+        drop(self.signal.send("-KILL", &format!("-{}", note.pid)));
+        wait_while(self.pause.as_ref(), KILL_WITHIN, &mut still)
     }
 
     /// Stops every process the supervisor started (`WEAVE-stop`): each is
     /// asked to stop, all at once; one that still runs [`ASK_TO_STOP`]
     /// later is killed with everything it started; and each is waited for,
-    /// so none remains [`STOP_WITHIN`] after the stop began. A stopped
-    /// weave keeps its records in its data file: nothing here touches it.
-    /// This is what the root calls at its stop. It answers each step the
-    /// system refused, as words; none when all went well.
+    /// for [`KILL_WITHIN`] at most, so none remains [`STOP_WITHIN`] after
+    /// the stop began. Both waits count by the steady clock and by a count
+    /// of looks, so the stop itself always ends: a process that still runs
+    /// then is given up on and said. A stopped weave keeps its records in
+    /// its data file: nothing here touches it. This is what the root calls
+    /// at its stop. It answers each step the system refused and each
+    /// process it could not stop, as words; none when all went well.
     pub fn stop(&mut self) -> Vec<String> {
         let mut started = std::mem::take(&mut self.started);
         self.stop_these(&mut started)
@@ -567,34 +612,44 @@ impl Supervisor {
     /// Stops `started` as [`Supervisor::stop`] says.
     fn stop_these(&self, started: &mut [Started]) -> Vec<String> {
         let mut notes = Vec::new();
-        let began = self.clock.now();
+        let pause = self.pause.as_ref();
         for one in started.iter() {
-            ask(one, &mut notes);
+            ask(self.signal.as_ref(), one, &mut notes);
         }
-        while started.iter_mut().any(|one| runs(&mut one.child)) && self.since(began) < ASK_TO_STOP
-        {
-            self.pause.pause(LOOK_EVERY);
-        }
+        wait_while(pause, ASK_TO_STOP, || {
+            started.iter_mut().any(|one| runs(&mut one.child))
+        });
+        let mut refused = Vec::new();
         for one in started.iter_mut() {
             if runs(&mut one.child) {
-                let mut refused = Vec::new();
-                kill(one, &mut refused);
-                // A process that ended by itself since the look above
-                // leaves no group to kill, and the system saying so is no
-                // refusal: only one that still runs was refused.
-                if runs(&mut one.child) {
-                    notes.append(&mut refused);
-                }
+                kill(self.signal.as_ref(), one, &mut refused);
             }
-            if let Err(err) = one.child.wait() {
-                notes.push(format!(
-                    "the end of the weave {} could not be waited for: {err}",
-                    one.id
+        }
+        wait_while(pause, KILL_WITHIN, || {
+            started.iter_mut().any(|one| runs(&mut one.child))
+        });
+        let mut still = Vec::new();
+        for one in started.iter_mut() {
+            if runs(&mut one.child) {
+                // The stop gives up on it. Its note stays, so the next
+                // start finds it (`WEAVE-left`).
+                still.push(format!(
+                    "the weave {} was not stopped: its process {} still runs",
+                    one.id,
+                    one.child.id()
                 ));
+            } else {
+                // The process has ended: nothing is left for a later start
+                // to find (`WEAVE-left`).
+                leftover::remove(&one.threading);
             }
-            // The process has ended: nothing is left for a later start to
-            // find (`WEAVE-left`).
-            leftover::remove(&one.threading);
+        }
+        // A process that ended by itself before its kill leaves no group
+        // to kill, and the system saying so is no refusal: what a kill was
+        // refused is said only when a process still runs.
+        if !still.is_empty() {
+            notes.append(&mut refused);
+            notes.append(&mut still);
         }
         notes
     }

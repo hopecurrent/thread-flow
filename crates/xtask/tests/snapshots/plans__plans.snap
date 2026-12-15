@@ -162,7 +162,7 @@ usage: cargo xtask stol [--name N] [--data DIR] [--plan]
 [exit 2]
 
 $ cargo xtask setup fly
-usage: cargo xtask setup [--check] [shfmt|shellcheck|jscpd|app/node_modules]...
+usage: cargo xtask setup [--check] [shfmt|shellcheck|jscpd|app/node_modules|cargo-nextest|cargo-llvm-cov|cargo-mutants|playwright-chromium]...
 [exit 2]
 
 $ cargo xtask fly

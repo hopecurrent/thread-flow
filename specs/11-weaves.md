@@ -429,6 +429,7 @@ under the data folder, and the token variable when the weave names one. The writ
 **`WEAVE-start`.** The server MUST start one `stol` process for each weave it runs, from that
 weave's threading. It MUST ask the weave's health until it answers, for at most thirty seconds.
 A weave that does not answer by then MUST be stopped and MUST become a fault the person sees. The
+asking MUST also end by a count, 240 asks at most, so a start ends whatever the clock says. The
 server MUST hand the token to the process only through the token variable.
 
 **`WEAVE-stop`.** When the server stops, it MUST stop every `stol` process it started, before it
@@ -437,6 +438,14 @@ start that still waits for its weave's answer when the stop begins MUST give up 
 process MUST be stopped with the others. The stop begins when the server is told to stop: the
 server MUST NOT wait for a screen's open stream before it stops them. A stopped weave MUST keep
 its records in its data file.
+
+**`WEAVE-stop-bound`.** A stop MUST itself end. A process MUST be asked to stop, MUST be killed
+with everything it started when it still runs five seconds later, and MUST then be waited for
+for five seconds at most. Each of the two waits MUST count its time by a steady clock, one that
+does not move while the device sleeps and never by the time of day, and MUST also end after 200
+looks. A process that still runs after the second wait MUST be given up on: the stop MUST
+return, MUST write to the log each signal the system refused and that the process still runs,
+and MUST leave the process's note for the next start (`WEAVE-left`).
 
 **`WEAVE-stop-signal`.** On a system with signals, the server MUST take the interrupt, SIGTERM,
 and SIGHUP alike as being told to stop, and MUST stop the weaves it runs for each as `WEAVE-stop`
@@ -524,7 +533,9 @@ that says none.
 **`WEAVE-stop-test`.** A test MUST start the server with a child that ignores the stop signal,
 stop the server, and show that no process the server started remains after ten seconds. One
 such test MUST be of the supervisor alone, and one of the server as a whole, with a weave it
-runs added through the `Settings` intent.
+runs added through the `Settings` intent. For `WEAVE-stop-bound`, one test MUST use a clock for
+the time of day that leaps, and show the five seconds still pass, and one MUST use a system that
+refuses every signal, and show that the stop returns and says so.
 
 **`WEAVE-left-test`.** The tests of `WEAVE-left` MUST use stand-ins for the `stol` process and
 never the real one. One MUST show that a process left behind is stopped, and one that a process

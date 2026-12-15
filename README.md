@@ -48,8 +48,10 @@ Install these before the first build:
   Linux the usual Tauri system libraries (WebKitGTK and friends, see the Tauri prerequisites
   page).
 
-`cargo xtask setup` installs what `cargo xtask lint` needs besides these (`shfmt`, `shellcheck`,
-`jscpd`, and the screens' packages); `cargo xtask setup --check` only says what is here.
+`cargo xtask setup` installs what `cargo xtask lint` and `cargo xtask check` need besides these
+(`shfmt`, `shellcheck`, `jscpd`, the screens' packages, `cargo-nextest`, `cargo-llvm-cov`,
+`cargo-mutants`, and the browser the page's test opens); `cargo xtask setup --check` only says
+what is here.
 
 `cargo xtask build` builds the parts in order (`packages`, `domain`, `cli`, `server`, `rubric`, `protocol`, `inference`,
 `walk`, `channels`, `ports`, `persistence`, `service`, `testkit`, `screens`, `shell`). Name parts to build only those. `npm ci` in `app/` installs the frontend
