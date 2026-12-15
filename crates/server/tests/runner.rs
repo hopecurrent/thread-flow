@@ -180,6 +180,19 @@ fn a_script_gets_only_the_kept_environment() {
     assert!(!output.contains("CARGO_PKG_NAME"), "{output}");
 }
 
+/// `PROG-script-git`: git stops when it may not read the person's
+/// settings, which are in the home the sandbox closes.
+#[test]
+fn prog_script_git_a_script_makes_a_repository_and_commits_in_it() {
+    let scratch = Scratch::new("runner-git");
+    let line = "cd \"$TMPDIR\" && git init -q made && cd made && \
+                git -c user.name=a -c user.email=a@example.invalid commit -q --allow-empty -m one && \
+                git rev-list --count HEAD && git config --global --list";
+    let (_, _, outcome) = run_in(&scratch, &["/bin/sh", "-c", line], runner::TIME_LIMIT);
+    let (code, output) = ran(outcome);
+    assert_eq!((code, output.trim()), (Some(0), "1"));
+}
+
 #[test]
 fn a_script_past_its_time_limit_is_stopped() {
     let scratch = Scratch::new("runner-limit");

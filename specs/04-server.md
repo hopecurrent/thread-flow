@@ -157,6 +157,10 @@ errors.
 MUST let the script read and run that one file, and it MUST change nothing else of what a script
 may read, write, or reach, and nothing at all when the binary is not there.
 
+**`PROG-script-git`.** The server MUST give each script an empty git configuration in place of the
+person's and the system's, and MUST NOT let a script read theirs: git ends with an error when a
+configuration is there that it may not read.
+
 **`PROG-env`.** The server MUST read the model's name from `--model`, and without it from
 `THREAD_FLOW_MODEL`. It MUST read the protocol's token from `--data`'s `protocol.token`, or from
 `THREAD_FLOW_TOKEN` when that holds 32 characters or more of letters, digits, `-`, and `_`. It

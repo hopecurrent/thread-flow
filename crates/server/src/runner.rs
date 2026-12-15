@@ -37,6 +37,14 @@ pub const OUTPUT_BYTES: usize = 16 * 1024;
 /// other name is left out.
 pub const KEPT: [&str; 6] = ["PATH", "HOME", "LANG", "CARGO_HOME", "RUSTUP_HOME", "TERM"];
 
+/// Git's settings for a script: none. Git ends when a settings file is
+/// there that it may not read, and the person's is in the home the sandbox
+/// closes (`PROG-script-git`).
+const GIT: [(&str, &str); 2] = [
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+];
+
 /// The status a shell ends with when it does not find the program it was
 /// asked for.
 const NOT_FOUND: i32 = 127;
@@ -286,6 +294,7 @@ impl Runner for ScriptRunner {
             .stderr(Stdio::piped());
         // The runtime hands this to the script as its `TMPDIR`.
         command.env("CLAUDE_CODE_TMPDIR", &temporary);
+        command.envs(GIT);
         for name in KEPT {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
