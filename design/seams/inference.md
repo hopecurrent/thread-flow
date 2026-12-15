@@ -7,6 +7,12 @@ shape, the sampling, the serving preferences, and a `Stop`. The crate takes the 
 caller gives it and answers one `Turn`, or a `Failed` that names one of five reasons. A profile is
 data; the crate holds what every host has and decides no policy.
 
+The sampling may state how much the model reasons, and the shape may ask for one JSON object of
+any shape. The chat wire writes them as OpenRouter's `reasoning` object and as `response_format`
+of type `json_object`, only when the call states them. No quirk says which hosts take them yet,
+so a caller states them only for a host that does; the baseline
+`tests/calls/reasoning-off-json-object.json` keeps what each host is sent.
+
 The requirements are `INF-*` in [`specs/05-inference.md`](../../specs/05-inference.md). ADR 0005
 decides that OpenAI-compatible HTTP is a model-turn adapter, not an agent protocol.
 

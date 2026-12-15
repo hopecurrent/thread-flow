@@ -1,0 +1,11 @@
+{
+  "model": { "profile": "PROFILE", "model": "small" },
+  "messages": [
+    { "role": "system", "parts": [{ "part": "text", "text": "Reply with one JSON object." }] },
+    { "role": "person", "parts": [{ "part": "text", "text": "Is the card ready?" }] }
+  ],
+  "tools": [],
+  "shape": { "shape": "object" },
+  "sampling": { "temperature": 0.0, "max_tokens": 100, "stop": [], "reasoning": "none" },
+  "preferences": { "only": [], "first": [], "zdr": false }
+}

@@ -5,7 +5,7 @@
 # walk-through.json names: builds the weave's one command, fetches the
 # pinned `stol` when it is not here, and starts it with the threading
 # (specs/12-walk-through.md, WALK-threading). The model's key is read from
-# OPENROUTER_API_KEY only when an answer needs the model.
+# OPENROUTER_API_KEY when the model reads a statement or an answer.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/../.."

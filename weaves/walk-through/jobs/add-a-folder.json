@@ -1,0 +1,15 @@
+{
+  "for": "Add a folder Thread Flow works in.",
+  "wanted": [
+    {
+      "name": "path",
+      "question": "Which folder?",
+      "form": "folder"
+    },
+    {
+      "name": "name",
+      "question": "What do you want to call it?",
+      "form": "text"
+    }
+  ]
+}

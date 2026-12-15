@@ -3,25 +3,18 @@
 //! text out (`WALK-command`). The transport and the environment are handed
 //! in, so a test hands in a recording and no key.
 
+use crate::find::Places;
+use crate::job;
 use crate::settings::Settings;
 use crate::walk::Walk;
 use serde_json::Value;
+use std::path::PathBuf;
 use std::sync::Arc;
 use thread_flow_inference::{Adapters, Wire, profiles};
 
-/// Whether `path` is a file on this device.
-fn is_file(path: &str) -> bool {
-    std::fs::metadata(path).is_ok_and(|found| found.is_file())
-}
-
-/// The JSON `text` holds, or words that name `what` it was.
-fn json(text: &str, what: &str) -> Result<Value, String> {
-    serde_json::from_str(text).map_err(|err| format!("{what} is not JSON: {err}"))
-}
-
 /// Runs the command once with `settings`: `input` is the record, `args` may
-/// name a job's file first, `env` reads the environment, and `wire` carries
-/// a call to the model. Answers the record to print, on one line.
+/// name the jobs' folder first, `env` reads the environment, and `wire`
+/// carries a call to the model. Answers the record to print, on one line.
 ///
 /// # Errors
 ///
@@ -33,15 +26,12 @@ pub async fn run(
     env: &dyn Fn(&str) -> Option<String>,
     wire: Arc<dyn Wire>,
 ) -> Result<String, String> {
-    let job = match args.first() {
-        None => None,
-        Some(file) => {
-            let text = std::fs::read_to_string(file)
-                .map_err(|err| format!("the job's file {file}: {err}"))?;
-            Some(json(&text, "the job's file")?)
-        }
+    let jobs = match args.first() {
+        None => Vec::new(),
+        Some(folder) => job::jobs(folder)?,
     };
-    let record = json(input, "the record on standard input")?;
+    let record: Value = serde_json::from_str(input)
+        .map_err(|err| format!("the record on standard input is not JSON: {err}"))?;
     let mut profile = profiles::all()
         .unwrap_or_default()
         .into_iter()
@@ -53,12 +43,19 @@ pub async fn run(
     let keys = profiles::keys(&reached, env);
     let no_key = keys.is_empty().then_some(variable.as_str());
     let adapters = Adapters::new(wire, reached, keys);
+    let absolute = |folder: &PathBuf| folder.is_absolute();
+    let places = Places {
+        home: env(&settings.home_env).map(PathBuf::from).filter(absolute),
+        folders: env(&settings.folders_env)
+            .map(|folders| std::env::split_paths(&folders).filter(absolute).collect())
+            .unwrap_or_default(),
+    };
     let walk = Walk {
         settings,
         providers: &adapters,
         no_key,
-        is_file: &is_file,
-        job: job.as_ref(),
+        places: &places,
+        jobs: &jobs,
     };
     Ok(walk.run(record).await?.to_string())
 }

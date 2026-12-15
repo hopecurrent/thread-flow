@@ -1,0 +1,102 @@
+---
+source: crates/inference/tests/wire_baselines.rs
+expression: hosts
+---
+{
+  "llamacpp": {
+    "body": {
+      "max_tokens": 100,
+      "messages": [
+        {
+          "content": "Reply with one JSON object.",
+          "role": "system"
+        },
+        {
+          "content": "Is the card ready?",
+          "role": "user"
+        }
+      ],
+      "model": "small",
+      "reasoning": {
+        "effort": "none"
+      },
+      "response_format": {
+        "type": "json_object"
+      },
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "url": "http://127.0.0.1:8080/v1/chat/completions"
+  },
+  "ollama": {
+    "body": {
+      "max_tokens": 100,
+      "messages": [
+        {
+          "content": "Reply with one JSON object.",
+          "role": "system"
+        },
+        {
+          "content": "Is the card ready?",
+          "role": "user"
+        }
+      ],
+      "model": "small",
+      "reasoning": {
+        "effort": "none"
+      },
+      "response_format": {
+        "type": "json_object"
+      },
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "url": "http://127.0.0.1:11434/v1/chat/completions"
+  },
+  "openrouter": {
+    "body": {
+      "max_tokens": 100,
+      "messages": [
+        {
+          "content": "Reply with one JSON object.",
+          "role": "system"
+        },
+        {
+          "content": "Is the card ready?",
+          "role": "user"
+        }
+      ],
+      "model": "small",
+      "reasoning": {
+        "effort": "none"
+      },
+      "response_format": {
+        "type": "json_object"
+      },
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "openrouter-decisions": {
+    "refused": "Some(Refused(\"the decisions endpoint asks typed questions, and the call asks another shape\"))"
+  }
+}

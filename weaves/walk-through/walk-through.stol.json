@@ -1,10 +1,10 @@
 {
   "weavecode": 0.1,
-  "why": "A person is asked, one plain question at a time, for the few facts a job needs; a small model only reads an answer that fixed text does not.",
+  "why": "A person is asked, one plain question at a time, for the few facts a job needs; a small model chooses the job and reads each answer, and code checks what it gives.",
   "start": "reading",
   "state": {
     "reading": {
-      "why": "The command checks the facts the record has, reads the person's last answer if there is one, and writes the next question or says the facts are complete.",
+      "why": "The command has the model choose the record's job when it names none and read the person's last answer when there is one, checks what the model gave, and writes the next question or says the facts are complete.",
       "take": "walk",
       "move": [
         { "completed": "deciding" },

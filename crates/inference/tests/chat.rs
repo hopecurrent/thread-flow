@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use thread_flow_inference::{
     Adapters, Api, Ending, Failed, Message, Model, Part, Preferences, Profile, Providers, Quirks,
-    Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Wire,
+    Reasoning, Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Wire,
 };
 
 const ANSWER: &str = include_str!("recordings/openrouter-answer.json");
@@ -130,6 +130,7 @@ fn the_request_carries_the_tools_the_schema_the_sampling_and_the_preferences() {
         temperature: Some(0.2),
         max_tokens: Some(64),
         stop: vec![String::from("\n\n")],
+        reasoning: None,
     };
     asking.preferences = Preferences {
         only: vec![String::from("anthropic")],
@@ -162,6 +163,33 @@ fn a_profile_that_takes_no_schema_refuses_a_json_call_with_words() {
     };
     let got = futures::executor::block_on(chat.call(asking, Stop::new()));
     assert!(matches!(got, Err(Failed::Refused(_))));
+}
+
+#[test]
+fn the_request_asks_for_no_reasoning_and_one_json_object_when_the_call_says() {
+    let (wire, chat) = answering(200, ANSWER);
+    let mut asking = call();
+    asking.shape = Shape::Object;
+    asking.sampling.reasoning = Some(Reasoning::None);
+    futures::executor::block_on(chat.call(asking, Stop::new())).expect("a turn");
+    let body: Value = serde_json::from_str(&wire.sent()[0].body).expect("json");
+    assert_eq!(
+        (body["reasoning"].clone(), body["response_format"].clone()),
+        (json!({"effort": "none"}), json!({"type": "json_object"}))
+    );
+}
+
+#[test]
+fn a_call_that_states_no_reasoning_writes_none_and_an_object_answer_stays_text() {
+    let (wire, chat) = answering(200, JSON_ANSWER);
+    let mut asking = call();
+    asking.shape = Shape::Object;
+    let got = futures::executor::block_on(chat.call(asking, Stop::new())).expect("a turn");
+    let body: Value = serde_json::from_str(&wire.sent()[0].body).expect("json");
+    assert_eq!(
+        (body.get("reasoning"), got.json, got.text.as_deref()),
+        (None, None, Some(r#"{"ready":true}"#))
+    );
 }
 
 #[test]

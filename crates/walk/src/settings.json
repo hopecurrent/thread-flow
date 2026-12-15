@@ -3,9 +3,13 @@
   "model": "deepseek/deepseek-v4-flash",
   "price": { "input": 0.072, "output": 0.144 },
   "base_env": "THREAD_FLOW_WALK_BASE",
+  "home_env": "HOME",
+  "folders_env": "THREAD_FLOW_WALK_FOLDERS",
   "output_tokens": 100,
+  "reasoning": "none",
+  "json_object": true,
   "answer_bytes": 500,
-  "prompt_bytes": 2000,
+  "search": { "depth": 3, "candidates": 20, "path_bytes": 200, "millis": 500 },
   "tries": 3,
   "seconds": 30
 }
