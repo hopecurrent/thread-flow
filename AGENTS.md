@@ -63,8 +63,8 @@ model. A new fact adds its row there first.
   one release in `stol.pin`, checks its SHA-256 against the pin, and keeps it as
   `DATA/stol/TAG/stol`; `--plan` prints its steps.
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
-- `cargo xtask setup` installs what lint needs and would otherwise skip; `--check` only says what
-  is here.
+- `cargo xtask setup` installs what lint and check need and would otherwise skip; `--check` only
+  says what is here.
 - `cargo xtask check` is the full run: lint, every test, coverage, the mutation check, and one JUnit
   record outside the tree. Every build step measures itself against it.
 - `TESTING.md` says how to write a test here. Read it before writing one.

@@ -76,7 +76,7 @@ weave trusts whoever holds its token.
 | the key on a post | Idempotency Key | `WEAVE-key`, `WEAVE-send-key` |
 | the longest wait on every call | Timeout | `WEAVE-timeout` |
 | reading a weave | Pure function | `WEAVE-read`, `WEAVE-read-rest`, `WEAVE-read-refuse` |
-| starting and stopping `stol` | Supervisor | `WEAVE-start`, `WEAVE-stop`, `WEAVE-stop-signal`, `WEAVE-left` |
+| starting and stopping `stol` | Supervisor | `WEAVE-start`, `WEAVE-stop`, `WEAVE-stop-bound`, `WEAVE-stop-signal`, `WEAVE-left` |
 | wiring the adapter | Composition Root | `WEAVE-adapter` |
 
 The org's rules these hold to: `design-port-for-volatile-dependency`,
@@ -202,7 +202,11 @@ weave. At its stop the root stops the runner, which stops every process before t
 start that still waits gives up at once. The health it asks goes through the weave port, so the
 root hands in the HTTP adapter and a test hands in a double. A process is asked to stop first and
 killed five seconds later, with everything it started, so none remains after ten. The interrupt,
-SIGTERM, and SIGHUP all begin that stop (`WEAVE-stop-signal`).
+SIGTERM, and SIGHUP all begin that stop (`WEAVE-stop-signal`). The stop itself always ends
+(`WEAVE-stop-bound`): its two waits count by the steady clock, which does not move while the
+device sleeps, and by a count of looks, and a process the system will not stop is given up on
+and said. The supervisor waits through `Pause`, tells the time of a start through the clock
+port, and sends signals through `Signal`, so a test stands in each.
 
 Thread Flow is an app on a person's device, and an app is force-quit and crashes. A killed app
 stops nothing, so each started process is noted, as `weaves/ID/process.json`: its id and the time
@@ -244,6 +248,6 @@ the kept reading of it at rest, as a setting.
 `WEAVE-rest-forwarded`, `WEAVE-rest-none`, `WEAVE-rest-not-done`, `WEAVE-shown-as-text`,
 `WEAVE-view`, `WEAVE-view-bounds`, `WEAVE-view-trouble`, `WEAVE-runs`, `WEAVE-runs-start`,
 `WEAVE-runs-fault`, `WEAVE-runs-same-weave`, `WEAVE-pin`, `WEAVE-threading`,
-`WEAVE-start`, `WEAVE-stop`, `WEAVE-stop-signal`, and `WEAVE-left`. Their tests are `WEAVE-tests`, `WEAVE-contract`,
+`WEAVE-start`, `WEAVE-stop`, `WEAVE-stop-bound`, `WEAVE-stop-signal`, and `WEAVE-left`. Their tests are `WEAVE-tests`, `WEAVE-contract`,
 `WEAVE-property`, `WEAVE-ask-test`, `WEAVE-rest-test`, `WEAVE-record-kept-test`, `WEAVE-stop-test`, `WEAVE-left-test`, `WEAVE-runs-test`, and
 `WEAVE-tests-mutation`.

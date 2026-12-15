@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! What `cargo xtask lint` needs beyond Rust and Node, installed by one
-//! command: `cargo xtask setup [--check] [TOOL...]`. Each tool and its
-//! version is written once, in [`TOOLS`]. Run again, it leaves alone what is
-//! already here. `--check` installs nothing: it says, one line each, what is
-//! here and what is missing, and fails when something is missing.
+//! What `cargo xtask lint` and `cargo xtask check` need beyond Rust and
+//! Node, installed by one command: `cargo xtask setup [--check] [TOOL...]`.
+//! Each tool and its version is written once, in [`TOOLS`]. Run again, it
+//! leaves alone what is already here. `--check` installs nothing: it says,
+//! one line each, what is here and what is missing, and fails when
+//! something is missing.
 //!
 //! On macOS `shfmt` and `shellcheck` come from Homebrew, which cannot hold a
 //! formula at one version: the version here is the oldest that will do, and
 //! a newer one is named and left alone. `jscpd` comes from npm at exactly its
-//! version, and the screens' packages from `app/package-lock.json`. It asks
+//! version, and the screens' packages from `app/package-lock.json`. The
+//! check's own tools, `cargo-nextest`, `cargo-llvm-cov`, and
+//! `cargo-mutants`, come from `cargo install --locked` at exactly their
+//! versions. The browser the page's test opens is the one the Playwright in
+//! `app/package-lock.json` asks for, fetched by that Playwright. It asks
 //! no question, runs nothing as another user, and edits no shell profile. On
 //! another system it installs nothing and says what to install.
 
@@ -16,8 +21,8 @@ use crate::run::{self, Failed};
 use std::path::Path;
 
 /// The usage printed when the command line is refused.
-pub const USAGE: &str =
-    "usage: cargo xtask setup [--check] [shfmt|shellcheck|jscpd|app/node_modules]...";
+pub const USAGE: &str = "usage: cargo xtask setup [--check] \
+[shfmt|shellcheck|jscpd|app/node_modules|cargo-nextest|cargo-llvm-cov|cargo-mutants|playwright-chromium]...";
 
 /// Where a tool comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +33,12 @@ enum Source {
     Npm,
     /// The screens' packages, as `app/package-lock.json` pins them.
     Lockfile,
+    /// A cargo subcommand installed by `cargo install --locked`, at exactly
+    /// its version.
+    Cargo,
+    /// The browser the page's test opens: the build the Playwright in
+    /// `app/package-lock.json` asks for, in Playwright's own cache.
+    Browser,
 }
 
 /// One thing lint needs: its name, its version, and where it comes from.
@@ -42,7 +53,7 @@ struct Tool {
 }
 
 /// Everything this command installs, each at its one version.
-const TOOLS: [Tool; 4] = [
+const TOOLS: [Tool; 8] = [
     Tool {
         name: "shfmt",
         version: "3.15.0",
@@ -63,6 +74,43 @@ const TOOLS: [Tool; 4] = [
         version: "",
         source: Source::Lockfile,
     },
+    Tool {
+        name: "cargo-nextest",
+        version: "0.9.152",
+        source: Source::Cargo,
+    },
+    Tool {
+        name: "cargo-llvm-cov",
+        version: "0.9.4",
+        source: Source::Cargo,
+    },
+    Tool {
+        name: "cargo-mutants",
+        version: "27.1.0",
+        source: Source::Cargo,
+    },
+    Tool {
+        name: BROWSER,
+        version: "",
+        source: Source::Browser,
+    },
+];
+
+/// The name of the browser the page's test opens, as a tool of this
+/// command. It comes after `app/node_modules`, which holds the Playwright
+/// that fetches it.
+pub const BROWSER: &str = "playwright-chromium";
+
+/// The words that ask the screens' Playwright about its browser, or with
+/// no `--dry-run` fetch it.
+const PLAYWRIGHT: [&str; 7] = [
+    "npm",
+    "--prefix",
+    "app",
+    "exec",
+    "--",
+    "playwright",
+    "install",
 ];
 
 /// What is on this machine of one tool.
@@ -143,14 +191,19 @@ fn chosen(args: &[String]) -> Option<(bool, Vec<Tool>)> {
 /// nothing.
 fn by_hand() -> String {
     let mut wanted = Vec::new();
+    let mut cargo = Vec::new();
     for tool in TOOLS {
-        if tool.source != Source::Lockfile {
-            wanted.push(format!("{} {}", tool.name, tool.version));
+        match tool.source {
+            Source::Brew | Source::Npm => wanted.push(format!("{} {}", tool.name, tool.version)),
+            Source::Cargo => cargo.push(format!("{}@{}", tool.name, tool.version)),
+            Source::Lockfile | Source::Browser => {}
         }
     }
     format!(
-        "install {} with this system's own package manager, and run `npm --prefix app ci`",
-        wanted.join(", ")
+        "install {} with this system's own package manager, run `npm --prefix app ci`, \
+         `cargo install --locked {}`, and `npm --prefix app exec -- playwright install chromium`",
+        wanted.join(", "),
+        cargo.join(" ")
     )
 }
 
@@ -176,6 +229,41 @@ fn install(tool: &Tool) -> Result<(), Failed> {
             println!("setup: npm ci in app/, as app/package-lock.json says");
             run::run(&["npm", "--prefix", "app", "ci", "--ignore-scripts"])
         }
+        Source::Cargo => {
+            println!("setup: cargo install --locked {pinned}");
+            run::run(&["cargo", "install", "--locked", &pinned])
+        }
+        Source::Browser => {
+            println!("setup: the browser the page's test opens, as the screens' Playwright asks");
+            let mut words = PLAYWRIGHT.to_vec();
+            words.push("chromium");
+            run::run(&words)
+        }
+    }
+}
+
+/// Each place the screens' Playwright says its browser is kept, from what
+/// its dry run says.
+fn browser_places(said: &str) -> Vec<&str> {
+    said.lines()
+        .filter_map(|line| line.trim().strip_prefix("Install location:"))
+        .map(str::trim)
+        .collect()
+}
+
+/// Whether the browser the page's test opens is here: the screens'
+/// Playwright names each place it keeps a part of it, and each is a folder.
+fn browser() -> State {
+    let mut words = PLAYWRIGHT.to_vec();
+    words.extend(["--dry-run", "chromium"]);
+    let said = run::capture(&words)
+        .map(|(_, text)| text)
+        .unwrap_or_default();
+    let places = browser_places(&said);
+    if !places.is_empty() && places.iter().all(|place| Path::new(place).is_dir()) {
+        State::Here(String::from("as the screens' Playwright asks"))
+    } else {
+        State::Missing
     }
 }
 
@@ -188,8 +276,17 @@ fn state(tool: &Tool) -> State {
             State::Missing
         };
     }
-    let found = run::capture(&[tool.name, "--version"])
+    if tool.source == Source::Browser {
+        return browser();
+    }
+    // A cargo subcommand says its version as `cargo NAME --version`.
+    let words = match tool.name.strip_prefix("cargo-") {
+        Some(subcommand) if tool.source == Source::Cargo => vec!["cargo", subcommand, "--version"],
+        _ => vec![tool.name, "--version"],
+    };
+    let found = run::capture(&words)
         .ok()
+        .filter(|(status, _)| status.success())
         .and_then(|(_, text)| version_in(&text));
     judge(tool, found)
 }
@@ -308,8 +405,21 @@ mod tests {
             read(&[]),
             Some((
                 false,
-                vec!["shfmt", "shellcheck", "jscpd", "app/node_modules"]
+                vec![
+                    "shfmt",
+                    "shellcheck",
+                    "jscpd",
+                    "app/node_modules",
+                    "cargo-nextest",
+                    "cargo-llvm-cov",
+                    "cargo-mutants",
+                    "playwright-chromium"
+                ]
             ))
+        );
+        assert_eq!(
+            read(&["cargo-mutants"]),
+            Some((false, vec!["cargo-mutants"]))
         );
         assert_eq!(read(&["--check", "jscpd"]), Some((true, vec!["jscpd"])));
         assert_eq!(read(&["fly"]), None);
@@ -320,7 +430,9 @@ mod tests {
         assert_eq!(
             by_hand(),
             "install shfmt 3.15.0, shellcheck 0.12.0, jscpd 5.4.3 with this system's own \
-             package manager, and run `npm --prefix app ci`"
+             package manager, run `npm --prefix app ci`, `cargo install --locked \
+             cargo-nextest@0.9.152 cargo-llvm-cov@0.9.4 cargo-mutants@27.1.0`, and `npm \
+             --prefix app exec -- playwright install chromium`"
         );
     }
 
@@ -328,6 +440,48 @@ mod tests {
     fn lint_is_told_what_setup_installs() {
         assert!(installs("shfmt"));
         assert!(installs("app/node_modules"));
+        assert!(installs("cargo-mutants"));
+        assert!(installs("cargo-llvm-cov"));
+        assert!(installs("cargo-nextest"));
+        assert!(installs(BROWSER));
         assert!(!installs("cargo"));
+    }
+
+    #[test]
+    fn a_cargo_tool_is_here_only_at_exactly_its_version() {
+        let mutants = TOOLS[6];
+        assert_eq!(
+            (mutants.name, mutants.source),
+            ("cargo-mutants", Source::Cargo)
+        );
+        assert_eq!(
+            judge(&mutants, version_in("cargo-mutants 27.1.0\n")),
+            State::Here(String::from("27.1.0"))
+        );
+        assert_eq!(
+            judge(&mutants, Some(String::from("27.2.0"))),
+            State::Wrong(String::from("27.2.0"))
+        );
+        assert_eq!(
+            version_in("cargo-nextest 0.9.152 (d3a3ea0f7 2026-05-07)\nrelease: 0.9.152\n")
+                .as_deref(),
+            Some("0.9.152")
+        );
+    }
+
+    #[test]
+    fn the_browsers_places_are_read_from_what_playwright_says() {
+        let said = "Chrome for Testing 159.0.8154.6 (playwright chromium v1255)\n  \
+                    Install location:    /cache/chromium-1255\n  Download url:        \
+                    https://cdn.example/chrome.zip\n\nFFmpeg (playwright ffmpeg v1013)\n  \
+                    Install location:    /cache/ffmpeg-1013\n";
+        assert_eq!(
+            browser_places(said),
+            ["/cache/chromium-1255", "/cache/ffmpeg-1013"]
+        );
+        assert_eq!(
+            browser_places("npm error could not determine executable"),
+            [""; 0]
+        );
     }
 }

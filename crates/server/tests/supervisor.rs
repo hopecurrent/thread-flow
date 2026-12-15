@@ -6,7 +6,7 @@
 )]
 //! The supervisor of the `stol` processes Thread Flow starts
 //! (`crates/server/src/supervisor.rs`): `WEAVE-start`, `WEAVE-stop`,
-//! `WEAVE-stop-test`, `WEAVE-left`, `WEAVE-left-test`, and `WEAVE-token`,
+//! `WEAVE-stop-bound`, `WEAVE-stop-test`, `WEAVE-left`, `WEAVE-left-test`, and `WEAVE-token`,
 //! `specs/11-weaves.md`.
 //!
 //! No test here starts the real `stol` or reaches the network. The process
@@ -34,8 +34,8 @@ use thread_flow_server::disk::DiskFiles;
 use thread_flow_server::leftover::{self, Note};
 use thread_flow_server::registry::Env;
 use thread_flow_server::supervisor::{
-    ANSWER_WITHIN, ASK_EVERY, ASK_TO_STOP, Fault, Pause, SAID_BYTES, STOP_WITHIN, Sleep, Start,
-    Supervisor, Why,
+    ANSWER_WITHIN, ASK_EVERY, ASK_TO_STOP, ASKS_MOST, Fault, KILL_WITHIN, LOOKS_MOST, Pause,
+    SAID_BYTES, STOP_WITHIN, Signal, Sleep, Start, Supervisor, Why,
 };
 use thread_flow_server::threading::{self, Run};
 use thread_flow_testkit::weave::FakeWeave;
@@ -98,7 +98,8 @@ fn start_of(scratch: &Scratch, id: &str, token_env: Option<&str>) -> Start {
 }
 
 /// A clock of the test's own, which is also the wait: a wait moves the
-/// clock on and takes no time.
+/// clock on and takes a thousandth of a second, so that a signal the system
+/// was just sent has landed a few looks later.
 #[derive(Clone)]
 struct Quick(Arc<Mutex<SystemTime>>);
 
@@ -124,6 +125,7 @@ impl Clock for Quick {
 impl Pause for Quick {
     fn pause(&self, by: Duration) {
         *self.0.lock().expect("the clock") += by;
+        thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -660,8 +662,9 @@ fn weave_stop_asks_the_process_first_and_it_ends_by_itself() {
 
 /// `WEAVE-stop-test`, `WEAVE-stop`: with two children that ignore the stop
 /// signal, every process started, and what each started, is gone within
-/// ten seconds of the stop's start. On the real
-/// clock, with real processes.
+/// ten seconds of the stop's start. With real waits and real processes;
+/// the stop and this test both count by the steady clock, so a device that
+/// sleeps meanwhile changes nothing (`WEAVE-stop-bound`).
 #[test]
 fn weave_stop_test_no_process_remains_ten_seconds_after_the_stop_began() {
     let scratch = Scratch::new("supervisor-deaf");
@@ -802,12 +805,170 @@ fn weave_stop_with_nothing_started_does_nothing() {
     );
 }
 
-/// `WEAVE-stop`: asking and killing fit in the ten seconds.
+/// `WEAVE-stop`, `WEAVE-stop-bound`: asking and killing fit in the ten
+/// seconds, and each wait has a count of looks that ends it whatever a
+/// clock says.
 #[test]
 fn weave_stop_asks_for_half_of_the_ten_seconds() {
     assert_eq!(
-        (ASK_TO_STOP, STOP_WITHIN),
-        (Duration::from_secs(5), Duration::from_secs(10))
+        (ASK_TO_STOP, KILL_WITHIN, STOP_WITHIN, LOOKS_MOST),
+        (
+            Duration::from_secs(5),
+            Duration::from_secs(5),
+            Duration::from_secs(10),
+            200
+        )
+    );
+}
+
+/// A wall clock that leaps ten minutes each time it is read, as a device's
+/// does when it sleeps.
+struct Leaps(Mutex<SystemTime>);
+
+impl Clock for Leaps {
+    fn now(&self) -> SystemTime {
+        let mut now = self.0.lock().expect("the clock");
+        *now += Duration::from_secs(600);
+        *now
+    }
+}
+
+/// `WEAVE-stop-bound`: the stop counts its five seconds by the steady clock: a
+/// wall clock that leaps, as it does when the device sleeps, does not cut
+/// short the time a process has to end by itself. On the real wait, with a
+/// real process.
+#[test]
+fn weave_stop_counts_by_the_steady_clock_whatever_the_wall_clock_says() {
+    let scratch = Scratch::new("supervisor-leaps");
+    let start = start_of(&scratch, "a", None);
+    let mut supervisor = Supervisor::new(
+        stand_in(&scratch, DEAF),
+        Box::new(Leaps(Mutex::new(SystemTime::UNIX_EPOCH))),
+        Box::new(Sleep),
+        no_env(),
+    );
+    supervisor
+        .start(&Stub::of(&start, Ok(health())), &start)
+        .expect("the weave starts");
+    let began = Instant::now();
+
+    let notes = supervisor.stop();
+
+    let took = began.elapsed();
+    assert_eq!(notes, Vec::<String>::new());
+    assert!(
+        took >= ASK_TO_STOP && took < STOP_WITHIN,
+        "it took {took:?}"
+    );
+}
+
+/// `WEAVE-stop-bound`: on a clock of the test's own, where no time passes, a
+/// process that ignores the stop signal is still killed, with everything
+/// it started: the count of looks ends the wait.
+#[test]
+fn weave_stop_kills_a_process_that_ignores_the_signal_by_the_count_of_looks() {
+    let scratch = Scratch::new("supervisor-deaf-quick");
+    let start = start_of(&scratch, "a", None);
+    let mut supervisor = quick(stand_in(&scratch, DEAF), &Quick::new(), no_env());
+    supervisor
+        .start(&Stub::of(&start, Ok(health())), &start)
+        .expect("the weave starts");
+    let process = supervisor.started().first().expect("one process").1;
+
+    let notes = supervisor.stop();
+
+    assert_eq!(
+        (
+            notes,
+            remains(&process.to_string()),
+            remains(&format!("-{process}"))
+        ),
+        (Vec::new(), false, false)
+    );
+}
+
+/// A system that refuses every signal.
+struct Refuses;
+
+impl Signal for Refuses {
+    fn send(&self, _signal: &str, _target: &str) -> Result<(), String> {
+        Err(String::from("not permitted"))
+    }
+}
+
+/// `WEAVE-stop-bound`, `WEAVE-left`: a process the system does not stop does not
+/// hold the stop for ever: the stop gives up after its bound and says each
+/// step that was refused and that the process still runs. Its note stays,
+/// and the next start of the data folder stops it.
+#[test]
+fn weave_stop_gives_up_on_a_process_the_system_does_not_stop_and_says_so() {
+    let scratch = Scratch::new("supervisor-gives-up");
+    let data = scratch.join("data");
+    let start = Start {
+        id: String::from("a"),
+        threading: threading_under(&data, "a"),
+        running: Running::at("http://127.0.0.1:1", None),
+    };
+    let mut supervisor =
+        quick(stand_in(&scratch, DEAF), &Quick::new(), no_env()).signalling(Box::new(Refuses));
+    supervisor
+        .start(&Stub::of(&start, Ok(health())), &start)
+        .expect("the weave starts");
+    let process = supervisor.started().first().expect("one process").1;
+
+    let notes = supervisor.stop();
+
+    let noted = noted(&start.threading).map(|note| note.pid);
+    let left = quick(scratch.join("stol"), &Quick::new(), no_env()).stop_left(&data);
+    assert_eq!(
+        (notes, supervisor.started(), noted),
+        (
+            vec![
+                String::from("the weave a was not asked to stop: not permitted"),
+                String::from("the process group of the weave a was not killed: not permitted"),
+                String::from("the weave a was not killed: not permitted"),
+                format!("the weave a was not stopped: its process {process} still runs"),
+            ],
+            Vec::new(),
+            Some(process)
+        )
+    );
+    assert_eq!((left, leftover::runs(process)), (Vec::new(), false));
+}
+
+/// `WEAVE-start`: a start ends by its count of asks whatever a clock says:
+/// on a clock that stands still, a weave that never answers is asked 240
+/// times, and is then stopped and a fault.
+#[test]
+fn weave_start_ends_by_its_count_of_asks_on_a_clock_that_stands_still() {
+    let scratch = Scratch::new("supervisor-asks-most");
+    let start = start_of(&scratch, "a", None);
+    let stub = Stub::of(&start, Err(Reason::Unreachable));
+    let mut supervisor = Supervisor::new(
+        stand_in(&scratch, DEAF),
+        Box::new(Quick::new()),
+        Box::new(Quick::new()),
+        no_env(),
+    );
+
+    let answer = supervisor.start(&stub, &start);
+
+    assert_eq!(
+        (
+            answer.map_err(|fault| fault.why),
+            supervisor.started(),
+            stub.asked(),
+            ASKS_MOST
+        ),
+        (
+            Err(Why::NoAnswer {
+                last: Reason::Unreachable,
+                said: String::new(),
+            }),
+            Vec::new(),
+            240,
+            240
+        )
     );
 }
 

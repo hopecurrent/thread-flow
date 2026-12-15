@@ -74,11 +74,17 @@ impl State {
             ));
             return Ok(());
         }
-        self.coverage();
+        if !self.coverage() {
+            self.record(&format!(
+                "{} tests passed; coverage failed: {}",
+                self.passed, self.coverage
+            ));
+            return Err(Failed::new("", 1));
+        }
         if !self.mutation() {
             self.record(&format!(
-                "{} tests passed; mutation failed: a mutant survived",
-                self.passed
+                "{} tests passed; {}mutation failed: {}",
+                self.passed, self.coverage, self.mutation
             ));
             return Err(Failed::new("", 1));
         }
@@ -231,13 +237,16 @@ impl State {
         }
     }
 
-    /// Runs the coverage report and prints it. It is a view, not a gate.
-    fn coverage(&mut self) {
-        println!("== coverage: cargo-llvm-cov over the Rust tests, a report and not a gate");
+    /// Runs the coverage report and prints it; gives whether it was
+    /// measured. The share it measures is a view, not a gate; a run that
+    /// could not measure is a failure, since a check that passes without
+    /// its coverage says more than it saw.
+    fn coverage(&mut self) -> bool {
+        println!(
+            "== coverage: cargo-llvm-cov over the Rust tests; its share is a report, not a gate"
+        );
         if !run::have_cargo("llvm-cov") {
-            self.skips.push(String::from("cargo-llvm-cov"));
-            self.case("check.sh", "cargo-llvm-cov", "skipped");
-            return;
+            return self.no_coverage(NO_LLVM_COV);
         }
         let lcov = self.scratch.join("lcov.info");
         let text = capture_to(&[
@@ -252,15 +261,10 @@ impl State {
             "never",
         ]);
         if text.is_none() {
-            println!("   coverage not measured: cargo-llvm-cov failed");
-            self.case("check.sh", "coverage", "skipped");
-            self.coverage = String::from("coverage not measured; ");
-            return;
+            return self.no_coverage("cargo-llvm-cov failed");
         }
         let Ok(data) = fs::read_to_string(&lcov) else {
-            self.case("check.sh", "coverage", "skipped");
-            self.coverage = String::from("coverage not measured; ");
-            return;
+            return self.no_coverage("cargo-llvm-cov left no report to read");
         };
         let root = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         let lines = coverage_lines(&data, &root);
@@ -277,25 +281,38 @@ impl State {
             self.coverage = format!("coverage {share}; ");
         }
         self.case("check.sh", "coverage", "passed");
+        true
+    }
+
+    /// Says why coverage was not measured, and fails the step.
+    fn no_coverage(&mut self, why: &str) -> bool {
+        println!("   coverage not measured: {why}");
+        self.case("check.sh", "coverage", "failed");
+        self.coverage = why.to_owned();
+        false
     }
 
     /// Runs the mutation check; gives whether every mutant was caught.
     fn mutation(&mut self) -> bool {
-        println!("== mutation: cargo-mutants over the Rust lines changed since main");
+        println!("== mutation: cargo-mutants over the Rust lines changed since origin/main");
         if !run::have_cargo("mutants") {
-            self.skips.push(String::from("cargo-mutants"));
-            self.case("check.sh", "cargo-mutants", "skipped");
-            self.mutation = String::from("mutation skipped");
-            return true;
+            println!("   mutation not run: {NO_MUTANTS}");
+            self.case("check.sh", "mutation", "failed");
+            self.mutation = String::from(NO_MUTANTS);
+            return false;
         }
-        let base = capture(&["git", "merge-base", "HEAD", "main"]).1;
-        let base = base.trim();
-        if base.is_empty() {
-            eprintln!("   skipped: no main branch to compare with");
+        // A branch that is not there makes git fail, with words that are
+        // no commit: only what a merge base that was found says counts.
+        let base = base_of(&|branch| {
+            capture_to(&["git", "merge-base", "HEAD", branch]).unwrap_or_default()
+        });
+        let Some(base) = base else {
+            eprintln!("   skipped: no origin/main and no main branch to compare with");
             self.case("check.sh", "mutation", "skipped");
             self.mutation = String::from("mutation skipped, no main branch");
             return true;
-        }
+        };
+        let base = base.as_str();
         let diff = self.scratch.join("change.diff");
         let Ok(file) = fs::File::create(&diff) else {
             self.mutation = String::from("no Rust lines changed");
@@ -338,6 +355,7 @@ impl State {
             true
         } else {
             self.case("check.sh", "mutation", "failed");
+            self.mutation = String::from("a mutant survived or timed out");
             false
         }
     }
@@ -387,6 +405,28 @@ impl State {
         }
         drop(fs::remove_dir_all(&self.scratch));
     }
+}
+
+/// Why the mutation check did not run, where the tool is missing.
+const NO_MUTANTS: &str = "cargo-mutants is not installed; `cargo xtask setup` installs it";
+
+/// Why coverage was not measured, where the tool is missing.
+const NO_LLVM_COV: &str = "cargo-llvm-cov is not installed; `cargo xtask setup` installs it";
+
+/// The branches the changed lines are measured from, the first that is
+/// there: the remote's `main` as last fetched, then the local `main`,
+/// which is often behind it.
+const BASES: [&str; 2] = ["origin/main", "main"];
+
+/// The commit the mutation check compares with: the merge base of `HEAD`
+/// with the first of [`BASES`] that has one. `merge_base` answers what
+/// `git merge-base HEAD BRANCH` says, which is empty for a branch that is
+/// not there.
+fn base_of(merge_base: &dyn Fn(&str) -> String) -> Option<String> {
+    BASES
+        .iter()
+        .map(|branch| merge_base(branch).trim().to_owned())
+        .find(|base| !base.is_empty())
 }
 
 /// The run's facts: when, the machine, the commit, and whether the tree is
@@ -556,5 +596,49 @@ fn range(first: i64, last: i64) -> String {
         format!("{first}")
     } else {
         format!("{first}-{last}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A git that knows the branches of `known`, each with its merge base.
+    fn git(known: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> String {
+        move |branch| {
+            known
+                .iter()
+                .find(|(name, _)| *name == branch)
+                .map(|(_, base)| (*base).to_owned())
+                .unwrap_or_default()
+        }
+    }
+
+    #[test]
+    fn the_mutation_check_compares_with_the_remotes_main_before_the_local_one() {
+        let base = base_of(&git(&[("main", "0ld\n"), ("origin/main", "new\n")]));
+        assert_eq!(base.as_deref(), Some("new"));
+    }
+
+    #[test]
+    fn with_no_remote_main_the_local_main_is_the_base() {
+        let base = base_of(&git(&[("main", "0ld\n")]));
+        assert_eq!(base.as_deref(), Some("0ld"));
+    }
+
+    #[test]
+    fn with_neither_main_there_is_no_base() {
+        assert_eq!(base_of(&git(&[])), None);
+    }
+
+    #[test]
+    fn a_missing_tool_is_named_with_the_command_that_installs_it() {
+        assert_eq!(
+            (NO_MUTANTS, NO_LLVM_COV),
+            (
+                "cargo-mutants is not installed; `cargo xtask setup` installs it",
+                "cargo-llvm-cov is not installed; `cargo xtask setup` installs it"
+            )
+        );
     }
 }
