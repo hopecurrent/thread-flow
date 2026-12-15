@@ -344,7 +344,10 @@ MUST keep every entry it already holds, and MUST refuse a shape newer than this 
 specification. Persistence in a file cannot keep a time before 1970, or a number over
 9,223,372,036,854,775,807, and refuses an entry that holds one. A migration is one step from one
 shape to the next. A new shape adds one step to the end of the list, and an old step never
-changes.
+changes. Beside the entries, persistence holds settings: a setting has a name and holds what was
+last kept under it, with no history. A card's kept reading of a weave's record is a setting
+(`WEAVE-record-kept` in [`specs/11-weaves.md`](11-weaves.md)), so it adds no shape and is no
+entry.
 
 ## 3. What is not protected
 

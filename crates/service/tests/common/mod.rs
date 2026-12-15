@@ -103,6 +103,7 @@ pub struct SharedStore {
     inner: Arc<Mutex<MemoryStore>>,
     reads_fail: Arc<Mutex<bool>>,
     appends_left: Arc<Mutex<Option<usize>>>,
+    settings_fail: Arc<Mutex<bool>>,
 }
 
 impl SharedStore {
@@ -131,6 +132,23 @@ impl SharedStore {
             .reads_fail
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = fail;
+    }
+
+    /// Makes the store refuse every setting, or keep them again.
+    pub fn fail_settings(&self, fail: bool) {
+        *self
+            .settings_fail
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = fail;
+    }
+
+    /// What the store holds under `name` now.
+    pub fn held_setting(&self, name: &str) -> Option<Vec<u8>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .setting(name)
+            .expect("the fake store never fails")
     }
 
     /// Lets `more` appends succeed, and makes every later one fail.
@@ -222,6 +240,13 @@ impl Store for SharedStore {
     }
 
     fn keep_setting(&mut self, name: &str, setting: &[u8]) -> io::Result<()> {
+        if *self
+            .settings_fail
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            return Err(io::Error::other("the store keeps no setting"));
+        }
         self.inner
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

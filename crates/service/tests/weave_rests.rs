@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use thread_flow_domain::assignment::{AssignmentLedger, AssignmentState, WaitOn};
 use thread_flow_domain::entry::{Change, Entry, Writer};
 use thread_flow_domain::graph::TaskId;
+use thread_flow_ports::Store;
 use thread_flow_ports::weave::{Fields, Reason};
 use thread_flow_protocol::{
     ATTN_WAIT_ENDED, DoerChoice, Intent, Part, RestName, StateName, View, WEAVE_FIELDS, WaitName,
@@ -29,8 +30,8 @@ use thread_flow_service::core::{Event, Settings};
 use thread_flow_service::resources::Registry;
 use thread_flow_service::weave_reading::Rest;
 use thread_flow_service::weaves::{
-    ANSWER, ANSWERED, OWNER, RecordRead, Rested, Seen, Sent, answer_patch, fields_as_text,
-    returned, wait_name, wait_on_owner,
+    ANSWER, ANSWERED, Kept, OWNER, RecordRead, Rested, Seen, Sent, answer_patch, fields_as_text,
+    kept_name, returned, wait_name, wait_on_owner,
 };
 use thread_flow_testkit::weave::{Call, FakeWeave};
 
@@ -241,25 +242,6 @@ fn weave_rest_returned_the_screens_are_told() {
     let views = read_shows(&mut kit, &fake, card, came_back());
 
     assert_eq!(views, [View::Changed]);
-}
-
-/// `WEAVE-rest-returned`, `ASG-derived`: after a restart the card still
-/// waits on the owner and still asks, from the entries alone.
-#[test]
-fn weave_rest_returned_after_a_restart_the_card_still_asks() {
-    let (kit, fake, card) = rested_as(came_back());
-
-    let mut again = common::reopened(common::settings(), &kit);
-
-    assert_eq!(
-        record_of(&mut again, card),
-        WeaveRecordView {
-            weave: String::from("anvil"),
-            record: the_record(&fake),
-            asks: true,
-            ..WeaveRecordView::default()
-        }
-    );
 }
 
 /// `WEAVE-rest-returned`: a card that waits on its record does not ask.
@@ -944,4 +926,330 @@ fn weave_rest_none_sends_nothing_and_makes_no_fault() {
     read_shows(&mut kit, &fake, card, at_rest("choil", None, None));
 
     assert_eq!((fake.calls(), kit.faults()), (before, Vec::new()));
+}
+
+/// A restart of `kit`: a new core over the same store and the same
+/// sessions, with the weave `anvil` in its registry again.
+fn restarted(kit: &Kit) -> (Kit, FakeWeave) {
+    let mut again = common::reopened(common::settings(), kit);
+    let fake = anvil(&mut again);
+    (again, fake)
+}
+
+/// What the store holds as the kept reading of `card` now.
+fn kept_bytes(kit: &Kit, card: u64) -> Option<Vec<u8>> {
+    kit.store.held_setting(&kept_name(TaskId::numbered(card)))
+}
+
+/// `WEAVE-record-kept`, `WEAVE-record-kept-test`: the card's view is the
+/// same before and after a restart, for each kind of rest and for a resting
+/// state that says none: the state, its `why`, the kind of rest, and the
+/// fields are read back from persistence.
+#[rstest]
+#[case("fuller", Some(Rest::Returned), Some(WHY))]
+#[case("tang", Some(Rest::Finished), Some("The blade holds an edge."))]
+#[case("ricasso", Some(Rest::Failed), Some("The steel cracked."))]
+#[case("pommel", Some(Rest::Forwarded), Some("It goes to the polisher."))]
+#[case("choil", None, None)]
+fn weave_record_kept_the_cards_view_is_the_same_after_a_restart(
+    #[case] state: &str,
+    #[case] rest: Option<Rest>,
+    #[case] why: Option<&str>,
+) {
+    let (mut kit, _fake, card) = rested_as(at_rest(state, rest, why));
+    let before = kit.card(card);
+
+    let (mut again, _fake) = restarted(&kit);
+
+    let after = again.card(card);
+    assert_eq!(
+        (before.weave.as_ref().map(|shown| shown.rested), &before),
+        (Some(true), &after)
+    );
+}
+
+/// `WEAVE-record-kept`: the reading is kept under the card's own setting,
+/// as the two ids, the state's name, its kind of rest, its `why`, and the
+/// fields as the card shows them.
+#[test]
+fn weave_record_kept_the_reading_is_kept_under_the_cards_setting() {
+    let (kit, fake, card) = rested_as(came_back());
+
+    let kept = kept_bytes(&kit, card).unwrap_or_default();
+
+    assert_eq!(kept_name(TaskId::numbered(7)), "weave-reading-7");
+    assert_eq!(
+        String::from_utf8_lossy(&kept),
+        format!(
+            r#"{{"weave":"anvil","record":"{}","state":"fuller","rest":"returned","why":"{WHY}","fields":[{{"name":"burr","text":"on the left side"}},{{"name":"passes","text":"3"}},{{"name":"statement","text":"grind the blade"}}],"more":0}}"#,
+            the_record(&fake)
+        )
+    );
+}
+
+/// `WEAVE-record-kept`, `WEAVE-shown-as-text`: the kept reading holds the
+/// fields within the view's bounds, 50 fields with each name and value cut,
+/// and the count of the rest, never the record's fields whole.
+#[test]
+fn weave_record_kept_the_kept_fields_are_within_the_views_bounds() {
+    let many: Fields = (0..WEAVE_FIELDS + 4)
+        .map(|n| {
+            (
+                format!("{n:03}{}", "n".repeat(300)),
+                json!("v".repeat(3_000)),
+            )
+        })
+        .collect();
+    let sent = Sent {
+        weave: String::from("anvil"),
+        record: String::from("r1"),
+    };
+    let rested = Rested {
+        state: String::from("tang"),
+        rest: Some(Rest::Finished),
+        why: None,
+        fields: many,
+    };
+
+    let kept = Kept::of(&sent, &rested);
+
+    let sizes: Vec<(usize, usize)> = kept
+        .fields
+        .iter()
+        .map(|field| (field.name.len(), field.text.len()))
+        .collect();
+    assert_eq!((kept.fields.len(), kept.more), (WEAVE_FIELDS, 4));
+    assert_eq!(sizes, vec![(200, 1_000); WEAVE_FIELDS]);
+}
+
+/// `WEAVE-record-kept`: a newer rest takes the place of the reading the
+/// card showed: a record that came back, was answered, and rests again
+/// shows the new reading, before and after a restart.
+#[test]
+fn weave_record_kept_a_newer_rest_replaces_the_reading() {
+    let (mut kit, fake, card) = answered();
+    read_shows(
+        &mut kit,
+        &fake,
+        card,
+        at_rest("tang", Some(Rest::Finished), None),
+    );
+    let before = record_of(&mut kit, card);
+
+    let (mut again, _fake) = restarted(&kit);
+
+    let after = record_of(&mut again, card);
+    assert_eq!(
+        (before.rest, before.state.as_deref(), &before),
+        (Some(RestName::Finished), Some("tang"), &after)
+    );
+}
+
+/// `WEAVE-record-kept`: an answer that was sent lets the kept reading go:
+/// the record no longer rests, the setting holds no word of it, and a
+/// restart shows no field.
+#[test]
+fn weave_record_kept_an_answer_that_was_sent_lets_the_reading_go() {
+    let (kit, _fake, card) = answered();
+
+    let (mut again, _fake) = restarted(&kit);
+
+    let shown = record_of(&mut again, card);
+    assert_eq!(kept_bytes(&kit, card), Some(Vec::new()));
+    assert_eq!((shown.rested, shown.fields), (false, Vec::new()));
+}
+
+/// `WEAVE-record-kept`, `WEAVE-answer-failed`: an answer whose patch failed
+/// keeps the reading: the record still rests.
+#[test]
+fn weave_record_kept_an_answer_that_failed_keeps_the_reading() {
+    let (kit, _fake, card) = answer_failed(Reason::Unreachable);
+
+    let kept = kept_bytes(&kit, card).unwrap_or_default();
+
+    let kept = String::from_utf8_lossy(&kept);
+    assert!(kept.contains(r#""state":"fuller""#), "{kept}");
+}
+
+/// `WEAVE-record-kept`: a card sent again is a new record: the reading kept
+/// of the one before goes, and the view shows none.
+#[test]
+fn weave_record_kept_a_new_send_lets_the_reading_go() {
+    let (mut kit, _fake, card) = rested_as(at_rest("tang", Some(Rest::Finished), None));
+
+    kit.intent(Intent::SendToWeave {
+        card,
+        weave: String::from("anvil"),
+    });
+
+    let shown = record_of(&mut kit, card);
+    assert_eq!(kept_bytes(&kit, card), Some(Vec::new()));
+    assert_eq!((shown.rested, shown.waits), (false, true));
+}
+
+/// `WEAVE-record-kept`: a reading of a record that is not the card's
+/// current one is not shown: another record's, and another weave's.
+#[rstest]
+#[case("anvil", "another-record")]
+#[case("another-weave", "1")]
+fn weave_record_kept_a_reading_of_another_record_is_not_shown(
+    #[case] weave: &str,
+    #[case] record: &str,
+) {
+    let (mut kit, _fake, card) = rested_as(at_rest("tang", Some(Rest::Finished), None));
+    let other = format!(
+        r#"{{"weave":"{weave}","record":"{record}","state":"tang","rest":"finished","why":null,"fields":[],"more":0}}"#
+    );
+    kit.store
+        .clone()
+        .keep_setting(&kept_name(TaskId::numbered(card)), other.as_bytes())
+        .expect("the setting");
+
+    let shown = record_of(&mut kit, card);
+
+    assert!(!shown.rested);
+}
+
+/// `WEAVE-record-kept`: a setting that is no reading shows none, and the
+/// card's view is still drawn.
+#[test]
+fn weave_record_kept_a_setting_that_is_no_reading_shows_none() {
+    let (mut kit, _fake, card) = rested_as(at_rest("tang", Some(Rest::Finished), None));
+    kit.store
+        .clone()
+        .keep_setting(&kept_name(TaskId::numbered(card)), b"not a reading")
+        .expect("the setting");
+
+    let shown = record_of(&mut kit, card);
+
+    assert!(!shown.rested);
+}
+
+/// `WEAVE-record-kept`: a reading the store refuses is a fault on the card,
+/// and the card still does what its kind of rest asks.
+#[test]
+fn weave_record_kept_a_reading_the_store_refuses_is_a_fault() {
+    let (mut kit, fake, card) = sent_card();
+    kit.store.fail_settings(true);
+
+    read_shows(
+        &mut kit,
+        &fake,
+        card,
+        at_rest("tang", Some(Rest::Finished), None),
+    );
+
+    let faults = kit.faults();
+    assert_eq!(
+        faults,
+        [(
+            Part::Run,
+            Some(card),
+            format!(
+                "the reading of the record {} was not kept: the store keeps no setting",
+                the_record(&fake)
+            )
+        )]
+    );
+    assert_eq!(assignment_of(&kit, card), Some(AssignmentState::Finished));
+}
+
+/// `WEAVE-record-kept`: a kept reading the store will not let go when the
+/// card is sent again is a fault on the card, and the card is still sent.
+#[test]
+fn weave_record_kept_a_reading_the_store_will_not_let_go_is_a_fault() {
+    let (mut kit, _fake, card) = rested_as(at_rest("tang", Some(Rest::Finished), None));
+    kit.store.fail_settings(true);
+
+    kit.intent(Intent::SendToWeave {
+        card,
+        weave: String::from("anvil"),
+    });
+
+    let faults = kit.faults();
+    assert_eq!(
+        faults,
+        [(
+            Part::Run,
+            Some(card),
+            String::from(
+                "the reading kept for the card was not let go: the store keeps no setting"
+            )
+        )]
+    );
+    assert!(record_of(&mut kit, card).waits);
+}
+
+fn remove_anvil(kit: &mut Kit) -> Vec<View> {
+    kit.intent(Intent::Settings {
+        op: thread_flow_protocol::SettingsOp::RemoveWeave {
+            id: String::from("anvil"),
+        },
+    })
+}
+
+/// `WEAVE-record-kept`, `WEAVE-remove`: removing a weave lets go of the
+/// readings kept of its records: the card has only the two ids to show.
+#[test]
+fn weave_record_kept_removing_the_weave_lets_its_readings_go() {
+    let (mut kit, fake, card) = rested_as(at_rest("tang", Some(Rest::Finished), None));
+
+    remove_anvil(&mut kit);
+
+    assert_eq!(kept_bytes(&kit, card), Some(Vec::new()));
+    assert_eq!(
+        record_of(&mut kit, card),
+        WeaveRecordView {
+            weave: String::from("anvil"),
+            record: the_record(&fake),
+            state: Some(String::from("tang")),
+            ..WeaveRecordView::default()
+        }
+    );
+}
+
+/// `WEAVE-record-kept`: removing a weave leaves the reading of a record in
+/// another weave as it is.
+#[test]
+fn weave_record_kept_removing_a_weave_keeps_another_weaves_reading() {
+    let (mut kit, _fake, card) = rested_as(at_rest("tang", Some(Rest::Finished), None));
+    kit.intent(common::add_weave("vise", "http://127.0.0.1:7756", None));
+    let before = kept_bytes(&kit, card);
+
+    kit.intent(Intent::Settings {
+        op: thread_flow_protocol::SettingsOp::RemoveWeave {
+            id: String::from("vise"),
+        },
+    });
+
+    assert_eq!((before.is_some(), kept_bytes(&kit, card)), (true, before));
+}
+
+/// `WEAVE-record-kept`: a weave whose readings the store will not let go is
+/// not removed, and the person is told.
+#[test]
+fn weave_record_kept_a_weave_whose_readings_are_not_let_go_is_not_removed() {
+    let (mut kit, _fake, _card) = rested_as(at_rest("tang", Some(Rest::Finished), None));
+    kit.store.fail_settings(true);
+
+    let views = remove_anvil(&mut kit);
+
+    let text = common::failure(&views).map(|failed| failed.text.clone());
+    assert_eq!(
+        text.as_deref(),
+        Some("the readings kept of the weave anvil: the store keeps no setting")
+    );
+}
+
+/// `WEAVE-record-kept`: the kept reading is a copy for showing: drawing the
+/// card after a restart sends the running weave nothing.
+#[test]
+fn weave_record_kept_showing_the_kept_reading_sends_nothing() {
+    let (kit, _fake, card) = rested_as(came_back());
+    let (mut again, fake) = restarted(&kit);
+    let before = fake.calls();
+
+    again.card(card);
+
+    assert_eq!(fake.calls(), before);
 }
