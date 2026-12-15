@@ -8,7 +8,7 @@ required behaviour; `specs/` does.
 1. `architecture.md` — the shape of the system.
 2. `outcomes.md` — why states are the outcome, and why waiting is a first-class state.
 3. `glossary.md` — the words the design depends on.
-4. `policies/` — the standing constraints (security, data) that decisions and specs must satisfy.
+4. `policies/` — the standing constraints (security, data, models) that decisions and specs must satisfy.
 5. `decisions/` — the choices behind the shape, one per file.
 6. `seams/` — one contract per part (invariants, illegal states, failure classes, non-goals,
    checks), and the seams where two parts meet: the calls, the answers, and the authority.
@@ -29,7 +29,8 @@ writing (0018, and `seams/dealer.md`), a notification is the wrapper's act on a 
 (0020, and `seams/notify.md`), the 0.0.0 end-to-end proof is a gated tape (0015), a resource is a capability bundle with dispatch a match (0019),
 a running weave is a resource whose records a card waits on (0021, and `seams/weaves.md`), and
 `stol` is a pinned release, fetched and checked (0022).
-`policies/security.md` and `policies/data.md` are accepted standing constraints.
+`policies/security.md`, `policies/data.md` and `policies/models.md` (a model reads and chooses, code
+constrains; no forms) are accepted standing constraints.
 
 ## Rules
 

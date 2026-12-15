@@ -5,6 +5,15 @@ assigns each task to a character, and the character does the work with tools the
 Email is the first channel. Built-in characters ship as templates; a person can clone one or bring
 their own provider on the same runtime.
 
+## What kind of product this is
+
+Thread Flow is almost completely model driven, by small models held to one small job a call. A
+model reads what a person says and makes each choice; code supplies the options, checks the result
+and bounds the cost. A person is asked by a character, not handed a form. Do not add code that
+decides what a person meant, a shortcut that skips the model to save a call, or a settings field.
+`design/policies/models.md` is the rule, with five questions every such change answers. Read it
+before designing anything a person says something to.
+
 ## The parts
 
 | part | where | its job |
