@@ -28,7 +28,7 @@ use thread_flow_service::context;
 use thread_flow_service::core::{Core, DRAFT_REQUESTS_MOST, DRAFTS_MOST, Event, Ports, Settings};
 use thread_flow_service::drafts::{self, Fields};
 use thread_flow_service::fakes::{
-    FakeBanty, FakeDoers, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
+    FakeDoers, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
 };
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::runs::{
@@ -1524,7 +1524,7 @@ fn the_card_maker_has_no_other_steps() {
     [
         common::read_file("/work/a"),
         common::write_file("/work/a", "x"),
-        common::tell("bob", "hi"),
+        common::email("bob", "hi"),
         Question::RunScript {
             name: String::from("t"),
         },
@@ -1650,7 +1650,6 @@ fn a_session_the_device_will_not_write_tells_the_person() {
             kit.refuse_every(common::Op::Append);
             kit
         }),
-        banty: Box::new(FakeBanty::new()),
         host: Box::new(m.host.clone()),
         source: Box::new(InPlace::new(PathBuf::from(FOLDER))),
         runner: Box::new(FakeRunner::new()),

@@ -195,14 +195,14 @@ fn a_card_that_ended_wants_nobody() {
 #[test]
 fn a_character_asking_is_a_row_that_names_the_question() {
     let mut kit = kit_up();
-    let card = kit.new_card("tell bob", DoerChoice::Character, &[]);
-    kit.propose(card, "tell", json!({ "to": "bob", "text": "hi" }));
+    let card = kit.new_card("email bob", DoerChoice::Character, &[]);
+    kit.propose(card, "email", common::email_args("bob", "hi"));
     let rows = kit.list().attention.rows;
     let row = rows.first().expect("the proposal wants the person");
     assert_eq!(row.kind, AttentionKind::YesToAction);
     assert_eq!(row.card, card);
-    assert_eq!(row.tool.as_deref(), Some("tell"));
-    assert_eq!(row.summary.as_deref(), Some("tell bob: hi"));
+    assert_eq!(row.tool.as_deref(), Some("email"));
+    assert_eq!(row.summary.as_deref(), Some("email bob: Hello"));
     assert!(row.ask.is_some(), "the row names the question to answer");
     assert_eq!(kit.card(card).run, RunState::Asks);
 }
@@ -210,8 +210,8 @@ fn a_character_asking_is_a_row_that_names_the_question() {
 #[test]
 fn answering_the_question_takes_the_row_away() {
     let mut kit = kit_up();
-    let card = kit.new_card("tell bob", DoerChoice::Character, &[]);
-    kit.propose(card, "tell", json!({ "to": "bob", "text": "hi" }));
+    let card = kit.new_card("email bob", DoerChoice::Character, &[]);
+    kit.propose(card, "email", common::email_args("bob", "hi"));
     let ask = kit.list().attention.rows[0]
         .ask
         .clone()
@@ -259,8 +259,8 @@ fn a_part_groups_under_the_largest_card_over_it() {
 #[test]
 fn a_question_comes_before_a_yes_and_a_yes_before_the_persons_work() {
     let mut kit = kit_up();
-    let asked = kit.new_card("tell bob", DoerChoice::Character, &[]);
-    kit.propose(asked, "tell", json!({ "to": "bob", "text": "hi" }));
+    let asked = kit.new_card("email bob", DoerChoice::Character, &[]);
+    kit.propose(asked, "email", common::email_args("bob", "hi"));
     // A card the character finished, which the person checks, and a card the
     // person does.
     kit.new_card("call the venue", DoerChoice::Person, &[]);
@@ -312,8 +312,8 @@ fn every_screen_carries_the_same_rows() {
 #[test]
 fn a_character_asking_carries_the_card_it_asked_on() {
     let mut kit = kit_up();
-    let card = kit.new_card("tell bob", DoerChoice::Character, &[]);
-    kit.propose(card, "tell", json!({ "to": "bob", "text": "hi" }));
+    let card = kit.new_card("email bob", DoerChoice::Character, &[]);
+    kit.propose(card, "email", common::email_args("bob", "hi"));
     let row = kit.list().attention.rows.remove(0);
     assert_eq!(row.card, card);
     assert_eq!(kit.card(card).proposals.len(), 1);
@@ -330,7 +330,7 @@ fn a_finished_card_wants_nobody() {
 #[test]
 fn a_quiet_rail_says_how_many_cards_are_at_work() {
     let mut kit = kit_up();
-    kit.new_card("tell bob", DoerChoice::Character, &[]);
+    kit.new_card("email bob", DoerChoice::Character, &[]);
     let attention = kit.list().attention;
     assert!(attention.rows.is_empty(), "nothing wants the person");
     assert_eq!(attention.working, 1);

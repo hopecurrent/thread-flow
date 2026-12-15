@@ -127,20 +127,13 @@ async fn call_tool(
     if stop.is_stopped() {
         return String::from("error: the run was stopped");
     }
-    let text = |key: &str| {
-        args.get(key)
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned()
-    };
-    match edges
-        .ask(Question::Tell {
-            to: text("to"),
-            text: text("text"),
-        })
-        .await
-    {
-        Ok(Outcome::Done) => String::from("told"),
+    let name = args
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    match edges.ask(Question::RunScript { name }).await {
+        Ok(Outcome::Done) => String::from("done"),
         Ok(other) => format!("error: {}", super::refusal(&other)),
         Err(why) => format!("error: {why}"),
     }

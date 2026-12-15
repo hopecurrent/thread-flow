@@ -31,10 +31,10 @@ use thread_flow_protocol::{
     CardView, Decision, DoerChoice, Failed, Fault, Intent, ListView, Part, View, ViewRef,
 };
 use thread_flow_service::core::{Core, Event, Ports, Settings};
-use thread_flow_service::fakes::{
-    FakeBanty, FakeNotify, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
-};
 use thread_flow_service::fakes::{FakeMail, FakeProbe};
+use thread_flow_service::fakes::{
+    FakeNotify, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
+};
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::{ProviderProfile, Registry};
 use thread_flow_service::runs::run_id;
@@ -412,7 +412,7 @@ pub fn settings() -> Settings {
         dealer_speaks: false,
         character: String::from(CHARACTER),
         model: Some(a_model()),
-        tools: vec![Tool::Read, Tool::Edit, Tool::Write, Tool::Tell],
+        tools: vec![Tool::Read, Tool::Edit, Tool::Write],
         folder: PathBuf::from(FOLDER),
         data: PathBuf::from(DATA),
         permissions: Permissions::for_a_new_character(),
@@ -449,8 +449,6 @@ pub struct Kit {
     pub files: MemoryFiles,
     /// The device, to make it refuse a kind of step.
     pub device: PickyFiles,
-    /// The relay.
-    pub banty: FakeBanty,
     /// The model host.
     pub host: RecordingHost,
     /// The runner of scripts.
@@ -652,7 +650,6 @@ fn kit_from_doers_with(
     let clock = Arc::new(FixedClock::at_the_first_build());
     let files = MemoryFiles::new();
     let device = PickyFiles::over(files.clone());
-    let banty = FakeBanty::new();
     let host = RecordingHost::new();
     let runner = FakeRunner::new();
     let mail = FakeMail::new();
@@ -662,7 +659,6 @@ fn kit_from_doers_with(
         store: Box::new(store.clone()),
         clock: Box::new(SharedClock(Arc::clone(&clock))),
         files: Box::new(device.clone()),
-        banty: Box::new(banty.clone()),
         host: Box::new(host.clone()),
         source,
         runner: Box::new(runner.clone()),
@@ -679,7 +675,6 @@ fn kit_from_doers_with(
         clock,
         files,
         device,
-        banty,
         host,
         runner,
         mail,
@@ -1117,12 +1112,18 @@ pub fn access(path: &str) -> Question {
     }
 }
 
-/// A question about sending a message.
-pub fn tell(to: &str, text: &str) -> Question {
-    Question::Tell {
-        to: to.to_owned(),
-        text: text.to_owned(),
+/// A question about sending an email with this body, and the subject `Hello`.
+pub fn email(to: &str, body: &str) -> Question {
+    Question::Email {
+        to: vec![to.to_owned()],
+        subject: String::from("Hello"),
+        body: body.to_owned(),
     }
+}
+
+/// The arguments of the `email` tool call that asks [`email`].
+pub fn email_args(to: &str, body: &str) -> Value {
+    json!({ "to": [to], "subject": "Hello", "body": body })
 }
 
 /// A session entry in pi's format that carries one message.
@@ -1218,7 +1219,6 @@ pub fn plain_ports(doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>) ->
         store: Box::new(thread_flow_persistence::MemoryStore::new()),
         clock: Box::new(FixedClock::at_the_first_build()),
         files: Box::new(MemoryFiles::new()),
-        banty: Box::new(FakeBanty::new()),
         host: Box::new(RecordingHost::new()),
         source: Box::new(thread_flow_service::fakes::InPlace::new(PathBuf::from(
             FOLDER,

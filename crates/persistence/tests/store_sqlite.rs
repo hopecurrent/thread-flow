@@ -17,6 +17,7 @@ mod contract;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
+use thread_flow_domain::resource::Kind;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow_domain::commitment::{Move, Party, Terms, What};
@@ -477,6 +478,43 @@ fn shape_four_clears_the_kept_model_table_and_catalog() {
         s.setting("other").expect("read"),
     );
     assert_eq!(kept, (None, None, Some(vec![1])));
+}
+
+/// The step to shape 8 takes the tool `tell` out of each character that holds it, and
+/// changes no other resource (`CHAR-migration`).
+#[test]
+fn shape_eight_takes_the_tool_that_is_gone_out_of_each_character() {
+    let f = TempFile::new("shape-eight");
+    store_at(&f, 7);
+    let db = rusqlite::Connection::open(&f.0).expect("db");
+    db.execute_batch(
+        r#"INSERT INTO resources VALUES
+        ('character', 'ada', 'Ada', 'user', CAST('{"id":"ada","tools":["read","tell","run"],"on":true}' AS BLOB), 1, 1),
+        ('character', 'bea', 'Bea', 'user', CAST('{"id":"bea", "tools":["read"]}' AS BLOB), 1, 1),
+        ('provider', 'one', 'One', 'user', CAST('{"tools":["tell"]}' AS BLOB), 1, 1)"#,
+    )
+    .expect("resources");
+    drop(db);
+    SqliteStore::migrate(&f.0).expect("it comes forward");
+    let _ = fs::remove_file(backup_of(&f.0, 7));
+    let s = open(&f);
+    let bodies = [Kind::Character, Kind::Provider].map(|kind| {
+        s.resources(kind)
+            .expect("read")
+            .into_iter()
+            .map(|one| String::from_utf8(one.body).expect("text"))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(
+        bodies,
+        [
+            vec![
+                String::from(r#"{"id":"ada","tools":["read","run"],"on":true}"#),
+                String::from(r#"{"id":"bea", "tools":["read"]}"#),
+            ],
+            vec![String::from(r#"{"tools":["tell"]}"#)],
+        ]
+    );
 }
 
 #[test]

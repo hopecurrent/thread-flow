@@ -12,7 +12,7 @@ use thread_flow_ports::Files;
 use thread_flow_ports::host::{Model, Tool};
 use thread_flow_service::core::{Event, Ports, Settings};
 use thread_flow_service::fakes::{
-    FakeBanty, FakeMail, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
+    FakeMail, FakeProbe, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
 };
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::Registry;
@@ -63,7 +63,7 @@ impl Scenario {
                 provider: String::from("test"),
                 model: String::from("model"),
             }),
-            tools: vec![Tool::Read, Tool::Edit, Tool::Write, Tool::Tell],
+            tools: vec![Tool::Read, Tool::Edit, Tool::Write],
             folder: PathBuf::from("/work"),
             data: PathBuf::from("/data"),
             permissions: Permissions::for_a_new_character(),
@@ -90,7 +90,6 @@ impl Scenario {
             store: Box::new(MemoryStore::new()),
             clock: Box::new(FixedClock::at_the_first_build()),
             files: Box::new(files),
-            banty: Box::new(FakeBanty::new()),
             host: Box::new(RecordingHost::new()),
             source: Box::new(InPlace::new(PathBuf::from("/work"))),
             runner: Box::new(FakeRunner::new()),

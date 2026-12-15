@@ -656,8 +656,8 @@ fn card_shows_what_the_session_says_about_the_character() {
     let proposal = Proposal {
         ask: String::from("7"),
         action: ActionKind::Send,
-        tool: String::from("tell"),
-        summary: String::from("tell bob: hi"),
+        tool: String::from("email"),
+        summary: String::from("email bob: Hello"),
     };
     let line = LogLine {
         writer: LineWriter::Character,

@@ -30,10 +30,7 @@ use thread_flow_server::inner::{Edges, Loop, LoopRequest, Stop};
 
 /// The turns most tests script: ask a tool, then answer.
 fn steps() -> Vec<Step> {
-    vec![
-        tool("tell", json!({ "to": "ana", "text": "hello" })),
-        text("done"),
-    ]
+    vec![tool("run", json!({ "name": "check" })), text("done")]
 }
 
 /// One run's request, over a provider's model a test replays.
@@ -44,7 +41,7 @@ fn request() -> LoopRequest {
         system: String::from("You are a test."),
         prompt: String::from("hi"),
         model: replay::model(),
-        tools: vec![Tool::Tell],
+        tools: vec![Tool::Run],
         entries: Vec::new(),
     }
 }
@@ -169,7 +166,7 @@ impl Edges for Recording {
 
     fn ask(&self, question: Question) -> BoxFuture<'_, Result<Outcome, String>> {
         let kind = match question {
-            Question::Tell { .. } => "tell",
+            Question::RunScript { .. } => "run",
             _ => "other",
         };
         self.saw(&format!("ask {kind}"));
@@ -271,7 +268,7 @@ fn line_2_a_model_request_that_fails_ends_the_run_failed_with_its_words(
 ) {
     // One turn is recorded, but the run asks twice: the request after the
     // tool call has no reply to answer it.
-    let script = vec![tool("tell", json!({ "to": "ana", "text": "hello" }))];
+    let script = vec![tool("run", json!({ "name": "check" }))];
     let edges = Arc::new(Recording::new());
     let text = failed_text(run_with(&inner(name, &script), request(), &edges));
     assert!(!text.is_empty(), "{name}");
@@ -304,7 +301,7 @@ fn line_3_the_context_is_asked_before_every_model_request(
         2,
         "{name}: one request for the tool call, one for the answer"
     );
-    assert!(edges.at("context") < edges.at("permit tell"), "{name}");
+    assert!(edges.at("context") < edges.at("permit run"), "{name}");
 }
 
 #[rstest]
@@ -324,7 +321,7 @@ fn line_3_a_context_that_errs_sends_no_request_and_fails_the_run_with_its_words(
         "{name}"
     );
     assert_eq!(
-        edges.at("permit tell"),
+        edges.at("permit run"),
         None,
         "{name}: no tool call followed"
     );
@@ -348,7 +345,7 @@ fn line_3_the_model_gets_the_context_the_core_built() {
 fn line_4_permission_is_asked_before_a_tools_step(#[values("the fake", "ours")] name: &str) {
     let edges = Arc::new(Recording::new());
     run_with(&inner(name, &steps()), request(), &edges);
-    let (permit, ask) = (edges.at("permit tell"), edges.at("ask tell"));
+    let (permit, ask) = (edges.at("permit run"), edges.at("ask run"));
     assert!(
         permit.is_some() && permit < ask,
         "{name}: {:?}",
@@ -363,11 +360,7 @@ fn line_4_a_reason_blocks_the_step_and_the_run_goes_on(#[values("the fake", "our
         ..Recording::new()
     });
     let ending = run_with(&inner(name, &steps()), request(), &edges);
-    assert_eq!(
-        edges.at("ask tell"),
-        None,
-        "{name}: the step did not happen"
-    );
+    assert_eq!(edges.at("ask run"), None, "{name}: the step did not happen");
     assert_eq!(ending, done("done"), "{name}");
     let kept = serde_json::to_string(&edges.entries()).expect("JSON");
     assert!(kept.contains("not today"), "{name}: the model was told why");
@@ -442,11 +435,7 @@ fn line_7_a_stop_during_the_run_ends_it_soon_and_never_done(
     *edges.stop_at_permit.lock().expect("the lock") = Some(stop.clone());
     let ending = run_stopped(&inner(name, &steps()), request(), &edges, &stop);
     assert!(!matches!(ending, Ending::Done { .. }), "{name}: {ending:?}");
-    assert_eq!(
-        edges.at("ask tell"),
-        None,
-        "{name}: the step did not happen"
-    );
+    assert_eq!(edges.at("ask run"), None, "{name}: the step did not happen");
 }
 
 #[rstest]
@@ -464,7 +453,7 @@ fn line_8_the_loop_opens_no_file_of_its_own_and_asks_the_core_for_every_device_s
         done("done")
     );
     assert!(
-        edges.at("ask tell").is_some(),
+        edges.at("ask run").is_some(),
         "{name}: the step did not reach the core: {:?}",
         edges.order()
     );
@@ -481,5 +470,5 @@ fn a_tool_the_run_was_not_given_is_the_models_error_and_the_run_goes_on(
         run_with(&inner(name, &steps()), asked, &edges),
         done("done")
     );
-    assert_eq!(edges.at("ask tell"), None, "{name}");
+    assert_eq!(edges.at("ask run"), None, "{name}");
 }

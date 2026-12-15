@@ -36,7 +36,6 @@ pub mod models;
 pub mod notify;
 pub mod places;
 pub mod registry;
-pub mod relay;
 pub mod run;
 pub mod runner;
 pub mod sandbox;

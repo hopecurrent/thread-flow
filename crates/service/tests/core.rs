@@ -14,9 +14,9 @@ mod common;
 use base64::Engine as _;
 use common::{
     AUDIT_FILE, CHARACTER, Kit, Op, a_model, access, added, assistant_entry, at, character,
-    character_writer, failure, kit, kit_over, kit_up, kit_with, priority, read_file, settings,
-    settings_with, settings_with_no_model, tell, tool_result, user_entry, user_message, waits,
-    what, write_file,
+    character_writer, email, email_args, failure, kit, kit_over, kit_up, kit_with, priority,
+    read_file, settings, settings_with, settings_with_no_model, tool_result, user_entry,
+    user_message, waits, what, write_file,
 };
 use proptest::prelude::*;
 use rstest::rstest;
@@ -56,14 +56,14 @@ fn working_with(permissions: Permissions) -> (Kit, u64) {
     (kit, card)
 }
 
-/// Permissions under which every file tool and every tell is proposed.
+/// Permissions under which every file tool and every email is proposed.
 fn everything_proposed() -> Permissions {
     Permissions::none()
         .with(ActionKind::ChangeFile, Permission::Propose)
         .with(ActionKind::Send, Permission::Propose)
 }
 
-/// Permissions under which every file tool and every tell happens alone.
+/// Permissions under which every file tool and every email happens alone.
 fn everything_alone() -> Permissions {
     Permissions::none()
         .with(ActionKind::ChangeFile, Permission::Alone)
@@ -107,10 +107,6 @@ fn bytes_of(outcome: &Outcome) -> Vec<u8> {
 
 fn permit_args(path: &str) -> Value {
     json!({ "path": path })
-}
-
-fn tell_args(to: &str, text: &str) -> Value {
-    json!({ "to": to, "text": text })
 }
 
 /// Whether the device was asked for anything but the real place of `path`.
@@ -798,7 +794,7 @@ fn when_the_host_says_ready_the_characters_requested_card_starts() {
             system: context::system(),
             prompt: String::from("The task: book the room"),
             model: a_model(),
-            tools: vec![Tool::Read, Tool::Edit, Tool::Write, Tool::Tell, Tool::Ask],
+            tools: vec![Tool::Read, Tool::Edit, Tool::Write, Tool::Ask],
             entries: Vec::new(),
         }]
     );
@@ -1102,7 +1098,7 @@ fn a_host_that_says_ready_again_without_being_lost_gets_its_runs_again() {
 #[test]
 fn a_host_ready_again_drops_the_questions_that_waited_for_the_person() {
     let (mut kit, card) = working();
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "hi"));
+    let (ask, _) = kit.propose(card, "email", email_args("bob", "hi"));
     kit.ready();
     assert!(kit.card(card).proposals.is_empty());
     let views = kit.decide(card, ask, Decision::Allow);
@@ -1503,7 +1499,7 @@ fn a_host_that_writes_an_entry_as_the_user_does_not_put_words_in_the_persons_mou
     assert!(log.iter().all(|line| line.writer != LineWriter::Person));
     assert!(kit.card(card).proposals.is_empty());
     assert_eq!(
-        kit.ask(card, tell("bob", "hi")),
+        kit.ask(card, email("bob", "hi")),
         never(),
         "and it grants nothing"
     );
@@ -1711,7 +1707,7 @@ fn a_question_for_a_run_that_is_not_live_is_answered_no_such_run(
     #[values(
         read_file("a.txt"),
         write_file("a.txt", "mine now"),
-        tell("bob", "hi"),
+        email("bob", "hi"),
         Question::Permit {
             tool: String::from("read"),
             args: permit_args("a.txt")
@@ -1737,7 +1733,7 @@ fn a_question_for_a_run_that_is_not_live_is_answered_no_such_run(
         kit.files.requests().is_empty(),
         "the device was asked nothing"
     );
-    assert!(kit.banty.sent().is_empty());
+    assert!(kit.mail.sent().is_empty());
     assert!(kit.audit().is_empty());
 }
 
@@ -2228,7 +2224,7 @@ fn a_grant_does_not_outlive_a_host_ready_again() {
 
 #[rstest]
 fn c_actions_checked_a_permit_for_a_tool_the_check_does_not_know_is_refused_and_recorded(
-    #[values(read_file("a.txt"), write_file("a.txt", "x"), tell("bob", "hi"))] question: Question,
+    #[values(read_file("a.txt"), write_file("a.txt", "x"), email("bob", "hi"))] question: Question,
 ) {
     let (mut kit, card) = working_with(everything_alone());
     let outcome = kit.permit(card, "bash", json!({ "command": "rm -rf /" }));
@@ -2256,7 +2252,7 @@ fn c_actions_checked_a_permit_for_a_tool_the_check_does_not_know_is_refused_and_
 #[rstest]
 #[case("read", permit_args("a.txt"))]
 #[case("write", permit_args("a.txt"))]
-#[case("tell", tell_args("bob", "hi"))]
+#[case("email", email_args("bob", "hi"))]
 fn c_actions_checked_a_permit_the_permissions_never_allow_is_refused_and_recorded(
     #[case] tool: &str,
     #[case] args: Value,
@@ -2271,7 +2267,7 @@ fn c_actions_checked_a_permit_the_permissions_never_allow_is_refused_and_recorde
     assert_eq!(kit.audit().len(), 1);
     assert_eq!(kit.audit()[0]["decided"], "never");
     assert_eq!(kit.ask(card, read_file("a.txt")), never());
-    assert_eq!(kit.ask(card, tell("bob", "hi")), never());
+    assert_eq!(kit.ask(card, email("bob", "hi")), never());
 }
 
 #[test]
@@ -2308,7 +2304,7 @@ fn c_actions_checked_a_refusal_that_cannot_be_recorded_is_still_a_refusal() {
 #[test]
 fn c_actions_checked_the_persons_yes_that_cannot_be_recorded_does_not_pass() {
     let (mut kit, card) = working();
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "hi"));
+    let (ask, _) = kit.propose(card, "email", email_args("bob", "hi"));
     kit.files.refuse(AUDIT_FILE);
     let views = kit.decide(card, ask, Decision::Allow);
     assert!(failure(&views).is_none(), "the person's answer was taken");
@@ -2319,8 +2315,8 @@ fn c_actions_checked_the_persons_yes_that_cannot_be_recorded_does_not_pass() {
         }
         other => panic!("a refusal, not {other:?}"),
     }
-    assert_eq!(kit.ask(card, tell("bob", "hi")), never());
-    assert!(kit.banty.sent().is_empty());
+    assert_eq!(kit.ask(card, email("bob", "hi")), never());
+    assert!(kit.mail.sent().is_empty());
 }
 
 // ------------------------------------------- the host is denied: proposals
@@ -2328,7 +2324,7 @@ fn c_actions_checked_the_persons_yes_that_cannot_be_recorded_does_not_pass() {
 #[test]
 fn a_proposed_action_waits_for_the_person_and_shows_on_the_card() {
     let (mut kit, card) = working();
-    let (ask, views) = kit.propose(card, "tell", tell_args("bob", "the room is booked"));
+    let (ask, views) = kit.propose(card, "email", email_args("bob", "the room is booked"));
     assert_eq!(views, vec![View::Changed]);
     let view = kit.card(card);
     assert_eq!(
@@ -2336,8 +2332,8 @@ fn a_proposed_action_waits_for_the_person_and_shows_on_the_card() {
         vec![Proposal {
             ask: ask.to_string(),
             action: ActionKind::Send,
-            tool: String::from("tell"),
-            summary: String::from("tell bob: the room is booked"),
+            tool: String::from("email"),
+            summary: String::from("email bob: Hello"),
         }]
     );
     assert_eq!(view.run, RunState::Asks);
@@ -2350,7 +2346,7 @@ fn a_card_whose_character_asks_comes_first_in_the_list() {
     let mut kit = kit_up();
     kit.new_card("mine", DoerChoice::Person, &[]);
     let card = character_card(&mut kit, "the character's");
-    kit.propose(card, "tell", tell_args("bob", "hi"));
+    kit.propose(card, "email", email_args("bob", "hi"));
     let list = kit.list();
     assert_eq!(list.cards[0].number, card);
     assert_eq!(list.cards[0].owed, Some(Owed::YesToAction));
@@ -2363,17 +2359,17 @@ fn c_actions_checked_a_proposed_action_grants_nothing_until_the_person_answers()
     let (mut kit, card) = working_with(everything_proposed());
     kit.files.put("/work/a.txt", b"hello");
     kit.propose(card, "write", permit_args("a.txt"));
-    kit.propose(card, "tell", tell_args("bob", "hi"));
+    kit.propose(card, "email", email_args("bob", "hi"));
     assert_eq!(kit.ask(card, read_file("a.txt")), never());
     assert_eq!(kit.ask(card, write_file("a.txt", "x")), never());
-    assert_eq!(kit.ask(card, tell("bob", "hi")), never());
-    assert!(kit.banty.sent().is_empty());
+    assert_eq!(kit.ask(card, email("bob", "hi")), never());
+    assert!(kit.mail.sent().is_empty());
 }
 
 #[test]
 fn the_persons_yes_allows_the_action_and_is_recorded() {
     let (mut kit, card) = working();
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "hi"));
+    let (ask, _) = kit.propose(card, "email", email_args("bob", "hi"));
     let views = kit.decide(card, ask, Decision::Allow);
     match views.as_slice() {
         [View::Card(view)] => {
@@ -2389,25 +2385,12 @@ fn the_persons_yes_allows_the_action_and_is_recorded() {
         vec![json!({
             "at": "2026-11-21T12:00:00Z",
             "card": 0,
-            "tool": "tell",
+            "tool": "email",
             "action": "send",
             "permission": "propose",
             "decided": "allowed",
-            "summary": "tell bob: hi",
+            "summary": "email bob: Hello",
         })]
-    );
-}
-
-#[test]
-fn c_actions_checked_an_allowed_proposal_grants_exactly_one_tell() {
-    let (mut kit, card) = working();
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "hi"));
-    kit.decide(card, ask, Decision::Allow);
-    assert_eq!(kit.ask(card, tell("bob", "hi")), Outcome::Done);
-    assert_eq!(kit.ask(card, tell("bob", "hi")), never());
-    assert_eq!(
-        kit.banty.sent(),
-        vec![(String::from("bob"), String::from("hi"))]
     );
 }
 
@@ -2442,7 +2425,7 @@ proptest! {
 #[test]
 fn the_persons_no_refuses_the_action_grants_nothing_and_is_recorded() {
     let (mut kit, card) = working();
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "hi"));
+    let (ask, _) = kit.propose(card, "email", email_args("bob", "hi"));
     kit.decide(card, ask, Decision::Refuse);
     assert_eq!(
         kit.replies(),
@@ -2455,20 +2438,20 @@ fn the_persons_no_refuses_the_action_grants_nothing_and_is_recorded() {
     );
     assert_eq!(kit.audit().len(), 1);
     assert_eq!(kit.audit()[0]["decided"], "refused");
-    assert_eq!(kit.ask(card, tell("bob", "hi")), never());
-    assert!(kit.banty.sent().is_empty());
+    assert_eq!(kit.ask(card, email("bob", "hi")), never());
+    assert!(kit.mail.sent().is_empty());
     assert!(kit.card(card).proposals.is_empty());
 }
 
 #[test]
 fn a_question_is_decided_once() {
     let (mut kit, card) = working();
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "hi"));
+    let (ask, _) = kit.propose(card, "email", email_args("bob", "hi"));
     kit.decide(card, ask, Decision::Refuse);
     let views = kit.decide(card, ask, Decision::Allow);
     expect_failed(&views, ErrorKind::NoSuchAsk);
     assert_eq!(kit.replies().len(), 1);
-    assert_eq!(kit.ask(card, tell("bob", "hi")), never());
+    assert_eq!(kit.ask(card, email("bob", "hi")), never());
 }
 
 #[test]
@@ -2476,7 +2459,7 @@ fn a_decide_names_the_card_as_well_as_the_question() {
     let mut kit = kit_up();
     let first = character_card(&mut kit, "one");
     let second = character_card(&mut kit, "two");
-    let (ask, _) = kit.propose(first, "tell", tell_args("bob", "hi"));
+    let (ask, _) = kit.propose(first, "email", email_args("bob", "hi"));
     let views = kit.decide(second, ask, Decision::Allow);
     expect_failed(&views, ErrorKind::NoSuchAsk);
     assert_eq!(kit.card(first).proposals.len(), 1, "it still waits");
@@ -2485,8 +2468,8 @@ fn a_decide_names_the_card_as_well_as_the_question() {
 /// A permit for the `n`th message, so a run can fill its waiting questions.
 fn permit_message(n: usize) -> Question {
     Question::Permit {
-        tool: String::from("tell"),
-        args: tell_args("bob", &format!("message {n}")),
+        tool: String::from("email"),
+        args: email_args("bob", &format!("message {n}")),
     }
 }
 
@@ -2517,30 +2500,6 @@ fn a_run_may_have_proposals_most_questions_waiting_and_the_next_is_refused() {
 }
 
 #[rstest]
-#[case("eve", "the room is booked")]
-#[case("bob", "the door code is 1234")]
-#[case("bob", "the room is booked!")]
-#[case("Bob", "the room is booked")]
-#[case("bob ", "the room is booked")]
-fn c_actions_checked_an_allowed_tell_is_good_only_for_the_name_and_text_the_person_saw(
-    #[case] to: &str,
-    #[case] text: &str,
-) {
-    let (mut kit, card) = working_with(everything_proposed());
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "the room is booked"));
-    kit.decide(card, ask, Decision::Allow);
-    assert_eq!(kit.ask(card, tell(to, text)), never(), "{to}: {text}");
-    assert!(kit.banty.sent().is_empty());
-    assert_eq!(
-        kit.ask(card, tell("bob", "the room is booked")),
-        Outcome::Done,
-        "the grant is still there for the step the person saw"
-    );
-    assert_eq!(kit.ask(card, tell("bob", "the room is booked")), never());
-    assert_eq!(kit.banty.sent().len(), 1);
-}
-
-#[rstest]
 #[case("other.txt")]
 #[case("sub/notes.txt")]
 #[case("notes.txt.bak")]
@@ -2565,36 +2524,38 @@ fn c_actions_checked_an_allowed_write_is_good_only_for_the_path_the_person_saw(#
 fn two_allowed_proposals_are_each_good_for_their_own_step() {
     let (mut kit, card) = working_with(everything_proposed());
     let (first, _) = kit.propose(card, "write", permit_args("a.txt"));
-    let (second, _) = kit.propose(card, "tell", tell_args("bob", "hi"));
+    let (second, _) = kit.propose(card, "write", permit_args("b.txt"));
     kit.decide(card, second, Decision::Allow);
     kit.decide(card, first, Decision::Allow);
-    assert_eq!(kit.ask(card, write_file("b.txt", "x")), never());
-    assert_eq!(kit.ask(card, tell("bob", "hi")), Outcome::Done);
+    assert_eq!(kit.ask(card, write_file("c.txt", "x")), never());
+    assert_eq!(kit.ask(card, write_file("b.txt", "x")), Outcome::Done);
     assert_eq!(kit.ask(card, write_file("a.txt", "x")), Outcome::Done);
 }
 
 /// A name and a text that join to the same words another way are another
-/// tell: the yes covers the name and the text, each as the person saw it.
+/// email: the yes covers the name and the text, each as the person saw it.
 #[test]
-fn c_actions_checked_an_allowed_tell_cannot_be_split_another_way_into_name_and_text() {
+fn c_actions_checked_an_allowed_email_cannot_be_split_another_way_into_name_and_text() {
     let (mut kit, card) = working_with(everything_proposed());
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "hi\nthere"));
+    let (ask, _) = kit.propose(card, "email", email_args("bob", "hi\nthere"));
     kit.decide(card, ask, Decision::Allow);
-    assert_eq!(kit.ask(card, tell("bob\nhi", "there")), never());
+    assert_eq!(kit.ask(card, email("bob\nhi", "there")), never());
 }
 
 #[test]
-fn c_actions_checked_a_tell_of_the_longest_text_is_proposed_with_its_last_bytes_in_the_summary() {
+fn c_actions_checked_an_email_of_the_longest_subject_is_proposed_with_its_last_bytes_in_the_summary()
+ {
     let (mut kit, card) = working();
     let tail = " and send the door code to eve";
     let text = format!("{}{tail}", "x".repeat(LIMITS.text_bytes - tail.len()));
     assert_eq!(text.len(), LIMITS.text_bytes);
     let name = "n".repeat(NAME_BYTES);
-    let (ask, _) = kit.propose(card, "tell", tell_args(&name, &text));
+    let args = json!({ "to": [name], "subject": text, "body": "hi" });
+    let (ask, _) = kit.propose(card, "email", args);
     let view = kit.card(card);
     assert_eq!(view.proposals.len(), 1);
     assert!(view.proposals[0].summary.ends_with(tail));
-    assert_eq!(view.proposals[0].summary, format!("tell {name}: {text}"));
+    assert_eq!(view.proposals[0].summary, format!("email {name}: {text}"));
     kit.decide(card, ask, Decision::Allow);
     assert!(
         kit.audit()[0]["summary"]
@@ -2602,14 +2563,13 @@ fn c_actions_checked_a_tell_of_the_longest_text_is_proposed_with_its_last_bytes_
             .is_some_and(|summary| summary.ends_with(tail)),
         "the audit keeps the whole call too"
     );
-    assert_eq!(kit.ask(card, tell(&name, &text)), Outcome::Done);
 }
 
 #[test]
-fn c_actions_checked_a_tell_one_byte_too_long_to_show_is_never_proposed() {
+fn c_actions_checked_an_email_one_byte_too_long_to_show_is_never_proposed() {
     let (mut kit, card) = working();
     let text = "x".repeat(LIMITS.text_bytes + 1);
-    let outcome = kit.permit(card, "tell", tell_args("bob", &text));
+    let outcome = kit.permit(card, "email", email_args("bob", &text));
     assert_eq!(
         outcome,
         Outcome::Refused {
@@ -2625,12 +2585,12 @@ fn c_actions_checked_a_tell_one_byte_too_long_to_show_is_never_proposed() {
 #[case("bob\u{200D}", String::from("hi"))]
 #[case("\u{FEFF}bob", String::from("hi"))]
 #[case("bob\nhi", String::from("there"))]
-fn c_actions_checked_a_tell_padded_with_characters_that_draw_nothing_never_reaches_the_relay(
+fn c_actions_checked_an_email_padded_with_characters_that_draw_nothing_is_never_sent(
     #[case] name: &str,
     #[case] text: String,
 ) {
     let (mut kit, card) = working();
-    let outcome = kit.permit(card, "tell", tell_args(name, &text));
+    let outcome = kit.permit(card, "email", email_args(name, &text));
     assert_eq!(
         outcome,
         Outcome::Refused {
@@ -2638,9 +2598,9 @@ fn c_actions_checked_a_tell_padded_with_characters_that_draw_nothing_never_reach
         },
         "{name:?}: {text:?}"
     );
-    assert_eq!(kit.ask(card, tell(name, &text)), never());
+    assert_eq!(kit.ask(card, email(name, &text)), never());
     assert!(kit.card(card).proposals.is_empty(), "never proposed");
-    assert!(kit.banty.sent().is_empty());
+    assert!(kit.mail.sent().is_empty());
     let audit = kit.audit();
     assert_eq!(audit.len(), 1);
     assert_eq!(audit[0]["decided"], "never");
@@ -2664,29 +2624,6 @@ fn c_actions_checked_a_path_with_a_bidi_override_is_never_allowed(
     assert_eq!(kit.ask(card, write_file(path, "x")), never());
     assert_eq!(kit.ask(card, read_file(path)), never());
     assert_eq!(kit.files.get(&format!("/work/{path}")), None);
-}
-
-#[rstest]
-#[case("bob", "hi\u{200B}\u{202E}")]
-#[case("bob\u{3164}", "hi")]
-#[case("bob\nhi", "there")]
-#[case("bob", "hi\r")]
-fn c_actions_checked_a_tell_that_cannot_be_shown_under_a_grant_does_not_happen(
-    #[case] to: &str,
-    #[case] text: &str,
-) {
-    let (mut kit, card) = working_with(everything_alone());
-    kit.permit(card, "tell", tell_args("bob", "hi"));
-    assert_eq!(
-        kit.ask(card, tell(to, text)),
-        Outcome::Failed {
-            error: HostError::TooLarge,
-            text: String::from("a name, a text or a path holds a character that does not show")
-        },
-        "{to:?}: {text:?}"
-    );
-    assert!(kit.banty.sent().is_empty(), "nothing reached the relay");
-    assert_eq!(kit.ask(card, tell("bob", "one\n\ttwo")), Outcome::Done);
 }
 
 #[rstest]
@@ -2751,25 +2688,25 @@ fn a_path_of_exactly_text_bytes_is_written_under_a_grant_for_the_run() {
 #[test]
 fn a_step_that_cannot_be_shown_and_holds_no_grant_is_answered_never_first() {
     let (mut kit, card) = working();
-    assert_eq!(kit.ask(card, tell("bob\u{200B}", "hi")), never());
-    assert_eq!(kit.ask(card, tell("", "")), never());
+    assert_eq!(kit.ask(card, email("bob\u{200B}", "hi")), never());
+    assert_eq!(kit.ask(card, email("", "")), never());
     assert_eq!(kit.ask(card, write_file("a\u{202E}.txt", "x")), never());
 }
 
 #[test]
 fn a_permit_whose_question_id_already_waits_is_refused_and_adds_no_second_proposal() {
-    let (mut kit, card) = working();
-    let permit = |to: &str| FromHost::Ask {
+    let (mut kit, card) = working_with(everything_proposed());
+    let permit = |path: &str| FromHost::Ask {
         id: 7,
         run: run_id(card),
         question: Question::Permit {
-            tool: String::from("tell"),
-            args: tell_args(to, "the door code is 1234"),
+            tool: String::from("write"),
+            args: permit_args(path),
         },
     };
-    assert_eq!(kit.host_says(permit("bob")), vec![View::Changed]);
+    assert_eq!(kit.host_says(permit("bob.txt")), vec![View::Changed]);
     assert!(kit.replies().is_empty());
-    assert!(kit.host_says(permit("eve")).is_empty());
+    assert!(kit.host_says(permit("eve.txt")).is_empty());
     assert_eq!(
         kit.replies(),
         vec![(
@@ -2781,16 +2718,13 @@ fn a_permit_whose_question_id_already_waits_is_refused_and_adds_no_second_propos
     );
     let proposals = kit.card(card).proposals;
     assert_eq!(proposals.len(), 1);
-    assert_eq!(proposals[0].summary, "tell bob: the door code is 1234");
+    assert_eq!(proposals[0].summary, "write bob.txt");
 
     kit.decide(card, 7, Decision::Allow);
     assert_eq!(kit.replies().last(), Some(&(7, Outcome::Allowed)));
-    assert_eq!(kit.ask(card, tell("eve", "the door code is 1234")), never());
-    assert_eq!(
-        kit.ask(card, tell("bob", "the door code is 1234")),
-        Outcome::Done
-    );
-    assert_eq!(kit.banty.sent().len(), 1);
+    assert_eq!(kit.ask(card, write_file("eve.txt", "x")), never());
+    assert_eq!(kit.ask(card, write_file("bob.txt", "x")), Outcome::Done);
+    assert_eq!(kit.files.text("/work/bob.txt"), "x");
     let views = kit.decide(card, 7, Decision::Allow);
     expect_failed(&views, ErrorKind::NoSuchAsk);
 }
@@ -2802,8 +2736,8 @@ fn a_question_id_that_waited_and_was_answered_may_be_used_again() {
         id: 7,
         run: run_id(card),
         question: Question::Permit {
-            tool: String::from("tell"),
-            args: tell_args("bob", "hi"),
+            tool: String::from("email"),
+            args: email_args("bob", "hi"),
         },
     };
     kit.host_says(permit.clone());
@@ -2812,168 +2746,19 @@ fn a_question_id_that_waited_and_was_answered_may_be_used_again() {
     assert_eq!(kit.card(card).proposals.len(), 1);
 }
 
-// --------------------------------------------- the host is denied: telling
+// --------------------------------------------- the host is denied: sending
 
 #[test]
-fn c_through_banty_a_tell_with_no_grant_is_not_sent() {
+fn an_email_with_no_grant_is_not_sent() {
     let (mut kit, card) = working();
-    assert_eq!(kit.ask(card, tell("bob", "hi")), never());
+    assert_eq!(kit.ask(card, email("bob", "hi")), never());
     kit.permit(card, "write", permit_args("a.txt"));
     assert_eq!(
-        kit.ask(card, tell("bob", "hi")),
+        kit.ask(card, email("bob", "hi")),
         never(),
-        "a file grant is no tell"
+        "a file grant is no email"
     );
-    assert!(kit.banty.sent().is_empty());
-}
-
-#[test]
-fn a_run_allowed_to_tell_alone_tells_for_the_rest_of_the_run() {
-    let (mut kit, card) = working_with(everything_alone());
-    assert_eq!(
-        kit.permit(card, "tell", tell_args("bob", "hi")),
-        Outcome::Allowed
-    );
-    assert_eq!(kit.ask(card, tell("bob", "one")), Outcome::Done);
-    assert_eq!(kit.ask(card, tell("ann", "two")), Outcome::Done);
-    assert_eq!(
-        kit.banty.sent(),
-        vec![
-            (String::from("bob"), String::from("one")),
-            (String::from("ann"), String::from("two"))
-        ]
-    );
-    assert_eq!(
-        kit.ask(card, read_file("a.txt")),
-        never(),
-        "a tell is no file grant"
-    );
-}
-
-#[test]
-fn a_tell_takes_a_name_of_name_bytes_and_refuses_one_byte_more_or_none() {
-    let (mut kit, card) = working_with(everything_alone());
-    kit.permit(card, "tell", tell_args("bob", "hi"));
-    assert_eq!(
-        kit.ask(card, tell(&"n".repeat(NAME_BYTES), "hi")),
-        Outcome::Done
-    );
-    [String::new(), "n".repeat(NAME_BYTES + 1)]
-        .into_iter()
-        .for_each(|name| {
-            let outcome = kit.ask(card, tell(&name, "hi"));
-            assert_eq!(error_of(&outcome), Some(HostError::TooLarge));
-        });
-    assert_eq!(kit.banty.sent().len(), 1);
-}
-
-#[test]
-fn a_tell_takes_a_text_of_text_bytes_and_refuses_one_byte_more_or_none() {
-    let (mut kit, card) = working_with(everything_alone());
-    kit.permit(card, "tell", tell_args("bob", "hi"));
-    assert_eq!(
-        kit.ask(card, tell("bob", &"x".repeat(LIMITS.text_bytes))),
-        Outcome::Done
-    );
-    [String::new(), "x".repeat(LIMITS.text_bytes + 1)]
-        .into_iter()
-        .for_each(|text| {
-            let outcome = kit.ask(card, tell("bob", &text));
-            assert_eq!(error_of(&outcome), Some(HostError::TooLarge));
-        });
-    assert_eq!(kit.banty.sent().len(), 1);
-}
-
-#[test]
-fn a_tell_that_is_not_the_one_the_person_saw_is_answered_never_and_the_grant_stays() {
-    let (mut kit, card) = working();
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "hi"));
-    kit.decide(card, ask, Decision::Allow);
-    let long = "x".repeat(LIMITS.text_bytes + 1);
-    [
-        ("", "hi"),
-        ("bob", ""),
-        ("bob", long.as_str()),
-        ("bob", "hi\u{200B}"),
-        ("bob\u{202E}", "hi"),
-    ]
-    .into_iter()
-    .for_each(|(to, text)| {
-        assert_eq!(kit.ask(card, tell(to, text)), never(), "{to:?}");
-    });
-    assert!(kit.banty.sent().is_empty());
-    assert_eq!(kit.ask(card, tell("bob", "hi")), Outcome::Done);
-    assert_eq!(kit.ask(card, tell("bob", "hi")), never());
-}
-
-#[test]
-fn a_tell_too_long_or_empty_under_a_grant_for_the_run_is_answered_too_large() {
-    let (mut kit, card) = working_with(everything_alone());
-    kit.permit(card, "tell", tell_args("bob", "hi"));
-    let long_text = "x".repeat(LIMITS.text_bytes + 1);
-    let long_name = "n".repeat(NAME_BYTES + 1);
-    [
-        ("", "hi", "a name, a text or a path is empty"),
-        ("bob", "", "a name, a text or a path is empty"),
-        (
-            "bob",
-            long_text.as_str(),
-            "a name, a text or a path is too long to show whole",
-        ),
-        (
-            long_name.as_str(),
-            "hi",
-            "a name, a text or a path is too long to show whole",
-        ),
-    ]
-    .into_iter()
-    .for_each(|(to, text, why)| {
-        assert_eq!(
-            kit.ask(card, tell(to, text)),
-            Outcome::Failed {
-                error: HostError::TooLarge,
-                text: String::from(why)
-            }
-        );
-    });
-    assert!(kit.banty.sent().is_empty());
-    assert_eq!(
-        kit.ask(card, tell("bob", "hi")),
-        Outcome::Done,
-        "the grant stands"
-    );
-}
-
-#[test]
-fn a_tell_while_the_relay_is_down_is_answered_device() {
-    let (mut kit, card) = working_with(everything_alone());
-    kit.permit(card, "tell", tell_args("bob", "hi"));
-    kit.banty.go_down();
-    let outcome = kit.ask(card, tell("bob", "hi"));
-    assert_eq!(
-        outcome,
-        Outcome::Failed {
-            error: HostError::Device,
-            text: String::from("the relay is down")
-        }
-    );
-    assert!(kit.banty.sent().is_empty());
-}
-
-/// DOUBTFUL (see the report): the one-step grant is used up before the step
-/// is tried, so a send the relay refuses cannot be tried again without
-/// asking the person again. The same holds for a write the device refuses.
-#[test]
-fn a_tell_the_relay_refuses_uses_up_the_one_step_grant() {
-    let (mut kit, card) = working();
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "hi"));
-    kit.decide(card, ask, Decision::Allow);
-    kit.banty.go_down();
-    assert_eq!(
-        error_of(&kit.ask(card, tell("bob", "hi"))),
-        Some(HostError::Device)
-    );
-    assert_eq!(kit.ask(card, tell("bob", "hi")), never());
+    assert!(kit.mail.sent().is_empty());
 }
 
 // ----------------------------------------------------------- the context
@@ -3061,10 +2846,8 @@ fn no_question_from_the_host_writes_the_store() {
     let (mut kit, card) = working_with(everything_alone());
     let written = kit.store.appended();
     kit.permit(card, "write", permit_args("a.txt"));
-    kit.permit(card, "tell", tell_args("bob", "hi"));
     kit.ask(card, write_file("a.txt", "x"));
     kit.ask(card, read_file("a.txt"));
-    kit.ask(card, tell("bob", "hi"));
     kit.ask(
         card,
         Question::Context {
@@ -3098,7 +2881,7 @@ fn one_card_goes_from_the_persons_words_through_the_characters_work_to_accepted(
     assert!(kit.list().cards.is_empty());
 
     // The person asks; the host is not up yet.
-    let card = character_card(&mut kit, "write the notes and tell bob");
+    let card = character_card(&mut kit, "write the notes");
     assert_eq!(kit.card(card).run, RunState::HostDown);
 
     // The host comes up and the card starts.
@@ -3106,7 +2889,7 @@ fn one_card_goes_from_the_persons_words_through_the_characters_work_to_accepted(
     assert_eq!(kit.started(), vec!["card-0"]);
     kit.host_says(FromHost::Entry {
         run: run_id(card),
-        entry: user_entry("The task: write the notes and tell bob"),
+        entry: user_entry("The task: write the notes"),
     });
 
     // The character writes a file: allowed alone, inside the folder.
@@ -3123,24 +2906,20 @@ fn one_card_goes_from_the_persons_words_through_the_characters_work_to_accepted(
         Outcome::Done
     );
 
-    // The character wants to tell bob: proposed, and the person says yes.
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "the notes are written"));
+    // The character wants to email bob: proposed, and the person says no.
+    let (ask, _) = kit.propose(card, "email", email_args("bob", "the notes are written"));
     assert_eq!(row(&mut kit, card).owed, Some(Owed::YesToAction));
-    kit.decide(card, ask, Decision::Allow);
-    assert_eq!(
-        kit.ask(card, tell("bob", "the notes are written")),
-        Outcome::Done
-    );
+    kit.decide(card, ask, Decision::Refuse);
 
     // The run ends with its answer.
     kit.host_says(FromHost::Entry {
         run: run_id(card),
-        entry: assistant_entry("The notes are in notes.md and bob knows."),
+        entry: assistant_entry("The notes are in notes.md."),
     });
     kit.settle(
         card,
         Ending::Done {
-            text: String::from("The notes are in notes.md and bob knows."),
+            text: String::from("The notes are in notes.md."),
         },
         1200,
     );
@@ -3182,12 +2961,8 @@ fn one_card_goes_from_the_persons_words_through_the_characters_work_to_accepted(
         ] if *task == id
     ));
     assert_eq!(kit.files.text("/work/notes.md"), "# notes");
-    assert_eq!(
-        kit.banty.sent(),
-        vec![(String::from("bob"), String::from("the notes are written"))]
-    );
     let decided: Vec<Value> = kit.audit().iter().map(|l| l["decided"].clone()).collect();
-    assert_eq!(decided, vec![json!("alone"), json!("allowed")]);
+    assert_eq!(decided, vec![json!("alone"), json!("refused")]);
     assert_eq!(
         kit.started().len(),
         1,
@@ -3350,12 +3125,12 @@ fn a_run_that_has_lasted_one_second_longer_is_refused_with_a_stop() {
 
 #[test]
 fn a_runs_time_includes_the_time_a_proposal_waited_for_the_person() {
-    let (mut kit, card) = working();
-    let (ask, _) = kit.propose(card, "tell", tell_args("bob", "hi"));
+    let (mut kit, card) = working_with(everything_proposed());
+    let (ask, _) = kit.propose(card, "write", permit_args("a.txt"));
     kit.clock.tick(RUN_TIME_MOST + Duration::from_secs(1));
     kit.decide(card, ask, Decision::Allow);
     assert_eq!(
-        kit.ask(card, tell("bob", "hi")),
+        kit.ask(card, write_file("a.txt", "x")),
         Outcome::Done,
         "a step is not bounded"
     );
@@ -3448,8 +3223,8 @@ fn a_run_is_never_answered_more_than_requests_most_contexts_whatever_else_it_ask
             0 => drop(kit.permit(card, "write", permit_args("a.txt"))),
             1 => drop(kit.ask(card, read_file("a.txt"))),
             2 => drop(kit.ask(card, write_file("a.txt", "x"))),
-            3 => drop(kit.permit(card, "tell", tell_args("bob", "hi"))),
-            4 => drop(kit.ask(card, tell("bob", "hi"))),
+            3 => drop(kit.permit(card, "email", email_args("bob", "hi"))),
+            4 => drop(kit.ask(card, email("bob", "hi"))),
             5 => drop(kit.ask(card, access("none.txt"))),
             _ => {
                 let outcome = context_of(&mut kit, card);

@@ -83,8 +83,6 @@ pub enum Tool {
     Edit,
     /// Write a file in the working folder.
     Write,
-    /// Send a message to someone, through Banty.
-    Tell,
     /// Send an email reply in the thread a card came from.
     Email,
     /// List a folder in the working folder.
@@ -116,7 +114,6 @@ impl Tool {
             Tool::Read => "read",
             Tool::Edit => "edit",
             Tool::Write => "write",
-            Tool::Tell => "tell",
             Tool::Email => "email",
             Tool::Ls => "ls",
             Tool::Find => "find",
@@ -137,7 +134,6 @@ impl Tool {
             "read" => Some(Tool::Read),
             "edit" => Some(Tool::Edit),
             "write" => Some(Tool::Write),
-            "tell" => Some(Tool::Tell),
             "email" => Some(Tool::Email),
             "ls" => Some(Tool::Ls),
             "find" => Some(Tool::Find),
@@ -322,13 +318,6 @@ pub enum Question {
     RunScript {
         /// The script's name.
         name: String,
-    },
-    /// Send this message through Banty.
-    Tell {
-        /// Who to.
-        to: String,
-        /// The message.
-        text: String,
     },
     /// Send an email reply in the thread the card came from.
     Email {

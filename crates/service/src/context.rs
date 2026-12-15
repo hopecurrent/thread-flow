@@ -41,7 +41,6 @@ You do one task for one person, and nothing else.
 Rules, which the program checks before every step you take:
 - Work only on files in the working folder.
 - A step the program refuses stays refused. Do not try it another way.
-- tell sends a message to another person, through Banty, and to other people only. It never answers the person you work for: to answer, end your turn with the result in plain words.
 - When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.
 - When you are done, answer with the result in a few plain sentences.";
 

@@ -438,7 +438,7 @@ fn weave_send_intent_a_card_that_waits_is_refused_and_nothing_is_posted() {
 #[test]
 fn weave_send_intent_a_card_whose_character_is_at_work_is_refused_and_nothing_is_posted() {
     let (mut kit, fake, _card) = desk_over(kit_up());
-    let busy = kit.new_card("tell bob", DoerChoice::Character, &[]);
+    let busy = kit.new_card("email bob", DoerChoice::Character, &[]);
 
     let failure = failure_of(send(&mut kit, busy, "mill"));
 

@@ -2,8 +2,8 @@
 //! The strands: one queue for each key, worked by
 //! one task, so work on one key runs in the order it came and work on
 //! different keys runs side by side. thread-flow uses one strand for each
-//! card and one for each Banty peer. A panic inside one item fails that item
-//! alone, and the strand takes the next.
+//! card. A panic inside one item fails that item alone, and the strand takes
+//! the next.
 //!
 //! The core's state still sits in one struct, so a strand cannot yet own its
 //! key's slice of it. This is the pool's ordering piece, ready for the split
@@ -24,9 +24,6 @@ type Work = Box<dyn FnOnce() + Send + 'static>;
 pub enum Key {
     /// One card's events: its start, its settle, its alarm, its script's end.
     Card(u64),
-    /// One Banty peer's events, so what thread-flow sends and receives for a
-    /// peer stays in order.
-    Peer(String),
     /// Work that belongs to no single key, such as a list view, a new card,
     /// or the model host coming and going.
     Global,
