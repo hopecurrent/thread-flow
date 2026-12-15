@@ -76,7 +76,7 @@ weave trusts whoever holds its token.
 | the key on a post | Idempotency Key | `WEAVE-key`, `WEAVE-send-key` |
 | the longest wait on every call | Timeout | `WEAVE-timeout` |
 | reading a weave | Pure function | `WEAVE-read`, `WEAVE-read-rest`, `WEAVE-read-refuse` |
-| starting and stopping `stol` | Supervisor | `WEAVE-start`, `WEAVE-stop` |
+| starting and stopping `stol` | Supervisor | `WEAVE-start`, `WEAVE-stop`, `WEAVE-stop-signal`, `WEAVE-left` |
 | wiring the adapter | Composition Root | `WEAVE-adapter` |
 
 The org's rules these hold to: `design-port-for-volatile-dependency`,
@@ -201,7 +201,17 @@ is stopped, and that is the fault (`WEAVE-runs-same-weave`). A session that keep
 weave. At its stop the root stops the runner, which stops every process before the server ends; a
 start that still waits gives up at once. The health it asks goes through the weave port, so the
 root hands in the HTTP adapter and a test hands in a double. A process is asked to stop first and
-killed five seconds later, with everything it started, so none remains after ten. The token is
+killed five seconds later, with everything it started, so none remains after ten. The interrupt,
+SIGTERM, and SIGHUP all begin that stop (`WEAVE-stop-signal`).
+
+Thread Flow is an app on a person's device, and an app is force-quit and crashes. A killed app
+stops nothing, so each started process is noted, as `weaves/ID/process.json`: its id and the time
+the system says it started (`thread_flow_server::leftover`, `WEAVE-left`). The runner's thread
+reads the notes before its first look. A process is the app's own only when a process of that id
+runs, started at the noted time, and has a command line that ends with `--host` and that weave's
+threading under this data folder; it is then stopped by the same steps. Anything else is left
+alone and its note removed: an id the system gave to another process fails the start time or the
+command line. No process is found by its name. The token is
 read from the server's environment and set in the process's environment under the name the weave
 gives; it is in no argument. The process gets the rest of the server's environment too, since the
 commands a weave runs find their own keys there.
@@ -234,6 +244,6 @@ the kept reading of it at rest, as a setting.
 `WEAVE-rest-forwarded`, `WEAVE-rest-none`, `WEAVE-rest-not-done`, `WEAVE-shown-as-text`,
 `WEAVE-view`, `WEAVE-view-bounds`, `WEAVE-view-trouble`, `WEAVE-runs`, `WEAVE-runs-start`,
 `WEAVE-runs-fault`, `WEAVE-runs-same-weave`, `WEAVE-pin`, `WEAVE-threading`,
-`WEAVE-start`, and `WEAVE-stop`. Their tests are `WEAVE-tests`, `WEAVE-contract`,
-`WEAVE-property`, `WEAVE-ask-test`, `WEAVE-rest-test`, `WEAVE-record-kept-test`, `WEAVE-stop-test`, `WEAVE-runs-test`, and
+`WEAVE-start`, `WEAVE-stop`, `WEAVE-stop-signal`, and `WEAVE-left`. Their tests are `WEAVE-tests`, `WEAVE-contract`,
+`WEAVE-property`, `WEAVE-ask-test`, `WEAVE-rest-test`, `WEAVE-record-kept-test`, `WEAVE-stop-test`, `WEAVE-left-test`, `WEAVE-runs-test`, and
 `WEAVE-tests-mutation`.

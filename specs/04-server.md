@@ -230,6 +230,7 @@ folder when absent.
 | `stol/TAG/stol` | the `stol` binary of the pinned release TAG, fetched and checked by `cargo xtask stol` (`WEAVE-pin`) |
 | `weaves/ID/threading.json` | the threading of the weave ID that the server runs (`WEAVE-threading`) |
 | `weaves/ID/records.journal` | the records of that weave, which the running weave keeps (`WEAVE-stop`) |
+| `weaves/ID/process.json` | the note of the `stol` process the server started for that weave, while it runs (`WEAVE-left`) |
 
 **`PROG-one-writer`.** The server MUST take the data folder for its own start, and MUST
 refuse to start when it cannot open persistence or write the audit file.

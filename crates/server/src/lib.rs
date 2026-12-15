@@ -30,6 +30,7 @@ pub mod http;
 pub mod inference;
 pub mod inner;
 pub mod knowledge;
+pub mod leftover;
 pub mod log;
 pub mod model_host;
 pub mod models;

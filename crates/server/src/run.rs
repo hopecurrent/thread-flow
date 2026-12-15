@@ -964,7 +964,54 @@ fn compose(
     })
 }
 
+/// Listens for each signal that tells the program to stop: on unix the
+/// interrupt, and the signals a quit, a logout, and a closed terminal send,
+/// SIGTERM and SIGHUP (`WEAVE-stop-signal`). The listening starts here, so
+/// a signal that comes after this returned is heard, and the answer is
+/// ready once one of them came.
+///
+/// # Errors
+///
+/// When the system does not let the program listen.
+#[cfg(unix)]
+pub fn stop_signals() -> std::io::Result<impl Future<Output = ()>> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut quit = signal(SignalKind::terminate())?;
+    let mut hung_up = signal(SignalKind::hangup())?;
+    Ok(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = quit.recv() => {}
+            _ = hung_up.recv() => {}
+        }
+    })
+}
+
+/// Listens for the interrupt, the one signal that tells the program to
+/// stop where there is no SIGTERM. A failure to hear it ends the wait at
+/// once: a program that could never be told to stop is worse.
+///
+/// # Errors
+///
+/// None here; the unix form has them.
+#[cfg(not(unix))]
+pub fn stop_signals() -> std::io::Result<impl Future<Output = ()>> {
+    Ok(async {
+        if let Err(err) = tokio::signal::ctrl_c().await {
+            note(
+                Level::Error,
+                &format!("the stop signal cannot be heard: {err}"),
+            );
+        }
+    })
+}
+
 async fn serve(options: &Options, door: &Arc<Door>) -> Result<(), String> {
+    // The program listens for its stop before it listens for a screen, so
+    // a signal that comes once a screen can reach it is heard.
+    let told_to_stop =
+        stop_signals().map_err(|err| format!("the stop signal cannot be heard: {err}"))?;
     let intents = {
         let door = Arc::clone(door);
         Arc::new(move |intent: Intent, screen: Option<String>| door.send(intent, screen))
@@ -992,14 +1039,7 @@ async fn serve(options: &Options, door: &Arc<Door>) -> Result<(), String> {
     let leaving = Arc::clone(door);
     let served = axum::serve(listener, http::router(protocol, options.screens.clone()))
         .with_graceful_shutdown(async move {
-            // A failure to listen for the signal ends the listener at once:
-            // a program that could never be told to stop is worse.
-            if let Err(err) = tokio::signal::ctrl_c().await {
-                note(
-                    Level::Error,
-                    &format!("the stop signal cannot be heard: {err}"),
-                );
-            }
+            told_to_stop.await;
             // The stop began here. The listener goes on until every open
             // screen has let its stream go, which may be long after, so
             // the weaves are stopped now and not at the door's close
