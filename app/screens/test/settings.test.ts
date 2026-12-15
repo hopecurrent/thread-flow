@@ -332,24 +332,21 @@ test("SET-intent: the folder form with no place root sends a folder that names n
   ]);
 });
 
-test("FOLD-validate: the folder form with no gate sends nothing", () => {
+test("FOLD-validate: an unfinished folder form is sent, and the core says what is missing", () => {
   const sent = sentByTheFolderForm((fields) => {
     field(fields, "folder-id").value = "notes";
     field(fields, "folder-name").value = "Notes";
     field(fields, "folder-path").value = "/srv/notes";
-    field(fields, "folder-branch").value = "trunk";
   });
-  assert.deepEqual(sent, []);
-});
-
-test("FOLD-validate: the folder form with no path sends nothing", () => {
-  const sent = sentByTheFolderForm((fields) => {
-    field(fields, "folder-id").value = "notes";
-    field(fields, "folder-name").value = "Notes";
-    field(fields, "folder-branch").value = "trunk";
-    field(fields, "folder-gate").value = "true";
-  });
-  assert.deepEqual(sent, []);
+  assert.deepEqual(sent, [
+    {
+      kind: "settings",
+      op: {
+        kind: "add-folder",
+        folder: { id: "notes", name: "Notes", path: "/srv/notes", branch: "", gate: [] },
+      },
+    },
+  ]);
 });
 
 test("SET-intent: a folder's remove button sends the removal", () => {
@@ -458,15 +455,19 @@ test("TASK-scripts: a script with a name and no command is sent for the core to 
   assert.deepEqual(sent, setScripts("notes", ["true"], [["check", []]]));
 });
 
-test("FOLD-validate: the scripts form with no gate sends nothing", () => {
+test("FOLD-validate: the scripts form with no gate is sent, and the core says what is missing", () => {
   const sent = sentByTheScriptsForm("weaves", (fields) => {
     field(fields, "folder-gate-weaves").value = " ";
   });
-  assert.deepEqual(sent, []);
+  const scripts: [string, string[]][] = [
+    ["check", ["stol", "check"]],
+    ["test", ["stol", "test"]],
+  ];
+  assert.deepEqual(sent, setScripts("weaves", [], scripts));
 });
 
-test("FOLD-body: a folder with no place root says it hosts no card's place", () => {
-  assert.ok(texts(folderItem("folder-notes")).includes("Hosts no card's place"));
+test("FOLD-body: a folder with no place root says where its cards' places are", () => {
+  assert.ok(texts(folderItem("folder-notes")).includes("Cards' places: in Thread Flow's own data"));
 });
 
 test("SET-view: a settings view with no folder says there is none yet", () => {

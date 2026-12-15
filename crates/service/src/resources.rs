@@ -686,6 +686,12 @@ impl Folder {
                 "a folder's remote is empty or holds a control character",
             ));
         }
+        if self.gate.is_empty() {
+            return Err(String::from(
+                "the folder names no gate. Write the command that must pass before a card's work \
+                 can be accepted, such as the one that runs its tests",
+            ));
+        }
         let gate = Script::new(GATE_NAME, ScriptKind::Build, self.gate.clone())
             .map_err(|err| format!("the gate words: {err}"))?;
         self.checked_scripts(gate)?;

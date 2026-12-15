@@ -24,11 +24,13 @@ The requirements are `FOLD-kind`, `FOLD-body`, `FOLD-patience`, `FOLD-validate`,
 ## The place
 
 A place path is a function of the folder's place root and the card number only. A git folder's
-place is `git worktree add` at the revision, under that root. A document set, or a folder with no
-place root, answers `Unsupported`; it never copies itself so that a change looks possible.
+place is `git worktree add` at the revision, under that root. A folder that names no place root
+gets `places/<folder>` in the server's data. A document set, or a folder that holds that data,
+answers `Unsupported`; it never copies itself so that a change looks possible.
 
 The folder's own checkout is read to make the worktree and written only by a merge on an explicit
-accept. A card's commit and push happen in the place.
+accept, and only while it stands on the branch the merge names. The commit is made in git's own
+store first, so a conflict touches no file; then the branch moves on to it. A card's commit and push happen in the place.
 
 ## The run that uses a place
 

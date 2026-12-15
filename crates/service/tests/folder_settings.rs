@@ -282,7 +282,10 @@ fn with_the_place_root_inside(input: FolderInput, scratch: &Scratch) -> FolderIn
 #[case::an_empty_name(with_no_name, "the name \"  \" is empty")]
 #[case::a_location_that_is_not_there(with_no_such_path, "is not a folder that exists")]
 #[case::no_default_branch(with_no_branch, "a folder's default branch is empty")]
-#[case::no_gate(with_no_gate, "the gate words: a command line has 1 to 32 words")]
+#[case::no_gate(
+    with_no_gate,
+    "the folder names no gate. Write the command that must pass"
+)]
 #[case::a_gate_over_32_words(with_a_long_gate, "the gate words: a command line has 1 to 32 words")]
 #[case::an_empty_gate_word(with_an_empty_gate_word, "the gate words: a word is 1 to 1000 bytes")]
 #[case::a_place_root_inside_the_folder(with_the_place_root_inside, "is inside the folder")]
@@ -682,12 +685,8 @@ fn fold_validate_a_gate_with_no_word_is_refused_and_the_folder_keeps_its_gate() 
         scripts: check_and_test(),
     });
 
-    assert_eq!(
-        refusal,
-        Err(String::from(
-            "the gate words: a command line has 1 to 32 words"
-        ))
-    );
+    let words = refusal.expect_err("a refusal");
+    assert!(words.contains("the folder names no gate"), "{words}");
     assert_eq!(desk.folders()[0].gate, ["stol", "check"]);
 }
 

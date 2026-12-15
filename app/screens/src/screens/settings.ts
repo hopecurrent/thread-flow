@@ -427,8 +427,8 @@ function weaveRow(weave: WeaveRow, send: Send): VNode {
 }
 
 // A folder is added with its gate: the command a card's work must pass
-// before it lands (`FOLD-validate`). A folder with no place root hosts no
-// card's place.
+// before it lands (`FOLD-validate`). What is left out is the core's to
+// refuse, in words the person sees.
 function folderForm(send: Send): VNode {
   const submit: Handler = (event) => {
     event.preventDefault();
@@ -438,7 +438,6 @@ function folderForm(send: Send): VNode {
     const path = line(form, "path");
     const branch = line(form, "branch");
     const gate = commandWords(line(form, "gate"));
-    if (!id || !name || !path || !branch || gate.length === 0) return;
     const placeRoot = optional(line(form, "place_root"));
     send({
       kind: "settings",
@@ -479,7 +478,6 @@ function folderScriptsForm(folder: FolderRow, send: Send): VNode {
     event.preventDefault();
     const form = event.currentTarget as Fields;
     const gate = commandWords(line(form, "gate"));
-    if (gate.length === 0) return;
     const commands = named(form, "script_command");
     const scripts = named(form, "script_name")
       .map((name, at) => ({

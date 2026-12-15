@@ -2,8 +2,8 @@
 //! The runner port's adapter: each of a card's local scripts runs
 //! in the card's working folder, inside the sandbox runtime. It reads that
 //! folder and the folders the command line names, and nothing else of the
-//! person's home; it writes only in that folder; it reaches no
-//! network. It gets a clean environment, so no key reaches it, and a time
+//! person's home; it writes only in that folder and in one for its temporary
+//! files, which goes when it ends; it reaches no network. It gets a clean environment, so no key reaches it, and a time
 //! limit. Its end comes back through `report`, on a thread of its own.
 //!
 //! One file outside those walls may be run: the `stol` binary of the pinned
@@ -45,18 +45,24 @@ const NOT_FOUND: i32 = 127;
 pub type Report = Arc<dyn Fn(u64, u64, Outcome) + Send + Sync>;
 
 /// The sandbox's settings for one script: the person's home closed, except
-/// `folder` and `reads`; writes only in `folder`; no network.
+/// `folder`, `temporary`, and `reads`; writes only in `folder` and
+/// `temporary`, which holds its temporary files; no network.
 #[must_use]
-pub fn settings(home: Option<&Path>, folder: &Path, reads: &[PathBuf]) -> serde_json::Value {
+pub fn settings(
+    home: Option<&Path>,
+    folder: &Path,
+    temporary: &Path,
+    reads: &[PathBuf],
+) -> serde_json::Value {
     let text = |path: &Path| path.display().to_string();
-    let mut open = vec![text(folder)];
+    let mut open = vec![text(folder), text(temporary)];
     open.extend(reads.iter().map(|path| text(path)));
     json!({
         "network": { "allowedDomains": [], "deniedDomains": [] },
         "filesystem": {
             "denyRead": home.map(text).into_iter().collect::<Vec<_>>(),
             "allowRead": open,
-            "allowWrite": [text(folder)],
+            "allowWrite": [text(folder), text(temporary)],
             "denyWrite": [],
         },
     })
@@ -257,10 +263,13 @@ impl Runner for ScriptRunner {
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let stol = stol_here(self.stol.as_deref());
         let here = stol.is_some();
-        let walls = settings(home.as_deref(), folder, &reads_with(&self.reads, stol));
         let path = path_with(std::env::var_os("PATH").as_deref(), stol);
         fs::create_dir_all(&self.settings)?;
         let file = self.settings.join(format!("card-{card}-{id}.json"));
+        let temporary = self.settings.join(format!("card-{card}-{id}"));
+        fs::create_dir_all(&temporary)?;
+        let reads = reads_with(&self.reads, stol);
+        let walls = settings(home.as_deref(), folder, &temporary, &reads);
         fs::write(&file, walls.to_string())?;
         let mut command = Command::new(&self.node);
         command
@@ -275,6 +284,8 @@ impl Runner for ScriptRunner {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        // The runtime hands this to the script as its `TMPDIR`.
+        command.env("CLAUDE_CODE_TMPDIR", &temporary);
         for name in KEPT {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
@@ -302,6 +313,9 @@ impl Runner for ScriptRunner {
             }
             if let Err(err) = fs::remove_file(&file) {
                 notes.push(format!("its sandbox settings stay on the device: {err}"));
+            }
+            if let Err(err) = fs::remove_dir_all(&temporary) {
+                notes.push(format!("its temporary files stay on the device: {err}"));
             }
             notes.extend(stol_note(&words, code, here));
             // What the system refused is told with the script's own output.

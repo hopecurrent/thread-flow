@@ -22,8 +22,9 @@ The server reads a command line and an environment, then starts: it opens the da
 opens persistence, opens the audit file, makes the protocol's token, and listens for the screens
 on `127.0.0.1`. A screen posts an intent and reads the views the service sends back. A run starts
 when a card's work is ready; rig, the Rust character library, runs the run's inner loop inside the
-server. A card's local scripts run inside an operating-system sandbox. The server writes a
-log of every event, one JSON object on a line.
+server. A card's local scripts and its folder's gate run inside an operating-system
+sandbox: each writes only in the card's folder and in a folder for its temporary files, which goes
+when it ends. The server writes a log of every event, one JSON object on a line.
 
 The server knows thirteen options, and one of three exit statuses. It keeps its records in one
 data folder, and writes the log to standard error and to a file for each day. It serves the

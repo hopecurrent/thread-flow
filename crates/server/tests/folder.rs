@@ -289,6 +289,33 @@ fn fold_unsupported_a_document_set_has_no_place() {
     assert_eq!(err.kind(), std::io::ErrorKind::Unsupported);
 }
 
+/// `FOLD-body`: a git folder that names no place root has its places under
+/// the server's own data, one folder for each.
+#[test]
+fn fold_body_a_folder_with_no_place_root_gets_one() {
+    let (scratch, root) = repo_with("fold-default", &[("notes.txt", "before\n")]);
+    let mut folders = GitFolders::new(scratch.join("data/places"));
+    folders
+        .register(&body("repo", &root, None))
+        .expect("the folder registers");
+    let place = folders.open("repo", "main", 1).expect("a place");
+    assert_eq!(place.root, scratch.join("data/places/repo/1"));
+}
+
+/// `FOLD-body`: a folder that holds the server's own data registers, and
+/// hosts no place: a place would lie inside the folder.
+#[test]
+fn fold_body_a_folder_that_holds_the_data_hosts_no_place() {
+    let (_scratch, root) = repo_with("fold-default-inside", &[("notes.txt", "before\n")]);
+    let mut folders = GitFolders::new(root.join("data/places"));
+    folders
+        .register(&body("repo", &root, None))
+        .expect("the folder registers");
+    let err = folders.open("repo", "main", 1).expect_err("no place");
+    assert_eq!(err.kind(), std::io::ErrorKind::Unsupported);
+    assert!(err.to_string().contains("outside it"), "{err}");
+}
+
 #[test]
 fn fold_one_card_refuses_a_second_folder() {
     let (scratch, root, mut folders) = adapter("fold-one-card", "places");

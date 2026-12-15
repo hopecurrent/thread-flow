@@ -8,14 +8,15 @@
 //! card as the screens show it, a stand-in for the model's host that keeps
 //! what it was asked, and one tiny weave the real `stol` runs.
 
-use crate::common::Scratch;
+use crate::common::{Scratch, git, put};
+use crate::replay;
 use axum::extract::State;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -134,6 +135,38 @@ pub fn coder() -> Value {
     })
 }
 
+/// The card maker's turn: it settles the draft, says it has enough, and ends.
+pub fn card_maker(weave: &str) -> Vec<String> {
+    let draft = json!({
+        "title": "Add a greeting",
+        "brief": "The folder greets whoever opens it.",
+        "needs": ["write code"],
+        "weave": weave,
+    });
+    vec![
+        replay::reply(0, &replay::tool("draft", draft)),
+        replay::reply(1, &replay::tool("ready", json!({}))),
+        replay::reply(2, &replay::text("That is enough to go on.")),
+    ]
+}
+
+/// The doer's turn: it writes the file and says so.
+pub fn doer() -> Vec<String> {
+    let write = json!({"path": "greeting.txt", "content": "hello\n"});
+    vec![
+        replay::reply(3, &replay::tool("write", write)),
+        replay::reply(4, &replay::text("I wrote greeting.txt.")),
+    ]
+}
+
+/// The words that give the program the sandbox the app's own source tree
+/// installs, as the app's shell does (`app/src-tauri/src/locate.rs`).
+pub fn sandboxed() -> Vec<String> {
+    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js");
+    vec![String::from("--sandbox"), runtime.display().to_string()]
+}
+
 /// The person at the program: killed when the test ends however it ends.
 pub struct Desk {
     child: Child,
@@ -188,6 +221,7 @@ impl Desk {
             .args(["--port", &port.to_string(), "--model", "llamacpp/replay"])
             .args(["--log", "verbose"])
             .args(words)
+            .env("HOME", scratch.path())
             .env("THREAD_FLOW_TOKEN", TOKEN)
             .env_remove("THREAD_FLOW_MODEL")
             .env(
@@ -258,6 +292,30 @@ impl Desk {
         });
     }
 
+    /// Adds a repository of one commit on `main` in Settings, with a gate and
+    /// no more than the form asks for, and gives where it is.
+    pub fn add_a_folder(&mut self, gate: &[&str]) -> PathBuf {
+        let root = self.scratch.join("code");
+        std::fs::create_dir_all(&root).expect("the person's folder");
+        git(&root, &["init", "--quiet", "--initial-branch=main"]);
+        git(&root, &["config", "user.name", "Tester"]);
+        git(&root, &["config", "user.email", "tester@example.invalid"]);
+        put(&root.join("README"), "A folder.\n");
+        git(&root, &["add", "--all"]);
+        git(&root, &["commit", "--quiet", "-m", "the first commit"]);
+        self.settings(json!({
+            "kind": "add-folder",
+            "folder": {
+                "id": "code",
+                "name": "Code",
+                "path": root,
+                "branch": "main",
+                "gate": gate,
+            },
+        }));
+        root
+    }
+
     /// Says the first words of a new card to the card maker.
     pub fn say(&self, text: &str) {
         self.intent(&json!({ "kind": "say", "text": text, "request": "the-first-words" }));
@@ -280,9 +338,14 @@ impl Desk {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
+        let log = std::fs::read_to_string(self.scratch.join("program.log")).unwrap_or_default();
+        let told: Vec<&str> = log
+            .lines()
+            .filter(|line| !line.contains(r#""level":"DEBUG""#))
+            .collect();
         panic!(
             "it never came to that. The last view: {last:#}\nThe program said:\n{}",
-            std::fs::read_to_string(self.scratch.join("program.log")).unwrap_or_default()
+            told.join("\n")
         );
     }
 

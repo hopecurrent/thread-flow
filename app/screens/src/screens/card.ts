@@ -757,6 +757,17 @@ function waits(view: CardView): Child {
   );
 }
 
+/** What a gate that failed said last, as it said it (`GATE-run`). */
+function gateSaid(view: CardView): Child {
+  if (view.gate?.outcome !== "red") return null;
+  return h(
+    "section",
+    {},
+    h("h2", {}, S.card.gateSaid),
+    h("pre", { class: "change" }, view.gate.log_tail),
+  );
+}
+
 /** What the card's branch changes in its folder, as git wrote it
  *  (`RUN-change-shown`), and a line that says so when the text was cut. */
 function change(view: CardView): Child {
@@ -877,6 +888,7 @@ export function card(view: CardView, send: Send, request: string): VNode {
     explain(view, send),
     words(S.card.result, view.result),
     change(view),
+    gateSaid(view),
     words(S.card.offer, view.offer),
     moves(view, send),
     report(view, send),

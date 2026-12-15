@@ -104,7 +104,7 @@ impl GitFolders {
         folder
             .check()
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
-        let setting = of_body(folder)?;
+        let setting = self.of_body(folder)?;
         self.folders.insert(folder.id.clone(), setting);
         Ok(())
     }
@@ -168,6 +168,37 @@ impl GitFolders {
         Ok(())
     }
 
+    /// A folder resource's body as the adapter reaches it. The body is one
+    /// the service already checked (`FOLD-validate`), so a location that has
+    /// since gone fails as `FOLD-gone` says. A body that names no place root
+    /// gets one under the adapter's own, unless that lies inside the folder
+    /// itself: then the folder hosts no place (`FOLD-body`).
+    fn of_body(&self, folder: &thread_flow_service::resources::Folder) -> io::Result<Configured> {
+        let location = folder.location.path().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!("the folder {} has no path on this device", folder.id),
+            )
+        })?;
+        let named = folder.place_root.as_ref().and_then(Location::path);
+        let setting = settle(
+            &folder.id,
+            location,
+            folder.remote.clone(),
+            &folder.branch,
+            named.map(Path::to_path_buf),
+        )?;
+        let own = self.places.join(&folder.id);
+        let place_root = setting
+            .place_root
+            .or_else(|| (!own.starts_with(&setting.location)).then_some(own));
+        Ok(Configured {
+            resource: true,
+            place_root,
+            ..setting
+        })
+    }
+
     /// The setting of the folder `folder` names, when the adapter knows one.
     /// An adapter that follows a registry reads the folder there on every
     /// call, and then a setting a resource's body made stands for nothing:
@@ -182,7 +213,7 @@ impl GitFolders {
             .folder(folder)
             .cloned();
         match body {
-            Some(body) => of_body(&body).map(Some),
+            Some(body) => self.of_body(&body).map(Some),
             None => Ok(self
                 .folders
                 .get(folder)
@@ -225,7 +256,7 @@ impl GitFolders {
         let root = setting.place_root.as_ref().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::Unsupported,
-                format!("the folder {folder} has no place root"),
+                format!("the folder {folder} holds Thread Flow's own data, so name a folder outside it for the cards' places"),
             )
         })?;
         Ok(root.join(card.to_string()))
@@ -266,7 +297,7 @@ impl Folder for GitFolders {
         let place_root = setting.place_root.as_ref().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::Unsupported,
-                format!("the folder {folder} has no place root"),
+                format!("the folder {folder} holds Thread Flow's own data, so name a folder outside it for the cards' places"),
             )
         })?;
         self.remember_card(folder, card)?;
@@ -400,44 +431,43 @@ impl Folder for GitFolders {
     }
 
     fn merge(&mut self, folder: &str, branch: &str, sha: &str) -> io::Result<Merge> {
-        let setting = self.configure(folder)?;
-        let _ = branch;
-        if !is_git(&setting.location) {
+        let at = self.configure(folder)?.location;
+        if !is_git(&at) {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
-                format!(
-                    "the folder {} cannot land a merge",
-                    setting.location.display()
-                ),
+                format!("the folder {} cannot land a merge", at.display()),
             ));
         }
-        git(
-            &setting.location,
-            &["cat-file", "-e", &format!("{sha}^{{commit}}")],
-        )?;
-        if is_ancestor(&setting.location, sha, "HEAD")? {
+        git(&at, &["cat-file", "-e", &format!("{sha}^{{commit}}")])?;
+        let target = format!("refs/heads/{branch}");
+        let known = crate::git::run(&at, &["show-ref", "--verify", "--quiet", &target])?;
+        if !known.status.success() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("the folder {} has no branch {branch}", at.display()),
+            ));
+        }
+        if is_ancestor(&at, sha, &target)? {
             return Ok(Merge::Already);
         }
-        if is_ancestor(&setting.location, "HEAD", sha)? {
-            git(&setting.location, &["merge", "--ff-only", sha])?;
-            return Ok(Merge::Done);
-        }
-        let merged = git(&setting.location, &["merge", "--no-edit", sha]);
-        if merged.is_err() {
-            let conflicts = git(
-                &setting.location,
-                &["diff", "--name-only", "--diff-filter=U"],
-            )
-            .unwrap_or_default();
-            let aborted = git(&setting.location, &["merge", "--abort"]);
-            drop(aborted);
-            if !conflicts.is_empty() {
-                return Ok(Merge::Conflict(
-                    conflicts.lines().map(PathBuf::from).collect(),
-                ));
+        let new = if is_ancestor(&at, &target, sha)? {
+            sha.to_owned()
+        } else {
+            match joined(&at, &target, branch, sha)? {
+                Ok(new) => new,
+                Err(files) => return Ok(Merge::Conflict(files)),
             }
-            merged?;
-        }
+        };
+        advance(&at, &target, &new).map_err(|err| {
+            io::Error::new(
+                err.kind(),
+                format!(
+                    "nothing was changed, because {branch} of {} is in use. Commit what git names \
+                     below or put it aside, then accept again. {err}",
+                    at.display()
+                ),
+            )
+        })?;
         Ok(Merge::Done)
     }
 
@@ -538,6 +568,77 @@ impl Folder for GitFolders {
     }
 }
 
+/// The commit that joins `sha` into the branch `target`, or the files the two
+/// disagree on. It is made in git's own store: no checkout, no index, and no
+/// branch changes.
+fn joined(
+    folder: &Path,
+    target: &str,
+    branch: &str,
+    sha: &str,
+) -> io::Result<Result<Sha, Vec<PathBuf>>> {
+    let out = crate::git::run(
+        folder,
+        &[
+            "-c",
+            "core.quotePath=false",
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "--no-messages",
+            target,
+            sha,
+        ],
+    )?;
+    let said = String::from_utf8_lossy(&out.stdout);
+    let mut lines = said.lines();
+    let tree = lines.next().unwrap_or_default();
+    match out.status.code() {
+        Some(0) => {
+            let message = format!("Merge commit '{sha}' into {branch}");
+            let args = ["commit-tree", tree, "-p", target, "-p", sha, "-m", &message];
+            git(folder, &args).map(Ok)
+        }
+        Some(1) => Ok(Err(lines.map(PathBuf::from).collect())),
+        _ => Err(io::Error::other(format!(
+            "git merge-tree in {}: {}",
+            folder.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))),
+    }
+}
+
+/// Moves the branch `target` on to `new`, which holds it. The checkout moves
+/// with it when it stands on that branch, and git refuses before it writes
+/// over anything uncommitted. When it stands elsewhere, only the branch
+/// moves: a fetch from the folder itself refuses a branch another worktree
+/// has, one in the middle of a rebase, and one that went on meanwhile.
+fn advance(folder: &Path, target: &str, new: &str) -> io::Result<()> {
+    let head = crate::git::run(folder, &["symbolic-ref", "--quiet", "HEAD"])?;
+    if String::from_utf8_lossy(&head.stdout).trim() == target {
+        git(folder, &["merge", "--ff-only", "--no-autostash", new])?;
+    } else {
+        let refspec = format!("{new}:{target}");
+        git(
+            folder,
+            &[
+                "-c",
+                "protocol.version=2",
+                "fetch",
+                "--quiet",
+                "--no-write-fetch-head",
+                "--no-tags",
+                "--no-prune",
+                "--no-recurse-submodules",
+                "--no-auto-maintenance",
+                ".",
+                &refspec,
+            ],
+        )?;
+    }
+    Ok(())
+}
+
 /// The commit each branch of `folder` stands on, by the branch's full name:
 /// its own branches and those it knows of its remotes. A name that only
 /// points at another branch, as a remote's `HEAD` does, is left out.
@@ -586,34 +687,6 @@ fn gained(folder: &Path, old: &str, new: &str) -> io::Result<BTreeSet<Sha>> {
     }
     let listed = git(folder, &["rev-list", &format!("{old}..{new}")])?;
     Ok(listed.lines().map(str::to_owned).collect())
-}
-
-/// A folder resource's body as the adapter reaches it. The body is one the
-/// service already checked (`FOLD-validate`), so a location that has since
-/// gone fails as `FOLD-gone` says.
-fn of_body(folder: &thread_flow_service::resources::Folder) -> io::Result<Configured> {
-    let location = folder.location.path().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::Unsupported,
-            format!("the folder {} has no path on this device", folder.id),
-        )
-    })?;
-    let place_root = folder
-        .place_root
-        .as_ref()
-        .and_then(Location::path)
-        .map(Path::to_path_buf);
-    let setting = settle(
-        &folder.id,
-        location,
-        folder.remote.clone(),
-        &folder.branch,
-        place_root,
-    )?;
-    Ok(Configured {
-        resource: true,
-        ..setting
-    })
 }
 
 /// One folder's setting from its parts, with its real location and a place

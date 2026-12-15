@@ -13,6 +13,7 @@ use thread_flow_domain::resource::Source;
 use thread_flow_ports::folder::{Committed, Folder, Location, Merge, OutsideEvent, OutsideKind};
 use thread_flow_service::resources::{Folder as FolderBody, MergePolicy};
 use thread_flow_testkit::folder::{FakeFolders, Trouble};
+use thread_flow_testkit::folder_contract::a_merge_lands_on_the_branch_it_names;
 
 fn body(id: &str, name: &str) -> FolderBody {
     FolderBody {
@@ -246,4 +247,10 @@ fn the_fake_observes_outside_events_from_a_cursor() {
     assert_eq!(events, [a_gate_pass("gate-new")]);
     let (again, _) = folders.observe("repo", Some(&next)).expect("observe again");
     assert_eq!(again, []);
+}
+
+/// `FOLD-tests`: the contract suite, over the fake.
+#[test]
+fn fold_calls_the_fakes_merge_lands_on_the_branch_it_names() {
+    a_merge_lands_on_the_branch_it_names(&mut fake(), "abc");
 }

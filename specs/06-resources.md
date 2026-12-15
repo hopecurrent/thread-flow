@@ -245,9 +245,10 @@ three repositories is a goal over three folders.
 
 **`FOLD-body`.** A folder's body MUST hold its id, its name, its own location, an optional remote
 URL, its default branch, the gate's words, its local scripts, an optional place root, its merge
-policy, its patience in seconds, and its source. The merge policy MUST be `person` or `gate`. A folder with no place
-root MUST answer `Unsupported` when a card asks for a place; it MUST NOT copy itself so that a
-change looks possible.
+policy, its patience in seconds, and its source. The merge policy MUST be `person` or `gate`. A folder that
+names no place root MUST have one of its own under the server's data folder, unless the folder holds
+that data itself. That folder, and a folder that is not a git repository, MUST answer `Unsupported`
+when a card asks for a place; neither MUST copy itself so that a change looks possible.
 
 **`FOLD-patience`.** A folder's patience MUST be the time a card in it may wait before
 `ATTN-stuck` puts it in the person's attention. It MUST default to one day when the folder names
@@ -259,7 +260,9 @@ none, and it MUST be read from the folder the card belongs to.
 whose own location is not a folder that exists, whose remote is set without a default branch,
 whose gate words are not a `build` script's words (`TASK-scripts`), whose scripts break
 `FOLD-scripts`, whose place root is not
-writable, or whose place root is inside the folder. A refused folder MUST change nothing.
+writable, or whose place root is inside the folder. A refused folder MUST change nothing. The
+refusal MUST say what is missing: a folder with no gate MUST be told to name the command a card's work
+must pass, and Settings MUST send an unfinished folder to be refused rather than say nothing.
 
 **`FOLD-scripts`.** A folder MAY hold local scripts beside its gate. Each MUST have a name and a
 command line as `TASK-scripts` bounds a `local` script's. The gate MUST count as the folder's one
@@ -284,6 +287,10 @@ git worktree of the folder's own repository. It MUST NOT be a cache or a virtual
 - `push` MUST refuse the folder's default branch and MUST refuse force.
 - `merge` MUST answer `Done`, `Already`, or `Conflict`, and MUST answer `Already` for a
   `(folder, branch, sha)` that already landed.
+  It MUST land on the branch it names and on no other, and what landed MUST be asked of that branch. The person's checkout MUST move only when it stands
+  on that branch. Their uncommitted work, staged or not, and a merge or a rebase they have not
+  finished MUST stay as they are. When git will not move the branch because of these, or because
+  another worktree has it, the merge MUST change nothing and MUST say why and what to do.
 - `diff` MUST answer what the card's place has committed against the point it left the folder's
   default branch at, as git's plain text, and nothing for a card with no place or work that has
   landed. It MUST run no program the folder's own settings name, and MUST write nothing.
