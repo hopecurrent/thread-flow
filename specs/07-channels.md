@@ -90,12 +90,18 @@ drop leading `Re:`, `Fw:`, and `Fwd:` words, whatever their case.
 file in `new`, or one in `cur` without the `S` flag, as unread, and MUST skip a file it cannot
 parse as a message.
 
-**`MAIL-imap`.** The IMAP adapter MUST connect over TLS, select the account's folder, read at most
-the 200 most recent messages, and sign out. It MUST NOT mark a message seen or change a mailbox.
+**`MAIL-imap`.** The IMAP adapter MUST connect over TLS, open the account's folder to read only, read
+at most the 200 most recent messages, and sign out. It MUST NOT mark a message seen or change a
+mailbox. It MUST ask for each message's flags, and a message without the `\Seen` flag MUST be
+unread.
+
+**`MAIL-imap-wait`.** Each attempt to connect to one of a mail server's addresses, and each read and
+write after it, MUST end within 10 seconds. A server that does not answer in that time MUST fail as a mailbox that cannot be read,
+with words that say so.
 
 **`MAIL-test`.** A test MUST answer in one line and MUST read no message body. A Maildir test MUST
-say the folder is not there when it is not. An IMAP test MUST select the folder and name its
-message count. A test MUST NOT send mail.
+say the folder is not there when it is not. An IMAP test MUST open the folder to read only
+and name its message count. A test MUST NOT send mail.
 
 ### 2.3 The Inbox and one thread
 
@@ -180,7 +186,8 @@ Each test's name or its doc comment holds the id it covers.
 
 **`MAIL-tests`.** The mail tests MUST cover `MAIL-account`, `MAIL-validate`, `MAIL-key`,
 `MAIL-resource`, `MAIL-port`, `MAIL-thread`, `MAIL-message`, `MAIL-group`, `MAIL-maildir`,
-`MAIL-imap`, and `MAIL-test` with a Maildir folder or a fake, and never the network.
+`MAIL-imap`, `MAIL-imap-wait`, and `MAIL-test` with a Maildir folder, a fake, or a mail server the
+test starts on loopback, and never the network.
 
 **`MAIL-view-tests`.** The Inbox and thread tests MUST cover enabled and disabled accounts, newest
 first, oldest first, a missing thread, a missing mailbox, and the mail failure shape.

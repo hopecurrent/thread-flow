@@ -33,7 +33,8 @@ that email is the first channel; ADR 0001 decides that a thread is first class.
    send yet** (`MAIL-send`, `MAIL-sent`). Held by
    `a_maildir_sends_a_draft_into_its_sent_folder` and `an_imap_account_cannot_send_yet`.
 6. **Unread is read from the folder and from the file's flags, not guessed** (`MAIL-message`). Held
-   by `a_maildir_reads_unread_from_the_folder_and_the_file_name`.
+   by `a_maildir_reads_unread_from_the_folder_and_the_file_name` and
+   `an_imap_thread_is_unread_as_the_server_says`.
 7. **A missing mailbox is an answer with words for a read and a test, and an empty list for a
    listing** (`MAIL-open`, `MAIL-test`). Held by
    `a_maildir_folder_that_is_not_there_says_so`,
@@ -45,6 +46,12 @@ that email is the first channel; ADR 0001 decides that a thread is first class.
    panic.
 9. **A sent reply is the same wait after a restart** (`ASG-wait`, `MAIL-wait`). Held by
    `a_wait_is_the_same_wait_after_a_restart` and `a_reply_answers_the_send_and_starts_the_character_again`.
+
+10. **Reading a mailbox leaves it as it was** (`MAIL-imap`). The folder is opened with `EXAMINE` and
+    the bodies fetched with `BODY.PEEK[]`. Held by `reading_an_imap_folder_marks_no_message_seen`
+    (`crates/channels/src/tests.rs`), against a server that marks a message seen as RFC 3501 says.
+11. **A silent mail server is given up on** (`MAIL-imap-wait`), since the read runs under the
+    service's one lock. Held by `a_mail_server_that_says_nothing_is_given_up_on`.
 
 ## Illegal states and their mechanism
 
@@ -65,7 +72,8 @@ that email is the first channel; ADR 0001 decides that a thread is first class.
 |---|---|
 | the folder is absent, or a path is a file | `a_maildir_folder_that_is_not_there_says_so`, `a_maildir_path_that_is_a_file_says_so` |
 | the key is not in the environment | `an_imap_account_with_no_key_in_the_environment_says_so_before_connecting` |
-| IMAP cannot be reached, signed in, or opened | the adapter's words; no test reaches a host, so the mapping is asserted by the code path and the mailbox test |
+| IMAP takes the connection and does not answer | `a_mail_server_that_says_nothing_is_given_up_on` |
+| IMAP refuses the sign-in or the folder | the adapter's words; no test covers them yet |
 | a draft does not fit | `a_draft_that_does_not_fit_is_refused_before_anything_is_written` |
 | a thread is not in the mailbox | `a_thread_that_is_not_in_the_maildir_says_so` |
 | a thread does not become a card | `a_thread_that_is_not_there_makes_no_card` and `a_thread_asked_for_twice_makes_one_card` |
@@ -91,7 +99,6 @@ that email is the first channel; ADR 0001 decides that a thread is first class.
 | `cargo xtask test server` | the end-to-end path, when a kept tape carries it |
 | `cargo xtask check` | the full run, including coverage and the mutation check |
 
-No check holds that a test reaches no network. The Maildir tests touch only a temporary folder, and
-the IMAP tests stop before `connect` because no key is set, but nothing refuses a future test that
-sets one. Proposal: a network guard like the inference crate's — the adapter takes its
-`imap::Session` or a transport from the caller, and a test cannot make one.
+No check holds that a test reaches no network. The Maildir tests touch only a temporary folder. The
+IMAP tests in `crates/channels/tests` stop before connecting because no key is set, and those in
+`crates/channels/src/tests.rs` hand the adapter a session to a server on loopback.
