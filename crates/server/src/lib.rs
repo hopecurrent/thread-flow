@@ -28,6 +28,7 @@ pub mod folders {
 pub mod http;
 pub mod inference;
 pub mod inner;
+pub mod keys;
 pub mod knowledge;
 pub mod leftover;
 pub mod log;

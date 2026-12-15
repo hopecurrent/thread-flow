@@ -4,6 +4,7 @@
 // HTTP to a hub (`http.ts`), or Tauri's commands in the app (`tauri.ts`), so a
 // test hands in fakes.
 import type { Intent } from "../../generated/Intent.ts";
+import type { KeyOp } from "../../generated/KeyOp.ts";
 import type { View } from "../../generated/View.ts";
 import { broke, failed, locked, lost, notTaken } from "./failed.ts";
 import type { VNode } from "./h.ts";
@@ -43,6 +44,8 @@ export type Carrier = {
   admit(): Promise<boolean>;
   /** Sends one intent from `screen`: true when the core took it. Rejects when the core cannot be reached. */
   post(intent: Intent, screen: string): Promise<boolean>;
+  /** Sends what the person does with a provider's key, as `post` sends an intent. */
+  key(op: KeyOp, screen: string): Promise<boolean>;
   /** Opens the stream of views for `screen`. */
   listen(screen: string, on: Listening): void;
 };
@@ -66,6 +69,8 @@ export type World = {
 export type Protocol = {
   /** Posts one intent; a failure to post goes to the alert. */
   send(intent: Intent): Promise<void>;
+  /** Sends what the person does with a provider's key; a failure to send goes to the alert. */
+  key(op: KeyOp): Promise<void>;
   /** The person moved to another fragment: ask for its screen. */
   moved(): Promise<void>;
 };
@@ -74,13 +79,22 @@ export type Protocol = {
 export function start(world: World): Protocol {
   const here = () => toRef(world.fragment());
 
-  const send = async (intent: Intent): Promise<void> => {
-    if (intent.kind !== "show") world.alert(null);
+  const taken = async (sent: () => Promise<boolean>): Promise<void> => {
     try {
-      if (!(await world.carrier.post(intent, world.screen))) world.alert(notTaken());
+      if (!(await sent())) world.alert(notTaken());
     } catch {
       world.alert(lost());
     }
+  };
+
+  const send = (intent: Intent): Promise<void> => {
+    if (intent.kind !== "show") world.alert(null);
+    return taken(() => world.carrier.post(intent, world.screen));
+  };
+
+  const key = (op: KeyOp): Promise<void> => {
+    world.alert(null);
+    return taken(() => world.carrier.key(op, world.screen));
   };
 
   const show = (): Promise<void> => send({ kind: "show", view: here() });
@@ -162,6 +176,7 @@ export function start(world: World): Protocol {
 
   return {
     send,
+    key,
     moved: () => {
       world.alert(null);
       return show();

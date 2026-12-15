@@ -10,15 +10,15 @@ import { inbox } from "./screens/inbox.ts";
 import { list } from "./screens/list.ts";
 import { newCard } from "./screens/new.ts";
 import { roster } from "./screens/roster.ts";
-import type { Send } from "./screens/send.ts";
+import type { Send, SendKey } from "./screens/send.ts";
 import { settings } from "./screens/settings.ts";
 import { status } from "./screens/status.ts";
 import { thread } from "./screens/thread.ts";
 import { weave } from "./screens/weave.ts";
 import type { Screen } from "./transport.ts";
 
-/** The screen `view` names, drawn with `send` and the fragment the page is on. */
-export function draw(view: Screen, send: Send, fragment: string): VNode {
+/** The screen `view` names, drawn with `send`, `sendKey` and the fragment the page is on. */
+export function draw(view: Screen, send: Send, sendKey: SendKey, fragment: string): VNode {
   switch (view.kind) {
     case "list":
       // The home screen and the cards screen are two drawings of one view.
@@ -30,7 +30,7 @@ export function draw(view: Screen, send: Send, fragment: string): VNode {
     case "help":
       return help(view);
     case "settings":
-      return settings(view, send);
+      return settings(view, send, sendKey);
     case "roster":
       return roster(view);
     case "inbox":

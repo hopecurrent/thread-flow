@@ -10,7 +10,7 @@ import { ALERT_ID, coreOf, HOME_FRAGMENT, MAIN_ID, NAV_ID, RAIL_ID, tokenOf } fr
 import { toFragment, toRef } from "./route.ts";
 import { nav } from "./screens/nav.ts";
 import { rail } from "./screens/rail.ts";
-import type { Send } from "./screens/send.ts";
+import type { Send, SendKey } from "./screens/send.ts";
 import { S } from "./strings.ts";
 import { overHttp } from "./http.ts";
 import { dumper, inApp, overTauri, tauriIpc, type Dump } from "./tauri.ts";
@@ -112,7 +112,7 @@ const protocol = start({
       );
     } else railRegion.replaceChildren();
     heard(view);
-    mount(draw(view, send, location.hash), mainRegion, document);
+    mount(draw(view, send, sendKey, location.hash), mainRegion, document);
     // A screen the person has just moved to takes the focus, so a screen
     // reader and the keys start from it.
     const was = mainRegion.dataset.at;
@@ -128,6 +128,7 @@ const protocol = start({
 });
 
 const send: Send = (intent) => void protocol.send(intent);
+const sendKey: SendKey = (op) => void protocol.key(op);
 
 addEventListener("hashchange", () => {
   drawNav();

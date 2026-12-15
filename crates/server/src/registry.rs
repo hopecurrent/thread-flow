@@ -7,13 +7,11 @@ use thread_flow_inference::profile::{Api, Profile, Quirks};
 
 /// Where the program reads a provider's key or address variable.
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 use thread_flow_domain::resource::Source;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
-use thread_flow_service::resources::{
-    BOOTSTRAP, CharacterTemplate, ProviderProfile, ProviderTest, Registry,
-};
+use thread_flow_service::resources::{BOOTSTRAP, CharacterTemplate, ProviderProfile, Registry};
 use thread_flow_service::roles::Role;
 
 /// The templates that ship with the program.
@@ -134,53 +132,6 @@ pub fn seed(
     Ok(true)
 }
 
-/// Tests a provider by asking for its model list, with no completion.
-///
-/// # Errors
-///
-/// Words for a request that could not be made.
-pub fn test(
-    profile: &ProviderProfile,
-    client: &reqwest::Client,
-    runtime: &tokio::runtime::Handle,
-    env: &dyn Fn(&str) -> Option<String>,
-) -> Result<ProviderTest, String> {
-    let profile = wire_profile(profile, env);
-    let url = format!("{}/models", profile.base_url.trim_end_matches('/'));
-    let key = profile
-        .key_env
-        .iter()
-        .find_map(|name| env(name).filter(|key| !key.is_empty()));
-    let answer = runtime.block_on(async {
-        let mut request = client
-            .get(&url)
-            .timeout(Duration::from_secs(10))
-            .header("user-agent", "thread-flow");
-        if let Some(key) = key {
-            request = request.bearer_auth(key);
-        }
-        request.send().await
-    });
-    let at = humantime::format_rfc3339_seconds(SystemTime::now()).to_string();
-    match answer {
-        Ok(answer) if answer.status().is_success() => Ok(ProviderTest {
-            ok: true,
-            text: format!("answered with {}", answer.status().as_u16()),
-            at,
-        }),
-        Ok(answer) => Ok(ProviderTest {
-            ok: false,
-            text: format!("answered with {}", answer.status().as_u16()),
-            at,
-        }),
-        Err(err) => Ok(ProviderTest {
-            ok: false,
-            text: format!("could not reach {url}: {err}"),
-            at,
-        }),
-    }
-}
-
 /// One provider as the inference crate reads it.
 #[must_use]
 pub fn wire_profile(profile: &ProviderProfile, env: &dyn Fn(&str) -> Option<String>) -> Profile {
@@ -242,30 +193,5 @@ fn title(name: &str) -> String {
     match chars.next() {
         None => String::new(),
         Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-    }
-}
-
-/// The provider test the core asks for through its probe port.
-pub struct Probe {
-    client: reqwest::Client,
-    runtime: tokio::runtime::Handle,
-    env: Env,
-}
-
-impl Probe {
-    /// A probe over `client`, `runtime`, and `env`.
-    #[must_use]
-    pub fn new(client: reqwest::Client, runtime: tokio::runtime::Handle, env: Env) -> Probe {
-        Probe {
-            client,
-            runtime,
-            env,
-        }
-    }
-}
-
-impl thread_flow_service::probe::ProviderProbe for Probe {
-    fn test(&self, profile: &ProviderProfile) -> Result<ProviderTest, String> {
-        test(profile, &self.client, &self.runtime, self.env.as_ref())
     }
 }

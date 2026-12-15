@@ -787,6 +787,10 @@ impl crate::probe::ProviderProbe for FakeProbe {
             at: String::from("1970-01-01T00:00:00Z"),
         })
     }
+
+    fn key(&self, _profile: &crate::resources::ProviderProfile) -> thread_flow_protocol::KeyState {
+        thread_flow_protocol::KeyState::None
+    }
 }
 
 /// A mail port that answers from threads kept in memory.

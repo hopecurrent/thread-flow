@@ -56,6 +56,8 @@ export function overHttp(net: Net): Carrier {
       });
       return answer.status === ACCEPTED;
     },
+    // A key never crosses HTTP: the hub has no keychain, and Settings shows no field.
+    key: () => Promise.resolve(false),
     listen: (screen, on) => {
       const source = new net.EventSource(
         `${net.core}${VIEWS_PATH}?${SCREEN_PARAM}=${encodeURIComponent(screen)}`,

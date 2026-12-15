@@ -124,7 +124,11 @@ export function recorder(): { sent: Intent[]; send: Send } {
 export const REQUEST = "request-key-1";
 
 /** Any recorded view, drawn. */
-export function draw(view: Screen, send: Send = () => {}): VNode {
+export function draw(
+  view: Screen,
+  send: Send = () => {},
+  sendKey: SendKey = () => {},
+): VNode {
   switch (view.kind) {
     case "list":
       return list(view);
@@ -135,7 +139,7 @@ export function draw(view: Screen, send: Send = () => {}): VNode {
     case "help":
       return help(view);
     case "settings":
-      return settings(view, send);
+      return settings(view, send, sendKey);
     case "roster":
       return roster(view);
     case "inbox":

@@ -4786,6 +4786,7 @@ version = "0.0.3"
 dependencies = [
  "insta",
  "rstest",
+ "security-framework",
  "serde_json",
  "tauri",
  "tauri-build",

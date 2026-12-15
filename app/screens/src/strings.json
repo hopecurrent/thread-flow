@@ -486,6 +486,15 @@
     "label": "Name",
     "baseUrl": "Base URL",
     "keyEnv": "Key variable",
+    "key": {
+      "environment": "The key in {names} is used, before any kept here.",
+      "kept": "A key is kept in this Mac's keychain.",
+      "none": "No key is kept.",
+      "no-keychain": "There is no key. Set {names}, or keep one in the app."
+    },
+    "keyField": "Key",
+    "keepKey": "Keep the key",
+    "removeKey": "Remove the key",
     "baseEnv": "Address variable",
     "models": "Models, comma separated",
     "model": "Model",

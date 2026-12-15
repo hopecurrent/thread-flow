@@ -650,6 +650,103 @@ pub struct ProviderTestView {
     pub at: String,
 }
 
+/// The longest key for a model provider, in bytes.
+pub const KEY_BYTES: usize = 512;
+
+/// A secret the person typed. It is written to no log: its debug text holds
+/// no part of it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(type = "string")]
+pub struct Secret(String);
+
+impl Secret {
+    /// `text` as a secret.
+    #[must_use]
+    pub fn new(text: String) -> Secret {
+        Secret(text)
+    }
+
+    /// The secret itself, for the one place that uses it.
+    #[must_use]
+    pub fn reveal(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(..)")
+    }
+}
+
+/// What a person does with the key of a model provider (`PROV-key`). It is
+/// no [`Intent`]: an intent is recorded on a tape, and a key is recorded
+/// nowhere but in the device's keychain.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum KeyOp {
+    /// Keep a key, in place of the one kept before.
+    Keep {
+        /// The provider's id.
+        provider: String,
+        /// The key.
+        key: Secret,
+    },
+    /// Remove the kept key.
+    Remove {
+        /// The provider's id.
+        provider: String,
+    },
+}
+
+/// Reads what a person does with a key, with the space around the key taken
+/// off.
+///
+/// # Errors
+///
+/// [`ErrorKind::BadIntent`] or [`ErrorKind::BadText`], with words that quote
+/// nothing of what was sent.
+pub fn parse_key_op(json: &[u8]) -> Result<KeyOp, Failed> {
+    let op: KeyOp = serde_json::from_slice(json)
+        .map_err(|_| failed(ErrorKind::BadIntent, "this is no request about a key"))?;
+    match op {
+        KeyOp::Keep { provider, key } => {
+            let key = key.reveal().trim();
+            if key.is_empty()
+                || key.len() > KEY_BYTES
+                || !key.bytes().all(|byte| byte.is_ascii_graphic())
+            {
+                return Err(failed(
+                    ErrorKind::BadText,
+                    &format!("a key is 1 to {KEY_BYTES} letters, digits and signs, with no space"),
+                ));
+            }
+            Ok(KeyOp::Keep {
+                provider,
+                key: Secret::new(key.to_owned()),
+            })
+        }
+        op @ KeyOp::Remove { .. } => Ok(op),
+    }
+}
+
+/// Whether a provider has a key, never the key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum KeyState {
+    /// One of the provider's variables holds a key, which is used before a
+    /// kept one.
+    Environment,
+    /// The device's keychain holds one.
+    Kept,
+    /// There is none.
+    None,
+    /// There is none, and this program has no keychain to keep one in.
+    NoKeychain,
+    /// The provider takes none.
+    NotNeeded,
+}
+
 /// One provider in the Settings view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -662,6 +759,8 @@ pub struct ProviderRow {
     pub base_url: String,
     /// Its key variables.
     pub key_env: Vec<String>,
+    /// Whether it has a key.
+    pub key: KeyState,
     /// Its address variables.
     pub base_env: Vec<String>,
     /// Its models.

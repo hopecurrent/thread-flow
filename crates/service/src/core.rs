@@ -2851,7 +2851,7 @@ impl Core {
             .registry
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let mailboxes = crate::settings::view(&registry, attention.clone()).mailboxes;
+        let mailboxes = crate::settings::mailboxes(&registry);
         let enabled: Vec<MailAccount> = registry
             .mailboxes()
             .iter()
@@ -3082,7 +3082,7 @@ impl Core {
             .registry
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        crate::settings::view(&registry, attention)
+        crate::settings::view(&registry, self.probe.as_ref(), attention)
     }
 
     /// The advice of this wake. The order and the moves are derived every

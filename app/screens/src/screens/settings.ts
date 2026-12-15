@@ -15,7 +15,7 @@ import { named, type Fields } from "../form.ts";
 import { h, type Handler, type VNode } from "../h.ts";
 import { toFragment } from "../route.ts";
 import { fill, S } from "../strings.ts";
-import type { Send } from "./send.ts";
+import type { Send, SendKey } from "./send.ts";
 
 const ROLES: RoleName[] = ["card-maker", "doer", "explainer", "dealer"];
 
@@ -93,7 +93,38 @@ function providerForm(send: Send): VNode {
   );
 }
 
-function providerRow(provider: ProviderRow, send: Send): VNode {
+/** The field that keeps a provider's key. The key itself comes back in no view. */
+function keyForm(provider: ProviderRow, sendKey: SendKey): VNode {
+  const submit: Handler = (event) => {
+    event.preventDefault();
+    const entry = named(event.currentTarget as Fields, "key")[0];
+    const key = entry?.value.trim() ?? "";
+    if (!entry || key === "") return;
+    entry.value = "";
+    sendKey({ kind: "keep", provider: provider.id, key });
+  };
+  const remove: Handler = () => sendKey({ kind: "remove", provider: provider.id });
+  const id = `provider-key-${provider.id}`;
+  return h(
+    "form",
+    { id: `${id}-form`, novalidate: true, on: { submit } },
+    h(
+      "p",
+      { class: "buttons" },
+      h("label", { for: id }, S.settings.keyField),
+      h("input", { id, name: "key", type: "password", autocomplete: "off" }),
+      h("button", { type: "submit", id: `${id}-keep` }, S.settings.keepKey),
+      provider.key === "kept" &&
+        h(
+          "button",
+          { type: "button", id: `${id}-remove`, on: { click: remove } },
+          S.settings.removeKey,
+        ),
+    ),
+  );
+}
+
+function providerRow(provider: ProviderRow, send: Send, sendKey: SendKey): VNode {
   const test: Handler = () =>
     send({ kind: "settings", op: { kind: "test-provider", id: provider.id } });
   const remove: Handler = () =>
@@ -111,6 +142,15 @@ function providerRow(provider: ProviderRow, send: Send): VNode {
         { class: provider.lastTest.ok ? "quiet" : "why" },
         fill(S.settings.tested, { text: provider.lastTest.text }),
       ),
+    provider.key !== "not-needed" &&
+      h(
+        "p",
+        { class: "quiet" },
+        fill(S.settings.key[provider.key], { names: provider.keyEnv.join(", ") }),
+      ),
+    provider.key !== "not-needed" &&
+      provider.key !== "no-keychain" &&
+      keyForm(provider, sendKey),
     h(
       "p",
       { class: "buttons" },
@@ -616,7 +656,7 @@ function characterRow(character: CharacterRow, send: Send): VNode {
 }
 
 /** The Settings screen. */
-export function settings(view: SettingsView, send: Send): VNode {
+export function settings(view: SettingsView, send: Send, sendKey: SendKey): VNode {
   return h(
     "div",
     { class: "settings" },
@@ -631,7 +671,7 @@ export function settings(view: SettingsView, send: Send): VNode {
         : h(
             "ul",
             {},
-            view.providers.map((one) => providerRow(one, send)),
+            view.providers.map((one) => providerRow(one, send, sendKey)),
           ),
     ),
     h(

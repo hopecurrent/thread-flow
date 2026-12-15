@@ -11,6 +11,7 @@ use crate::disk::DiskFiles;
 use crate::folder::GitFolders;
 use crate::http::{self, Protocol, Seen, Sent};
 use crate::inner::ours::Ours;
+use crate::keys::{Keychain, Keys};
 use crate::log::{FileSlot, LOG_FOLDER, Level, NETWORK, PROGRAM, PROTOCOL, Trace, daily};
 use crate::model_door::ModelDoor;
 use crate::model_host::InProcessHost;
@@ -32,9 +33,10 @@ use std::time::{Duration, SystemTime};
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::host::Tool;
 use thread_flow_ports::{Clock, Files, Notify, Runner, Source};
-use thread_flow_protocol::{Fault, Intent, View};
+use thread_flow_protocol::{ErrorKind, Fault, Intent, KeyOp, KeyState, View, failed};
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::permissions::Permissions;
+use thread_flow_service::resources::Registry;
 use thread_flow_service::tape::{Start, TapeDeck, TapedSettings};
 use tokio::sync::broadcast;
 use tracing::Subscriber;
@@ -252,6 +254,8 @@ struct Running {
     /// The weaves Thread Flow runs, on their own thread (`WEAVE-runs-start`).
     weaves: Option<Arc<crate::weave_runs::Runs>>,
     token: String,
+    keys: Keys,
+    registry: Arc<Mutex<Registry>>,
 }
 
 /// The core, running in this process: its door, intents in and views out
@@ -272,6 +276,9 @@ pub struct Door {
     /// (`WEAVE-stop`).
     weaves: Option<Arc<crate::weave_runs::Runs>>,
     token: String,
+    keys: Keys,
+    /// The providers a key may be kept for.
+    registry: Arc<Mutex<Registry>>,
     handle: tokio::runtime::Handle,
     runtime: Mutex<Option<tokio::runtime::Runtime>>,
 }
@@ -283,6 +290,29 @@ impl Door {
         self.events
             .send(Message::Event(Event::Intent(intent), screen))
             .is_ok()
+    }
+
+    /// Hands what a person does with a provider's key to the keychain, from
+    /// `screen` when one sent it. What comes of it is told as a view: every
+    /// screen asks again when a key was kept or removed, and the one that
+    /// sent it hears why when it was not (`PROV-key`).
+    pub fn key(&self, op: KeyOp, screen: Option<String>) {
+        let (keys, registry) = (self.keys.clone(), Arc::clone(&self.registry));
+        let views = self.views.clone();
+        // The keychain may ask the person before it answers.
+        self.handle.spawn_blocking(move || {
+            let (screen, view) = match changed_key(&keys, &registry, &op) {
+                Ok(()) => (None, View::Changed),
+                Err(why) => (
+                    screen,
+                    View::Failed(failed(ErrorKind::SettingsFailed, &why)),
+                ),
+            };
+            let view = http::as_json(&view);
+            if views.send(Sent { screen, view }).is_err() {
+                note(Level::Verbose, "no screen was there to hear of a key");
+            }
+        });
     }
 
     /// A new reader of the views going up, from now on.
@@ -357,21 +387,39 @@ impl Door {
     }
 }
 
+/// Does `op` on the keychain, for a provider the registry holds.
+fn changed_key(keys: &Keys, registry: &Mutex<Registry>, op: &KeyOp) -> Result<(), String> {
+    let (KeyOp::Keep { provider, .. } | KeyOp::Remove { provider }) = op;
+    let profile = registry
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .provider(provider)
+        .cloned()
+        .ok_or_else(|| String::from("there is no such provider"))?;
+    match op {
+        KeyOp::Keep { key, .. } => keys.keep(&profile, key),
+        KeyOp::Remove { .. } => keys.remove(&profile),
+    }
+    .map_err(|err| err.to_string())
+}
+
 /// Builds every part and starts the core in this process, behind its door.
 ///
 /// # Errors
 ///
 /// A line for the person when a part cannot start.
 pub fn open(options: &Options, file: &FileSlot) -> Result<Door, String> {
-    open_with(options, file, Box::new(LogNotify::new()))
+    open_with(options, file, Box::new(LogNotify::new()), None)
 }
 
-/// The same, with the wrapper's own notification adapter: the desktop shell
-/// shows one on its device, and the hub writes its own log.
+/// The same, with the wrapper's own adapters: the desktop shell shows a
+/// notification on its device and keeps providers' keys in its keychain; the
+/// hub writes its own log, and takes keys from its environment alone.
 pub fn open_with(
     options: &Options,
     file: &FileSlot,
     notify: Box<dyn Notify + Send>,
+    keychain: Option<Arc<dyn Keychain>>,
 ) -> Result<Door, String> {
     let (views, _) = broadcast::channel(http::VIEWS_KEPT);
     // The runtime comes first: the core's alarms are armed on its timers.
@@ -381,7 +429,14 @@ pub fn open_with(
         .build()
         .map_err(|err| format!("the core's runtime could not start: {err}"))?;
     let handle = runtime.handle().clone();
-    let running = compose(options, views.clone(), file, handle.clone(), notify)?;
+    let running = compose(
+        options,
+        views.clone(),
+        file,
+        handle.clone(),
+        notify,
+        keychain,
+    )?;
     Ok(Door {
         events: running.events,
         views,
@@ -391,6 +446,8 @@ pub fn open_with(
         asking: running.asking,
         weaves: running.weaves,
         token: running.token,
+        keys: running.keys,
+        registry: running.registry,
         handle,
         runtime: Mutex::new(Some(runtime)),
     })
@@ -403,6 +460,7 @@ fn compose(
     file: &FileSlot,
     runtime: tokio::runtime::Handle,
     notify: Box<dyn Notify + Send>,
+    keychain: Option<Arc<dyn Keychain>>,
 ) -> Result<Running, String> {
     let mut files = DiskFiles;
     let made = |what: &str, err: std::io::Error| format!("{what}: {err}");
@@ -500,6 +558,8 @@ fn compose(
                 model: one.model.clone(),
             })
     });
+    let env: crate::registry::Env = Arc::new(|name| std::env::var(name).ok());
+    let keys = Keys::new(Arc::clone(&env), keychain);
     // A model that cannot run says so at the start, before a card finds out.
     if let Some(model) = &run_model {
         let registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
@@ -514,20 +574,8 @@ fn compose(
                 if !profile.enabled {
                     return Some(format!("the provider {} is disabled", profile.id));
                 }
-                if profile.key_env.is_empty()
-                    || profile
-                        .key_env
-                        .iter()
-                        .any(|name| std::env::var(name).is_ok_and(|key| !key.is_empty()))
-                {
-                    None
-                } else {
-                    Some(format!(
-                        "no key for {}: set {}",
-                        profile.id,
-                        profile.key_env.join(" or ")
-                    ))
-                }
+                let none = matches!(keys.state(profile), KeyState::None | KeyState::NoKeychain);
+                (none && !profile.key_env.is_empty()).then(|| keys.missing(profile))
             },
         );
         if let Some(why) = why {
@@ -550,7 +598,6 @@ fn compose(
             token
         }
     };
-    let env: crate::registry::Env = Arc::new(|name| std::env::var(name).ok());
     let (events, inbox) = mpsc::channel::<Message>();
     let tell = events.clone();
     let host = InProcessHost::start(
@@ -564,7 +611,7 @@ fn compose(
             let reach = crate::model_door::registered(
                 Arc::clone(&registry),
                 Arc::new(transport),
-                Arc::clone(&env),
+                keys.clone(),
             );
             Ours::new(ModelDoor::new(reach, Arc::new(SystemTime::now)))
         }),
@@ -729,10 +776,10 @@ fn compose(
         runner: Box::new(TracedRunner::new(cards_runner, tracer.clone())),
         forge: Box::new(places),
         doers,
-        probe: Box::new(crate::registry::Probe::new(
+        probe: Box::new(crate::model_door::Probe::new(
             client.clone(),
             runtime.clone(),
-            Arc::clone(&env),
+            keys.clone(),
         )),
         mail: Box::new(thread_flow_channels::Mailboxes::new()),
         notify,
@@ -961,6 +1008,8 @@ fn compose(
         asking,
         weaves: door_weaves,
         token,
+        keys,
+        registry,
     })
 }
 

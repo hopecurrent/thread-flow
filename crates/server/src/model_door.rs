@@ -10,15 +10,18 @@
 //! ([`ModelDoor::turn`]) carries the conversation and the tools of a
 //! character, whose model the person chose.
 
-use crate::registry::{Env, wire_profile};
+use crate::keys::Keys;
+use crate::registry::wire_profile;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 use thread_flow_inference::{
     Adapters, Call, Failed, MaxPrice, Message, Model, Preferences, Providers, Reasoning, Role,
-    Sampling, Shape, Stop, Turn, Wire, profiles,
+    Sampling, Shape, Stop, Turn, Wire,
 };
-use thread_flow_service::resources::Registry;
+use thread_flow_protocol::KeyState;
+use thread_flow_service::resources::{ProviderProfile, ProviderTest, Registry};
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
@@ -192,7 +195,7 @@ pub type Reach = Arc<dyn Fn(&str) -> Result<Arc<dyn Providers>, Refusal> + Send 
 /// key are read for each call, so one changed in Settings is used by the
 /// next call without a restart (`PROV-live`).
 #[must_use]
-pub fn registered(registry: Arc<Mutex<Registry>>, wire: Arc<dyn Wire>, env: Env) -> Reach {
+pub fn registered(registry: Arc<Mutex<Registry>>, wire: Arc<dyn Wire>, keys: Keys) -> Reach {
     Arc::new(move |provider| {
         let profile = registry
             .lock()
@@ -205,14 +208,17 @@ pub fn registered(registry: Arc<Mutex<Registry>>, wire: Arc<dyn Wire>, env: Env)
                 "the provider {provider} is missing or disabled"
             )));
         };
-        let profile = wire_profile(&profile, env.as_ref());
-        let keys = profiles::keys(std::slice::from_ref(&profile), env.as_ref());
-        if keys.is_empty() && !profile.key_env.is_empty() {
-            return Err(Refusal::NoKey(format!(
-                "no key for {provider}: set {}",
-                profile.key_env.join(" or ")
-            )));
+        let key = keys
+            .of(&profile)
+            .map_err(|err| Refusal::NoKey(format!("the key for {provider}: {err}")))?;
+        if key.is_none() && !profile.key_env.is_empty() {
+            return Err(Refusal::NoKey(keys.missing(&profile)));
         }
+        let profile = wire_profile(&profile, keys.env().as_ref());
+        let keys = key
+            .map(|key| (profile.name.clone(), key.reveal().to_owned()))
+            .into_iter()
+            .collect::<BTreeMap<String, String>>();
         Ok(Arc::new(Adapters::new(
             Arc::clone(&wire),
             vec![profile],
@@ -269,7 +275,15 @@ impl ModelDoor {
     /// answers, refuses, has been tried [`TRIES`] times, or would go past
     /// `end`.
     async fn ask(&self, call: &Call, end: Instant, stop: &Stop) -> Result<Turn, Refusal> {
-        let host = (self.reach)(&call.model.profile)?;
+        // The keychain may ask the person whether the key may be read, so
+        // the wait is bounded and holds up no other work.
+        let (reach, provider) = (Arc::clone(&self.reach), call.model.profile.clone());
+        let reached = tokio::task::spawn_blocking(move || reach(&provider));
+        let host = match tokio::time::timeout_at(end, reached).await {
+            Ok(Ok(reached)) => reached?,
+            Ok(Err(err)) => return Err(Refusal::Refused(format!("the provider: {err}"))),
+            Err(_) => return Err(Refusal::NoKey(String::from("the keychain did not answer"))),
+        };
         let mut backoff = FIRST_WAIT;
         for tries_left in (0..TRIES).rev() {
             let asked = host.call(call.clone(), stop.clone());
@@ -301,5 +315,79 @@ impl ModelDoor {
             why: why.to_owned(),
             until: (self.now)() + wait,
         }
+    }
+}
+
+/// Tests a provider by asking for its model list, with no completion.
+///
+/// # Errors
+///
+/// Words for a request that could not be made.
+pub fn test(
+    profile: &ProviderProfile,
+    client: &reqwest::Client,
+    runtime: &tokio::runtime::Handle,
+    keys: &Keys,
+) -> Result<ProviderTest, String> {
+    let key = keys.of(profile).map_err(|err| err.to_string())?;
+    let profile = wire_profile(profile, keys.env().as_ref());
+    let url = format!("{}/models", profile.base_url.trim_end_matches('/'));
+    let answer = runtime.block_on(async {
+        let mut request = client
+            .get(&url)
+            .timeout(Duration::from_secs(10))
+            .header("user-agent", "thread-flow");
+        if let Some(key) = key {
+            request = request.bearer_auth(key.reveal());
+        }
+        request.send().await
+    });
+    let at = humantime::format_rfc3339_seconds(SystemTime::now()).to_string();
+    match answer {
+        Ok(answer) if answer.status().is_success() => Ok(ProviderTest {
+            ok: true,
+            text: format!("answered with {}", answer.status().as_u16()),
+            at,
+        }),
+        Ok(answer) => Ok(ProviderTest {
+            ok: false,
+            text: format!("answered with {}", answer.status().as_u16()),
+            at,
+        }),
+        Err(err) => Ok(ProviderTest {
+            ok: false,
+            text: format!("could not reach {url}: {err}"),
+            at,
+        }),
+    }
+}
+
+/// What the core asks of a provider through its probe port. It is here since
+/// the door alone reads a key.
+pub struct Probe {
+    client: reqwest::Client,
+    runtime: tokio::runtime::Handle,
+    keys: Keys,
+}
+
+impl Probe {
+    /// A probe over `client`, `runtime`, and `keys`.
+    #[must_use]
+    pub fn new(client: reqwest::Client, runtime: tokio::runtime::Handle, keys: Keys) -> Probe {
+        Probe {
+            client,
+            runtime,
+            keys,
+        }
+    }
+}
+
+impl thread_flow_service::probe::ProviderProbe for Probe {
+    fn test(&self, profile: &ProviderProfile) -> Result<ProviderTest, String> {
+        test(profile, &self.client, &self.runtime, &self.keys)
+    }
+
+    fn key(&self, profile: &ProviderProfile) -> KeyState {
+        self.keys.state(profile)
     }
 }

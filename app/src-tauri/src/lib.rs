@@ -2,7 +2,7 @@
 //! thread-flow's app shell: one process that links the core, wires its
 //! ports through the composition root, and shows the screens in the
 //! system's web view. The screens reach the core
-//! through two of Tauri's commands, `intent` and `views`, which carry the
+//! through three of Tauri's commands, `intent`, `key` and `views`, which carry the
 //! core's door as the hub carries it over HTTP: an intent is checked at the
 //! door and handed on, and the views come back on a channel, each to the
 //! screen it answers (`CORE-door`, `CORE-screen`, `CORE-transport`). The
@@ -23,6 +23,7 @@
     )
 )]
 
+pub mod keychain;
 pub mod local;
 pub mod locate;
 pub mod notify;
@@ -35,7 +36,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use tauri::ipc::Channel;
-use thread_flow_protocol::parse_intent;
+use thread_flow_protocol::{parse_intent, parse_key_op};
 use thread_flow_server::args::{self, Asked, Options};
 use thread_flow_server::dump::{Dump, Dumps};
 use thread_flow_server::http::{Seen, screen_name};
@@ -106,6 +107,15 @@ fn intent(
     } else {
         Err(String::from("the core is stopping"))
     }
+}
+
+/// Takes what a person does with a provider's key, as JSON, and hands it to
+/// the keychain (`PROV-key`). What comes of it comes later, as a view.
+#[tauri::command]
+fn key(shell: tauri::State<'_, Shell>, op: String, screen: Option<String>) -> Result<(), String> {
+    let op = parse_key_op(op.as_bytes()).map_err(|failed| failed.text)?;
+    shell.door.key(op, screen_name(screen.as_deref()));
+    Ok(())
 }
 
 /// Opens the stream of views for one screen of `window`: from now on each
@@ -184,7 +194,12 @@ pub fn run() -> ExitCode {
         if tracing::subscriber::set_global_default(lines).is_err() {
             tracing::debug!("the log was set up already");
         }
-        let door = run::open_with(&options, &file, Box::new(crate::notify::ShellNotify::new()))?;
+        let door = run::open_with(
+            &options,
+            &file,
+            Box::new(crate::notify::ShellNotify::new()),
+            crate::keychain::of_the_device(),
+        )?;
         let dumps = if dumping_on(std::env::var("THREAD_FLOW_DUMP").ok().as_deref()) {
             Some(Dumps::open(&options.data).map_err(|err| format!("the dumps' folder: {err}"))?)
         } else {
@@ -206,7 +221,7 @@ pub fn run() -> ExitCode {
     }
 }
 
-/// `builder` with the core behind `door` in its state and the two commands
+/// `builder` with the core behind `door` in its state and the commands
 /// that carry the door: what the app runs with, and what a test drives
 /// through Tauri's own IPC.
 pub fn wire<R: tauri::Runtime>(
@@ -220,7 +235,7 @@ pub fn wire<R: tauri::Runtime>(
             streams: Mutex::new(HashMap::new()),
             dumps,
         })
-        .invoke_handler(tauri::generate_handler![intent, views, dumping, dump])
+        .invoke_handler(tauri::generate_handler![intent, key, views, dumping, dump])
 }
 
 /// The window on the screens, over the core behind `door`.

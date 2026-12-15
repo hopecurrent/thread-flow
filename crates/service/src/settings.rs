@@ -25,7 +25,11 @@ use thread_flow_protocol::{
 /// Every provider, template, character, role, mailbox, weave, and folder as
 /// one screen's snapshot (`SET-view`, `WEAVE-settings`).
 #[must_use]
-pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
+pub fn view(
+    registry: &Registry,
+    probe: &dyn ProviderProbe,
+    attention: AttentionView,
+) -> SettingsView {
     SettingsView {
         providers: registry
             .providers()
@@ -35,6 +39,7 @@ pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
                 label: one.profile.label.clone(),
                 base_url: one.profile.base_url.clone(),
                 key_env: one.profile.key_env.clone(),
+                key: probe.key(&one.profile),
                 base_env: one.profile.base_env.clone(),
                 models: one.profile.models.clone(),
                 hosted: one.profile.hosted,
@@ -86,7 +91,7 @@ pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
                     .collect(),
             })
             .collect(),
-        mailboxes: registry.mailboxes().iter().map(mailbox_row).collect(),
+        mailboxes: mailboxes(registry),
         weaves: registry
             .weaves()
             .iter()
@@ -108,6 +113,12 @@ pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
             .collect(),
         attention,
     }
+}
+
+/// Every mailbox as the Settings view and the inbox list it.
+#[must_use]
+pub fn mailboxes(registry: &Registry) -> Vec<MailboxRow> {
+    registry.mailboxes().iter().map(mailbox_row).collect()
 }
 
 /// Applies one Settings operation and writes what it changes.

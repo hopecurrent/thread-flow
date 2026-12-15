@@ -8,6 +8,8 @@ import type { Carrier } from "./transport.ts";
 
 /** The command an intent goes by. */
 export const INTENT_COMMAND = "intent";
+/** The command a provider's key goes by. */
+export const KEY_COMMAND = "key";
 /** The command a stream of views opens by. */
 export const VIEWS_COMMAND = "views";
 /** The command that says whether the screens dump what they draw. */
@@ -27,13 +29,15 @@ export type Ipc = {
 
 /** The door over Tauri's commands. A command the shell refuses is an intent not taken. */
 export function overTauri(ipc: Ipc): Carrier {
+  const taken = (command: string, args: Record<string, unknown>): Promise<boolean> =>
+    ipc.invoke(command, args).then(
+      () => true,
+      () => false,
+    );
   return {
     admit: () => Promise.resolve(true),
-    post: (intent, screen) =>
-      ipc.invoke(INTENT_COMMAND, { intent: JSON.stringify(intent), screen }).then(
-        () => true,
-        () => false,
-      ),
+    post: (intent, screen) => taken(INTENT_COMMAND, { intent: JSON.stringify(intent), screen }),
+    key: (op, screen) => taken(KEY_COMMAND, { op: JSON.stringify(op), screen }),
     listen: (screen, on) => {
       const channel = ipc.channel((text) => on.view(text));
       ipc.invoke(VIEWS_COMMAND, { screen, channel }).then(
