@@ -6,10 +6,13 @@
 )]
 //! The folder seam's answers (`specs/06-resources.md`, `FOLD-calls`).
 
+use rstest::rstest;
 use std::path::{Path, PathBuf};
-use thread_flow_ports::folder::{
-    Committed, Cursor, Fact, Head, Location, Merge, Place, place_name,
-};
+use thread_flow_ports::folder::{Committed, Head, Location, Merge, OutsideKind, Place, place_name};
+
+fn text(words: &str) -> String {
+    words.to_owned()
+}
 
 #[test]
 fn a_local_location_answers_its_path_and_comparisons() {
@@ -88,14 +91,23 @@ fn a_place_answers_its_head_and_a_card_names_its_place() {
 
 #[test]
 fn the_folder_answers_have_their_public_shapes() {
-    let fact = Fact {
-        sha: String::from("abc"),
-        branch: String::from("main"),
-        message: String::from("the work"),
-    };
-    assert_eq!(fact.sha, "abc");
     let conflict = Merge::Conflict(vec![Path::new("a.txt").to_path_buf()]);
     assert_eq!(conflict, Merge::Conflict(vec![PathBuf::from("a.txt")]));
-    let cursor: Cursor = 3;
-    assert_eq!(cursor, 3);
+}
+
+/// `OUT-card`: a kind names the branch it is about, or only a sha.
+#[rstest]
+#[case::pushed(OutsideKind::Pushed { branch: text("card-7"), sha: text("abc") }, Some("card-7"), "abc")]
+#[case::passed(OutsideKind::GatePassed { sha: text("abc"), entry: text("ok") }, None, "abc")]
+#[case::failed(OutsideKind::GateFailed { sha: text("abc"), log_tail: text("no") }, None, "abc")]
+#[case::asked(OutsideKind::ReviewAsked { branch: text("card-7"), who: text("ann") }, Some("card-7"), "")]
+#[case::approved(OutsideKind::ReviewApproved { who: text("ann"), sha: text("abc") }, None, "abc")]
+#[case::merged(OutsideKind::Merged { branch: text("card-7"), sha: text("abc") }, Some("card-7"), "abc")]
+#[case::closed(OutsideKind::Closed { branch: text("card-7"), why: text("old") }, Some("card-7"), "")]
+fn out_event_a_kind_names_its_branch_or_its_sha(
+    #[case] kind: OutsideKind,
+    #[case] branch: Option<&str>,
+    #[case] sha: &str,
+) {
+    assert_eq!((kind.branch(), kind.sha()), (branch, sha));
 }

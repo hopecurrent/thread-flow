@@ -55,7 +55,9 @@ resource and practice requirements in [`specs/06-resources.md`](../../specs/06-r
     `new_card_is_idempotent_on_its_request_key` and
     `new_card_with_a_known_key_adds_nothing_even_with_other_words` (`crates/service/tests/core.rs`).
 11. **Outside events are read once, from a cursor, and a stale answer is not a new one**
-    (`OUT-once`, `OUT-stale`, `OUT-cursor`). Held by `crates/service/tests/outside.rs`.
+    (`OUT-once`, `OUT-stale`, `OUT-cursor`), and a fact that names no card changes none
+    (`OUT-card`). Held by `crates/service/tests/outside.rs` and, with a real repository, by
+    `crates/server/tests/outside.rs`.
 12. **A practice imports and expands by the ledger's rules, or is refused with the step named**
     (`PRAC-import`, `PRAC-expand`). Held by `crates/service/tests/practice.rs` and the domain's
     practice property.

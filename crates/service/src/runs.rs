@@ -40,6 +40,16 @@ pub fn branch(card: u64) -> String {
     format!("card-{card}")
 }
 
+/// The card whose branch `branch` is, when it is one [`branch`] writes.
+#[must_use]
+pub fn card_of_branch(branch: &str) -> Option<u64> {
+    branch
+        .strip_prefix("card-")?
+        .parse()
+        .ok()
+        .filter(|card| self::branch(*card) == branch)
+}
+
 /// The branch a card's work is pushed to, under the name a caller may ask.
 #[must_use]
 pub fn branch_name(card: u64) -> String {

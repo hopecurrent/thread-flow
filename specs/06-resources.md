@@ -279,10 +279,14 @@ git worktree of the folder's own repository. It MUST NOT be a cache or a virtual
 - `merge` MUST answer `Done`, `Already`, or `Conflict`, and MUST answer `Already` for a
   `(folder, branch, sha)` that already landed.
 - `forget` MUST remove the place and keep the branch.
-- `observe` MUST answer what happened outside since a cursor, and the next cursor.
-- `observe_events` MUST answer the same observation as the service's outside events, and MUST leave
-  a fact that names no event to the adapter. The default MUST map a default-branch fact to
-  `Merged` and another branch's fact to `Pushed`.
+- `observe` MUST answer, as the service's outside events (`OUT-event`), what happened in the folder
+  since a cursor, and the next cursor. The cursor MUST be the commit each branch, local or
+  remote-tracking, stands on, and with no cursor there MUST be no event. Each branch that moved or
+  appeared MUST be one `Pushed` with the commit it stands on now, for any number of commits. Each
+  other branch whose head the folder's default branch newly holds MUST be one `Merged`, even after
+  the person deletes that branch. A deleted branch MUST leave the cursor. When git no longer has the
+  last seen commit of the default branch, the observation MUST start at its new commit and MUST
+  answer no `Merged`.
 
 Every call MUST read the folder it names as Settings holds it at that moment: a folder the person
 adds MUST answer at once, with no restart of the server, and a folder the person removes MUST be

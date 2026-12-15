@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 use thread_flow_domain::entry::Entry;
 use thread_flow_ports::Store;
-use thread_flow_ports::folder::{Committed, Cursor, Fact, Folder, Head, Merge, Place};
+use thread_flow_ports::folder::{Committed, Cursor, Folder, Head, Merge, OutsideEvent, Place};
 use thread_flow_ports::host::{Model, ToHost, Tool};
 use thread_flow_ports::{
     Banty, Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
@@ -781,7 +781,11 @@ impl Folder for TapedForge {
         self.tape.through("forge.forget", args, real)
     }
 
-    fn observe(&mut self, folder: &str, after: Cursor) -> io::Result<(Vec<Fact>, Cursor)> {
+    fn observe(
+        &mut self,
+        folder: &str,
+        after: Option<&Cursor>,
+    ) -> io::Result<(Vec<OutsideEvent>, Cursor)> {
         let args = json!({ "folder": folder, "after": after });
         let real = self
             .real

@@ -35,10 +35,23 @@ pub struct Ledger {
     applied: Vec<String>,
     /// The last fact each card saw.
     cards: BTreeMap<u64, OutsideView>,
-    /// The last fact in each folder, for a card that has not seen one.
-    folders: BTreeMap<String, OutsideView>,
     /// The cursor the next observation of each folder starts at.
+    #[serde(deserialize_with = "cursors")]
     cursors: BTreeMap<String, Cursor>,
+}
+
+/// Reads each folder's cursor. An earlier release kept a count of commits,
+/// which says nothing about a branch: its folder has no cursor, and starts
+/// at its branches' commits of now (`OUT-cursor`).
+fn cursors<'de, D>(deserializer: D) -> Result<BTreeMap<String, Cursor>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let kept: BTreeMap<String, serde_json::Value> = serde::Deserialize::deserialize(deserializer)?;
+    Ok(kept
+        .into_iter()
+        .filter_map(|(folder, cursor)| Some((folder, serde_json::from_value(cursor).ok()?)))
+        .collect())
 }
 
 impl Ledger {
@@ -77,43 +90,35 @@ impl Ledger {
         self.applied.iter().any(|kept| kept == key)
     }
 
-    /// Keeps `key` as applied and records the last fact, applied or ignored.
-    pub fn record(&mut self, key: String, card: Option<TaskId>, view: OutsideView) {
+    /// Keeps `key` as applied and records the last fact `card` saw, applied or
+    /// ignored.
+    pub fn record(&mut self, key: String, card: TaskId, view: OutsideView) {
         if !self.has(&key) {
             if self.applied.len() == KEYS_MOST {
                 self.applied.remove(0);
             }
             self.applied.push(key);
         }
-        if let Some(card) = card {
-            self.cards.insert(card.number(), view.clone());
-        }
-        self.folders.insert(view.folder.clone(), view);
+        self.cards.insert(card.number(), view);
     }
 
-    /// The last fact a card saw, or the last one in its folder.
+    /// The last fact a card saw.
     #[must_use]
-    pub fn last(&self, card: u64, folder: Option<&str>) -> Option<OutsideView> {
-        self.cards
-            .get(&card)
-            .cloned()
-            .or_else(|| folder.and_then(|folder| self.folders.get(folder).cloned()))
+    pub fn last(&self, card: u64) -> Option<OutsideView> {
+        self.cards.get(&card).cloned()
     }
 
-    /// The cursor a folder's next observation starts at.
+    /// The cursor a folder's next observation starts at, or none for a
+    /// folder never observed.
     #[must_use]
-    pub fn cursor(&self, folder: &str) -> Cursor {
-        self.cursors.get(folder).copied().unwrap_or(0)
+    pub fn cursor(&self, folder: &str) -> Option<&Cursor> {
+        self.cursors.get(folder)
     }
 
-    /// Advances a folder's cursor, never backwards.
+    /// Keeps the cursor a folder's last observation ended at.
     pub fn advance(&mut self, folder: &str, next: Cursor) {
-        if self.cursors.len() >= FOLDERS_MOST && !self.cursors.contains_key(folder) {
-            return;
-        }
-        let at = self.cursors.entry(folder.to_owned()).or_insert(0);
-        if next > *at {
-            *at = next;
+        if self.cursors.len() < FOLDERS_MOST || self.cursors.contains_key(folder) {
+            self.cursors.insert(folder.to_owned(), next);
         }
     }
 }
@@ -129,13 +134,13 @@ pub fn key(event: &OutsideEvent) -> String {
 pub fn view(event: &OutsideEvent, applied: bool, reason: Option<String>) -> OutsideView {
     let (log_tail, who) = match &event.kind {
         OutsideKind::GateFailed { log_tail, .. } => (Some(log_tail.clone()), None),
-        OutsideKind::ReviewAsked { who } | OutsideKind::ReviewApproved { who, .. } => {
+        OutsideKind::ReviewAsked { who, .. } | OutsideKind::ReviewApproved { who, .. } => {
             (None, Some(who.clone()))
         }
         _ => (None, None),
     };
     let reason = reason.or_else(|| match &event.kind {
-        OutsideKind::Closed { why } => Some(why.clone()),
+        OutsideKind::Closed { why, .. } => Some(why.clone()),
         _ => None,
     });
     OutsideView {

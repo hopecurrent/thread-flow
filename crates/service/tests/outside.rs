@@ -10,14 +10,21 @@
 
 mod common;
 
+use rstest::rstest;
+
 use common::{Kit, code_card, folder_kit, reopened, settings};
 use thread_flow_domain::assignment::{AssignmentLedger, AssignmentState};
+use thread_flow_ports::Folder as _;
 use thread_flow_ports::folder::{OutsideEvent, OutsideKind};
-use thread_flow_protocol::{StateName, WaitName, WaitView};
+use thread_flow_protocol::{DoerChoice, StateName, WaitName, WaitView};
 use thread_flow_service::core::Event;
 
 fn event(folder: &str, id: &str, kind: OutsideKind) -> Event {
     Event::Outside(OutsideEvent::new(folder, id, kind))
+}
+
+fn text(words: &str) -> String {
+    words.to_owned()
 }
 
 fn wait_of(kit: &mut Kit, card: u64) -> Option<WaitView> {
@@ -56,15 +63,15 @@ fn out_once_the_same_gate_pass_moves_the_card_once() {
 }
 
 #[test]
-fn out_stale_a_gate_for_another_sha_is_recorded_and_ignored() {
+fn out_stale_a_push_of_another_sha_is_recorded_and_ignored() {
     let (_scratch, mut kit) = folder_kit("out-stale", &["cargo", "test"]);
     let (card, sha) = code_card(&mut kit);
     kit.core.handle(event(
         "repo",
-        "gate-stale",
-        OutsideKind::GatePassed {
+        "push-stale",
+        OutsideKind::Pushed {
+            branch: thread_flow_service::runs::branch(card),
             sha: format!("{sha}-other"),
-            entry: String::from("ok"),
         },
     ));
     let view = kit.card(card);
@@ -133,7 +140,10 @@ fn out_merge_a_merge_is_a_fact_and_never_an_accept() {
     kit.core.handle(event(
         "repo",
         "merge-1",
-        OutsideKind::Merged { sha: sha.clone() },
+        OutsideKind::Merged {
+            branch: thread_flow_service::runs::branch(card),
+            sha: sha.clone(),
+        },
     ));
     let view = kit.card(card);
     assert_ne!(view.state, StateName::Accepted);
@@ -149,6 +159,7 @@ fn out_closed_the_wait_ends_failed_with_the_reason() {
         "repo",
         "closed-1",
         OutsideKind::Closed {
+            branch: thread_flow_service::runs::branch(card),
             why: String::from("the branch was dropped"),
         },
     ));
@@ -186,14 +197,15 @@ fn out_restart_a_poller_applies_no_duplicate() {
 fn out_cursor_a_poll_that_finds_nothing_writes_nothing_and_a_restart_reads_no_duplicate() {
     let (_scratch, mut kit) = folder_kit("out-cursor", &["cargo", "test"]);
     let (card, sha) = code_card(&mut kit);
-    kit.folders.outside(
+    assert!(kit.core.poll_outside().is_empty(), "the folder starts now");
+    kit.folders.outside(OutsideEvent::new(
         "repo",
-        thread_flow_ports::folder::Fact {
-            sha: sha.clone(),
+        "push-1",
+        OutsideKind::Pushed {
             branch: thread_flow_service::runs::branch(card),
-            message: String::from("the work"),
+            sha,
         },
-    );
+    ));
     let events = kit.core.poll_outside();
     assert_eq!(events.len(), 1);
     let before = kit.store.requests().len();
@@ -226,4 +238,54 @@ fn out_view_a_card_shows_the_last_event_it_saw() {
         view.gate.expect("the gate").outcome,
         thread_flow_protocol::GateOutcome::Green
     );
+}
+
+/// `OUT-card`: a fact that names no card is about none: it changes nothing,
+/// is not kept, and shows on no card, though one card waits in its folder.
+#[rstest]
+#[case::another_branch(OutsideKind::Pushed { branch: text("main"), sha: text("abc") })]
+#[case::no_such_card(OutsideKind::Closed { branch: text("card-99"), why: text("dropped") })]
+#[case::not_a_cards_branch(OutsideKind::Closed { branch: text("card-00"), why: text("dropped") })]
+#[case::an_unknown_sha(OutsideKind::GatePassed { sha: text("abc"), entry: text("ok") })]
+fn out_card_a_fact_that_names_no_card_is_about_none(#[case] kind: OutsideKind) {
+    let (_scratch, mut kit) = folder_kit("out-no-card", &["cargo", "test"]);
+    let (card, _sha) = code_card(&mut kit);
+    let before = kit.store.changes();
+    kit.core.handle(event("repo", "fact-1", kind));
+    assert_eq!(kit.store.changes(), before);
+    assert_eq!(kit.card(card).last_event, None);
+}
+
+/// `OUT-card`: a sha two cards stand on names neither.
+#[test]
+fn out_card_a_sha_two_cards_stand_on_names_neither() {
+    let (_scratch, mut kit) = folder_kit("out-two-cards", &["cargo", "test"]);
+    let first = kit.new_card("one", DoerChoice::Character, &[]);
+    let second = kit.new_card("two", DoerChoice::Character, &[]);
+    let head = |card| kit.folders.head("repo", card).expect("a place").sha;
+    let sha = head(first);
+    assert_eq!(sha, head(second));
+    let passed = OutsideKind::GatePassed {
+        sha,
+        entry: text("ok"),
+    };
+    kit.core.handle(event("repo", "gate-1", passed));
+    assert_eq!(kit.card(first).last_event, None);
+    assert_eq!(kit.card(second).last_event, None);
+}
+
+/// `OUT-stale`: a merge of an older commit of the card's branch is kept as
+/// seen, and makes no merge entry.
+#[test]
+fn out_stale_a_merge_of_another_sha_is_no_merge_of_the_card() {
+    let (_scratch, mut kit) = folder_kit("out-stale-merge", &["cargo", "test"]);
+    let (card, sha) = code_card(&mut kit);
+    let merged = OutsideKind::Merged {
+        branch: thread_flow_service::runs::branch(card),
+        sha: format!("{sha}-older"),
+    };
+    kit.core.handle(event("repo", "merge-1", merged));
+    let view = kit.card(card);
+    assert_eq!(view.merge, None);
+    assert!(!view.last_event.expect("the fact is visible").applied);
 }
