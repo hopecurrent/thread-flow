@@ -36,6 +36,13 @@ pub struct Settings {
     pub reasoning: Option<Reasoning>,
     /// Whether the host is asked for one JSON object by its JSON mode.
     pub json_object: bool,
+    /// The most calls one run makes: one that reads what the person typed,
+    /// and one that picks among what code found where they said.
+    pub calls: u64,
+    /// How many times in a row one thing may be asked for and not given
+    /// before the walk stops asking. The words of a reprompt differ for 3;
+    /// a higher number repeats the second's.
+    pub misses: u64,
     /// The most bytes of a person's answer, or statement, that go to the
     /// model.
     pub answer_bytes: usize,

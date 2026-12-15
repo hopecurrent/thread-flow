@@ -7,6 +7,8 @@
 //! host's wire on loopback, a scratch folder, the command run as a process,
 //! and one HTTP request to a running weave. No test reaches a model.
 
+pub mod walked;
+
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -102,9 +104,14 @@ fn message(stream: &mut TcpStream) -> (String, String) {
 /// What a model host answers when the model says `content`: 230 tokens in,
 /// 14 out, and no cost stated.
 pub fn host_says(content: &str) -> String {
+    host_says_at(content, None)
+}
+
+/// The same, with the `cost` the host states when it states one.
+pub fn host_says_at(content: &str, cost: Option<f64>) -> String {
     json!({
         "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
-        "usage": {"prompt_tokens": 230, "completion_tokens": 14},
+        "usage": {"prompt_tokens": 230, "completion_tokens": 14, "cost": cost},
     })
     .to_string()
 }

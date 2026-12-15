@@ -3,12 +3,16 @@
   "wanted": [
     {
       "name": "path",
-      "question": "Which folder?",
+      "question": "Which folder? For example ~/work.",
+      "description": "The folder Thread Flow works in.",
+      "example": "~/work",
       "form": "folder"
     },
     {
       "name": "name",
-      "question": "What do you want to call it?",
+      "question": "What do you want to call the folder at {path}?",
+      "description": "What to call the folder in Thread Flow.",
+      "example": "Work",
       "form": "text"
     }
   ]
