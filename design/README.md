@@ -29,8 +29,8 @@ writing (0018, and `seams/dealer.md`), a notification is the wrapper's act on a 
 (0020, and `seams/notify.md`), the 0.0.0 end-to-end proof is a gated tape (0015), a resource is a capability bundle with dispatch a match (0019),
 a running weave is a resource whose records a card waits on (0021, and `seams/weaves.md`), and
 `stol` is a pinned release, fetched and checked (0022).
-`policies/security.md`, `policies/data.md` and `policies/models.md` (a model reads and chooses, code
-constrains; no forms) are accepted standing constraints.
+`policies/security.md`, `policies/data.md` and `policies/models.md` (a person is read and asked by a
+model, and code validates: slot filling and elicitation; no forms) are accepted standing constraints.
 
 ## Rules
 

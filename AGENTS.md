@@ -5,15 +5,18 @@ assigns each task to a character, and the character does the work with tools the
 Email is the first channel. Built-in characters ship as templates; a person can clone one or bring
 their own provider on the same runtime.
 
-## What kind of product this is
+## A person is read and asked by a model
 
-Thread Flow is almost completely model driven, by small models held to one small job a call. The
-one rule to carry: **what a person types is read by a cheap model, and what the model returns is
-validated by code.** That is slot filling: the person says it loosely, the model pulls out the
-value, code checks the value and uses it. Code never reads a person's free text itself, and a
-person is never told "invalid input, please try again" for something a reader would have
-understood. A person is asked by a character, not handed a form. `design/policies/models.md` is
-the rule in full. Read it before designing anything a person types into.
+Thread Flow is model driven, by small cheap models. When a person types or must be asked:
+
+- **Slot filling:** the model reads what they typed and returns the value or "not stated"; code
+  validates the value, then uses it.
+- **Elicitation:** a character asks for each missing slot, one plain question at a time.
+
+"call it Tiny" → name `Tiny`. Not `call it Tiny` taken as typed, and not a form field.
+
+Designing an input, a question, a setting or a prompt: read `design/policies/models.md` first.
+It has the rules, and a table of examples and counter-examples to build from.
 
 ## The parts
 
