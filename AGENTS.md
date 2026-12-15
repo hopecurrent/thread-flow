@@ -7,12 +7,13 @@ their own provider on the same runtime.
 
 ## What kind of product this is
 
-Thread Flow is almost completely model driven, by small models held to one small job a call. A
-model reads what a person says and makes each choice; code supplies the options, checks the result
-and bounds the cost. A person is asked by a character, not handed a form. Do not add code that
-decides what a person meant, a shortcut that skips the model to save a call, or a settings field.
-`design/policies/models.md` is the rule, with five questions every such change answers. Read it
-before designing anything a person says something to.
+Thread Flow is almost completely model driven, by small models held to one small job a call. The
+one rule to carry: **what a person types is read by a cheap model, and what the model returns is
+validated by code.** That is slot filling: the person says it loosely, the model pulls out the
+value, code checks the value and uses it. Code never reads a person's free text itself, and a
+person is never told "invalid input, please try again" for something a reader would have
+understood. A person is asked by a character, not handed a form. `design/policies/models.md` is
+the rule in full. Read it before designing anything a person types into.
 
 ## The parts
 
