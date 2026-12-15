@@ -26,6 +26,8 @@ at rest, which Thread Flow now keeps as a copy.
 - the reading of a weave: its start, its states, and each state's `why` and kind of rest
 - the send of a card's words as one record, and the wait on that record
 - the loop that reads a waiting card's record
+- the weave a card goes through before its doer starts, and the task its doer then gets
+  (`thread_flow_service::first`)
 - the `stol` process Thread Flow starts and stops
 
 It does not own a record. A record lives in the running weave, and what Thread Flow keeps of
@@ -77,6 +79,7 @@ weave trusts whoever holds its token.
 | the longest wait on every call | Timeout | `WEAVE-timeout` |
 | reading a weave | Pure function | `WEAVE-read`, `WEAVE-read-rest`, `WEAVE-read-refuse` |
 | starting and stopping `stol` | Supervisor | `WEAVE-start`, `WEAVE-stop`, `WEAVE-stop-bound`, `WEAVE-stop-signal`, `WEAVE-left` |
+| the weave a card goes through first, and where the card stands | Derived state: one kept id, the rest from the entries and the kept reading | `WEAVE-first-set`, `WEAVE-first-task` |
 | wiring the adapter | Composition Root | `WEAVE-adapter` |
 
 The org's rules these hold to: `design-port-for-volatile-dependency`,

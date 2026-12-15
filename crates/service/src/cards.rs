@@ -661,6 +661,7 @@ pub fn card(
         last_event: session.last_event.clone(),
         event: session.last_event,
         weave: None,
+        first: None,
         weaves: Vec::new(),
         evidence: task.evidence().map(|one| one.as_str().to_owned()),
         draft: session.draft.filter(|_| state == State::Draft),

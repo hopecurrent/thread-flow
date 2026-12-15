@@ -343,6 +343,10 @@ pub enum Question {
         /// The cards whose results the draft uses.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         uses: Option<Vec<u64>>,
+        /// The id of the weave the card goes through before its doer starts,
+        /// or `none`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        weave: Option<String>,
     },
     /// The card maker asks the person one question.
     AskPerson {

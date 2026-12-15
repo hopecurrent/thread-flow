@@ -5,13 +5,14 @@
 //! (`C-ai-unlinkable`).
 
 use crate::cards;
+use crate::first::Offer;
 use serde_json::{Value, json};
 use thread_flow_domain::commitment::State;
 use thread_flow_domain::derived::level;
 use thread_flow_domain::graph::{Graph, TaskId};
 use thread_flow_domain::task::{Doer, Task};
 use thread_flow_ports::{DoerId, DoerInfo};
-use thread_flow_protocol::{AdviceView, LIMITS, LineWriter, LogLine};
+use thread_flow_protocol::{AdviceView, LIMITS, LineWriter, LogLine, cut};
 
 /// The most bytes of context a request carries before old tool results are
 /// left out.
@@ -79,6 +80,7 @@ pub fn prompt(graph: &Graph, id: TaskId, exchanges: &[(String, String)]) -> Stri
         return String::new();
     };
     let mut text = format!("The task: {}", task.what().as_str());
+    push_brief_and_needs(&mut text, task);
     if let Some(result) = task.result() {
         text.push_str(&format!(
             "\nYour earlier result, which was sent back: {}",
@@ -315,12 +317,54 @@ How to work:
 - When the work is too large for one doer, call parts with several parts that can run at once. Give each part what its own doer needs, and the paths it will touch, so two parts that would collide show as a collision before anything starts. When the parts wait on each other, a part waits only on a part before it in the list.
 - Change the card only through the tools; your words are the conversation.";
 
+/// What the card maker is told about the weaves, when there is one to choose
+/// (`WEAVE-first-offer`). What each is for is the weave's own word.
+const WEAVE_RULES: &str = "\
+A card can go through a weave before its doer starts. A weave takes the title and the brief, works them out into a full task, and checks it; the doer then starts by itself with that task. The weaves, and what each says it is for:";
+
+/// How the card maker chooses among the weaves it was told of.
+const WEAVE_CHOICE: &str = "\
+Settle this for every card, with draft: set weave to one id from this list, or to none.
+- Work that changes code in a folder goes through the weave that is for such work.
+- A question, a chore, or an instruction that already says exactly what to change goes to its doer with none.
+- When the person says which way the card goes, do as they say.
+- A card with parts goes through no weave.";
+
+/// The weaves a card can go through first, and the one it goes through now.
+fn push_weaves(text: &mut String, weaves: &[Offer], first: Option<&str>) {
+    if weaves.is_empty() {
+        return;
+    }
+    text.push_str(&format!("\n\n{WEAVE_RULES}"));
+    for weave in weaves {
+        let why = weave.why.as_deref().unwrap_or("it does not say");
+        text.push_str(&format!(
+            "\n- {} ({}): {}",
+            weave.id,
+            weave.name,
+            cut(why, LIMITS.text_bytes)
+        ));
+    }
+    text.push_str(&format!(
+        "\n{WEAVE_CHOICE}\nThis card goes through now: {}",
+        first.unwrap_or(crate::first::NONE)
+    ));
+}
+
 /// The system prompt for the card maker on a draft card: the rules, the
 /// draft as it stands, the open cards, and the doers with what each says it
-/// can do. It names no place on the device and no person (`C-ai-unlinkable`).
-/// The person's words are the run's prompt, and the session its history.
+/// can do, and the weaves a card can go through first, with `first` the one
+/// this card goes through now. It names no place on the device and no person
+/// (`C-ai-unlinkable`). The person's words are the run's prompt, and the
+/// session its history.
 #[must_use]
-pub fn draft_system(graph: &Graph, id: TaskId, doers: &[DoerInfo]) -> String {
+pub fn draft_system(
+    graph: &Graph,
+    id: TaskId,
+    doers: &[DoerInfo],
+    weaves: &[Offer],
+    first: Option<&str>,
+) -> String {
     let mut text = String::from(DRAFT_RULES);
     if let Some(task) = graph.task(id) {
         text.push_str(&format!(
@@ -387,6 +431,7 @@ pub fn draft_system(graph: &Graph, id: TaskId, doers: &[DoerInfo]) -> String {
         };
         text.push_str(&format!("\n- {name}: {can}"));
     }
+    push_weaves(&mut text, weaves, first);
     text.push_str(&format!(
         "\n\nThe title may be 1 to {} bytes.",
         LIMITS.text_bytes

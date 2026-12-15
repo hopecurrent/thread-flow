@@ -346,8 +346,8 @@ specification. Persistence in a file cannot keep a time before 1970, or a number
 shape to the next. A new shape adds one step to the end of the list, and an old step never
 changes. Beside the entries, persistence holds settings: a setting has a name and holds what was
 last kept under it, with no history. A card's kept reading of a weave's record is a setting
-(`WEAVE-record-kept` in [`specs/11-weaves.md`](11-weaves.md)), so it adds no shape and is no
-entry.
+(`WEAVE-record-kept` in [`specs/11-weaves.md`](11-weaves.md)), and so is the weave a card goes
+through first (`WEAVE-first-set`), so neither adds a shape and neither is an entry.
 
 ## 3. What is not protected
 

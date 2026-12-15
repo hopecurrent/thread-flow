@@ -1768,6 +1768,33 @@ pub struct WeaveChoice {
     pub name: String,
 }
 
+/// The weave a card goes through before its doer starts, and where the card
+/// stands on that way (`WEAVE-first-view`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FirstView {
+    /// The weave's id.
+    pub weave: String,
+    /// The name a person reads.
+    pub name: String,
+    /// Where the card stands.
+    pub stands: FirstStands,
+}
+
+/// Where a card that goes through a weave first stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum FirstStands {
+    /// It has not been sent yet.
+    Ahead,
+    /// Its record is in the weave.
+    There,
+    /// The weave did not take it, or did not finish it: the doer does not
+    /// start until the person sends the card again.
+    Stopped,
+    /// The record finished, and the doer has its task.
+    Through,
+}
+
 /// The last outside fact a card saw, and whether the core applied it
 /// (`OUT-once`, `OUT-stale`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1911,6 +1938,11 @@ pub struct CardView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub weave: Option<WeaveRecordView>,
+    /// The weave the card goes through before its doer starts, when the card
+    /// maker set one (`WEAVE-first-view`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub first: Option<FirstView>,
     /// The weaves the person has added, each one a weave the card can be
     /// sent to (`WEAVE-send-intent`). A view written before a card could be
     /// sent from its screen reads with none.

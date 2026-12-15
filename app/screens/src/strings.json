@@ -267,6 +267,10 @@
       "waitingState": "The record is in the state {state}.",
       "readFailed": "The last read of the record failed. {reason}"
     },
+    "first": {
+      "ahead": "It goes through {weave} first. It is sent once nothing holds it up.",
+      "stopped": "It did not come through {weave}, so {doer} has not started. Send it to a weave again to go on."
+    },
     "sendToWeave": {
       "heading": "Send to a weave",
       "weave": "Which weave",
@@ -341,6 +345,11 @@
     "ready": "That is enough to go on.",
     "doers": "Who does it",
     "suggested": "Suggested: {who}, {reason}",
+    "way": {
+      "first": "First through {weave}, then {doer}. To change that, say so in the conversation.",
+      "straight": "Straight to {doer}. To send it through a weave first, say so in the conversation.",
+      "anybody": "whoever does it"
+    },
     "nobody": "No doer yet",
     "add": "Add it",
     "startOver": "Start over",

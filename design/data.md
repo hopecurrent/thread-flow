@@ -16,6 +16,7 @@ home.
 |---|---|---|---|
 | A piece of work in a weave: the statement, the angles, the issue, each check's verdict and reasons, the result of CI | the **record** | `stol` | the record is deleted |
 | What the person sees and said: cards, entries, waits, the last reading of a record | Thread Flow's store | Thread Flow | the card is removed |
+| Which weave a card goes through before its doer starts | Thread Flow's store, one setting a card | the card maker, through the service | the card is removed |
 | Which weaves and folders there are | Thread Flow's store (resources) | Thread Flow | the person removes it |
 | What each model call cost: when, for whom, the model, tokens in and out, dollars, how it ended | Thread Flow's store, one row a call | the model door | 90 days, then one total a day |
 | The key for a model provider | the device's keychain | the person, through the app's own field | the person removes it |

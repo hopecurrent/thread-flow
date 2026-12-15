@@ -1,0 +1,12 @@
+---
+source: crates/service/tests/weave_first.rs
+expression: told
+---
+A card can go through a weave before its doer starts. A weave takes the title and the brief, works them out into a full task, and checks it; the doer then starts by itself with that task. The weaves, and what each says it is for:
+- wheel (WHEEL): Turns a request to change a wheel into a full order.
+Settle this for every card, with draft: set weave to one id from this list, or to none.
+- Work that changes code in a folder goes through the weave that is for such work.
+- A question, a chore, or an instruction that already says exactly what to change goes to its doer with none.
+- When the person says which way the card goes, do as they say.
+- A card with parts goes through no weave.
+This card goes through now: none

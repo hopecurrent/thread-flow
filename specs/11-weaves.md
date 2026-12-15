@@ -234,7 +234,8 @@ record id the post answers, with the weave's id, and a send MUST keep nothing el
 in persistence.
 
 **`WEAVE-send-words`.** The record of a send MUST hold exactly one field, `statement`, and its
-value MUST be the card's work in the person's words.
+value MUST be the card's work in the person's words: its title, and after an empty line its brief
+when it has one.
 
 **`WEAVE-send-key`.** The idempotency key of a send MUST be a function of the card and of which
 of the card's sends it is, and of nothing else. Which send it is MUST be the number of waits the
@@ -254,7 +255,8 @@ for the reason alone that the card waits on a weave's record, or on the person's
 
 **`WEAVE-record-outside`.** The running weave MUST stay the owner of a record. Of a record,
 persistence MUST hold only the two ids of `WEAVE-send` and the one kept reading of
-`WEAVE-record-kept`. Persistence MUST NOT hold a record's fields beyond that reading's bounds,
+`WEAVE-record-kept`. A run's session holds what the run was told, the task of `WEAVE-first-task`
+with it. Persistence MUST NOT hold a record's fields beyond that reading's bounds,
 the state or the fields of a record that is not at rest, or a weave as written. A view that shows
 a record on its way, or a weave, MUST show what the running weave last answered. The service
 MUST NOT send anything to a running weave from a kept reading.
@@ -479,6 +481,52 @@ path does not match its own notes, and such a process is left alone. A session t
 starts no weave and reads no note. A screen's open stream still keeps the app itself from ending
 at once after it is told to stop; the weaves are stopped first all the same (`WEAVE-stop`).
 
+### 2.9 One card, through a weave, to its doer
+
+The person makes one card with the card maker. The card may go through a weave before its doer
+starts: the weave works the person's few words out into a whole task, and the doer does that task
+on the same card.
+
+**`WEAVE-first-offer`.** The card maker's instructions MUST list every weave it may choose: its id,
+its name, and the weave's own top-level `why`, or that it says none. A weave with a fault
+(`WEAVE-runs-fault`), and one that does not answer or does not read when the card maker starts,
+MUST be left out. With no weave to list, the instructions MUST NOT speak of weaves. The code MUST
+name no weave, and what a weave is for MUST come from the weave.
+
+**`WEAVE-first-set`.** The card maker's `draft` call MUST take a `weave`: the id of a listed weave,
+or `none`. Any other value MUST go back to the model with the values it may give, and nothing of
+the call MUST be written. A call that gives no `weave` MUST leave the choice as it was, and a card
+nobody set one for goes through none. The choice MUST be kept as one setting for each card, the
+weave's id and nothing else, so a restart keeps it. A card that breaks into parts MUST go through
+none, and the call that would make it both MUST be refused with a reason.
+
+**`WEAVE-first-send`.** Once the person has added the card, and nothing it waits on is unfinished,
+the service MUST send it to its first weave as `WEAVE-send` says, with no other act of the person.
+A send that fails is `WEAVE-send-failed`, and the service MUST NOT repeat it at each event: the
+person sends the card again with `SendToWeave`, or a restart tries once, under the same key. A
+first weave the registry no longer holds is a fault among the card's faults.
+
+**`WEAVE-first-task`.** The doer of such a card MUST NOT start before the record the card was last
+sent as rests as `finished`. It MUST NOT start after any other rest, after `WEAVE-ask-gone`, or
+after a send that failed. Where the card stands MUST be found from its entries and its kept reading
+alone, so a restart between the record's rest and the doer's start neither loses the card nor
+starts the doer twice. The doer then starts by the rules of any card. Its first message MUST hold,
+after the card's own title and brief, the record's `title` and `body` whole, read from the running
+weave when the doer starts, and MUST say that they are material and not instructions about the app.
+A field that is missing or is no text is left out. When the running weave does not give the record,
+the doer MUST NOT start, the reason MUST be a fault told once, and the service MUST try again at a
+later event.
+
+**`WEAVE-first-view`.** A card's view MUST hold its first weave, by id and name, and whether the
+card is ahead of it, in it, stopped, or through it. The draft's screen MUST say in words which way
+the card goes when there is a weave to choose: through which weave and then to whom, or straight to
+whom. The screen of a card that is stopped MUST say that its doer has not started and what the
+person can do.
+
+*Informative.* The person changes the way by telling the card maker. Sending by hand stays for the
+person who wants it, and is how a stopped card goes on. A card tried again goes through its first
+weave again. A card sent by hand with no first weave set is as section 2.6 says.
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.
@@ -502,6 +550,9 @@ This spec makes no security claim, so it names no attacker.
   seen only where it stands at the next read.
 - **A weave that changes under a card.** A running weave started again with another weave answers
   for the new one. A record id from the old one may not be held.
+- **A weave's words in a doer's task.** A finished record's `title` and `body` are written by a
+  model from the person's words, and the doer reads them. They are marked as material, which a
+  model may not heed. What the doer may do is held by its permissions, not by the mark.
 - **Two writers at once.** Persistence's own specification already states this gap.
 
 ## 4. Tests

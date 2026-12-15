@@ -11,14 +11,14 @@
 mod common;
 
 use common::{
-    Seeded, added, character, finished, part_of, promised, reported, tool_result, user_message,
+    Seeded, added, by, character, finished, part_of, promised, reported, tool_result, user_message,
     waits,
 };
 use serde_json::{Value, json};
 use thread_flow_domain::commitment::{Move, Party};
-use thread_flow_domain::entry::{Entry, replay};
+use thread_flow_domain::entry::{Change, Entry, Writer, replay};
 use thread_flow_domain::graph::{Graph, TaskId};
-use thread_flow_domain::task::Doer;
+use thread_flow_domain::task::{Doer, Needs};
 use thread_flow_service::context::{
     BYTES_PER_TOKEN, CONTEXT_BYTES, KEPT_LAST, LEFT_OUT, RULES, TOOL_RESULT_LINES, before_request,
     before_request_tokens, prompt, system,
@@ -96,6 +96,31 @@ fn prompt_is_empty_for_a_task_the_graph_does_not_have() {
 fn prompt_of_a_lone_task_is_the_task() {
     let entries = [added("book the room", character())];
     assert_eq!(prompt_of(&entries, 0), "The task: book the room");
+}
+
+/// `CORE-doer-told`: the doer reads the brief and the needs the person agreed.
+#[test]
+fn core_doer_told_the_prompt_holds_the_title_the_brief_and_the_needs() {
+    let task = TaskId::numbered(0);
+    let brief = by(
+        Writer::Person,
+        Change::Brief {
+            task,
+            brief: String::from("Sixty people. Done is a booking."),
+        },
+    );
+    let needs = by(
+        Writer::Person,
+        Change::Needs {
+            task,
+            needs: Needs::new(vec![String::from("write text")]).expect("the needs"),
+        },
+    );
+    let said = prompt_of(&[added("book the hall", Doer::Person), brief, needs], 0);
+    assert_eq!(
+        said,
+        "The task: book the hall\nBrief: Sixty people. Done is a booking.\nNeeds: write text"
+    );
 }
 
 #[test]

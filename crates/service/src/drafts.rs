@@ -330,6 +330,8 @@ pub struct Fields {
     pub needs: Option<Vec<String>>,
     /// The cards whose results the draft uses.
     pub uses: Option<Vec<u64>>,
+    /// The weave the card goes through before its doer starts, or `none`.
+    pub weave: Option<String>,
 }
 
 /// The changes a `draft` call makes to the draft `id`, checked as a whole
@@ -398,9 +400,9 @@ pub fn changes(graph: &Graph, id: TaskId, fields: &Fields) -> Result<Vec<Change>
             });
         }
     }
-    if out.is_empty() && fields.uses.is_none() {
+    if out.is_empty() && fields.uses.is_none() && fields.weave.is_none() {
         return Err(String::from(
-            "give at least one of title, brief, needs and uses",
+            "give at least one of title, brief, needs, uses and weave",
         ));
     }
     // A link may close a cycle; find out before anything is written.
