@@ -88,7 +88,19 @@ drop leading `Re:`, `Fw:`, and `Fwd:` words, whatever their case.
 
 **`MAIL-maildir`.** The Maildir adapter MUST read regular files in `new` and `cur`, MUST treat a
 file in `new`, or one in `cur` without the `S` flag, as unread, and MUST skip a file it cannot
-parse as a message.
+parse as a message. A file's flags MUST be read after `:2,` in its name, and from no other mark. A
+path that is a file, or that goes through one, MUST fail with words that say it is not a folder,
+on every system.
+
+**`MAIL-maildir-names`.** On a device whose file names cannot hold `:`, the Maildir adapter MUST
+refuse each operation at its start, before it reads or writes anything, with words that say the
+device's names cannot hold `:` and that the mailbox can be read over IMAP. It MUST NOT read a
+message's flags after another mark, and MUST NOT keep a name in which `:` is replaced.
+
+*Informative.* The Maildir standard keeps a message's flags after `:` in its file's name, and can
+only be kept where names hold `:`. Some programs use `;`, `!` or `-` instead where they cannot, but
+they agree on none of them, so a Maildir another program wrote there cannot be read without a
+guess, and the flags are read from the name, not guessed. Windows is such a system.
 
 **`MAIL-imap`.** The IMAP adapter MUST connect over TLS, open the account's folder to read only, read
 at most the 200 most recent messages, and sign out. It MUST NOT mark a message seen or change a
@@ -186,7 +198,7 @@ Each test's name or its doc comment holds the id it covers.
 
 **`MAIL-tests`.** The mail tests MUST cover `MAIL-account`, `MAIL-validate`, `MAIL-key`,
 `MAIL-resource`, `MAIL-port`, `MAIL-thread`, `MAIL-message`, `MAIL-group`, `MAIL-maildir`,
-`MAIL-imap`, `MAIL-imap-wait`, and `MAIL-test` with a Maildir folder, a fake, or a mail server the
+`MAIL-maildir-names`, `MAIL-imap`, `MAIL-imap-wait`, and `MAIL-test` with a Maildir folder, a fake, or a mail server the
 test starts on loopback, and never the network.
 
 **`MAIL-view-tests`.** The Inbox and thread tests MUST cover enabled and disabled accounts, newest

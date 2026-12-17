@@ -33,6 +33,7 @@ impl Mailboxes {
 
 impl Mail for Mailboxes {
     fn threads(&self, account: &MailAccount) -> Result<Vec<ThreadSummary>, String> {
+        kept_here(account)?;
         let parsed = match account.kind {
             MailKind::Maildir => maildir(account)?,
             MailKind::Imap => imap(account)?,
@@ -41,6 +42,7 @@ impl Mail for Mailboxes {
     }
 
     fn thread(&self, account: &MailAccount, id: &str) -> Result<Thread, String> {
+        kept_here(account)?;
         let parsed = match account.kind {
             MailKind::Maildir => maildir(account)?,
             MailKind::Imap => imap(account)?,
@@ -54,6 +56,7 @@ impl Mail for Mailboxes {
 
     fn send(&self, account: &MailAccount, draft: &Draft) -> Result<String, String> {
         draft.check()?;
+        kept_here(account)?;
         match account.kind {
             MailKind::Maildir => send_maildir(account, draft),
             MailKind::Imap => Err(String::from(
@@ -63,11 +66,11 @@ impl Mail for Mailboxes {
     }
 
     fn test(&self, account: &MailAccount) -> Result<String, String> {
+        kept_here(account)?;
         match account.kind {
             MailKind::Maildir => {
                 let path = account.path.as_deref().unwrap_or_default();
-                let read = Path::new(path);
-                if !read.is_dir() {
+                if folder(Path::new(path))?.is_none() {
                     return Err(format!("the Maildir folder {path:?} is not there"));
                 }
                 let count = maildir(account)?.len();
@@ -78,6 +81,54 @@ impl Mail for Mailboxes {
                 Ok(format!("answered with {count} messages"))
             }
         }
+    }
+}
+
+/// The mark after which a Maildir file's name holds its flags (`one:2,S`).
+/// The Maildir standard names no other, and the ones some programs use where
+/// names cannot hold it are not agreed on (`MAIL-maildir-names`).
+const FLAGS_AFTER: char = ':';
+
+/// Whether this account can be kept on this device: a Maildir only where a
+/// file's name holds [`FLAGS_AFTER`]. Elsewhere its flags cannot be read
+/// without a guess, nor a message kept with them, so every operation is
+/// refused at its start, in words, before anything is read or written
+/// (`MAIL-maildir-names`).
+fn kept_here(account: &MailAccount) -> Result<(), String> {
+    match account.kind {
+        MailKind::Maildir if !thread_flow_system::name_holds(FLAGS_AFTER) => Err(format!(
+            "a Maildir keeps each message's flags after '{FLAGS_AFTER}' in its file's name, and              this device's file names cannot hold '{FLAGS_AFTER}': read this mailbox over IMAP"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The folder at `at`, opened to be listed; none when nothing is there. A
+/// path that goes through a file, or ends at one, is not a folder, and says
+/// so, on every system: Unix tells it when it opens the path, Windows says
+/// only that the path is not there, so then the nearest thing that is there
+/// above it is asked (`MAIL-open`).
+fn folder(at: &Path) -> Result<Option<fs::ReadDir>, String> {
+    let not_a_folder = || format!("the Maildir folder {} is not a folder", at.display());
+    match fs::metadata(at) {
+        Ok(found) if found.is_dir() => fs::read_dir(at)
+            .map(Some)
+            .map_err(|err| format!("the Maildir folder {}: {err}", at.display())),
+        Ok(_) => Err(not_a_folder()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            let through_a_file = at
+                .ancestors()
+                .skip(1)
+                .find_map(|above| fs::metadata(above).ok())
+                .is_some_and(|above| !above.is_dir());
+            if through_a_file {
+                Err(not_a_folder())
+            } else {
+                Ok(None)
+            }
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotADirectory => Err(not_a_folder()),
+        Err(err) => Err(format!("the Maildir folder {}: {err}", at.display())),
     }
 }
 
@@ -140,12 +191,12 @@ fn message_text(
 fn maildir(account: &MailAccount) -> Result<Vec<Parsed>, String> {
     let path = account.path.as_deref().unwrap_or_default();
     let mut files = Vec::new();
-    for folder in ["new", "cur"] {
-        let at = Path::new(path).join(folder);
-        let entries = match fs::read_dir(&at) {
-            Ok(entries) => entries,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(err) => return Err(format!("the Maildir folder {}: {err}", at.display())),
+    if folder(Path::new(path))?.is_none() {
+        return Ok(Vec::new());
+    }
+    for kept in ["new", "cur"] {
+        let Some(entries) = folder(&Path::new(path).join(kept))? else {
+            continue;
         };
         for entry in entries {
             let entry = entry.map_err(|err| format!("the Maildir folder: {err}"))?;
@@ -154,7 +205,7 @@ fn maildir(account: &MailAccount) -> Result<Vec<Parsed>, String> {
                 .map_err(|err| format!("the Maildir entry: {err}"))?
                 .is_file()
             {
-                files.push((entry.path(), folder == "new"));
+                files.push((entry.path(), kept == "new"));
             }
         }
     }
@@ -165,13 +216,19 @@ fn maildir(account: &MailAccount) -> Result<Vec<Parsed>, String> {
         let name = file
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        let unread = new || !name.contains(":2,") || !name.contains('S');
+        let unread = new || !flags(&name).is_some_and(|flags| flags.contains('S'));
         if let Some(one) = parse(&raw, &name, unread) {
             parsed.push(one);
         }
     }
     parsed.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.id.cmp(&b.id)));
     Ok(parsed)
+}
+
+/// The flags a Maildir file's name holds: what follows [`FLAGS_AFTER`] and
+/// `2,`; none when the name holds none.
+fn flags(name: &str) -> Option<&str> {
+    name.split_once(FLAGS_AFTER)?.1.strip_prefix("2,")
 }
 
 fn imap(account: &MailAccount) -> Result<Vec<Parsed>, String> {
