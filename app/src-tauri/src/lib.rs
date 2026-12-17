@@ -8,7 +8,9 @@
 //! screen it answers (`CORE-door`, `CORE-screen`, `CORE-transport`). The
 //! shell holds no rule.
 //!
-//! What one system alone has is in `one_system`, and nowhere else.
+//! What one system alone has is in `one_system`, and nowhere else: among
+//! it, where a phone or tablet starts the shell, and that the core does not
+//! run there (`design/seams/screens.md`, "On a phone or tablet").
 //!
 //! When the core cannot start, the window shows the shell's own page with
 //! the reason (`waiting`), since there are then no screens to show.
@@ -180,13 +182,19 @@ fn options() -> Result<Options, String> {
 }
 
 /// Starts the core, opens the window on the screens, and runs until the
-/// window closes; then the core stops. When the core cannot start, the
-/// window shows why. A shell that cannot show either page prints why and
-/// ends with a failure status.
+/// window closes; then the core stops. When the core cannot start, or does
+/// not run on this device (`one_system::CORE`), the window shows why. A
+/// shell that cannot show either page prints why and ends with a failure
+/// status. A desktop calls this from `main.rs`, a phone or tablet through
+/// `one_system::phone::start`.
 pub fn run() -> ExitCode {
     let path = one_system::take_the_persons_path();
     let file = FileSlot::default();
-    let opened = options().and_then(|options| {
+    let here = match one_system::CORE {
+        one_system::Core::InTheShell => Ok(()),
+        one_system::Core::NotOnThisDevice => Err(String::from(one_system::Core::NOT_HERE)),
+    };
+    let opened = here.and_then(|()| options()).and_then(|options| {
         let lines = run::subscriber_of(&run::plan(&options), std::io::stderr, file.clone());
         if tracing::subscriber::set_global_default(lines).is_err() {
             tracing::debug!("the log was set up already");
@@ -242,7 +250,7 @@ fn log_what_this_system_lacks() {
             shown_as = ?shown_as,
         );
     }
-    if one_system::SCRIPT_SANDBOX == one_system::ScriptSandbox::NotSetUp {
+    if one_system::SCRIPT_SANDBOX != one_system::ScriptSandbox::Runtime {
         tracing::warn!(
             event = "shell.scripts_refused",
             file = file!(),
