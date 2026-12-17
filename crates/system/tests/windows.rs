@@ -357,3 +357,48 @@ fn a_process_whose_start_is_not_said_has_none_and_is_never_ended() {
 
     assert_eq!((process.started(), ended), (None, Err(ErrorKind::NotFound)));
 }
+
+/// The environment of `pairs`, as `app_data_folder` reads one.
+fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> {
+    let pairs: Vec<(String, String)> = pairs
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    move |name| {
+        pairs
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into())
+    }
+}
+
+/// `PROG-data-default`: on Windows apps keep a person's data in `%APPDATA%`.
+#[test]
+fn the_folder_of_apps_data_is_appdata() {
+    let env = env_of(&[("APPDATA", r"C:\Users\p\AppData\Roaming"), ("HOME", "/home/p")]);
+
+    let folder = thread_flow_system::app_data_folder(&env);
+
+    assert_eq!(folder, Ok(PathBuf::from(r"C:\Users\p\AppData\Roaming")));
+}
+
+/// `HOME` and `XDG_DATA_HOME` do not stand in for `%APPDATA%`, which is
+/// the variable named when it is not set.
+#[test]
+fn without_appdata_there_is_no_folder_of_apps_data() {
+    let env = env_of(&[("HOME", "/home/p"), ("XDG_DATA_HOME", "/x")]);
+
+    let folder = thread_flow_system::app_data_folder(&env);
+
+    assert_eq!(folder, Err("APPDATA"));
+}
+
+/// An empty `%APPDATA%` counts as not set.
+#[test]
+fn an_empty_appdata_counts_as_not_set() {
+    let env = env_of(&[("APPDATA", "")]);
+
+    let folder = thread_flow_system::app_data_folder(&env);
+
+    assert_eq!(folder, Err("APPDATA"));
+}
