@@ -4990,6 +4990,7 @@ dependencies = [
  "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
+ "thread-flow-testkit",
 ]
 
 [[package]]
@@ -5182,6 +5183,7 @@ dependencies = [
  "serde_json",
  "thread-flow-inference",
  "thread-flow-server",
+ "thread-flow-testkit",
  "tokio",
 ]
 

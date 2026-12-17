@@ -270,7 +270,7 @@ fn walk_candidates_a_path_over_its_bytes_is_left_out(#[case] under: usize, #[cas
 #[test]
 fn walk_candidates_a_link_is_not_followed() {
     let home = home();
-    std::os::unix::fs::symlink(
+    thread_flow_testkit::place::link(
         home.root().join("work"),
         home.root().join("person/Documents/link"),
     )
