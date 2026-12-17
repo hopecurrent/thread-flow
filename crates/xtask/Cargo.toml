@@ -20,6 +20,16 @@ workspace = true
 [dependencies]
 # The SHA-256 of a fetched `stol` asset, checked against the pin (`WEAVE-pin`).
 sha2.workspace = true
+# The one file of a fetched `stol` asset packed as a tar.gz, taken out with
+# its mode (`WEAVE-pin`, ADR 0022), with no `tar` program asked for.
+flate2.workspace = true
+tar.workspace = true
+# The same for an asset packed as a zip, as stol's release for Windows is.
+zip.workspace = true
+# The copy of `.jscpd.json` that hands jscpd the files to compare.
+serde_json.workspace = true
+# The run's time in its record, and a release's day, in UTC (RFC 3339).
+humantime.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

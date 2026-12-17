@@ -6,11 +6,13 @@
 //! shell scripts used to. `cargo xtask live` runs one hub from this worktree, and `cargo xtask app`
 //! the app over one. `cargo xtask stol` fetches the `stol` binary at the pin.
 
+mod archive;
 mod build;
 mod check;
 mod keep;
 mod lint;
 mod live;
+mod machine;
 mod migrate;
 /// The pin and the binary's path, as the server reads them: its own module.
 #[path = "../../server/src/stol.rs"]

@@ -8,7 +8,7 @@
 use crate::run::{self, Failed};
 use crate::setup;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Checks the tree, or with `--fix` lets the formatters rewrite what they own
 /// first.
@@ -89,11 +89,13 @@ pub fn lint(args: &[String]) -> Result<(), Failed> {
 
     step("Clones: jscpd over every language (the spec, D-no-twice)");
     if run::have("jscpd") {
-        let mut words = vec!["jscpd", "--config", ".jscpd.json"];
-        words.extend(sh.iter().map(String::as_str));
-        words.extend(rs.iter().map(String::as_str));
-        words.extend(ts.iter().map(String::as_str));
-        run::run(&words)?;
+        let files: Vec<&str> = sh
+            .iter()
+            .chain(&rs)
+            .chain(&ts)
+            .map(String::as_str)
+            .collect();
+        clones(&files)?;
     } else {
         skipped(&mut skips, "jscpd", "cargo xtask setup");
     }
@@ -134,6 +136,38 @@ pub fn lint(args: &[String]) -> Result<(), Failed> {
 
     println!("{}", closing(&skips));
     Ok(())
+}
+
+/// Runs jscpd over `files` with the repo's `.jscpd.json`. The files go in a
+/// copy of that configuration, as its `path`, written outside the tree for
+/// this run alone: as words they pass what a command line holds on Windows,
+/// where npm's `jscpd.cmd` starts through `cmd.exe` and its 8191 characters.
+fn clones(files: &[&str]) -> Result<(), Failed> {
+    let refuse = |why: String| Failed::new(format!("lint: jscpd: {why}"), 1);
+    let here = std::env::current_dir().map_err(|err| refuse(err.to_string()))?;
+    let written =
+        fs::read_to_string(".jscpd.json").map_err(|err| refuse(format!(".jscpd.json: {err}")))?;
+    let config = with_paths(&written, &here, files).map_err(refuse)?;
+    let run = std::env::temp_dir().join(format!("xtask-jscpd-{}.json", std::process::id()));
+    fs::write(&run, config).map_err(|err| refuse(format!("{}: {err}", run.display())))?;
+    let ran = run::run(&["jscpd", "--config", &run.display().to_string()]);
+    // The copy is this run's alone; one already gone is no failure.
+    drop(fs::remove_file(&run));
+    ran
+}
+
+/// The jscpd configuration `written` with `files` as its `path`, each made
+/// absolute under `here`, since jscpd reads a configuration's paths from
+/// the folder the configuration is in.
+fn with_paths(written: &str, here: &Path, files: &[&str]) -> Result<String, String> {
+    let mut config: serde_json::Value =
+        serde_json::from_str(written).map_err(|err| format!(".jscpd.json: {err}"))?;
+    let paths: Vec<PathBuf> = files.iter().map(|file| here.join(file)).collect();
+    let object = config
+        .as_object_mut()
+        .ok_or_else(|| String::from(".jscpd.json: it is not an object"))?;
+    object.insert(String::from("path"), serde_json::json!(paths));
+    Ok(config.to_string())
 }
 
 /// Every file git knows or would take that matches one of `patterns`, once
@@ -234,6 +268,43 @@ fn nothing() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// jscpd takes the files from its configuration, each absolute, with
+    /// every setting of `.jscpd.json` kept.
+    #[test]
+    fn jscpd_takes_the_files_from_a_copy_of_its_configuration() {
+        let here = Path::new("root");
+        let config = with_paths(
+            r#"{"minLines": 5, "threshold": 0}"#,
+            here,
+            &["a.rs", "b/c.sh"],
+        )
+        .map(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+        assert_eq!(
+            config,
+            Ok(Some(serde_json::json!({
+                "minLines": 5,
+                "threshold": 0,
+                "path": [here.join("a.rs"), here.join("b/c.sh")],
+            })))
+        );
+    }
+
+    /// A configuration that is no JSON object is refused in words.
+    #[test]
+    fn a_configuration_that_is_no_object_is_refused() {
+        assert_eq!(
+            [
+                with_paths("[1]", Path::new("root"), &[]),
+                with_paths("{", Path::new("root"), &[])
+                    .map_err(|why| why.starts_with(".jscpd.json: ").to_string()),
+            ],
+            [
+                Err(String::from(".jscpd.json: it is not an object")),
+                Err(String::from("true")),
+            ]
+        );
+    }
 
     #[test]
     fn the_last_line_says_all_clean_only_when_nothing_was_skipped() {
