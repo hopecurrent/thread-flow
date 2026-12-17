@@ -8,11 +8,15 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# A Rust library alone: the shell is built for macOS, Linux and Windows
-# (`src/one_system.rs`), and only Tauri's mobile targets link a static or a
-# dynamic one.
+# Laid out as Tauri's mobile targets ask: iOS links the static library and
+# Android loads the dynamic one, each through the entry point
+# `one_system::phone::start`; the desktop program and the tests link the Rust one.
+# The shell is a phone and tablet app as well as a desktop one, so the two
+# stay even where no desktop build uses them (`design/seams/screens.md`,
+# "On a phone or tablet").
 [lib]
 name = "thread_flow_shell_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
 default = []

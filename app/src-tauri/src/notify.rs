@@ -7,13 +7,14 @@
 //!
 //! The device is reached through Tauri's notification plugin, which does it
 //! on every system the shell runs on: a Mac's notification centre, Windows'
-//! toasts, and the desktop notification service of Linux over D-Bus
-//! (decision 0025, point 5). The plugin lives in the window's app, which
+//! toasts, the desktop notification service of Linux over D-Bus, and the
+//! app's own notices on Android and iOS (decision 0025, point 5). The plugin lives in the window's app, which
 //! starts after the core, so the adapter holds what comes before it.
 //!
-//! What the device does with a notice is not known here: the plugin hands
-//! it to the system in a task of its own and drops the answer, on every
-//! system (`tauri-plugin-notification` 2.4, `src/desktop.rs`). The name the
+//! What the device does with a notice is not known here: on a desktop the
+//! plugin hands it to the system in a task of its own and drops the answer
+//! (`tauri-plugin-notification` 2.4, `src/desktop.rs`), and on a phone the
+//! system shows it only if the person allowed the app's notices. The name the
 //! device shows it under, and whether it may drop it, is said once at start
 //! (`one_system::notices_shown_as`; `design/seams/notify.md`).
 

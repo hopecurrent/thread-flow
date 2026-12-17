@@ -7,8 +7,16 @@
 //! every system answers for it in a line of its own: it does it; it has no
 //! need of it, since what it is for is already true there; or it lacks it
 //! yet, and the answer says what that costs. None of these is a body that
-//! does nothing in silence. A system this file does not answer for does not
-//! compile, so one more system is a known amount of work.
+//! does nothing in silence. The shell answers for five systems: macOS,
+//! Linux and Windows, where it is the desktop app, and Android and iOS, a
+//! phone or tablet, where it opens its window and no more yet
+//! (`design/seams/screens.md`, "On a phone or tablet"). A system that is
+//! none of the five does not compile, so one more system is a known amount
+//! of work.
+//!
+//! Where the answer differs between a phone or tablet and a desktop, it is
+//! written under Tauri's own `mobile` and `desktop` configurations, which
+//! its build step sets; `target_os` is kept for what one system alone has.
 //!
 //! One more such thing lives where Rust puts it: `main.rs` asks Windows for
 //! no console window in a release build, an attribute other systems ignore.
@@ -16,10 +24,64 @@
 //! Where [`ScriptSandbox`] lives is open under decision 0025, point 1: the
 //! owner is deciding whether the script sandbox stays at all.
 
-#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "android",
+    target_os = "ios"
+)))]
 compile_error!(
-    "one_system.rs answers for macOS, Linux and Windows; say there what this system does for each thing the shell needs"
+    "one_system.rs answers for macOS, Linux, Windows, Android and iOS; say there what this system does for each thing the shell needs"
 );
+
+/// Where a phone or tablet starts the shell (Tauri 2's layout for an app
+/// that builds for phones).
+#[allow(
+    missing_docs,
+    reason = "on iOS Tauri's mobile entry point writes `start_app`, the symbol the app's own `main` calls, public and with no doc of its own"
+)]
+pub mod phone {
+    /// What a phone or tablet starts: Tauri's mobile entry point writes the
+    /// symbol the app's own Android activity or iOS `main` calls, and that
+    /// calls this. A desktop starts `main.rs` instead, which calls
+    /// [`crate::run`] itself and ends with its status. A phone's system
+    /// ends the app, not its status, so the status is not passed on; what
+    /// went wrong was already said on standard error.
+    #[cfg_attr(mobile, tauri::mobile_entry_point)]
+    pub fn start() {
+        let _status: std::process::ExitCode = crate::run();
+    }
+}
+
+/// Whether the core runs on this device, in the shell's own process. The
+/// core is what starts `stol` and card scripts and finds a local model on
+/// this device's loopback address; where it does not run here, none of
+/// those does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Core {
+    /// The shell starts the core in its own process, and the window shows
+    /// the screens over it.
+    InTheShell,
+    /// Not on this device: a phone or tablet does not run the core, its
+    /// store, its weaves, its scripts or a model. The window shows the
+    /// shell's own page with [`Core::NOT_HERE`] in place of the screens.
+    NotOnThisDevice,
+}
+
+impl Core {
+    /// What the window says where the core does not run on this device.
+    pub const NOT_HERE: &'static str = "Thread Flow's work does not run on a phone or tablet yet. \
+         Nothing on this device can change that, so opening it again shows this page again.";
+}
+
+/// A desktop runs the core in the shell's process.
+#[cfg(desktop)]
+pub const CORE: Core = Core::InTheShell;
+
+/// A phone or tablet does not run the core.
+#[cfg(mobile)]
+pub const CORE: Core = Core::NotOnThisDevice;
 
 /// What became of the person's own `PATH`, which the core needs to find the
 /// programs the person installed (the Node it runs scripts with).
@@ -37,6 +99,10 @@ pub enum PersonsPath {
     /// that was the person's already, the login shell said no other, or the
     /// start again failed and said why on standard error.
     Kept,
+    /// There is none to take: a phone or tablet has no login shell and no
+    /// programs the person installed for the app to start, and the shell
+    /// starts none there ([`Core::NotOnThisDevice`]).
+    NoneOnThisDevice,
 }
 
 /// Takes the person's own `PATH` before anything else starts.
@@ -47,7 +113,7 @@ pub enum PersonsPath {
 /// the start failed. Windows starts every app with the account's `PATH`.
 /// Linux has no one bare `PATH` that tells a launcher's start from a
 /// terminal's, so `login`'s test does not apply there, and the `PATH` is not
-/// taken.
+/// taken. A phone or tablet has no `PATH` of the person's.
 #[must_use]
 pub fn take_the_persons_path() -> PersonsPath {
     #[cfg(target_os = "macos")]
@@ -63,11 +129,16 @@ pub fn take_the_persons_path() -> PersonsPath {
     {
         PersonsPath::NotNeeded
     }
+    #[cfg(mobile)]
+    {
+        PersonsPath::NoneOnThisDevice
+    }
 }
 
 /// The name the device shows the shell's notices under, as Tauri's
-/// notification plugin chooses it (`tauri-plugin-notification` 2.4,
-/// `src/desktop.rs`), so the shell can say at start where they go.
+/// notification plugin chooses it (`tauri-plugin-notification` 2.4: its
+/// `src/desktop.rs`, and on a phone its `android/` and `ios/` sides), so
+/// the shell can say at start where they go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoticesShownAs {
     /// Another program's, which the device already knows: on Windows
@@ -86,6 +157,15 @@ pub enum NoticesShownAs {
     /// The program file's own name, which the desktop's notification
     /// service shows as it is.
     ProgramName,
+    /// The app itself, with its own name, once the person allowed its
+    /// notices. The plugin's phone side posts each notice as this app: on
+    /// Android in a channel of the app's own, with the app's small icon or
+    /// else Android's own; on iOS through the app's notification centre,
+    /// shown even while the app is open. Android from version 13 and iOS
+    /// show an app's notices only once the person allowed them, and the
+    /// shell never asks, so until the person allows them in the device's
+    /// settings each is dropped without a word.
+    TheAppIfAllowed,
     /// None: the plugin cannot name the program's file, and refuses each
     /// notice before it sends it.
     Refused,
@@ -97,7 +177,9 @@ impl NoticesShownAs {
     pub const fn may_be_dropped(self) -> bool {
         matches!(
             self,
-            NoticesShownAs::IdentifierIfRegistered | NoticesShownAs::Refused
+            NoticesShownAs::IdentifierIfRegistered
+                | NoticesShownAs::TheAppIfAllowed
+                | NoticesShownAs::Refused
         )
     }
 }
@@ -132,6 +214,10 @@ pub fn notices_shown_as() -> NoticesShownAs {
     {
         NoticesShownAs::ProgramName
     }
+    #[cfg(mobile)]
+    {
+        NoticesShownAs::TheAppIfAllowed
+    }
 }
 
 /// Where card scripts run when the shell is a developer's build (`locate`).
@@ -144,6 +230,10 @@ pub enum ScriptSandbox {
     /// is step 9 of `design/notes/2026-12-17-every-system.md`. The core is
     /// named no sandbox and refuses scripts; the shell logs why at start.
     NotSetUp,
+    /// Nowhere: a phone or tablet runs no card script on the device. It has
+    /// no program to run one with and no sandbox for it, and the core that
+    /// would run it is not on the device either ([`Core::NotOnThisDevice`]).
+    NotOnThisDevice,
 }
 
 /// A Mac's sandbox is `sandbox-exec`, which the runtime drives as it is.
@@ -158,6 +248,10 @@ pub const SCRIPT_SANDBOX: ScriptSandbox = ScriptSandbox::Runtime;
 /// of the whole device, both made by a setup the source tree does not do.
 #[cfg(target_os = "windows")]
 pub const SCRIPT_SANDBOX: ScriptSandbox = ScriptSandbox::NotSetUp;
+
+/// A phone or tablet runs no script on the device.
+#[cfg(mobile)]
+pub const SCRIPT_SANDBOX: ScriptSandbox = ScriptSandbox::NotOnThisDevice;
 
 /// What a Mac alone needs.
 #[cfg(target_os = "macos")]
