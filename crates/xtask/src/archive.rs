@@ -336,10 +336,7 @@ pub mod tests {
         header.set_metadata(&fs::metadata(&to).expect("the file's metadata"));
         let mode = header.mode().expect("a mode") & 0o777;
         fs::remove_dir_all(&at).expect("the folder goes");
-        let by_mode = crate::machine::Machine::this()
-            .expect("this machine")
-            .executable("stol")
-            == "stol";
+        let by_mode = crate::machine::Machine::this().executable("stol") == "stol";
         assert_eq!(mode, if by_mode { 0o755 } else { 0o644 });
     }
 

@@ -25,11 +25,10 @@ impl Failed {
 }
 
 /// A command that starts the program `name`, found as this machine finds
-/// a program ([`Machine::program`]). A system xtask does not know is an
-/// error.
-pub fn command(name: &str) -> io::Result<Command> {
-    let machine = Machine::this().map_err(io::Error::other)?;
-    Ok(Command::new(machine.program(name)))
+/// a program ([`Machine::program`]).
+#[must_use]
+pub fn command(name: &str) -> Command {
+    Command::new(Machine::this().program(name))
 }
 
 /// The program that runs a script whose first line is `first`: the one its
@@ -53,7 +52,7 @@ pub fn interpreter(first: &str) -> String {
 /// program its first line names, found as any program is.
 pub fn script(path: &str) -> io::Result<Command> {
     let text = std::fs::read_to_string(path)?;
-    let mut command = command(&interpreter(text.lines().next().unwrap_or_default()))?;
+    let mut command = command(&interpreter(text.lines().next().unwrap_or_default()));
     command.arg(path);
     Ok(command)
 }
@@ -65,7 +64,8 @@ pub fn status(words: &[&str]) -> Result<ExitStatus, Failed> {
         .split_first()
         .ok_or_else(|| Failed::new("xtask: a command needs a program", 1))?;
     command(program)
-        .and_then(|mut command| command.args(rest).status())
+        .args(rest)
+        .status()
         .map_err(|err| Failed::new(format!("{program}: {err}"), 1))
 }
 
@@ -102,7 +102,7 @@ fn capture_with(words: &[&str], env: &[(&str, &str)]) -> io::Result<(ExitStatus,
     let (program, rest) = words
         .split_first()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "a command needs a program"))?;
-    let output = command(program)?
+    let output = command(program)
         .args(rest)
         .envs(env.iter().copied())
         .output()?;
@@ -114,27 +114,23 @@ fn capture_with(words: &[&str], env: &[(&str, &str)]) -> io::Result<(ExitStatus,
 /// Whether `program` is on the PATH.
 #[must_use]
 pub fn have(program: &str) -> bool {
-    command(program).is_ok_and(|mut command| {
-        command
-            .arg("--version")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok()
-    })
+    command(program)
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok()
 }
 
 /// Whether a cargo subcommand answers.
 #[must_use]
 pub fn have_cargo(subcommand: &str) -> bool {
-    command("cargo").is_ok_and(|mut command| {
-        command
-            .args([subcommand, "--version"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
-    })
+    command("cargo")
+        .args([subcommand, "--version"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 #[cfg(test)]

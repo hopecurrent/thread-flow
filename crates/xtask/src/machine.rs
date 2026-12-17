@@ -2,9 +2,11 @@
 //! What xtask needs to know of the machine it runs on. Each system is written
 //! out here, and no other file of xtask names one (ADR 0025;
 //! `design/notes/2026-12-17-every-system.md`, rules 1 to 3). A system that is
-//! not written out here is an error that names it, never a skip: every
-//! question below is a `match` over [`System`], so a new system is one arm in
-//! each, and the compiler lists them.
+//! not written out here is an error, never a skip: xtask does not compile for
+//! it ([`THIS`]), so no command can run there and take a quiet path; and a
+//! machine named by words, as the tests name one, is an error that names its
+//! system ([`Unhandled`]). Every question below is a `match` over [`System`],
+//! so a new system is one arm in each, and the compiler lists them.
 //!
 //! It offers what xtask asks, never how a system does it: the release of
 //! `stol` built for this machine, a program's file name, what starts a
@@ -32,8 +34,60 @@ enum System {
     Windows,
 }
 
+/// Each system xtask knows, by the name Rust gives it.
+const NAMES: [(&str, System); 3] = [
+    ("macos", System::MacOs),
+    ("linux", System::Linux),
+    ("windows", System::Windows),
+];
+
 /// The names of the systems xtask knows, as Rust names them, for a refusal.
 const KNOWN: &str = "macos, linux and windows";
+
+/// The system xtask is built for. It is known when xtask is compiled, so
+/// xtask built for a system [`NAMES`] does not hold fails to compile, with
+/// this sentence, before any command can run (ADR 0025, point 3).
+#[allow(
+    clippy::panic,
+    reason = "a panic in a constant is a compile error, the one refusal ADR 0025 point 3 asks for"
+)]
+const THIS: System = match System::named(env::consts::OS) {
+    Some(system) => system,
+    None => panic!(
+        "xtask does not know the system it is built for: crates/xtask/src/machine.rs writes out          macos, linux and windows"
+    ),
+};
+
+impl System {
+    /// The system Rust names `os`, when xtask knows it.
+    const fn named(os: &str) -> Option<System> {
+        let mut index = 0;
+        while index < NAMES.len() {
+            let (name, system) = NAMES[index];
+            if same(name, os) {
+                return Some(system);
+            }
+            index += 1;
+        }
+        None
+    }
+}
+
+/// Whether `a` and `b` are the same words, as a constant can ask.
+const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut index = 0;
+    while index < a.len() {
+        if a[index] != b[index] {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
 
 /// The machine: its system and its processor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,21 +165,22 @@ pub fn home() -> Option<PathBuf> {
 }
 
 impl Machine {
-    /// This machine.
-    pub fn this() -> Result<Machine, Unhandled> {
+    /// This machine. Its system is the one xtask was built for ([`THIS`]),
+    /// so there is no machine xtask runs on that it does not know.
+    #[must_use]
+    pub fn this() -> Machine {
         let (os, arch) = here();
-        Machine::of(os, arch)
+        Machine {
+            system: THIS,
+            os: os.to_owned(),
+            arch: arch.to_owned(),
+        }
     }
 
     /// The machine with the system `os` and the processor `arch`, as Rust
     /// names them.
     pub fn of(os: &str, arch: &str) -> Result<Machine, Unhandled> {
-        let system = match os {
-            "macos" => System::MacOs,
-            "linux" => System::Linux,
-            "windows" => System::Windows,
-            _ => return Err(Unhandled { os: os.to_owned() }),
-        };
+        let system = System::named(os).ok_or_else(|| Unhandled { os: os.to_owned() })?;
         Ok(Machine {
             system,
             os: os.to_owned(),

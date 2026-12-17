@@ -158,13 +158,14 @@ pub fn under(root: &Path, relative: &str) -> PathBuf {
 }
 
 /// The program `name` in `folder`, by the file name this system gives it.
-pub fn executable_in(folder: &Path, name: &str) -> Result<PathBuf, Failed> {
-    let machine = Machine::this().map_err(|unhandled| Failed::new(unhandled.to_string(), 2))?;
-    Ok(folder.join(machine.executable(name)))
+#[must_use]
+pub fn executable_in(folder: &Path, name: &str) -> PathBuf {
+    folder.join(Machine::this().executable(name))
 }
 
 /// The program `name` that cargo builds, under the worktree `root`.
-pub fn built(root: &Path, name: &str) -> Result<PathBuf, Failed> {
+#[must_use]
+pub fn built(root: &Path, name: &str) -> PathBuf {
     executable_in(&under(root, "target/debug"), name)
 }
 
@@ -257,7 +258,7 @@ pub fn live(args: &[String]) -> Result<(), Failed> {
     let home = home("live")?;
     let sandbox = Some(under(&root, SANDBOX)).filter(|path| path.is_file());
     let words = hub_args(&options, &root, &home, sandbox.as_deref());
-    let binary = built(&root, "thread-flow-hub")?;
+    let binary = built(&root, "thread-flow-hub");
 
     println!("== live {}", options.name);
     if options.plan {
@@ -381,7 +382,7 @@ pub fn app(args: &[String]) -> Result<(), Failed> {
     let root = root();
     let home = home("app")?;
     let env = app_env(&options, &root, &home);
-    let binary = built(&root, "thread-flow-shell")?;
+    let binary = built(&root, "thread-flow-shell");
 
     println!("== app {}", options.name);
     let words: Vec<String> = env

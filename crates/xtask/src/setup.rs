@@ -137,9 +137,8 @@ pub fn installs(name: &str) -> bool {
 /// what is here; with `--check` it only says.
 pub fn setup(args: &[String]) -> Result<(), Failed> {
     let (check, tools) = chosen(args).ok_or_else(|| Failed::new(USAGE, 2))?;
-    let can_install = Machine::this()
-        .is_ok_and(|machine| machine.package_manager() == Some(PackageManager::Homebrew))
-        && run::have("brew");
+    let can_install =
+        Machine::this().package_manager() == Some(PackageManager::Homebrew) && run::have("brew");
     if !check && can_install {
         for tool in &tools {
             if !matches!(state(tool), State::Here(_)) {
