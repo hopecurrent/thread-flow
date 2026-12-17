@@ -40,7 +40,25 @@ expression: turns
       },
       {
         "call": "store.append",
-        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Add { terms: Terms { what: What(\"Book the hall\"), by: None }, done_when: Person, doer: Person } }",
+        "args": {
+          "at": {
+            "nanos_since_epoch": 0,
+            "secs_since_epoch": 1795262400
+          },
+          "change": {
+            "add": {
+              "doer": {
+                "kind": "person"
+              },
+              "done_when": "person",
+              "terms": {
+                "by": null,
+                "what": "Book the hall"
+              }
+            }
+          },
+          "writer": "person"
+        },
         "answer": {
           "ok": null
         }
