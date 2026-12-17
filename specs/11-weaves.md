@@ -452,9 +452,13 @@ be given up on: the stop MUST return, MUST write to the log each ask and each ki
 refused and that the process still runs, and MUST leave the process's note for the next start
 (`WEAVE-left`).
 
-**`WEAVE-stop-signal`.** On a system with signals, the server MUST take the interrupt, SIGTERM,
-and SIGHUP alike as being told to stop, and MUST stop the weaves it runs for each as `WEAVE-stop`
-says. It MUST listen for the three before it listens for a screen.
+**`WEAVE-stop-signal`.** The server MUST take each request its system sends a program to stop
+alike as being told to stop: on Unix the interrupt, SIGTERM, and SIGHUP; on Windows Ctrl-C,
+Ctrl-Break, the console closing, the person logging off, and the system shutting down. It MUST
+stop the weaves it runs for each as `WEAVE-stop` says, and MUST listen for them all before it
+listens for a screen. *Informative.* Windows ends a program a few seconds after the last three
+whatever it is doing; each weave then stops because its standard input closed
+(`WEAVE-stop-bound`).
 
 **`WEAVE-left`.** For each `stol` process it starts, the server MUST keep a note under the data
 folder, as `weaves/ID/process.json`, that holds the process's id, by which the system knows it

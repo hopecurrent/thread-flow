@@ -22,7 +22,11 @@
 #[path = "unix.rs"]
 mod this;
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod this;
+
+#[cfg(not(any(unix, windows)))]
 compile_error!(
     "thread-flow-system has no file for this operating system: \
      `design/seams/system.md` says what one must offer"
