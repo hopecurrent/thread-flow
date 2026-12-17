@@ -31,7 +31,25 @@ use thread_flow_testkit::weave::{Asked, Call, FakeWeave};
 const WRITTEN: &[u8] =
     br#"{"weavecode":0.1,"start":"plover","state":{"plover":{"move":[{"completed":"dunlin"}]},"dunlin":{"rests":"finished"}}}"#;
 
-const FILE: &str = "/weaves/shore.stol.json";
+/// `rest` under the root of this device's disk that holds the current
+/// folder: `/` on Unix, a drive such as `C:\` on Windows. `WEAVE-validate`
+/// asks for a path that is absolute on this device, which a path written
+/// from `/` is on Unix and is not on Windows.
+fn on_this_device(rest: &str) -> String {
+    let here = std::env::current_dir().expect("a current folder");
+    let root = here
+        .ancestors()
+        .last()
+        .expect("a root")
+        .display()
+        .to_string();
+    format!("{root}{rest}")
+}
+
+/// The weave's file, at a path absolute on this device.
+fn shore() -> String {
+    on_this_device("weaves/shore.stol.json")
+}
 const PORT: u16 = 7801;
 const DERIVED: &str = "http://127.0.0.1:7801";
 const FAULT: &str = "the weave shore did not start: stol ended with status 2: no such file";
@@ -42,7 +60,7 @@ fn desk() -> (Kit, FakeWeave, Arc<Mutex<Registry>>) {
     let (mut kit, registry) = common::kit_sharing();
     let fake = FakeWeave::following(WRITTEN);
     kit.core.set_weave(Box::new(fake.clone()));
-    kit.files.put(FILE, WRITTEN);
+    kit.files.put(&shore(), WRITTEN);
     (kit, fake, registry)
 }
 
@@ -72,7 +90,7 @@ fn add(kit: &mut Kit, weave: WeaveInput) -> Vec<View> {
 /// A desk with the weave `shore` added as one Thread Flow runs.
 fn added() -> (Kit, FakeWeave, Arc<Mutex<Registry>>) {
     let (mut kit, fake, registry) = desk();
-    add(&mut kit, input("", runs(FILE, PORT)));
+    add(&mut kit, input("", runs(&shore(), PORT)));
     (kit, fake, registry)
 }
 
@@ -180,9 +198,9 @@ fn body(file: &str, port: u16, address: &str) -> WeaveBody {
 fn weave_runs_the_address_is_loopback_at_the_port_whatever_was_typed(#[case] typed: &str) {
     let (mut kit, _fake, registry) = desk();
 
-    add(&mut kit, input(typed, runs(FILE, PORT)));
+    add(&mut kit, input(typed, runs(&shore(), PORT)));
 
-    assert_eq!(weaves_of(&registry), [body(FILE, PORT, DERIVED)]);
+    assert_eq!(weaves_of(&registry), [body(&shore(), PORT, DERIVED)]);
 }
 
 /// `WEAVE-add`: a weave Thread Flow runs is not running when it is added, so
@@ -216,7 +234,7 @@ fn weave_add_a_weave_somebody_else_started_has_no_file_to_read() {
     let (kit, _fake, _registry) = desk();
     let other = WeaveBody {
         runs: None,
-        ..body("/weaves/absent.stol.json", PORT, DERIVED)
+        ..body(&on_this_device("weaves/absent.stol.json"), PORT, DERIVED)
     };
 
     let read = thread_flow_service::weaves::read_file(&kit.files, &other);
@@ -232,13 +250,15 @@ fn weave_add_a_file_that_is_not_there_refuses_the_add_and_changes_no_resource() 
 
     let failed = failure_of(add(
         &mut kit,
-        input("", runs("/weaves/absent.stol.json", PORT)),
+        input("", runs(&on_this_device("weaves/absent.stol.json"), PORT)),
     ));
 
     assert_eq!(
         (
             failed.error,
-            failed.text.contains("/weaves/absent.stol.json"),
+            failed
+                .text
+                .contains(&on_this_device("weaves/absent.stol.json")),
             weaves_of(&registry),
             kit.store.resources(Kind::Weave).expect("rows").len(),
         ),
@@ -251,11 +271,12 @@ fn weave_add_a_file_that_is_not_there_refuses_the_add_and_changes_no_resource() 
 #[test]
 fn weave_add_a_file_that_does_not_read_as_a_weave_refuses_the_add() {
     let (mut kit, _fake, registry) = desk();
-    kit.files.put("/weaves/torn.stol.json", b"{\"state\":{}}");
+    kit.files
+        .put(&on_this_device("weaves/torn.stol.json"), b"{\"state\":{}}");
 
     let failed = failure_of(add(
         &mut kit,
-        input("", runs("/weaves/torn.stol.json", PORT)),
+        input("", runs(&on_this_device("weaves/torn.stol.json"), PORT)),
     ));
 
     assert_eq!(
@@ -269,9 +290,9 @@ fn weave_add_a_file_that_does_not_read_as_a_weave_refuses_the_add() {
 /// weave, with nothing changed.
 #[rstest]
 #[case::a_path_that_is_not_absolute("weaves/shore.stol.json", PORT, "absolute")]
-#[case::a_name_that_does_not_end_as_a_weave_does("/weaves/shore.json", PORT, ".stol.json")]
-#[case::a_control_character("/weaves/sh\nore.stol.json", PORT, "control character")]
-#[case::port_zero(FILE, 0, "1 to 65535")]
+#[case::a_name_that_does_not_end_as_a_weave_does(&on_this_device("weaves/shore.json"), PORT, ".stol.json")]
+#[case::a_control_character(&on_this_device("weaves/sh\nore.stol.json"), PORT, "control character")]
+#[case::port_zero(&shore(), 0, "1 to 65535")]
 fn weave_validate_a_runs_part_that_does_not_fit_is_refused(
     #[case] file: &str,
     #[case] port: u16,
@@ -291,7 +312,11 @@ fn weave_validate_a_runs_part_that_does_not_fit_is_refused(
 /// `WEAVE-validate`: a file's path over its largest size is refused.
 #[test]
 fn weave_validate_a_file_path_over_its_largest_size_is_refused() {
-    let long = format!("/{}.stol.json", "w".repeat(WEAVE_FILE_BYTES));
+    let long = format!(
+        "{}{}.stol.json",
+        on_this_device(""),
+        "w".repeat(WEAVE_FILE_BYTES)
+    );
 
     let checked = body(&long, PORT, DERIVED).check();
 
@@ -307,7 +332,11 @@ fn weave_validate_a_file_path_over_its_largest_size_is_refused() {
 #[test]
 fn weave_validate_a_file_path_of_exactly_its_largest_size_is_taken() {
     let end = ".stol.json";
-    let longest = format!("/{}{end}", "w".repeat(WEAVE_FILE_BYTES - 1 - end.len()));
+    let root = on_this_device("");
+    let longest = format!(
+        "{root}{}{end}",
+        "w".repeat(WEAVE_FILE_BYTES - root.len() - end.len())
+    );
 
     let checked = body(&longest, PORT, DERIVED).check();
 
@@ -318,7 +347,7 @@ fn weave_validate_a_file_path_of_exactly_its_largest_size_is_taken() {
 /// is refused.
 #[test]
 fn weave_validate_a_runs_body_whose_address_disagrees_is_refused() {
-    let checked = body(FILE, PORT, "http://127.0.0.1:7802").check();
+    let checked = body(&shore(), PORT, "http://127.0.0.1:7802").check();
 
     assert_eq!(
         checked,
@@ -332,13 +361,16 @@ fn weave_validate_a_runs_body_whose_address_disagrees_is_refused() {
 /// port, and comes back from the store as it went.
 #[test]
 fn weave_body_a_runs_weave_is_kept_with_its_file_and_port_and_read_back_the_same() {
-    let kept = body(FILE, PORT, DERIVED);
+    let kept = body(&shore(), PORT, DERIVED);
 
     let json = kept.to_json().expect("the body as JSON");
 
     assert_eq!(
         (
-            json.contains(r#""runs":{"file":"/weaves/shore.stol.json","port":7801}"#),
+            json.contains(&format!(
+                r#""runs":{{"file":{},"port":7801}}"#,
+                serde_json::to_string(&shore()).expect("a path as JSON")
+            )),
             WeaveBody::from_json(&json),
         ),
         (true, Ok(kept)),
@@ -352,7 +384,7 @@ fn weave_body_a_runs_weave_is_kept_with_its_file_and_port_and_read_back_the_same
 fn weave_body_a_weave_somebody_else_started_says_nothing_of_runs() {
     let other = WeaveBody {
         runs: None,
-        ..body(FILE, PORT, DERIVED)
+        ..body(&shore(), PORT, DERIVED)
     };
 
     let json = other.to_json().expect("the body as JSON");
@@ -380,7 +412,7 @@ fn set_view_the_row_of_a_weave_thread_flow_runs_holds_its_file_and_port() {
             address: String::from(DERIVED),
             token_env: None,
             last_test: None,
-            runs: runs(FILE, PORT),
+            runs: runs(&shore(), PORT),
             fault: None,
         }]
     );
@@ -483,7 +515,7 @@ fn weave_runs_fault_removing_a_weave_lets_its_fault_go() {
             id: String::from("shore"),
         },
     });
-    add(&mut kit, input("", runs(FILE, PORT)));
+    add(&mut kit, input("", runs(&shore(), PORT)));
 
     assert_eq!(fault_of(&registry, "shore"), None);
 }
