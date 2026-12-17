@@ -6617,6 +6617,7 @@ dependencies = [
  "sha2",
  "tar",
  "thread-flow-system",
+ "thread-flow-testkit",
  "zip",
 ]
 
