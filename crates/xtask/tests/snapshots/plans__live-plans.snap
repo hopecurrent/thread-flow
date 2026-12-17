@@ -1,0 +1,22 @@
+---
+source: crates/xtask/tests/plans.rs
+expression: said
+---
+$ cargo xtask live --plan
+== live live
+   <repo>/target/debug/thread-flow-hub --data /home/p/thread-flow-data --folder <repo> --port 1421 --screens <repo>/app/screens/dist --log info --sandbox <repo>/app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js --script-read /home/p/.cargo --script-read /home/p/.rustup
+[exit 0]
+
+$ cargo xtask live --plan --name demo --port 1430 --model a/b --network
+== live demo
+   <repo>/target/debug/thread-flow-hub --data /home/p/thread-flow-data-demo --folder <repo> --port 1430 --screens <repo>/app/screens/dist --log info --sandbox <repo>/app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js --script-read /home/p/.cargo --script-read /home/p/.rustup --model a/b --network
+[exit 0]
+
+$ cargo xtask live --plan -- --character wren
+== live live
+   <repo>/target/debug/thread-flow-hub --data /home/p/thread-flow-data --folder <repo> --port 1421 --screens <repo>/app/screens/dist --log info --sandbox <repo>/app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js --script-read /home/p/.cargo --script-read /home/p/.rustup --character wren
+[exit 0]
+
+$ cargo xtask live --plan --port 1420
+xtask live: 1420 is Vite's port; choose 1421 or above
+[exit 2]

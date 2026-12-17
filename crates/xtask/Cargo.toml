@@ -36,3 +36,6 @@ humantime.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
+# The text of a plan shown as it reads on Unix, so one baseline holds on
+# every system (`crates/testkit/src/shown.rs`).
+thread-flow-testkit.workspace = true

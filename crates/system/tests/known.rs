@@ -76,13 +76,13 @@ fn a_process_known_twice_started_at_one_time() {
     let before = now();
     let mut tree = waiting(&scratch, &[]);
 
-    let first = known(tree.id()).map(|process| process.started());
-    let second = known(tree.id()).map(|process| process.started());
+    let first = known(tree.id()).and_then(|process| process.started());
+    let second = known(tree.id()).and_then(|process| process.started());
 
     let after = now();
     tree.end().expect("ended");
     tree.wait().expect("gone");
-    let started = first.expect("the process is known");
+    let started = first.expect("the process is known, with its start");
     assert_eq!(
         (first == second, started + 1 >= before, started <= after),
         (true, true, true)
@@ -128,4 +128,22 @@ fn a_process_known_again_is_ended_with_all_it_started() {
     let went = gone(&child);
     end(&child);
     assert_eq!((status.success(), went), (false, true));
+}
+
+/// `WEAVE-left`, `design/seams/system.md` invariant 3: a process known
+/// once that has ended since, and that nothing here holds any longer, is
+/// not ended in its name: `Known::end` says `NotFound`, and touches
+/// nothing.
+#[test]
+fn a_known_process_that_has_ended_since_is_not_found_when_ended() {
+    let scratch = Scratch::new("known-gone");
+    let mut tree = waiting(&scratch, &[]);
+    let left = known(tree.id()).expect("the process is known");
+    tree.end().expect("ended");
+    tree.wait().expect("gone");
+    drop(tree);
+
+    let ended = left.end().map_err(|err| err.kind());
+
+    assert_eq!(ended, Err(std::io::ErrorKind::NotFound));
 }

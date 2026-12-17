@@ -459,10 +459,7 @@ mod tests {
     fn the_sentence_for_another_system_names_each_tool_and_its_version() {
         assert_eq!(
             by_hand(),
-            "install shfmt 3.15.0, shellcheck 0.12.0, jscpd 5.4.3 with this system's own \
-             package manager, run `npm --prefix app ci`, `cargo install --locked \
-             cargo-nextest@0.9.152 cargo-llvm-cov@0.9.4 cargo-mutants@27.1.0`, and `npm \
-             --prefix app exec -- playwright install chromium`"
+            "shfmt 3.15.0 or newer and shellcheck 0.12.0 or newer"
         );
     }
 

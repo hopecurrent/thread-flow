@@ -41,10 +41,24 @@ impl Drop for Scratch {
     }
 }
 
-/// Writes `text` at `path`, making its folders.
+/// Writes `text` at `path`, making its folders, and checks that the folder
+/// lists a file of that very name. A Maildir writes a message's flags after
+/// `:` in its name (`one:2,S`), which a device whose names cannot hold `:`
+/// keeps as something else (Windows keeps a part of a file named `one`):
+/// such a device cannot hold the test's Maildir, and the test says so
+/// rather than fail on what it reads back.
 fn put(path: &Path, text: &str) {
-    fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
+    let folder = path.parent().expect("a folder");
+    fs::create_dir_all(folder).expect("the folder");
     fs::write(path, text).expect("the file");
+    let name = path.file_name().expect("a name");
+    assert!(
+        fs::read_dir(folder)
+            .expect("the folder lists")
+            .any(|entry| entry.is_ok_and(|entry| entry.file_name() == name)),
+        "this device keeps no file named {}: a Maildir's flags need the name to hold ':'",
+        name.to_string_lossy()
+    );
 }
 
 fn account(path: &std::path::Path) -> MailAccount {

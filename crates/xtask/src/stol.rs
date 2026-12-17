@@ -342,14 +342,13 @@ mod tests {
         folder
     }
 
-    /// Stands in for `gh` and `tar`: the download writes `asset` where the
-    /// asset goes, and the unpacking writes `binary` where the binary goes.
-    fn stand_in(fetch: &Fetch) -> impl Fn(&[String]) -> Result<(), Failed> {
-        let (archive, unpacked) = (fetch.archive(), fetch.unpacked());
+    /// Stands in for `gh`: the download writes `asset` where the asset
+    /// goes. The unpacking is the tooling's own, and runs no program.
+    fn stand_in(fetch: &Fetch, asset: Vec<u8>) -> impl Fn(&[String]) -> Result<(), Failed> {
+        let archive = fetch.archive();
         move |words: &[String]| {
             match words.first().map(String::as_str) {
-                Some("gh") => fs::write(&archive, b"asset").expect("the asset"),
-                Some("tar") => fs::write(&unpacked, b"binary").expect("the binary"),
+                Some("gh") => fs::write(&archive, &asset).expect("the asset"),
                 other => panic!("no stand-in for {other:?}"),
             }
             Ok(())
@@ -397,14 +396,14 @@ mod tests {
     fn a_platform_with_no_release_is_refused_in_one_sentence() {
         for (os, arch) in [
             ("macos", "x86_64"),
-            ("windows", "x86_64"),
+            ("windows", "aarch64"),
             ("freebsd", "aarch64"),
         ] {
             assert_eq!(
                 target(os, arch),
                 Err(format!(
                     "stol has no release for {os} on {arch}: it is released for macos on \
-                     aarch64 and for linux on x86_64 and aarch64"
+                     aarch64, for linux on x86_64 and aarch64, and for windows on x86_64"
                 ))
             );
         }
@@ -423,7 +422,14 @@ mod tests {
             ))
         );
         assert_eq!(
-            Fetch::of(&built, "windows", "x86_64").map_err(|said| said.contains("no release")),
+            Fetch::of(&built, "windows", "x86_64"),
+            Err(String::from(
+                "stol.pin holds no checksum for the asset \
+                 stol-v1.2.3-rc.1-x86_64-pc-windows-msvc.zip"
+            ))
+        );
+        assert_eq!(
+            Fetch::of(&built, "freebsd", "aarch64").map_err(|said| said.contains("no release")),
             Err(true)
         );
     }
@@ -435,17 +441,27 @@ mod tests {
     fn a_fetch_downloads_checks_unpacks_and_keeps_in_that_order() {
         let sum = "a".repeat(64);
         let asset = "stol-v1.2.3-rc.1-aarch64-apple-darwin.tar.gz";
-        let shop = "/d/stol/v1.2.3-rc.1.fetch";
+        let data = Path::new("/d");
+        let shop = data.join("stol").join("v1.2.3-rc.1.fetch");
+        let kept = built(data, &sum, false).path;
         assert_eq!(
-            fetch(Path::new("/d"), &sum).plan(),
+            fetch(data, &sum).plan(),
             [
                 format!(
                     "gh release download v1.2.3-rc.1 --repo hopecurrent/stol --pattern {asset} \
-                     --dir {shop}"
+                     --dir {}",
+                    shop.display()
                 ),
-                format!("check the SHA-256 of {shop}/{asset} is {sum}"),
-                format!("tar -xzf {shop}/{asset} -C {shop} stol"),
-                format!("keep {shop}/stol as /d/stol/v1.2.3-rc.1/stol"),
+                format!(
+                    "check the SHA-256 of {} is {sum}",
+                    shop.join(asset).display()
+                ),
+                format!(
+                    "take stol out of {} as {}",
+                    shop.join(asset).display(),
+                    shop.join("stol").display()
+                ),
+                format!("keep {} as {}", shop.join("stol").display(), kept.display()),
             ]
         );
     }
@@ -491,11 +507,12 @@ mod tests {
     #[test]
     fn an_asset_with_the_pinned_checksum_is_kept_and_the_workshop_goes() {
         let data = folder("kept");
-        let fetch = fetch(&data, SUM_OF_ASSET);
+        let asset = crate::archive::tests::tar_gz("stol", b"binary");
+        let fetch = fetch(&data, &sha256(&asset));
         // A workshop a stopped run left is swept first.
         fs::create_dir_all(&fetch.workshop).expect("a left workshop");
         fs::write(fetch.unpacked(), b"left").expect("a left file");
-        let made = make(&fetch, &stand_in(&fetch)).map_err(|failed| failed.message);
+        let made = make(&fetch, &stand_in(&fetch, asset)).map_err(|failed| failed.message);
         let kept = fs::read(&fetch.kept).expect("the kept binary");
         let left = left(&data);
         fs::remove_dir_all(&data).expect("the data folder goes");
@@ -622,15 +639,22 @@ mod tests {
         Fetch::of(&built, "windows", "x86_64").expect("a fetch")
     }
 
+    /// Where the server looks for the binary of the release `v1.2.3-rc.1`
+    /// under `data`, on the system at hand ([`pin::binary`]).
+    fn where_the_server_looks(data: &Path) -> PathBuf {
+        let pin = Pin::read("v1.2.3-rc.1\n").expect("a pin");
+        pin::binary(data, &pin)
+    }
+
     /// `WEAVE-pin`: on Windows the asset is the release's zip, the binary in
-    /// it is `stol.exe`, and it is kept by that name.
+    /// it is `stol.exe`, and it is kept where the server looks for it.
     #[test]
     fn a_fetch_on_windows_takes_stol_exe_out_of_the_zip_and_keeps_it_so() {
         let sum = "a".repeat(64);
         let data = Path::new("d");
         let asset = "stol-v1.2.3-rc.1-x86_64-pc-windows-msvc.zip";
         let shop = data.join("stol").join("v1.2.3-rc.1.fetch");
-        let kept = data.join("stol").join("v1.2.3-rc.1").join("stol.exe");
+        let kept = where_the_server_looks(data);
         assert_eq!(
             fetch_on_windows(data, &sum).plan(),
             [
@@ -664,7 +688,7 @@ mod tests {
         let data = folder("zip");
         let asset = crate::archive::tests::zip("stol.exe", b"binary");
         let fetch = fetch_on_windows(&data, &sha256(&asset));
-        let kept = data.join("stol").join("v1.2.3-rc.1").join("stol.exe");
+        let kept = where_the_server_looks(&data);
         assert_eq!(
             (fetch.kept.clone(), made_with(&data, &fetch, &asset)),
             (

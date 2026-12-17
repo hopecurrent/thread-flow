@@ -325,47 +325,38 @@ fn the_folder_cannot_be_made_where_a_file_has_its_name() {
     assert!(daily(&scratch.join(LOG_FOLDER)).is_err());
 }
 
-/// The `logs` folder is open to the person's account alone (`LOG-folder`),
-/// as the system part says of the file a log writes in it.
+/// The `logs` folder is open to the person's account alone (`LOG-folder`)
+/// once the log's file is open in it. What the log writes in it is closed
+/// to others by the folder, on every system; the file's own rights are the
+/// system's (on Unix its mode, on Windows the entry it takes from the
+/// folder), and `LOG-folder` says nothing of them.
 #[test]
 fn the_folder_is_made_open_to_the_persons_account_alone() {
     let scratch = Scratch::new("log-daily-rights");
     let folder = scratch.join(LOG_FOLDER);
-    let mut log = daily(&folder).expect("the file opens");
-    std::io::Write::write_all(
-        &mut log, b"a line
-",
-    )
-    .expect("written");
-    std::io::Write::flush(&mut log).expect("flushed");
-    drop(log);
-    let written = fs::read_dir(&folder)
-        .expect("the folder is there")
-        .map(|entry| entry.expect("an entry").path())
-        .collect::<Vec<_>>();
-    let private: Vec<Option<bool>> = written
-        .iter()
-        .map(|file| thread_flow_system::is_private(file).ok())
-        .collect();
-    assert_eq!(private, vec![Some(true)]);
+
+    let opened = daily(&folder).map(drop).map_err(|err| err.to_string());
+
+    assert_eq!(
+        (opened, thread_flow_system::is_private(&folder).ok()),
+        (Ok(()), Some(true))
+    );
 }
 
-/// `LOG-folder`: a `logs` folder made before as any folder is made, open
-/// to the other accounts, is made open to the person's account alone: a
-/// file made in it afterwards is private.
+/// `LOG-folder`: a `logs` folder made before and open to the other
+/// accounts is made open to the person's account alone, on every system.
 #[test]
 fn a_folder_open_before_is_made_open_to_the_persons_account_alone() {
     let scratch = Scratch::new("log-daily-rights-before");
     let folder = scratch.join(LOG_FOLDER);
-    fs::create_dir_all(&folder).expect("made as any folder is");
+    thread_flow_testkit::place::shared_folder(&folder);
+    let before = thread_flow_system::is_private(&folder).ok();
 
     let opened = daily(&folder).map(drop).map_err(|err| err.to_string());
 
-    let after = folder.join("after.txt");
-    fs::write(&after, b"x").expect("a file made in it after");
     assert_eq!(
-        (opened, thread_flow_system::is_private(&after).ok()),
-        (Ok(()), Some(true))
+        (before, opened, thread_flow_system::is_private(&folder).ok()),
+        (Some(false), Ok(()), Some(true))
     );
 }
 

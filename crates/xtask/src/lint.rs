@@ -407,7 +407,7 @@ mod tests {
             Ok(Some(serde_json::json!({
                 "minLines": 5,
                 "threshold": 0,
-                "path": [here.join("a.rs"), here.join("b/c.sh")],
+                "path": [here.join("a.rs"), here.join("b").join("c.sh")],
             })))
         );
     }

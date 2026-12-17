@@ -274,8 +274,17 @@ fn normalize_never_climbs_above_the_root() {
 fn normalize_leaves_no_dot_or_dot_dot_and_is_stable() {
     let parts = ["a", "b", "..", ".", "c d", "é", "..", "x.txt"];
     let mut seeded = Seeded::new(11);
+    // A root that is absolute on this device: `/` on Unix, and the drive of
+    // the current folder, such as `C:\`, on Windows, where `/` is not.
+    let here = std::env::current_dir().expect("a current folder");
+    let root = here
+        .ancestors()
+        .last()
+        .expect("a root")
+        .display()
+        .to_string();
     (0..500).for_each(|_| {
-        let mut path = String::from("/");
+        let mut path = root.clone();
         (0..seeded.below(9)).for_each(|_| {
             path.push_str(parts[seeded.below(parts.len())]);
             path.push('/');

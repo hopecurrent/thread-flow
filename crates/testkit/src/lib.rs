@@ -27,6 +27,7 @@ pub mod folders {
     pub use crate::folder::*;
 }
 pub mod scenario;
+pub mod shown;
 pub mod weave;
 pub mod weave_contract;
 

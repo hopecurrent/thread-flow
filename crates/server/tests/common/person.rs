@@ -174,10 +174,17 @@ pub fn doer() -> Vec<String> {
 }
 
 /// The words that give the program the sandbox the app's own source tree
-/// installs, as the app's shell does (`app/src-tauri/src/locate.rs`).
+/// installs, as the app's shell does (`app/src-tauri/src/locate.rs`). A
+/// desk without it cannot run such a test, and the test says so rather than
+/// wait for a program that refused to start.
 pub fn sandboxed() -> Vec<String> {
     let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js");
+    assert!(
+        runtime.is_file(),
+        "the sandbox runtime is installed (cargo xtask build packages): this desk has none at {}",
+        runtime.display()
+    );
     vec![String::from("--sandbox"), runtime.display().to_string()]
 }
 

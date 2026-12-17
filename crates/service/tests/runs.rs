@@ -632,8 +632,11 @@ fn count_request_takes_a_run_that_has_lasted_exactly_run_time_most() {
 
 #[test]
 fn count_request_gives_a_reason_for_a_run_that_has_lasted_any_longer() {
+    // The least step is a microsecond, which a time of every system keeps:
+    // Windows counts a time in steps of 100 nanoseconds, so a nanosecond
+    // added to one is no time at all.
     [
-        Duration::from_nanos(1),
+        Duration::from_micros(1),
         Duration::from_secs(1),
         RUN_TIME_MOST,
     ]

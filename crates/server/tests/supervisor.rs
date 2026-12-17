@@ -80,6 +80,13 @@ const ENDS: &str = r#"echo "the weave has a fault" >&2
 exit 3
 "#;
 
+/// Ends at once as a release of `stol` older than `--stop-with-stdin` ends
+/// when it is handed that option: words on its standard error that name
+/// it, and the status 2.
+const OLDER: &str = r#"echo "error: unexpected argument '--stop-with-stdin' found" >&2
+exit 2
+"#;
+
 /// Ends at once after more words than a fault keeps.
 const SAYS_MUCH: &str = r#"head -c 5000 /dev/zero | tr '\0' 'a' >&2
 echo "the end" >&2
@@ -399,6 +406,37 @@ fn weave_start_of_a_process_that_ends_is_a_fault_with_its_status_and_its_words()
     );
 }
 
+/// `WEAVE-start`, `WEAVE-pin`: a `stol` that ends at once naming
+/// `--stop-with-stdin` is a fault that says the pinned release may be older
+/// than Thread Flow needs, with the tag `stol.pin` names and what it said.
+/// On the real clock, as the test before.
+#[test]
+fn weave_start_of_a_stol_older_than_the_option_is_a_fault_that_names_the_pin() {
+    let scratch = Scratch::new("supervisor-older");
+    let start = start_of(&scratch, "a", None);
+    let mut supervisor = real(stand_in(&scratch, OLDER));
+    let tag = thread_flow_server::stol::Pin::of_the_tree()
+        .expect("the tree's pin")
+        .id()
+        .to_owned();
+
+    let answer = supervisor.start(&unreachable(), &start);
+
+    assert_eq!(
+        (answer, supervisor.started()),
+        (
+            Err(Fault {
+                weave: String::from("a"),
+                why: Why::Older {
+                    tag,
+                    said: String::from("error: unexpected argument '--stop-with-stdin' found"),
+                },
+            }),
+            Vec::new()
+        )
+    );
+}
+
 /// `WEAVE-start`: a fault keeps only the end of what the process said. On
 /// the real clock, as the test before.
 #[test]
@@ -616,6 +654,10 @@ fn weave_start_run_with_no_threading_is_a_fault_and_starts_nothing() {
 #[case(
     Why::NoAnswer { last: Reason::Unreachable, said: String::from("words") },
     "the weave a did not start: its health did not answer within 30 seconds (Unreachable), and it was stopped: words"
+)]
+#[case(
+    Why::Older { tag: String::from("v0.1.0"), said: String::from("error: unexpected argument") },
+    "the weave a did not start: stol ended at once: error: unexpected argument; the stol Thread Flow pins, v0.1.0, may be older than Thread Flow needs: it must take --stop-with-stdin, so stol.pin must name a release that does"
 )]
 #[case(
     Why::Leaving,
@@ -1078,6 +1120,48 @@ fn weave_left_a_started_process_is_noted_beside_its_threading() {
             })
         )
     );
+}
+
+/// `seconds` since the Unix epoch as `ps -o lstart` wrote a start in UTC,
+/// as a note of an earlier build holds it: 1797543213 is
+/// `Thu Dec 17 21:33:33 2026`. The day of the week is not read, and is
+/// written as Thursday.
+fn as_ps_wrote_it(seconds: u64) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let at =
+        humantime::format_rfc3339_seconds(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
+            .to_string();
+    let month: usize = at[5..7].parse().expect("a month");
+    format!(
+        "Thu {} {} {} {}",
+        MONTHS[month - 1],
+        &at[8..10],
+        &at[11..19],
+        &at[0..4]
+    )
+}
+
+/// `WEAVE-left`: a note an earlier build wrote, with the start in the form
+/// `ps -o lstart` gave it, still names its process.
+#[test]
+fn weave_left_a_note_with_its_start_as_ps_wrote_it_still_names_its_process() {
+    let scratch = Scratch::new("left-ps-form");
+    let (supervisor, start, _stub) = waiting(&scratch);
+    let pid = supervisor.started().first().expect("one process").1;
+    let seconds: u64 = leftover::started(pid)
+        .expect("the process runs")
+        .parse()
+        .expect("whole seconds");
+    let note = Note {
+        pid,
+        started: as_ps_wrote_it(seconds),
+    };
+
+    let owned = leftover::own(&note, &start.threading).map(|process| process.id());
+
+    assert_eq!(owned, Some(pid));
 }
 
 /// `WEAVE-left`: the note goes when the process is stopped: nothing is left

@@ -668,6 +668,8 @@ fn a_wait_survives_a_restart_of_the_sqlite_store() {
         Some("ada@example.invalid"),
         "the wait is the same wait after a restart"
     );
+    // A file the store holds open is not removed on every system.
+    drop(reopened);
     let gone = std::fs::remove_file(&path);
     assert!(gone.is_ok(), "the test's file was removed");
 }

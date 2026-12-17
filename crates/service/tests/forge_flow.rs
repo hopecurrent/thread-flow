@@ -35,7 +35,8 @@ fn run_forge_flow_a_code_run_works_in_the_cards_place() {
     assert_eq!(
         cwd,
         scratch
-            .join(&format!("places/{card}"))
+            .join("places")
+            .join(card.to_string())
             .display()
             .to_string()
     );

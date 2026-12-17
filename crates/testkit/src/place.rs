@@ -59,6 +59,45 @@ pub fn not_text(start: &str) -> std::ffi::OsString {
     this::not_text(start)
 }
 
+/// Makes the folder `path`, with any missing above it, so that a file made
+/// in it the ordinary way (`std::fs::write`) is open to other accounts on the
+/// device, as each system does it for a folder a person shares: on Unix a
+/// folder of mode 0755, in which a file takes the mode 0644 that lets others
+/// read it; on Windows an entry for the device's users (`*S-1-5-32-545`)
+/// that each file made in it takes from it.
+///
+/// # Panics
+///
+/// When the system does not make it so: the test cannot go on.
+pub fn shared_folder(path: impl AsRef<Path>) {
+    let path = path.as_ref();
+    std::fs::create_dir_all(path).expect("the folder can be made");
+    this::share(path).expect("the folder is shared with the device's users");
+}
+
+/// Gives the device's users (`*S-1-5-32-545` on Windows, the group and
+/// others on Unix) the right to read the file or folder `path`, given to it
+/// directly, as a person does with `icacls /grant` or `chmod`.
+///
+/// # Panics
+///
+/// When the system does not make it so: the test cannot go on.
+pub fn let_others_read(path: impl AsRef<Path>) {
+    this::let_others_read(path.as_ref()).expect("others are let read it");
+}
+
+/// The folder `folder`, which is there, opened as a stream that a program
+/// handed it as its standard input fails to read on the first read: a
+/// folder holds no bytes to read on any system. Windows opens a folder only
+/// with the flag that asks for it (`FILE_FLAG_BACKUP_SEMANTICS`).
+///
+/// # Errors
+///
+/// When the system does not open the folder.
+pub fn folder_as_a_stream(folder: impl AsRef<Path>) -> std::io::Result<std::fs::File> {
+    this::folder_as_a_stream(folder.as_ref())
+}
+
 /// A folder this account may read and may not write in, until the value
 /// is dropped: a new file cannot be made in it, and none in it replaced.
 #[derive(Debug)]
@@ -114,6 +153,23 @@ mod this {
     pub(super) fn unlock(folder: &Path) -> io::Result<()> {
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755))
     }
+
+    /// A folder opens as a file does, and its first read fails.
+    pub(super) fn folder_as_a_stream(folder: &Path) -> io::Result<std::fs::File> {
+        std::fs::File::open(folder)
+    }
+
+    /// Mode 0755: what a file made in it takes is its own mode, 0644 under
+    /// the usual mask, which lets others read it.
+    pub(super) fn share(folder: &Path) -> io::Result<()> {
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755))
+    }
+
+    /// The group's and others' read bits added to the mode.
+    pub(super) fn let_others_read(path: &Path) -> io::Result<()> {
+        let mode = std::fs::metadata(path)?.permissions().mode();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode | 0o044))
+    }
 }
 
 #[cfg(windows)]
@@ -149,6 +205,33 @@ mod this {
     /// The denying entry taken away.
     pub(super) fn unlock(folder: &Path) -> io::Result<()> {
         icacls(folder, &["/remove:d", &account()])
+    }
+
+    /// The device's users (`BUILTIN\Users`), named by their SID so the
+    /// name holds in any language.
+    const USERS: &str = "*S-1-5-32-545";
+
+    /// `FILE_FLAG_BACKUP_SEMANTICS`, without which Windows opens no folder.
+    const A_FOLDER: u32 = 0x0200_0000;
+
+    /// The folder opened to be read, with the flag a folder needs.
+    pub(super) fn folder_as_a_stream(folder: &Path) -> io::Result<std::fs::File> {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(A_FOLDER)
+            .open(folder)
+    }
+
+    /// An entry for the device's users, read and run, that each file and
+    /// folder made inside takes from it.
+    pub(super) fn share(folder: &Path) -> io::Result<()> {
+        icacls(folder, &["/grant", &format!("{USERS}:(OI)(CI)(RX)")])
+    }
+
+    /// An entry for the device's users, read, given to `path` directly.
+    pub(super) fn let_others_read(path: &Path) -> io::Result<()> {
+        icacls(path, &["/grant", &format!("{USERS}:(R)")])
     }
 
     fn account() -> String {
