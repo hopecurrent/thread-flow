@@ -28,3 +28,7 @@ nix.workspace = true
 [target.'cfg(windows)'.dependencies]
 process-wrap = { workspace = true, features = ["job-object"] }
 clack-private-fs.workspace = true
+
+[dev-dependencies]
+thread-flow-testkit.workspace = true
+tokio = { workspace = true, features = ["rt"] }

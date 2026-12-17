@@ -5152,6 +5152,7 @@ dependencies = [
  "nix",
  "process-wrap",
  "sysinfo",
+ "thread-flow-testkit",
  "tokio",
 ]
 
