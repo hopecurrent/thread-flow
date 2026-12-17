@@ -15,6 +15,7 @@
 //! line it prints is the binary's path. It names no address and holds no
 //! token: `gh` knows both. It builds nothing.
 
+use crate::machine::{self, Machine, Release};
 use crate::pin::{self, Built};
 use crate::run::{self, Failed};
 use sha2::{Digest, Sha256};
@@ -59,7 +60,7 @@ fn parse(args: &[String]) -> Result<Options, Failed> {
             }
             "--name" => {
                 let name = words.next().ok_or_else(|| refuse("--name needs a name"))?;
-                if name.is_empty() || name.contains('/') {
+                if !crate::live::is_a_name(name) {
                     return Err(refuse(&format!("'{name}' is not a name for a data folder")));
                 }
                 options.name.clone_from(name);
@@ -70,24 +71,24 @@ fn parse(args: &[String]) -> Result<Options, Failed> {
     Ok(options)
 }
 
-/// The platform a release's asset is named for, from the operating system
-/// and the processor as `std::env::consts` names them. `stol` is released
-/// for three; any other is refused in one sentence.
-fn target(os: &str, arch: &str) -> Result<&'static str, String> {
-    match (os, arch) {
-        ("macos", "aarch64") => Ok("aarch64-apple-darwin"),
-        ("linux", "x86_64") => Ok("x86_64-unknown-linux-musl"),
-        ("linux", "aarch64") => Ok("aarch64-unknown-linux-musl"),
-        _ => Err(format!(
-            "stol has no release for {os} on {arch}: it is released for macos on aarch64 and \
-             for linux on x86_64 and aarch64"
-        )),
-    }
+/// The build of `stol` released for the system `os` on the processor
+/// `arch`, as `std::env::consts` names them; [`crate::machine`] knows each.
+/// Any other is refused in one sentence.
+fn target(os: &str, arch: &str) -> Result<Release, String> {
+    // A system xtask does not know has no release of `stol` either.
+    Machine::of(os, arch)
+        .map_err(|_| machine::no_stol(os, arch))?
+        .stol()
 }
 
-/// The name of the asset of the release `tag` for the platform `target`.
-fn asset(tag: &str, target: &str) -> String {
-    format!("{}-{tag}-{target}.tar.gz", pin::BINARY)
+/// The name of the asset of the release `tag` for the build `release`.
+fn asset(tag: &str, release: Release) -> String {
+    format!(
+        "{}-{tag}-{}{}",
+        pin::BINARY,
+        release.target,
+        release.packing.ending()
+    )
 }
 
 /// One fetch: the asset, the checksum the pin holds for it, and where it
@@ -217,15 +218,15 @@ pub fn stol(args: &[String]) -> Result<(), Failed> {
     let data = match options.data {
         Some(data) => data,
         None => {
-            let home = std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .ok_or_else(|| Failed::new("xtask stol: HOME is not set", 2))?;
+            let home = machine::home()
+                .ok_or_else(|| Failed::new("xtask stol: no home folder: HOME is not set", 2))?;
             crate::live::data_folder(&home, &options.name)
         }
     };
     let refuse = |refused: String| Failed::new(format!("xtask stol: {refused}"), 2);
     let built = pin::built(&data).map_err(|refused| refuse(refused.to_string()))?;
-    let fetch = Fetch::of(&built, std::env::consts::OS, std::env::consts::ARCH).map_err(refuse)?;
+    let (os, arch) = machine::here();
+    let fetch = Fetch::of(&built, os, arch).map_err(refuse)?;
     println!("== stol at {}", fetch.tag);
     if built.here {
         println!("   already here");

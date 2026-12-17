@@ -7,26 +7,18 @@
 //! finds the folders itself: the live instance's, every named instance's,
 //! and the app's own; a folder with no store is left alone.
 
+use crate::machine::Machine;
 use crate::run::{self, Failed};
 use std::path::{Path, PathBuf};
 
 /// The usage of `cargo xtask migrate`.
 pub const USAGE: &str = "usage: cargo xtask migrate [--data DIR]... [--plan]";
 
-/// The app's own data folder on this system, under `home`.
-#[must_use]
-pub fn app_folder(home: &Path) -> PathBuf {
-    if cfg!(target_os = "macos") {
-        home.join("Library/Application Support/thread-flow")
-    } else {
-        home.join(".local/share/thread-flow")
-    }
-}
-
 /// Every data folder under `home` that holds a store: `thread-flow-data`,
-/// each `thread-flow-data-NAME`, and the app's own, in that order.
+/// each `thread-flow-data-NAME`, and the app's own on `machine`, in that
+/// order.
 #[must_use]
-pub fn data_folders(home: &Path) -> Vec<PathBuf> {
+pub fn data_folders(home: &Path, machine: &Machine) -> Vec<PathBuf> {
     let mut named: Vec<PathBuf> = std::fs::read_dir(home)
         .map(|entries| {
             entries
@@ -43,7 +35,7 @@ pub fn data_folders(home: &Path) -> Vec<PathBuf> {
     named.sort();
     std::iter::once(home.join("thread-flow-data"))
         .chain(named)
-        .chain(std::iter::once(app_folder(home)))
+        .chain(machine.app_data(home))
         .filter(|folder| folder.join("thread-flow.sqlite").is_file())
         .collect()
 }
@@ -65,11 +57,10 @@ pub fn migrate(args: &[String]) -> Result<(), Failed> {
             other => return Err(refuse(&format!("no option '{other}'"))),
         }
     }
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| Failed::new("xtask migrate: HOME is not set", 2))?;
+    let home = crate::live::home("migrate")?;
+    let machine = Machine::this().map_err(|unhandled| Failed::new(unhandled.to_string(), 2))?;
     let folders = if named.is_empty() {
-        data_folders(&home)
+        data_folders(&home, &machine)
     } else {
         named
     };
@@ -83,7 +74,7 @@ pub fn migrate(args: &[String]) -> Result<(), Failed> {
     std::env::set_current_dir(crate::live::root())
         .map_err(|err| Failed::new(format!("xtask migrate: the repo: {err}"), 1))?;
     run::run(&["cargo", "build", "--quiet", "-p", "thread-flow-server"])?;
-    let hub = crate::live::root().join("target/debug/thread-flow-hub");
+    let hub = crate::live::built(&crate::live::root(), "thread-flow-hub")?;
     let hub = hub.display().to_string();
     for folder in &folders {
         let folder = folder.display().to_string();

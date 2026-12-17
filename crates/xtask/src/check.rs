@@ -3,6 +3,7 @@
 //! test, then the coverage report and the mutation check. Every run leaves
 //! one JUnit XML record in the store outside the tree (T-record, K-records).
 
+use crate::machine::{self, Machine};
 use crate::record::{self, Case, Facts};
 use crate::run::{self, Failed};
 use std::env;
@@ -153,12 +154,9 @@ impl State {
 
         for test in tooling_tests() {
             println!("== {test}");
-            let ok = Command::new("bash")
-                .arg(&test)
-                .stdin(std::process::Stdio::null())
-                .status()
-                .map(|status| status.success())
-                .unwrap_or(false);
+            let ok = run::script(&test)
+                .and_then(|mut script| script.stdin(std::process::Stdio::null()).status())
+                .is_ok_and(|status| status.success());
             if ok {
                 self.passed += 1;
                 self.case(&test, "passed", "");
@@ -210,8 +208,9 @@ impl State {
         let target = env::var("CARGO_TARGET_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("target"));
-        let hub = target.join("debug/thread-flow-hub");
-        if run::have("npm") && Path::new("app/node_modules").is_dir() && hub.exists() {
+        let hub = crate::live::executable_in(&target.join("debug"), "thread-flow-hub")
+            .is_ok_and(|hub| hub.exists());
+        if run::have("npm") && Path::new("app/node_modules").is_dir() && hub {
             println!("== npm --prefix app run e2e (the page in a browser)");
             let (status, text) = capture(&["npm", "--prefix", "app", "run", "--silent", "e2e"]);
             for line in text.lines() {
@@ -230,7 +229,7 @@ impl State {
                 );
             }
         } else {
-            if !hub.exists() {
+            if !hub {
                 self.skips.push(String::from("thread-flow-hub"));
             }
             self.case("check.sh", "npm e2e", "skipped");
@@ -321,10 +320,11 @@ impl State {
         // The tooling crate is the checker itself; a second checker would be
         // needed to mutate it, so the mutation check covers the product's Rust
         // code only.
-        let _git = Command::new("git")
-            .args(["diff", base, "--", "*.rs", ":(exclude)crates/xtask/*"])
-            .stdout(file)
-            .status();
+        let _git = run::command("git").and_then(|mut git| {
+            git.args(["diff", base, "--", "*.rs", ":(exclude)crates/xtask/*"])
+                .stdout(file)
+                .status()
+        });
         let empty = fs::metadata(&diff)
             .map(|meta| meta.len() == 0)
             .unwrap_or(true);
@@ -432,13 +432,13 @@ fn base_of(merge_base: &dyn Fn(&str) -> String) -> Option<String> {
 /// The run's facts: when, the machine, the commit, and whether the tree is
 /// clean.
 fn facts() -> Facts {
-    let when = capture(&["date", "-u", "+%Y-%m-%dT%H:%M:%SZ"]).1;
-    let machine = capture(&["uname", "-s"]).1;
+    let when = humantime::format_rfc3339_seconds(SystemTime::now()).to_string();
+    let system = Machine::this().map_or(machine::here().0, |machine| machine.name());
     let commit = capture(&["git", "rev-parse", "--short", "HEAD"]).1;
     let porcelain = capture(&["git", "status", "--porcelain"]).1;
     Facts {
         when: when.trim().to_owned(),
-        machine: machine.trim().to_owned(),
+        machine: system.to_owned(),
         commit: commit.trim().to_owned(),
         tree: if porcelain.trim().is_empty() {
             String::from("clean")

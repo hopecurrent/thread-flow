@@ -20,6 +20,8 @@ workspace = true
 [dependencies]
 # The SHA-256 of a fetched `stol` asset, checked against the pin (`WEAVE-pin`).
 sha2.workspace = true
+# The run's time in its record, and a release's day, in UTC (RFC 3339).
+humantime.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
