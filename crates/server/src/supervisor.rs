@@ -185,6 +185,17 @@ pub enum Why {
         /// The end of its standard error.
         said: String,
     },
+    /// The process ended before it answered, and what it wrote to standard
+    /// error names `--stop-with-stdin`, which Thread Flow starts it with: the
+    /// release of `stol` pinned in `stol.pin` may predate that option
+    /// (`WEAVE-pin`).
+    Older {
+        /// The tag of the release `stol.pin` names, or the pin's own refusal
+        /// when it names none.
+        tag: String,
+        /// The end of its standard error.
+        said: String,
+    },
     /// The process did not answer its health within [`ANSWER_WITHIN`] and
     /// was stopped: why the last ask failed, and the end of what the
     /// process wrote to standard error.
@@ -221,6 +232,10 @@ impl fmt::Display for Fault {
                 said,
             } => write!(f, "stol ended with status {code}: {said}"),
             Why::Ended { code: None, said } => write!(f, "the system ended stol: {said}"),
+            Why::Older { tag, said } => write!(
+                f,
+                "stol ended at once: {said}; the stol Thread Flow pins, {tag}, may be older than                  Thread Flow needs: it must take --stop-with-stdin, so stol.pin must name a                  release that does"
+            ),
             Why::NoAnswer { last, said } => write!(
                 f,
                 "its health did not answer within {} seconds ({last}), and it was stopped: {said}",
@@ -533,9 +548,17 @@ impl Supervisor {
             }
             if let Ok(Some(status)) = one.tree.try_wait() {
                 leftover::remove(&one.threading);
+                let said = one.said.text();
+                if said.contains("--stop-with-stdin") {
+                    return Err(fault(Why::Older {
+                        tag: crate::stol::Pin::of_the_tree()
+                            .map_or_else(|refused| refused.to_string(), |pin| pin.id().to_owned()),
+                        said,
+                    }));
+                }
                 return Err(fault(Why::Ended {
                     code: status.code(),
-                    said: one.said.text(),
+                    said,
                 }));
             }
             last = match weave.health(&start.running) {
