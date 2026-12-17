@@ -8,6 +8,8 @@
 //! screen it answers (`CORE-door`, `CORE-screen`, `CORE-transport`). The
 //! shell holds no rule.
 //!
+//! What one system alone has is in `one_system`, and nowhere else.
+//!
 //! When the core cannot start, the window shows the shell's own page with
 //! the reason (`waiting`), since there are then no screens to show.
 //!
@@ -27,8 +29,10 @@ pub mod local;
 pub mod locate;
 pub mod login;
 pub mod notify;
+pub mod one_system;
 pub mod waiting;
 
+use notify::ShellNotify;
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
@@ -174,55 +178,36 @@ fn options() -> Result<Options, String> {
     }
 }
 
-/// How long the person's login shell may take to say its `PATH`.
-#[cfg(target_os = "macos")]
-const LOGIN_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// Starts this program again, in this process, with the `PATH` of the
-/// person's login shell when a Mac started it with none of its own
-/// (`login`). Comes back when there is nothing to change.
-#[cfg(target_os = "macos")]
-fn with_the_login_path() {
-    let path = login::path_for(
-        std::env::var("PATH").ok().as_deref(),
-        std::env::var_os("SHELL").as_deref().map(Path::new),
-        LOGIN_LIMIT,
-    );
-    let (Some(path), Ok(program)) = (path, std::env::current_exe()) else {
-        return;
-    };
-    let failed = std::os::unix::process::CommandExt::exec(
-        std::process::Command::new(program)
-            .args(std::env::args_os().skip(1))
-            .env("PATH", path),
-    );
-    eprintln!("thread-flow: the app could not start again with the login shell's PATH: {failed}");
-}
-
 /// Starts the core, opens the window on the screens, and runs until the
 /// window closes; then the core stops. When the core cannot start, the
 /// window shows why. A shell that cannot show either page prints why and
 /// ends with a failure status.
 pub fn run() -> ExitCode {
-    #[cfg(target_os = "macos")]
-    with_the_login_path();
+    let path = one_system::take_the_persons_path();
     let file = FileSlot::default();
     let opened = options().and_then(|options| {
         let lines = run::subscriber_of(&run::plan(&options), std::io::stderr, file.clone());
         if tracing::subscriber::set_global_default(lines).is_err() {
             tracing::debug!("the log was set up already");
         }
-        let door = run::open_with(&options, &file, Box::new(crate::notify::ShellNotify::new()))?;
+        tracing::debug!(
+            event = "shell.path",
+            file = file!(),
+            line = line!(),
+            persons_path = ?path,
+        );
+        let notify = ShellNotify::new();
+        let door = run::open_with(&options, &file, Box::new(notify.clone()))?;
         let dumps = if dumping_on(std::env::var("THREAD_FLOW_DUMP").ok().as_deref()) {
             Some(Dumps::open(&options.data).map_err(|err| format!("the dumps' folder: {err}"))?)
         } else {
             None
         };
-        Ok((door, dumps))
+        Ok((door, dumps, notify))
     });
     let context = tauri::generate_context!();
     let shown = match opened {
-        Ok((door, dumps)) => show_screens(Arc::new(door), dumps, context),
+        Ok((door, dumps, notify)) => show_screens(Arc::new(door), dumps, &notify, context),
         Err(why) => show_why(&why, context),
     };
     match shown {
@@ -251,15 +236,22 @@ pub fn wire<R: tauri::Runtime>(
         .invoke_handler(tauri::generate_handler![intent, views, dumping, dump])
 }
 
-/// The window on the screens, over the core behind `door`.
+/// The window on the screens, over the core behind `door`, whose
+/// notifications `notify` shows on the device once the app is up.
 fn show_screens(
     door: Arc<Door>,
     dumps: Option<Dumps>,
+    notify: &ShellNotify,
     context: tauri::Context,
 ) -> Result<(), String> {
     let closing = Arc::clone(&door);
+    let stopping = Arc::clone(&door);
+    let notify = notify.clone();
     wire(tauri::Builder::default(), door, dumps)
-        .setup(|app| {
+        .plugin(tauri_plugin_notification::init())
+        .setup(move |app| {
+            notify.attach(app.handle());
+            end_when_asked_to_stop(&stopping, app.handle().clone());
             tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -279,6 +271,28 @@ fn show_screens(
             }
         });
     Ok(())
+}
+
+/// Ends the app as closing its window does, so the core stops with it, once
+/// this program is asked to stop: the interrupt on every system, and on a
+/// Unix the signals of a quit and a closed terminal too. The wait is the
+/// server's today, and is the one `crates/system` offers once that part
+/// lands (decision 0025, point 2).
+fn end_when_asked_to_stop(door: &Door, app: tauri::AppHandle) {
+    door.runtime().spawn(async move {
+        match run::stop_signals() {
+            Ok(asked) => {
+                asked.await;
+                app.exit(0);
+            }
+            Err(err) => tracing::warn!(
+                event = "shell.stop_unheard",
+                file = file!(),
+                line = line!(),
+                error = %err,
+            ),
+        }
+    });
 }
 
 /// The window on the shell's own page, saying why the core did not start.

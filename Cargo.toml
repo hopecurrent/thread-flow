@@ -67,6 +67,7 @@ sysinfo = { version = "0.40.5", default-features = false, features = ["system"] 
 nix = { version = "0.32.0", default-features = false, features = ["signal"] }
 clack-private-fs = "1.0.0"
 tauri-build = { version = "2", features = [] }
+tauri-plugin-notification = "2.8.1"
 
 # The dev build is the one made on every save, so it trades some debugger
 # depth for speed. `line-tables-only` keeps the line numbers a backtrace and a

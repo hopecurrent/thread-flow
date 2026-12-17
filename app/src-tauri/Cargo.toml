@@ -30,6 +30,9 @@ tauri-build.workspace = true
 
 [dependencies]
 tauri.workspace = true
+# The device's own notifications on every system, through Tauri's plugin
+# (`NOTIFY-port`; decision 0025, point 5).
+tauri-plugin-notification.workspace = true
 serde_json.workspace = true
 thread-flow-domain.workspace = true
 thread-flow-server.workspace = true
