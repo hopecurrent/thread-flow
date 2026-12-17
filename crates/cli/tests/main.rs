@@ -3339,13 +3339,13 @@ fn unwritable() -> (ScratchStore, Stdio) {
     (guard, Stdio::from(file))
 }
 
-/// A folder opened as a stream, which fails on the first read. A file
-/// opened for writing only does not serve: Rust's standard input reads a
-/// handle it may not read from as an empty stream, on purpose.
-#[cfg(unix)]
+/// A folder opened as a stream, which fails on the first read, as each
+/// system opens one (`thread_flow_testkit::place::folder_as_a_stream`). A
+/// file opened for writing only does not serve: Rust's standard input reads
+/// a handle it may not read from as an empty stream, on purpose.
 fn unreadable() -> (ScratchDir, Stdio) {
     let dir = ScratchDir::new();
-    let folder = fs::File::open(&dir.0).expect("open the folder");
+    let folder = thread_flow_testkit::place::folder_as_a_stream(&dir.0).expect("open the folder");
     (dir, Stdio::from(folder))
 }
 
@@ -3566,7 +3566,6 @@ fn cli_error_wording_a_store_that_fails_on_a_write() {
     assert_eq!(s.count(), 1);
 }
 
-#[cfg(unix)]
 #[test]
 fn cli_error_wording_standard_input_that_fails_on_a_read() {
     let s = ScratchStore::new();
@@ -3637,27 +3636,20 @@ fn odd_path_holds(path: &str, via_variable: bool, no_such_file: Option<&str>) {
     }
 }
 
-/// Whether this system can keep a file of that name, as the spec holds:
-/// Windows keeps `file:uri.db` and `file:uri.db?mode=memory`, as parts of a
-/// file named `file` (seen on Windows 11), and no other of these paths.
-#[cfg(windows)]
+/// Whether this device keeps a file at the path `path`, relative to a
+/// folder of its own: what is written there reads back. `CLI-store-made`
+/// asks the cli to use the file of that name, and to refuse when it cannot,
+/// so what the device keeps decides which of the two a test expects. Which
+/// names a device keeps is the device's: Windows keeps `file:uri.db` and
+/// `file:uri.db?mode=memory` as parts of a file named `file` (seen on
+/// Windows 11), and keeps no name holding `::`.
 fn kept_here(path: &str) -> bool {
-    path.starts_with("file:uri.db")
+    let dir = ScratchDir::new();
+    let file = dir.0.join(path);
+    fs::write(&file, b"kept").is_ok() && fs::read(&file).is_ok_and(|read| read == b"kept")
 }
 
-#[cfg(not(windows))]
-fn kept_here(_path: &str) -> bool {
-    true
-}
-
-/// Whether a file of that name stands in the folder; Windows keeps the
-/// task in a part of another name, so it says yes.
-#[cfg(windows)]
-fn file_named_here(_dir: &ScratchDir, _path: &str) -> bool {
-    true
-}
-
-#[cfg(not(windows))]
+/// Whether a file at the path `path` stands in the folder `dir`.
 fn file_named_here(dir: &ScratchDir, path: &str) -> bool {
     dir.0.join(path).exists()
 }
