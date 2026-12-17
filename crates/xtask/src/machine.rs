@@ -7,16 +7,19 @@
 //! each, and the compiler lists them.
 //!
 //! It offers what xtask asks, never how a system does it: the release of
-//! `stol` built for this machine, a program's file name, a program found on
-//! the `PATH`, where the app keeps its data, whether xtask can install the
+//! `stol` built for this machine, a program's file name, what starts a
+//! program, where the app keeps its data, whether xtask can install the
 //! system's own packages here, and the system's name for the run's record.
-//! The person's home is the one answer every system gives the same way.
+//! Finding a program on the `PATH` is the system part's
+//! (`thread_flow_system::find_program`), never written again here. The
+//! person's home is the one answer every system gives the same way.
 
 use crate::archive::Packing;
 use std::env;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use thread_flow_system::find_program;
 
 /// The systems xtask knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,10 +34,6 @@ enum System {
 
 /// The names of the systems xtask knows, as Rust names them, for a refusal.
 const KNOWN: &str = "macos, linux and windows";
-
-/// The endings Windows runs a program by when `PATHEXT` names none, as
-/// Windows itself sets it first.
-const PATHEXT: &str = ".COM;.EXE;.BAT;.CMD";
 
 /// The machine: its system and its processor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,22 +157,17 @@ impl Machine {
         }
     }
 
-    /// What starts the program `name`. On macOS and Linux it is the name
-    /// itself, which the system looks for on the `PATH`. Windows looks only
-    /// for a name ending in `.exe`, so a program it runs by another ending,
-    /// such as npm's `npm.cmd`, is found here first: in each folder of the
-    /// `PATH`, by each ending `PATHEXT` names. A name not found is given as
-    /// it is, and starting it fails with the system's own words.
+    /// What starts the program `name`: the file the system part finds for
+    /// it on the `PATH`, as this system's shell would
+    /// (`thread_flow_system::find_program`), so a program Windows runs by
+    /// another ending than `.exe`, such as npm's `npm.cmd`, is found. A name
+    /// not found is given as it is, and starting it fails with the system's
+    /// own words.
     #[must_use]
     pub fn program(&self, name: &str) -> OsString {
-        match self.system {
-            System::MacOs | System::Linux => OsString::from(name),
-            System::Windows => {
-                let endings = env::var("PATHEXT").unwrap_or_else(|_| String::from(PATHEXT));
-                on_the_path(name, env::var_os("PATH"), &endings)
-                    .map_or_else(|| OsString::from(name), PathBuf::into_os_string)
-            }
-        }
+        let path = env::var_os("PATH").unwrap_or_default();
+        find_program(name, path, &|file: &Path| file.is_file())
+            .map_or_else(|| OsString::from(name), PathBuf::into_os_string)
     }
 
     /// The folder the app keeps its data in, under `home` or the folder the
@@ -212,34 +206,6 @@ impl Machine {
     }
 }
 
-/// The first file named `name` and one of `endings`, a list split by `;`,
-/// in a folder of `path`, the `PATH` as the environment holds it, folder by
-/// folder in order and ending by ending. A name that already ends in one of
-/// `endings` is looked for as it is too; a name that is a path is no name to
-/// look for.
-fn on_the_path(name: &str, path: Option<OsString>, endings: &str) -> Option<PathBuf> {
-    if Path::new(name).components().count() != 1 {
-        return None;
-    }
-    let endings: Vec<String> = endings
-        .split(';')
-        .filter(|ending| !ending.is_empty())
-        .map(str::to_ascii_lowercase)
-        .collect();
-    let named = name.to_ascii_lowercase();
-    let as_it_is = endings
-        .iter()
-        .any(|ending| named.ends_with(ending.as_str()));
-    let names: Vec<String> = as_it_is
-        .then(|| name.to_owned())
-        .into_iter()
-        .chain(endings.iter().map(|ending| format!("{name}{ending}")))
-        .collect();
-    env::split_paths(&path?)
-        .flat_map(|folder| names.iter().map(move |named| folder.join(named)))
-        .find(|candidate| candidate.is_file())
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(
@@ -247,7 +213,6 @@ mod tests {
         reason = "a test fails loudly with expect; this module is test code, not shipped source (ADR 0016)"
     )]
     use super::*;
-    use std::fs;
 
     /// The machine with the system `os`, on x86_64.
     fn machine(os: &str) -> Machine {
@@ -331,55 +296,6 @@ mod tests {
             ],
             [Some(PackageManager::Homebrew), None, None]
         );
-    }
-
-    /// A fresh folder for `test`, outside the tree, holding `files`, empty.
-    fn folder(test: &str, files: &[&str]) -> PathBuf {
-        let folder = env::temp_dir().join(format!("xtask-machine-{test}-{}", std::process::id()));
-        // A folder left from an earlier run goes first; none is no failure.
-        drop(fs::remove_dir_all(&folder));
-        fs::create_dir_all(&folder).expect("the folder");
-        files
-            .iter()
-            .for_each(|file| fs::write(folder.join(file), b"").expect("a file"));
-        folder
-    }
-
-    /// A program Windows runs by an ending other than `.exe`, as npm's
-    /// `npm.cmd`, is found in the first folder of the `PATH` that holds it,
-    /// by the first ending `PATHEXT` names that it has.
-    #[test]
-    fn a_program_is_found_by_the_endings_pathext_names_folder_by_folder() {
-        let first = folder("first", &["npm", "npm.ps1"]);
-        let second = folder("second", &["npm.cmd", "npm.exe.txt"]);
-        let path = env::join_paths([&first, &second]).expect("a PATH");
-        let found = on_the_path("npm", Some(path), ".COM;.EXE;.BAT;.CMD");
-        fs::remove_dir_all(&first).expect("the folder goes");
-        fs::remove_dir_all(&second).expect("the folder goes");
-        assert_eq!(found, Some(second.join("npm.cmd")));
-    }
-
-    /// A name that already has its ending is found as it is.
-    #[test]
-    fn a_name_with_its_ending_is_found_as_it_is() {
-        let only = folder("as-it-is", &["cargo.exe"]);
-        let found = on_the_path("cargo.exe", Some(only.clone().into_os_string()), ".EXE");
-        fs::remove_dir_all(&only).expect("the folder goes");
-        assert_eq!(found, Some(only.join("cargo.exe")));
-    }
-
-    /// A path, or a name on no folder of the `PATH`, is not found.
-    #[test]
-    fn a_path_or_a_name_nowhere_is_not_found() {
-        let empty = folder("nowhere", &[]);
-        let path = Some(empty.clone().into_os_string());
-        let found = [
-            on_the_path("npm", path.clone(), ".CMD"),
-            on_the_path("bin/npm", path, ".CMD"),
-            on_the_path("npm", None, ".CMD"),
-        ];
-        fs::remove_dir_all(&empty).expect("the folder goes");
-        assert_eq!(found, [None, None, None]);
     }
 
     /// ADR 0022: each machine stol is released for has its build and its
