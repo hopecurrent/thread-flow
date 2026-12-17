@@ -35,7 +35,7 @@ pub fn data_folders(home: &Path, machine: &Machine) -> Vec<PathBuf> {
     named.sort();
     std::iter::once(home.join("thread-flow-data"))
         .chain(named)
-        .chain(machine.app_data(home))
+        .chain(machine.app_data(home, &|name| std::env::var_os(name)))
         .filter(|folder| folder.join("thread-flow.sqlite").is_file())
         .collect()
 }

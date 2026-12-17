@@ -1,0 +1,156 @@
+---
+source: crates/xtask/tests/plans.rs
+assertion_line: 106
+expression: said
+---
+$ cargo xtask build --plan
+== build packages
+   npm --prefix app ci --ignore-scripts
+== build domain
+   cargo build -p thread-flow-domain
+== build cli
+   cargo build -p thread-flow-cli
+== build server
+   cargo build -p thread-flow-server
+== build rubric
+   cargo build -p thread-flow-rubric
+== build protocol
+   cargo build -p thread-flow-protocol
+== build inference
+   cargo build -p thread-flow-inference
+== build walk
+   cargo build -p thread-flow-walk
+== build channels
+   cargo build -p thread-flow-channels
+== build ports
+   cargo build -p thread-flow-ports
+== build persistence
+   cargo build -p thread-flow-persistence
+== build service
+   cargo build -p thread-flow-service
+== build testkit
+   cargo build -p thread-flow-testkit
+== build screens
+   npm --prefix app run build -w screens
+== build shell
+   npm --prefix app run tauri -- build --debug --config src-tauri/tauri.bundle.conf.json
+== done
+[exit 0]
+
+$ cargo xtask build --plan shell
+== build shell
+   npm --prefix app run tauri -- build --debug --config src-tauri/tauri.bundle.conf.json
+== done
+[exit 0]
+
+$ cargo xtask test --plan
+== test packages
+   no tests of its own here
+== test domain
+   cargo test -p thread-flow-domain --all-targets
+== test cli
+   cargo test -p thread-flow-cli --all-targets
+== test server
+   cargo test -p thread-flow-server --all-targets
+== test rubric
+   cargo test -p thread-flow-rubric --all-targets
+== test protocol
+   cargo test -p thread-flow-protocol --all-targets
+== test inference
+   cargo test -p thread-flow-inference --all-targets
+== test walk
+   cargo test -p thread-flow-walk --all-targets
+== test channels
+   cargo test -p thread-flow-channels --all-targets
+== test ports
+   cargo test -p thread-flow-ports --all-targets
+== test persistence
+   cargo test -p thread-flow-persistence --all-targets
+== test service
+   cargo test -p thread-flow-service --all-targets
+== test testkit
+   cargo test -p thread-flow-testkit --all-targets
+== test screens
+   npm --prefix app test -w screens
+== test shell
+   cargo test -p thread-flow-shell --all-targets
+== done
+[exit 0]
+
+$ cargo xtask live --plan
+== live live
+   <repo>\target\debug\thread-flow-hub.exe --data /home/p\thread-flow-data --folder <repo> --port 1421 --screens <repo>\app\screens\dist --log info
+[exit 0]
+
+$ cargo xtask live --plan --name demo --port 1430 --model a/b --network
+== live demo
+   <repo>\target\debug\thread-flow-hub.exe --data /home/p\thread-flow-data-demo --folder <repo> --port 1430 --screens <repo>\app\screens\dist --log info --model a/b --network
+[exit 0]
+
+$ cargo xtask live --plan -- --character wren
+== live live
+   <repo>\target\debug\thread-flow-hub.exe --data /home/p\thread-flow-data --folder <repo> --port 1421 --screens <repo>\app\screens\dist --log info --character wren
+[exit 0]
+
+$ cargo xtask live --plan --port 1420
+xtask live: 1420 is Vite's port; choose 1421 or above
+[exit 2]
+
+$ cargo xtask app --plan
+== app live
+   THREAD_FLOW_DATA=/home/p\thread-flow-data THREAD_FLOW_FOLDER=<repo> THREAD_FLOW_LOG=info <repo>\target\debug\thread-flow-shell.exe
+[exit 0]
+
+$ cargo xtask app --plan --name proto --dump --network --log verbose
+== app proto
+   THREAD_FLOW_DATA=/home/p\thread-flow-data-proto THREAD_FLOW_FOLDER=<repo> THREAD_FLOW_LOG=verbose THREAD_FLOW_NETWORK=1 THREAD_FLOW_DUMP=1 <repo>\target\debug\thread-flow-shell.exe
+[exit 0]
+
+$ cargo xtask app --plan --port 1430
+xtask app: the app listens on no port
+usage: cargo xtask app [--name N] [--model M] [--folder DIR] [--log LEVEL] [--network] [--dump] [--tape] [--no-build] [--plan]
+[exit 2]
+
+$ cargo xtask keep-dump --plan --name proto 59 raw-markdown
+== keep /home/p\thread-flow-data-proto\dumps\000059.view.json as app/screens/test/views/kept/raw-markdown.json
+[exit 0]
+
+$ cargo xtask keep-dump --plan 59
+xtask keep-dump: it takes a dump and a fixture's name
+usage: cargo xtask keep-dump [--name N] [--plan] DUMP FIXTURE
+[exit 2]
+
+$ cargo xtask migrate --plan
+== migrate 0 data folder(s)
+[exit 0]
+
+$ cargo xtask migrate --plan --data /d/one --data /d/two
+== migrate 2 data folder(s)
+   thread-flow-hub --data /d/one --migrate
+   thread-flow-hub --data /d/two --migrate
+[exit 0]
+
+$ cargo xtask stol --plan
+xtask stol: stol has no release for windows on x86_64: it is released for macos on aarch64 and for linux on x86_64 and aarch64
+[exit 2]
+
+$ cargo xtask stol --plan --name demo
+xtask stol: stol has no release for windows on x86_64: it is released for macos on aarch64 and for linux on x86_64 and aarch64
+[exit 2]
+
+$ cargo xtask stol --plan --data /d/one
+xtask stol: stol has no release for windows on x86_64: it is released for macos on aarch64 and for linux on x86_64 and aarch64
+[exit 2]
+
+$ cargo xtask stol main
+xtask stol: no option 'main'
+usage: cargo xtask stol [--name N] [--data DIR] [--plan]
+[exit 2]
+
+$ cargo xtask setup fly
+usage: cargo xtask setup [--check] [shfmt|shellcheck|jscpd|app/node_modules|cargo-nextest|cargo-llvm-cov|cargo-mutants|playwright-chromium]...
+[exit 2]
+
+$ cargo xtask fly
+usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|stol|migrate|keep-dump|keep-tape|release ...
+[exit 2]

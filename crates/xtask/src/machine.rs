@@ -25,10 +25,16 @@ enum System {
     MacOs,
     /// Linux.
     Linux,
+    /// Microsoft Windows.
+    Windows,
 }
 
 /// The names of the systems xtask knows, as Rust names them, for a refusal.
-const KNOWN: &str = "macos and linux";
+const KNOWN: &str = "macos, linux and windows";
+
+/// The endings Windows runs a program by when `PATHEXT` names none, as
+/// Windows itself sets it first.
+const PATHEXT: &str = ".COM;.EXE;.BAT;.CMD";
 
 /// The machine: its system and its processor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,6 +124,7 @@ impl Machine {
         let system = match os {
             "macos" => System::MacOs,
             "linux" => System::Linux,
+            "windows" => System::Windows,
             _ => return Err(Unhandled { os: os.to_owned() }),
         };
         Ok(Machine {
@@ -142,42 +149,57 @@ impl Machine {
         })
     }
 
-    /// The file name of the program `name` on this system.
+    /// The file name of the program `name` on this system: on Windows it
+    /// ends in `.exe`.
     #[must_use]
     pub fn executable(&self, name: &str) -> String {
         match self.system {
             System::MacOs | System::Linux => name.to_owned(),
+            System::Windows if name.to_ascii_lowercase().ends_with(".exe") => name.to_owned(),
+            System::Windows => format!("{name}.exe"),
         }
     }
 
-    /// What starts the program `name`: on these systems the name itself,
-    /// which the system looks for on the `PATH`.
+    /// What starts the program `name`. On macOS and Linux it is the name
+    /// itself, which the system looks for on the `PATH`. Windows looks only
+    /// for a name ending in `.exe`, so a program it runs by another ending,
+    /// such as npm's `npm.cmd`, is found here first: in each folder of the
+    /// `PATH`, by each ending `PATHEXT` names. A name not found is given as
+    /// it is, and starting it fails with the system's own words.
     #[must_use]
     pub fn program(&self, name: &str) -> OsString {
         match self.system {
             System::MacOs | System::Linux => OsString::from(name),
+            System::Windows => {
+                let endings = env::var("PATHEXT").unwrap_or_else(|_| String::from(PATHEXT));
+                on_the_path(name, env::var_os("PATH"), &endings)
+                    .map_or_else(|| OsString::from(name), PathBuf::into_os_string)
+            }
         }
     }
 
-    /// The folder the app keeps its data in, under `home`, where the server
-    /// keeps it by default (`crates/server/src/args.rs`, `default_data`).
+    /// The folder the app keeps its data in, under `home` or the folder the
+    /// environment `env` names, where the server keeps it by default
+    /// (`crates/server/src/args.rs`, `default_data`). Windows names it in
+    /// `APPDATA`; with none, there is none.
     #[must_use]
-    pub fn app_data(&self, home: &Path) -> Option<PathBuf> {
+    pub fn app_data(&self, home: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
         let base = match self.system {
             System::MacOs => home.join("Library").join("Application Support"),
             System::Linux => home.join(".local").join("share"),
+            System::Windows => PathBuf::from(env("APPDATA").filter(|base| !base.is_empty())?),
         };
         Some(base.join("thread-flow"))
     }
 
     /// The package manager xtask installs the system's own packages with,
     /// when it has one here. On Linux installing one needs another user,
-    /// which xtask never runs as.
+    /// which xtask never runs as. Windows has none xtask drives yet.
     #[must_use]
     pub fn package_manager(&self) -> Option<PackageManager> {
         match self.system {
             System::MacOs => Some(PackageManager::Homebrew),
-            System::Linux => None,
+            System::Linux | System::Windows => None,
         }
     }
 
@@ -187,6 +209,178 @@ impl Machine {
         match self.system {
             System::MacOs => "Darwin",
             System::Linux => "Linux",
+            System::Windows => "Windows",
         }
+    }
+}
+
+/// The first file named `name` and one of `endings`, a list split by `;`,
+/// in a folder of `path`, the `PATH` as the environment holds it, folder by
+/// folder in order and ending by ending. A name that already ends in one of
+/// `endings` is looked for as it is too; a name that is a path is no name to
+/// look for.
+fn on_the_path(name: &str, path: Option<OsString>, endings: &str) -> Option<PathBuf> {
+    if Path::new(name).components().count() != 1 {
+        return None;
+    }
+    let endings: Vec<String> = endings
+        .split(';')
+        .filter(|ending| !ending.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let named = name.to_ascii_lowercase();
+    let as_it_is = endings
+        .iter()
+        .any(|ending| named.ends_with(ending.as_str()));
+    let names: Vec<String> = as_it_is
+        .then(|| name.to_owned())
+        .into_iter()
+        .chain(endings.iter().map(|ending| format!("{name}{ending}")))
+        .collect();
+    env::split_paths(&path?)
+        .flat_map(|folder| names.iter().map(move |named| folder.join(named)))
+        .find(|candidate| candidate.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::expect_used,
+        reason = "a test fails loudly with expect; this module is test code, not shipped source (ADR 0016)"
+    )]
+    use super::*;
+    use std::fs;
+
+    /// The machine with the system `os`, on x86_64.
+    fn machine(os: &str) -> Machine {
+        Machine::of(os, "x86_64").expect("a system xtask knows")
+    }
+
+    /// ADR 0025, point 3: a system xtask does not know is an error that
+    /// names it, never a skip.
+    #[test]
+    fn a_system_xtask_does_not_know_is_refused_by_name() {
+        assert_eq!(
+            Machine::of("freebsd", "x86_64").map_err(|unhandled| unhandled.to_string()),
+            Err(String::from(
+                "xtask does not know the system freebsd: crates/xtask/src/machine.rs writes out \
+                 macos, linux and windows"
+            ))
+        );
+    }
+
+    /// A program's file name ends in `.exe` on Windows alone, once.
+    #[test]
+    fn a_programs_file_name_ends_in_exe_on_windows_alone() {
+        assert_eq!(
+            [
+                machine("macos").executable("stol"),
+                machine("linux").executable("stol"),
+                machine("windows").executable("stol"),
+                machine("windows").executable("stol.exe"),
+            ],
+            ["stol", "stol", "stol.exe", "stol.exe"]
+        );
+    }
+
+    /// The app's data folder is where the server keeps it by default on
+    /// each system (`crates/server/src/args.rs`, `default_data`).
+    #[test]
+    fn the_apps_data_folder_is_where_the_server_keeps_it() {
+        let home = Path::new("home");
+        let env = |name: &str| (name == "APPDATA").then(|| OsString::from("roaming"));
+        assert_eq!(
+            [
+                machine("macos").app_data(home, &env),
+                machine("linux").app_data(home, &env),
+                machine("windows").app_data(home, &env),
+                machine("windows").app_data(home, &|_| None),
+            ],
+            [
+                Some(
+                    home.join("Library")
+                        .join("Application Support")
+                        .join("thread-flow")
+                ),
+                Some(home.join(".local").join("share").join("thread-flow")),
+                Some(Path::new("roaming").join("thread-flow")),
+                None,
+            ]
+        );
+    }
+
+    /// The run's record names the system as `uname -s` does.
+    #[test]
+    fn the_record_names_each_system() {
+        assert_eq!(
+            [
+                machine("macos").name(),
+                machine("linux").name(),
+                machine("windows").name()
+            ],
+            ["Darwin", "Linux", "Windows"]
+        );
+    }
+
+    /// Only macOS has a package manager xtask installs with.
+    #[test]
+    fn only_macos_has_a_package_manager_xtask_drives() {
+        assert_eq!(
+            [
+                machine("macos").package_manager(),
+                machine("linux").package_manager(),
+                machine("windows").package_manager(),
+            ],
+            [Some(PackageManager::Homebrew), None, None]
+        );
+    }
+
+    /// A fresh folder for `test`, outside the tree, holding `files`, empty.
+    fn folder(test: &str, files: &[&str]) -> PathBuf {
+        let folder = env::temp_dir().join(format!("xtask-machine-{test}-{}", std::process::id()));
+        // A folder left from an earlier run goes first; none is no failure.
+        drop(fs::remove_dir_all(&folder));
+        fs::create_dir_all(&folder).expect("the folder");
+        files
+            .iter()
+            .for_each(|file| fs::write(folder.join(file), b"").expect("a file"));
+        folder
+    }
+
+    /// A program Windows runs by an ending other than `.exe`, as npm's
+    /// `npm.cmd`, is found in the first folder of the `PATH` that holds it,
+    /// by the first ending `PATHEXT` names that it has.
+    #[test]
+    fn a_program_is_found_by_the_endings_pathext_names_folder_by_folder() {
+        let first = folder("first", &["npm", "npm.ps1"]);
+        let second = folder("second", &["npm.cmd", "npm.exe.txt"]);
+        let path = env::join_paths([&first, &second]).expect("a PATH");
+        let found = on_the_path("npm", Some(path), ".COM;.EXE;.BAT;.CMD");
+        fs::remove_dir_all(&first).expect("the folder goes");
+        fs::remove_dir_all(&second).expect("the folder goes");
+        assert_eq!(found, Some(second.join("npm.cmd")));
+    }
+
+    /// A name that already has its ending is found as it is.
+    #[test]
+    fn a_name_with_its_ending_is_found_as_it_is() {
+        let only = folder("as-it-is", &["cargo.exe"]);
+        let found = on_the_path("cargo.exe", Some(only.clone().into_os_string()), ".EXE");
+        fs::remove_dir_all(&only).expect("the folder goes");
+        assert_eq!(found, Some(only.join("cargo.exe")));
+    }
+
+    /// A path, or a name on no folder of the `PATH`, is not found.
+    #[test]
+    fn a_path_or_a_name_nowhere_is_not_found() {
+        let empty = folder("nowhere", &[]);
+        let path = Some(empty.clone().into_os_string());
+        let found = [
+            on_the_path("npm", path.clone(), ".CMD"),
+            on_the_path("bin/npm", path, ".CMD"),
+            on_the_path("npm", None, ".CMD"),
+        ];
+        fs::remove_dir_all(&empty).expect("the folder goes");
+        assert_eq!(found, [None, None, None]);
     }
 }
