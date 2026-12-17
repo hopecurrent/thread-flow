@@ -94,7 +94,6 @@ pub mod tests {
     )]
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
 
     /// A tar.gz that holds the file `name`, written as it is, with the bytes
     /// `bytes`, its mode a program's.
@@ -126,105 +125,100 @@ pub mod tests {
         zip.finish().expect("the zip").into_inner()
     }
 
-    /// A fresh folder for `test`, outside the tree, with the asset `bytes`
-    /// in it as `asset`.
-    fn folder(test: &str, asset: &str, bytes: &[u8]) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("xtask-archive-{test}-{}", std::process::id()));
+    /// What [`Packing::take`] makes of the asset `bytes`, packed as
+    /// `packing`, asked for `member`, in a fresh folder for `test` outside
+    /// the tree: the file's bytes, or the error's kind and words with the
+    /// asset's path written `ASSET`. The folder goes after.
+    fn taken(
+        test: &str,
+        packing: Packing,
+        bytes: &[u8],
+        member: &str,
+    ) -> Result<Vec<u8>, (io::ErrorKind, String)> {
+        let at = std::env::temp_dir().join(format!("xtask-archive-{test}-{}", std::process::id()));
         // A folder left from an earlier run goes first; none is no failure.
-        drop(fs::remove_dir_all(&folder));
-        fs::create_dir_all(&folder).expect("the folder");
-        fs::write(folder.join(asset), bytes).expect("the asset");
-        folder
+        drop(fs::remove_dir_all(&at));
+        fs::create_dir_all(&at).expect("the folder");
+        let asset = at.join(format!("asset{}", packing.ending()));
+        fs::write(&asset, bytes).expect("the asset");
+        let to = at.join(member);
+        let taken = packing
+            .take(&asset, member, &to)
+            .and_then(|()| fs::read(&to))
+            .map_err(|err| {
+                let words = err.to_string();
+                (
+                    err.kind(),
+                    words.replace(&asset.display().to_string(), "ASSET"),
+                )
+            });
+        fs::remove_dir_all(&at).expect("the folder goes");
+        taken
     }
 
     /// `WEAVE-pin`: the one file is taken out of a tar.gz, with no program.
     #[test]
     fn the_file_is_taken_out_of_a_tar_gz() {
-        let at = folder("tar-gz", "a.tar.gz", &tar_gz("stol", b"binary"));
-        let taken = Packing::TarGz.take(&at.join("a.tar.gz"), "stol", &at.join("stol"));
-        let bytes = fs::read(at.join("stol")).expect("the file taken");
-        fs::remove_dir_all(&at).expect("the folder goes");
+        let asset = tar_gz("stol", b"binary");
         assert_eq!(
-            (taken.ok(), bytes.as_slice()),
-            (Some(()), b"binary".as_slice())
+            taken("tar-gz", Packing::TarGz, &asset, "stol"),
+            Ok(b"binary".to_vec())
         );
     }
 
     /// A tar.gz that names its file `./stol` holds `stol`.
     #[test]
     fn a_leading_dot_folder_is_no_part_of_the_name() {
-        let at = folder("dot", "a.tar.gz", &tar_gz("./stol", b"binary"));
-        let taken = Packing::TarGz.take(&at.join("a.tar.gz"), "stol", &at.join("stol"));
-        let bytes = fs::read(at.join("stol")).expect("the file taken");
-        fs::remove_dir_all(&at).expect("the folder goes");
+        let asset = tar_gz("./stol", b"binary");
         assert_eq!(
-            (taken.ok(), bytes.as_slice()),
-            (Some(()), b"binary".as_slice())
+            taken("dot", Packing::TarGz, &asset, "stol"),
+            Ok(b"binary".to_vec())
         );
-    }
-
-    /// An asset that does not hold the file is an error that names both.
-    #[test]
-    fn an_asset_without_the_file_is_an_error_that_names_both() {
-        let at = folder("missing", "a.tar.gz", &tar_gz("README", b"words"));
-        let archive = at.join("a.tar.gz");
-        let taken = Packing::TarGz
-            .take(&archive, "stol", &at.join("stol"))
-            .map_err(|err| (err.kind(), err.to_string()));
-        let left = at.join("stol").exists();
-        fs::remove_dir_all(&at).expect("the folder goes");
-        assert_eq!(
-            (taken, left),
-            (
-                Err((
-                    io::ErrorKind::NotFound,
-                    format!("{} holds no file stol", archive.display())
-                )),
-                false
-            )
-        );
-    }
-
-    /// An asset that is no archive is an error.
-    #[test]
-    fn an_asset_that_is_no_archive_is_an_error() {
-        let at = folder("garbage", "a.tar.gz", b"asset");
-        let taken = Packing::TarGz.take(&at.join("a.tar.gz"), "stol", &at.join("stol"));
-        fs::remove_dir_all(&at).expect("the folder goes");
-        assert!(taken.is_err());
     }
 
     /// `WEAVE-pin`: the one file is taken out of a zip, as stol's release
     /// for Windows packs `stol.exe`.
     #[test]
     fn the_file_is_taken_out_of_a_zip() {
-        let at = folder("zip", "a.zip", &zip("stol.exe", b"binary"));
-        let taken = Packing::Zip.take(&at.join("a.zip"), "stol.exe", &at.join("stol.exe"));
-        let bytes = fs::read(at.join("stol.exe")).expect("the file taken");
-        fs::remove_dir_all(&at).expect("the folder goes");
+        let asset = zip("stol.exe", b"binary");
         assert_eq!(
-            (taken.ok(), bytes.as_slice()),
-            (Some(()), b"binary".as_slice())
+            taken("zip", Packing::Zip, &asset, "stol.exe"),
+            Ok(b"binary".to_vec())
         );
     }
 
-    /// A zip that does not hold the file is an error that names both, as a
-    /// tar.gz is.
+    /// An asset that does not hold the file is an error that names both,
+    /// whichever way it is packed.
     #[test]
-    fn a_zip_without_the_file_is_an_error_that_names_both() {
-        let at = folder("zip-missing", "a.zip", &zip("README", b"words"));
-        let archive = at.join("a.zip");
-        let taken = Packing::Zip
-            .take(&archive, "stol.exe", &at.join("stol.exe"))
-            .map_err(|err| (err.kind(), err.to_string()));
-        fs::remove_dir_all(&at).expect("the folder goes");
+    fn an_asset_without_the_file_is_an_error_that_names_both() {
+        let (tar_gz, zip) = (tar_gz("README", b"words"), zip("README", b"words"));
         assert_eq!(
-            taken,
-            Err((
-                io::ErrorKind::NotFound,
-                format!("{} holds no file stol.exe", archive.display())
-            ))
+            [
+                taken("missing-tar-gz", Packing::TarGz, &tar_gz, "stol"),
+                taken("missing-zip", Packing::Zip, &zip, "stol.exe"),
+            ],
+            [
+                Err((
+                    io::ErrorKind::NotFound,
+                    String::from("ASSET holds no file stol")
+                )),
+                Err((
+                    io::ErrorKind::NotFound,
+                    String::from("ASSET holds no file stol.exe")
+                )),
+            ]
+        );
+    }
+
+    /// An asset that is no archive is an error, whichever way it is packed.
+    #[test]
+    fn an_asset_that_is_no_archive_is_an_error() {
+        assert_eq!(
+            [
+                taken("garbage-tar-gz", Packing::TarGz, b"asset", "stol").is_err(),
+                taken("garbage-zip", Packing::Zip, b"asset", "stol.exe").is_err(),
+            ],
+            [true, true]
         );
     }
 

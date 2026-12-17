@@ -550,6 +550,24 @@ mod tests {
         assert_eq!(left, Vec::<String>::new());
     }
 
+    /// What [`make`] does with `fetch` when the download writes `asset`:
+    /// its result, the bytes of the binary it kept, if any, and what it
+    /// left under `data`, which goes after.
+    fn made_with(
+        data: &Path,
+        fetch: &Fetch,
+        asset: &[u8],
+    ) -> (Result<(), String>, Option<Vec<u8>>, Vec<String>) {
+        let archive = fetch.archive();
+        let made = make(fetch, &|_: &[String]| {
+            fs::write(&archive, asset).map_err(|err| Failed::new(err.to_string(), 1))
+        });
+        let kept = fs::read(&fetch.kept).ok();
+        let left = left(data);
+        fs::remove_dir_all(data).expect("the data folder goes");
+        (made.map_err(|failed| failed.message), kept, left)
+    }
+
     /// `WEAVE-pin`: an asset packed as a tar.gz with the pinned checksum is
     /// unpacked in Rust, with no `tar` program, kept where the server looks,
     /// and the workshop goes.
@@ -558,27 +576,21 @@ mod tests {
         let data = folder("tar-gz");
         let asset = crate::archive::tests::tar_gz("stol", b"binary");
         let fetch = fetch(&data, &sha256(&asset));
-        let archive = fetch.archive();
-        let made = make(&fetch, &|_: &[String]| {
-            fs::write(&archive, &asset).map_err(|err| Failed::new(err.to_string(), 1))
-        })
-        .map_err(|failed| failed.message);
-        let kept = fs::read(&fetch.kept).expect("the kept binary");
-        let left = left(&data);
-        fs::remove_dir_all(&data).expect("the data folder goes");
-        assert_eq!((made, kept.as_slice()), (Ok(()), b"binary".as_slice()));
-        assert_eq!(left, ["v1.2.3-rc.1"]);
+        assert_eq!(
+            made_with(&data, &fetch, &asset),
+            (
+                Ok(()),
+                Some(b"binary".to_vec()),
+                vec![String::from("v1.2.3-rc.1")]
+            )
+        );
     }
 
     /// The fetch on Windows of a pin of the release `v1.2.3-rc.1` that
     /// holds `sum` for its Windows asset, with the binary's place under
     /// `data`.
     fn fetch_on_windows(data: &Path, sum: &str) -> Fetch {
-        let written = format!(
-            "v1.2.3-rc.1
-{sum}  stol-v1.2.3-rc.1-x86_64-pc-windows-msvc.zip
-"
-        );
+        let written = format!("v1.2.3-rc.1\n{sum}  stol-v1.2.3-rc.1-x86_64-pc-windows-msvc.zip\n");
         let pin = Pin::read(&written).expect("a pin");
         let built = Built {
             path: pin::binary(data, &pin),
@@ -596,6 +608,7 @@ mod tests {
         let data = Path::new("d");
         let asset = "stol-v1.2.3-rc.1-x86_64-pc-windows-msvc.zip";
         let shop = data.join("stol").join("v1.2.3-rc.1.fetch");
+        let kept = data.join("stol").join("v1.2.3-rc.1").join("stol.exe");
         assert_eq!(
             fetch_on_windows(data, &sum).plan(),
             [
@@ -616,10 +629,7 @@ mod tests {
                 format!(
                     "keep {} as {}",
                     shop.join("stol.exe").display(),
-                    data.join("stol")
-                        .join("v1.2.3-rc.1")
-                        .join("stol.exe")
-                        .display()
+                    kept.display()
                 ),
             ]
         );
@@ -632,17 +642,18 @@ mod tests {
         let data = folder("zip");
         let asset = crate::archive::tests::zip("stol.exe", b"binary");
         let fetch = fetch_on_windows(&data, &sha256(&asset));
-        let archive = fetch.archive();
-        let made = make(&fetch, &|_: &[String]| {
-            fs::write(&archive, &asset).map_err(|err| Failed::new(err.to_string(), 1))
-        })
-        .map_err(|failed| failed.message);
-        let kept = fs::read(data.join("stol").join("v1.2.3-rc.1").join("stol.exe"))
-            .expect("the kept binary");
-        let left = left(&data);
-        fs::remove_dir_all(&data).expect("the data folder goes");
-        assert_eq!((made, kept.as_slice()), (Ok(()), b"binary".as_slice()));
-        assert_eq!(left, ["v1.2.3-rc.1"]);
+        let kept = data.join("stol").join("v1.2.3-rc.1").join("stol.exe");
+        assert_eq!(
+            (fetch.kept.clone(), made_with(&data, &fetch, &asset)),
+            (
+                kept,
+                (
+                    Ok(()),
+                    Some(b"binary".to_vec()),
+                    vec![String::from("v1.2.3-rc.1")]
+                )
+            )
+        );
     }
 
     /// What `parse` makes of `args`.
