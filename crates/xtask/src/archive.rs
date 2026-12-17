@@ -7,7 +7,7 @@
 
 use flate2::read::GzDecoder;
 use std::fs::File;
-use std::io;
+use std::io::{self, Cursor};
 use std::path::{Component, Path};
 
 /// How an asset is packed.
@@ -30,13 +30,16 @@ impl Packing {
         }
     }
 
-    /// Takes the file `member` out of the asset at `archive` and writes it
-    /// to `to`, with the mode the asset gives it. Only a plain file by that
-    /// name is taken; an asset with none is an error that names both.
-    pub fn take(self, archive: &Path, member: &str, to: &Path) -> io::Result<()> {
+    /// Takes the file `member` out of `bytes`, the asset that was read from
+    /// `archive` and checked, and writes it to `to`, with the mode the asset
+    /// gives it. The bytes checked are the bytes unpacked: the file is not
+    /// read again, so nothing can change it between the two. Only a plain
+    /// file by that name is taken; an asset with none is an error that names
+    /// both.
+    pub fn take(self, archive: &Path, bytes: &[u8], member: &str, to: &Path) -> io::Result<()> {
         let found = match self {
-            Packing::TarGz => take_from_tar_gz(archive, member, to)?,
-            Packing::Zip => take_from_zip(archive, member, to)?,
+            Packing::TarGz => take_from_tar_gz(bytes, member, to)?,
+            Packing::Zip => take_from_zip(bytes, member, to)?,
         };
         if found {
             Ok(())
@@ -57,10 +60,10 @@ fn is_member(path: &Path, member: &str) -> bool {
         .eq(Path::new(member).components())
 }
 
-/// Takes `member` out of the tar.gz at `archive` to `to`, and gives whether
-/// it was there. The tar library sets the file's mode from the archive.
-fn take_from_tar_gz(archive: &Path, member: &str, to: &Path) -> io::Result<bool> {
-    let mut tar = tar::Archive::new(GzDecoder::new(File::open(archive)?));
+/// Takes `member` out of the tar.gz `bytes` to `to`, and gives whether it
+/// was there. The tar library sets the file's mode from the archive.
+fn take_from_tar_gz(bytes: &[u8], member: &str, to: &Path) -> io::Result<bool> {
+    let mut tar = tar::Archive::new(GzDecoder::new(Cursor::new(bytes)));
     for entry in tar.entries()? {
         let mut entry = entry?;
         if entry.header().entry_type().is_file() && is_member(&entry.path()?, member) {
@@ -71,10 +74,10 @@ fn take_from_tar_gz(archive: &Path, member: &str, to: &Path) -> io::Result<bool>
     Ok(false)
 }
 
-/// Takes `member` out of the zip at `archive` to `to`, and gives whether it
-/// was there.
-fn take_from_zip(archive: &Path, member: &str, to: &Path) -> io::Result<bool> {
-    let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
+/// Takes `member` out of the zip `bytes` to `to`, and gives whether it was
+/// there.
+fn take_from_zip(bytes: &[u8], member: &str, to: &Path) -> io::Result<bool> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes))?;
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index)?;
         let name = entry.name()?.into_owned();
@@ -143,7 +146,7 @@ pub mod tests {
         fs::write(&asset, bytes).expect("the asset");
         let to = at.join(member);
         let taken = packing
-            .take(&asset, member, &to)
+            .take(&asset, bytes, member, &to)
             .and_then(|()| fs::read(&to))
             .map_err(|err| {
                 let words = err.to_string();

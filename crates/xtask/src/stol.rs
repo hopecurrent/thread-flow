@@ -281,7 +281,8 @@ fn make(fetch: &Fetch, run: &dyn Fn(&[String]) -> Result<(), Failed>) -> Result<
 }
 
 /// Downloads the asset, checks it is the one that was pinned before it
-/// unpacks it, and keeps the binary with one rename, so a file where the
+/// unpacks it, unpacks the very bytes it checked, and keeps the binary with
+/// one rename, so a file where the
 /// binary is kept is always a whole binary of the pinned asset.
 fn fetch_and_keep(
     fetch: &Fetch,
@@ -295,7 +296,7 @@ fn fetch_and_keep(
     let unpacked = fetch.unpacked();
     fetch
         .packing
-        .take(&archive, &fetch.member, &unpacked)
+        .take(&archive, &bytes, &fetch.member, &unpacked)
         .map_err(|err| failed(&unpacked, &err))?;
     let folder = fetch.kept.parent().unwrap_or(&fetch.kept);
     fs::create_dir_all(folder).map_err(|err| failed(folder, &err))?;
