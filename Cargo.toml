@@ -62,6 +62,7 @@ schemars = { version = "1.2.3", features = ["derive"] }
 toml = "1.2.3"
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }
+tauri-plugin-notification = "2.8.1"
 
 # The dev build is the one made on every save, so it trades some debugger
 # depth for speed. `line-tables-only` keeps the line numbers a backtrace and a

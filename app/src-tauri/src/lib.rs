@@ -29,6 +29,7 @@ pub mod login;
 pub mod notify;
 pub mod waiting;
 
+use notify::ShellNotify;
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
@@ -212,17 +213,18 @@ pub fn run() -> ExitCode {
         if tracing::subscriber::set_global_default(lines).is_err() {
             tracing::debug!("the log was set up already");
         }
-        let door = run::open_with(&options, &file, Box::new(crate::notify::ShellNotify::new()))?;
+        let notify = ShellNotify::new();
+        let door = run::open_with(&options, &file, Box::new(notify.clone()))?;
         let dumps = if dumping_on(std::env::var("THREAD_FLOW_DUMP").ok().as_deref()) {
             Some(Dumps::open(&options.data).map_err(|err| format!("the dumps' folder: {err}"))?)
         } else {
             None
         };
-        Ok((door, dumps))
+        Ok((door, dumps, notify))
     });
     let context = tauri::generate_context!();
     let shown = match opened {
-        Ok((door, dumps)) => show_screens(Arc::new(door), dumps, context),
+        Ok((door, dumps, notify)) => show_screens(Arc::new(door), dumps, &notify, context),
         Err(why) => show_why(&why, context),
     };
     match shown {
@@ -251,15 +253,20 @@ pub fn wire<R: tauri::Runtime>(
         .invoke_handler(tauri::generate_handler![intent, views, dumping, dump])
 }
 
-/// The window on the screens, over the core behind `door`.
+/// The window on the screens, over the core behind `door`, whose
+/// notifications `notify` shows on the device once the app is up.
 fn show_screens(
     door: Arc<Door>,
     dumps: Option<Dumps>,
+    notify: &ShellNotify,
     context: tauri::Context,
 ) -> Result<(), String> {
     let closing = Arc::clone(&door);
+    let notify = notify.clone();
     wire(tauri::Builder::default(), door, dumps)
-        .setup(|app| {
+        .plugin(tauri_plugin_notification::init())
+        .setup(move |app| {
+            notify.attach(app.handle());
             tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
