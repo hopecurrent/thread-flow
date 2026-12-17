@@ -36,6 +36,7 @@ model. A new fact adds its row there first.
 | channels | `crates/channels` | email as the first channel: mailbox accounts, threads, messages, and the mail port. |
 | inference | `crates/inference` | how one call becomes one turn: the wire, profiles, the catalog, and the reason a call failed. |
 | protocol | `crates/protocol` | what the screens and the server agree on: intents down, views up. The only part that generates TypeScript. |
+| system | `crates/system` | what differs by operating system, and nothing else: a command started as a tree that ends together, the wait to be asked to stop, a file only this account reads, a process known again, a program on the `PATH`. The one part that names a system. |
 | server | `crates/server` | the process host, the data folder, the log, HTTP, and the served screens; the `thread-flow-hub` binary. |
 | cli | `crates/cli` | the command line, its order and its exit status; the `thread-flow-cli` binary. |
 | testkit | `crates/testkit` | how the tests see the world. A dev-dependency, never in the shipped binary. |
