@@ -251,9 +251,9 @@ fn log_what_this_system_lacks() {
     }
 }
 
-/// `builder` with the core behind `door` in its state and the two commands
-/// that carry the door: what the app runs with, and what a test drives
-/// through Tauri's own IPC.
+/// `builder` with the core behind `door` in its state, the two commands
+/// that carry the door, and the two that dump: what the app runs with, and
+/// what a test drives through Tauri's own IPC.
 pub fn wire<R: tauri::Runtime>(
     builder: tauri::Builder<R>,
     door: Arc<Door>,
