@@ -461,11 +461,7 @@ mod tests {
                     shop.join(asset).display(),
                     shop.join("stol").display()
                 ),
-                format!(
-                    "keep {} as {}",
-                    shop.join("stol").display(),
-                    kept.display()
-                ),
+                format!("keep {} as {}", shop.join("stol").display(), kept.display()),
             ]
         );
     }

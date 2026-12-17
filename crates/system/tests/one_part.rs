@@ -276,15 +276,17 @@ fn form_of(tokens: &[(usize, Token)], at: usize) -> Option<String> {
             at + 1
         };
         if matches!(tokens.get(open), Some((_, Token::Sign('(')))) {
-            let named = group(tokens, open).iter().find_map(|(_, token)| match token {
-                Token::Name(name)
-                    if SYSTEMS.contains(&name.as_str())
-                        || CONFIGURED_BY.contains(&name.as_str()) =>
-                {
-                    Some(name.clone())
-                }
-                _ => None,
-            });
+            let named = group(tokens, open)
+                .iter()
+                .find_map(|(_, token)| match token {
+                    Token::Name(name)
+                        if SYSTEMS.contains(&name.as_str())
+                            || CONFIGURED_BY.contains(&name.as_str()) =>
+                    {
+                        Some(name.clone())
+                    }
+                    _ => None,
+                });
             return named.map(|name| format!("a configuration of `{name}`"));
         }
         return None;
@@ -444,8 +446,14 @@ fn each_allowed_place_is_there() {
 /// The forms the check must catch, each planted in a text of its own, and
 /// what it says of each: the line it starts on, and the form.
 const PLANTED: &[(&str, &str)] = &[
-    ("#[cfg(unix)]\nfn f() {}\n", "x.rs:1: a configuration of `unix`"),
-    ("#[cfg(windows)]\nfn f() {}\n", "x.rs:1: a configuration of `windows`"),
+    (
+        "#[cfg(unix)]\nfn f() {}\n",
+        "x.rs:1: a configuration of `unix`",
+    ),
+    (
+        "#[cfg(windows)]\nfn f() {}\n",
+        "x.rs:1: a configuration of `windows`",
+    ),
     (
         "#[cfg_attr(unix, allow(dead_code))]\nfn f() {}\n",
         "x.rs:1: a configuration of `unix`",

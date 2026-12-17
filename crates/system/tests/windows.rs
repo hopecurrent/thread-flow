@@ -101,7 +101,10 @@ fn a_private_file_has_one_protected_entry_for_this_account() {
 
     assert_eq!(
         access_list(&file),
-        vec![String::from("protected"), String::from("me:FullControl:own")]
+        vec![
+            String::from("protected"),
+            String::from("me:FullControl:own")
+        ]
     );
 }
 
@@ -221,10 +224,7 @@ fn the_line_of_a_refusal_makes_the_file_private() {
         .status()
         .expect("cmd runs");
 
-    assert_eq!(
-        (ran.success(), is_private(&file).ok()),
-        (true, Some(true))
-    );
+    assert_eq!((ran.success(), is_private(&file).ok()), (true, Some(true)));
 }
 
 /// `design/seams/system.md`, "A link at the end of the path": a junction
@@ -333,11 +333,7 @@ fn a_path_longer_than_260_characters_works() {
         .expect("read");
 
     assert_eq!(
-        (
-            file.as_os_str().len() > 260,
-            is_private(&file).ok(),
-            read
-        ),
+        (file.as_os_str().len() > 260, is_private(&file).ok(), read),
         (true, Some(true), String::from("a made-up token"))
     );
 }
@@ -375,7 +371,10 @@ fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString>
 /// `PROG-data-default`: on Windows apps keep a person's data in `%APPDATA%`.
 #[test]
 fn the_folder_of_apps_data_is_appdata() {
-    let env = env_of(&[("APPDATA", r"C:\Users\p\AppData\Roaming"), ("HOME", "/home/p")]);
+    let env = env_of(&[
+        ("APPDATA", r"C:\Users\p\AppData\Roaming"),
+        ("HOME", "/home/p"),
+    ]);
 
     let folder = thread_flow_system::app_data_folder(&env);
 

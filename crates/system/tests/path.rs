@@ -53,7 +53,11 @@ fn find(name: &str, folders: &[&str], there: &[String]) -> Option<String> {
 fn a_name_holding_a_separator_is_itself_when_it_is_a_file() {
     let file = named("/opt/node/bin/node");
     assert_eq!(
-        find("/opt/node/bin/node", &["/usr/bin"], std::slice::from_ref(&file)),
+        find(
+            "/opt/node/bin/node",
+            &["/usr/bin"],
+            std::slice::from_ref(&file)
+        ),
         Some(file)
     );
 }
@@ -78,7 +82,10 @@ fn a_relative_name_holding_a_separator_is_not_looked_for_on_the_path() {
 #[test]
 fn a_relative_name_holding_a_separator_is_itself_when_it_is_a_file() {
     let file = named("./node");
-    assert_eq!(find("./node", &["/usr/bin"], std::slice::from_ref(&file)), Some(file));
+    assert_eq!(
+        find("./node", &["/usr/bin"], std::slice::from_ref(&file)),
+        Some(file)
+    );
 }
 
 #[test]
@@ -93,7 +100,11 @@ fn a_name_holding_a_backslash_is_not_looked_for_on_the_path() {
 fn a_bare_name_is_found_in_a_folder_of_the_path() {
     let file = named("/opt/bin/node");
     assert_eq!(
-        find("node", &["/usr/bin", "/opt/bin"], std::slice::from_ref(&file)),
+        find(
+            "node",
+            &["/usr/bin", "/opt/bin"],
+            std::slice::from_ref(&file)
+        ),
         Some(file)
     );
 }
@@ -260,7 +271,10 @@ mod on_windows {
     #[test]
     fn a_pathext_of_only_js_and_vbs_finds_no_script_of_theirs() {
         assert_eq!(
-            found_with(Some(".JS;.VBS"), "/opt/bin/npm.js,/opt/bin/npm.vbs,/opt/bin/npm.cmd"),
+            found_with(
+                Some(".JS;.VBS"),
+                "/opt/bin/npm.js,/opt/bin/npm.vbs,/opt/bin/npm.cmd"
+            ),
             "/opt/bin/npm.cmd"
         );
     }
