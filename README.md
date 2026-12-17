@@ -12,7 +12,9 @@ install.
 
 ## Opening the app
 
-The app is the Tauri shell in `app/src-tauri`, which runs the server in its own process.
+The app is the Tauri shell in `app/src-tauri`, which on a desktop runs the server in its own
+process. On a phone or tablet it opens its window and runs no server yet
+(`design/seams/screens.md`, "On a phone or tablet").
 
 ```sh
 cargo xtask app            # build and run the app

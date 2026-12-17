@@ -42,7 +42,7 @@ model. A new fact adds its row there first.
 | testkit | `crates/testkit` | how the tests see the world. A dev-dependency, never in the shipped binary. |
 | rubric | `crates/rubric` | the undertaking's pillars, rules, roles, signals, schema, and catalog |
 | screens | `app/screens` | TypeScript screens that draw whole views, bundled by Vite |
-| shell | `app/src-tauri` | the Tauri 2 shell, which holds the device and runs the server in its own process |
+| shell | `app/src-tauri` | the Tauri 2 shell, which holds the device and, on a desktop, runs the server in its own process; on a phone or tablet it runs none yet |
 
 `specs/` says what each part does and is the normative layer. `design/` explains the shape and why.
 `roadmap/` says what ships when. Keep those jobs separate.

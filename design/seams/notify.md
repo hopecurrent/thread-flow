@@ -52,6 +52,7 @@ without a word (`shell.notices_may_be_dropped`).
 | macOS | without the `custom-protocol` feature (`tauri dev`) | "Terminal" |
 | macOS | with it (`cargo xtask app`, the bundle) | the app ID, once macOS knows an app with it (`thread-flow.app` built or opened); not seen on this desk |
 | Linux | any | the program file's name, through the desktop's notification service over D-Bus; not seen on this desk |
+| Android, iOS | any | the app itself, through the plugin's phone side (`android/`, `ios/`): on Android in a channel of the app's own, on iOS shown even while the app is open. Android from version 13 and iOS show them only once the person allowed the app's notices, which the shell never asks, so until then every notice may be dropped. No core runs on a phone yet (`design/seams/screens.md`, "On a phone or tablet"), so none is raised there; not seen on a device |
 
 ## Invariants
 
