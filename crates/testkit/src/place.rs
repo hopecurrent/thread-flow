@@ -86,6 +86,18 @@ pub fn let_others_read(path: impl AsRef<Path>) {
     this::let_others_read(path.as_ref()).expect("others are let read it");
 }
 
+/// The folder `folder`, which is there, opened as a stream that a program
+/// handed it as its standard input fails to read on the first read: a
+/// folder holds no bytes to read on any system. Windows opens a folder only
+/// with the flag that asks for it (`FILE_FLAG_BACKUP_SEMANTICS`).
+///
+/// # Errors
+///
+/// When the system does not open the folder.
+pub fn folder_as_a_stream(folder: impl AsRef<Path>) -> std::io::Result<std::fs::File> {
+    this::folder_as_a_stream(folder.as_ref())
+}
+
 /// A folder this account may read and may not write in, until the value
 /// is dropped: a new file cannot be made in it, and none in it replaced.
 #[derive(Debug)]
@@ -142,6 +154,11 @@ mod this {
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755))
     }
 
+    /// A folder opens as a file does, and its first read fails.
+    pub(super) fn folder_as_a_stream(folder: &Path) -> io::Result<std::fs::File> {
+        std::fs::File::open(folder)
+    }
+
     /// Mode 0755: what a file made in it takes is its own mode, 0644 under
     /// the usual mask, which lets others read it.
     pub(super) fn share(folder: &Path) -> io::Result<()> {
@@ -193,6 +210,18 @@ mod this {
     /// The device's users (`BUILTIN\Users`), named by their SID so the
     /// name holds in any language.
     const USERS: &str = "*S-1-5-32-545";
+
+    /// `FILE_FLAG_BACKUP_SEMANTICS`, without which Windows opens no folder.
+    const A_FOLDER: u32 = 0x0200_0000;
+
+    /// The folder opened to be read, with the flag a folder needs.
+    pub(super) fn folder_as_a_stream(folder: &Path) -> io::Result<std::fs::File> {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(A_FOLDER)
+            .open(folder)
+    }
 
     /// An entry for the device's users, read and run, that each file and
     /// folder made inside takes from it.
