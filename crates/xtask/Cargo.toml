@@ -26,6 +26,8 @@ flate2.workspace = true
 tar.workspace = true
 # The same for an asset packed as a zip, as stol's release for Windows is.
 zip.workspace = true
+# The copy of `.jscpd.json` that hands jscpd the files to compare.
+serde_json.workspace = true
 # The run's time in its record, and a release's day, in UTC (RFC 3339).
 humantime.workspace = true
 

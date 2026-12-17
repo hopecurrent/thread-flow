@@ -6227,6 +6227,7 @@ dependencies = [
  "flate2",
  "humantime",
  "insta",
+ "serde_json",
  "sha2",
  "tar",
  "zip",
