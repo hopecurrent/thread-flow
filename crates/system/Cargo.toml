@@ -1,0 +1,26 @@
+# thread-flow-system: the one part that names an operating system. It offers
+# what its callers need in their own words, with one file for each system
+# and one signature for each thing it offers.
+# `design/decisions/0025-what-differs-by-system-is-one-part.md`.
+[package]
+name = "thread-flow-system"
+description = "thread-flow's system part: what differs by operating system, behind one seam"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "thread_flow_system"
+
+[lints]
+workspace = true
+
+[dependencies]
+process-wrap.workspace = true
+sysinfo.workspace = true
+tokio.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true

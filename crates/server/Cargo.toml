@@ -29,6 +29,7 @@ thread-flow-channels.workspace = true
 thread-flow-ports.workspace = true
 thread-flow-persistence.workspace = true
 thread-flow-inference.workspace = true
+thread-flow-system.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 getrandom.workspace = true

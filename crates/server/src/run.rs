@@ -37,6 +37,7 @@ use thread_flow_protocol::{Fault, Intent, View};
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::tape::{Start, TapeDeck, TapedSettings};
+use thread_flow_system::find_program;
 use tokio::sync::broadcast;
 use tracing::Subscriber;
 use tracing_subscriber::fmt::MakeWriter;
@@ -71,14 +72,7 @@ pub fn keep_token(file: &std::path::Path, token: &str) -> std::io::Result<()> {
         Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err),
         _ => {}
     }
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
-    }
-    let mut kept = options.open(file)?;
+    let mut kept = thread_flow_system::make_private_file(file)?;
     kept.write_all(token.as_bytes())?;
     kept.sync_all()
 }
@@ -588,11 +582,10 @@ fn compose(
     let cards_source: Box<dyn Source + Send> = Box::new(FolderSource::new(folder.clone()));
     let cards_runner: Box<dyn Runner + Send> = match &plan.scripts {
         Scripts::Sandboxed { runtime } => {
-            let path_var = std::env::var("PATH").unwrap_or_default();
-            let node = sandbox::find_program(&options.node, &path_var, &|path| path.is_file())
-                .ok_or_else(|| {
-                    format!("the Node program {:?} is not on this device", options.node)
-                })?;
+            let path_var = std::env::var_os("PATH").unwrap_or_default();
+            let node = find_program(&options.node, &path_var, &|path| path.is_file()).ok_or_else(
+                || format!("the Node program {:?} is not on this device", options.node),
+            )?;
             let node = files
                 .resolve(&node)
                 .map_err(|err| made("the Node program", err))?;
@@ -610,7 +603,7 @@ fn compose(
             // both the name's folder and the program's.
             let shell = ["bash", "sh"]
                 .iter()
-                .find_map(|name| sandbox::find_program(name, &path_var, &|path| path.is_file()));
+                .find_map(|name| find_program(name, &path_var, &|path| path.is_file()));
             if let Some(shell) = shell {
                 let resolved = files.resolve(&shell).ok();
                 script_reads.extend(sandbox::shell_folders(&shell, resolved.as_deref()));
@@ -965,54 +958,12 @@ fn compose(
     })
 }
 
-/// Listens for each signal that tells the program to stop: on unix the
-/// interrupt, and the signals a quit, a logout, and a closed terminal send,
-/// SIGTERM and SIGHUP (`WEAVE-stop-signal`). The listening starts here, so
-/// a signal that comes after this returned is heard, and the answer is
-/// ready once one of them came.
-///
-/// # Errors
-///
-/// When the system does not let the program listen.
-#[cfg(unix)]
-pub fn stop_signals() -> std::io::Result<impl Future<Output = ()>> {
-    use tokio::signal::unix::{SignalKind, signal};
-    let mut interrupt = signal(SignalKind::interrupt())?;
-    let mut quit = signal(SignalKind::terminate())?;
-    let mut hung_up = signal(SignalKind::hangup())?;
-    Ok(async move {
-        tokio::select! {
-            _ = interrupt.recv() => {}
-            _ = quit.recv() => {}
-            _ = hung_up.recv() => {}
-        }
-    })
-}
-
-/// Listens for the interrupt, the one signal that tells the program to
-/// stop where there is no SIGTERM. A failure to hear it ends the wait at
-/// once: a program that could never be told to stop is worse.
-///
-/// # Errors
-///
-/// None here; the unix form has them.
-#[cfg(not(unix))]
-pub fn stop_signals() -> std::io::Result<impl Future<Output = ()>> {
-    Ok(async {
-        if let Err(err) = tokio::signal::ctrl_c().await {
-            note(
-                Level::Error,
-                &format!("the stop signal cannot be heard: {err}"),
-            );
-        }
-    })
-}
-
 async fn serve(options: &Options, door: &Arc<Door>) -> Result<(), String> {
     // The program listens for its stop before it listens for a screen, so
-    // a signal that comes once a screen can reach it is heard.
-    let told_to_stop =
-        stop_signals().map_err(|err| format!("the stop signal cannot be heard: {err}"))?;
+    // a request to stop that comes once a screen can reach it is heard
+    // (`WEAVE-stop-signal`).
+    let told_to_stop = thread_flow_system::asked_to_stop()
+        .map_err(|err| format!("a request to stop cannot be heard: {err}"))?;
     let intents = {
         let door = Arc::clone(door);
         Arc::new(move |intent: Intent, screen: Option<String>| door.send(intent, screen))

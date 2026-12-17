@@ -30,18 +30,6 @@ fn names_a_variable(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
-/// Whether an account other than the file's own may do anything with it.
-#[cfg(unix)]
-fn open_to_others(file: &File) -> std::io::Result<bool> {
-    use std::os::unix::fs::PermissionsExt;
-    Ok(file.metadata()?.permissions().mode() & 0o077 != 0)
-}
-
-#[cfg(not(unix))]
-fn open_to_others(_file: &File) -> std::io::Result<bool> {
-    Ok(false)
-}
-
 impl EnvFile {
     /// Reads the file in the folder `data`. No file is one with no names.
     ///
@@ -63,10 +51,11 @@ impl EnvFile {
             }
             Err(err) => return Err(broken(err)),
         };
-        if open_to_others(&file).map_err(broken)? {
+        if !thread_flow_system::is_private(&path).map_err(broken)? {
             return Err(format!(
                 "other accounts on this device can open {shown}, which may hold a key. \
-                 Run: chmod 600 '{shown}'"
+                 Run: {}",
+                thread_flow_system::how_to_make_private(&path)
             ));
         }
         let mut text = String::new();

@@ -13,7 +13,6 @@
 //! Nothing a person or a model wrote goes in a line below
 //! [`Level::Verbose`]: such a field passes through [`words`].
 
-use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -242,12 +241,7 @@ pub const DAYS_KEPT: usize = 7;
 ///
 /// When the device refuses the folder or the file.
 pub fn daily(folder: &Path) -> io::Result<RollingFileAppender> {
-    fs::create_dir_all(folder)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
-    }
+    thread_flow_system::make_private_folder(folder)?;
     rolling::Builder::new()
         .rotation(rolling::Rotation::DAILY)
         .filename_prefix(LOG_PREFIX)

@@ -16,12 +16,13 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 use thread_flow_ports::Runner;
 use thread_flow_ports::host::Outcome;
+use thread_flow_system::Tree;
 
 /// The folder under the data folder that holds each script's sandbox
 /// settings.
@@ -100,15 +101,16 @@ pub fn path_with(path: Option<&OsStr>, stol: Option<&Path>) -> Option<OsString> 
     let Some(folder) = stol.and_then(Path::parent) else {
         return path.map(OsStr::to_os_string);
     };
-    let mut with = path
+    let folders = path
         .filter(|path| !path.is_empty())
-        .map(OsStr::to_os_string)
-        .unwrap_or_default();
-    if !with.is_empty() {
-        with.push(":");
-    }
-    with.push(folder);
-    Some(with)
+        .into_iter()
+        .flat_map(std::env::split_paths)
+        .chain([folder.to_path_buf()]);
+    // A folder whose name holds the system's separator cannot end a `PATH`:
+    // the server's own is given, and the script finds no `stol`.
+    std::env::join_paths(folders)
+        .ok()
+        .or_else(|| path.map(OsStr::to_os_string))
 }
 
 /// What to do when a script asked for `stol` and the shell did not find it:
@@ -201,42 +203,30 @@ pub(crate) fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHan
     })
 }
 
-/// Stops the script and everything it started: the script leads a process
-/// group of its own, and a child left running would hold its output open.
-/// Adds to `notes` each step the system refused.
-pub(crate) fn stop_all(child: &mut Child, notes: &mut Vec<String>) {
-    #[cfg(unix)]
-    {
-        let group = format!("-{}", child.id());
-        match Command::new("/bin/kill")
-            .args(["-KILL", "--", &group])
-            .status()
-        {
-            Ok(status) if status.success() => {}
-            Ok(status) => notes.push(format!("its process group was not killed: {status}")),
-            Err(err) => notes.push(format!("its process group was not killed: {err}")),
-        }
-    }
-    if let Err(err) = child.kill() {
-        notes.push(format!("it was not killed: {err}"));
+/// Stops the script and everything it started, at once: it was started as a
+/// tree, and a child left running would hold its output open. Adds to
+/// `notes` what the system refused.
+pub(crate) fn stop_all(script: &mut Tree, notes: &mut Vec<String>) {
+    if let Err(err) = script.end() {
+        notes.push(format!("it and what it started were not ended: {err}"));
     }
 }
 
-/// Waits for `child` until `limit`, stopping it then. The exit status, or
-/// none when it was stopped or ended by a signal; whether it was stopped;
+/// Waits for `script` until `limit`, stopping it then. The exit status, or
+/// none when it was stopped or the system ended it; whether it was stopped;
 /// and adds to `notes` each step the system refused.
 pub(crate) fn wait(
-    child: &mut Child,
+    script: &mut Tree,
     limit: Duration,
     notes: &mut Vec<String>,
 ) -> (Option<i32>, bool) {
     let started = Instant::now();
     loop {
-        match child.try_wait() {
+        match script.try_wait() {
             Ok(Some(status)) => return (status.code(), false),
             Ok(None) if started.elapsed() >= limit => {
-                stop_all(child, notes);
-                if let Err(err) = child.wait() {
+                stop_all(script, notes);
+                if let Err(err) = script.wait() {
                     notes.push(format!("its end could not be waited for: {err}"));
                 }
                 return (None, true);
@@ -303,17 +293,17 @@ impl Runner for ScriptRunner {
         if let Some(path) = path {
             command.env("PATH", path);
         }
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        let mut child = command.spawn()?;
-        let out = drain(child.stdout.take());
-        let err = drain(child.stderr.take());
+        // Started as a tree, so a script stopped at its limit takes what
+        // it started with it.
+        let mut script = Tree::start(command)?;
+        let out = drain(script.take_output());
+        let err = drain(script.take_errors());
         let limit = self.limit;
         let report = Arc::clone(&self.report);
         let words = words.to_vec();
         thread::spawn(move || {
             let mut notes = Vec::new();
-            let (code, stopped) = wait(&mut child, limit, &mut notes);
+            let (code, stopped) = wait(&mut script, limit, &mut notes);
             let mut bytes = drained(out, "output", &mut notes);
             bytes.extend(drained(err, "error output", &mut notes));
             let mut output = tail(&bytes);

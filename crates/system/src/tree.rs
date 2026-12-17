@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! A command started so that all it starts ends with it
+//! (`design/seams/system.md`, "A tree of processes"). The tree comes from the
+//! `process-wrap` crate; the system's own file says how it is held together.
+
+use std::io;
+use std::process::{ChildStderr, ChildStdout, Command, ExitStatus};
+
+use process_wrap::std::ChildWrapper;
+
+use crate::this;
+
+/// A program started so that every process it starts ends with it. On
+/// request it is ended at once, with all it started ([`Tree::end`]). Once
+/// the program has ended by itself, the tree is left alone: nothing is ended
+/// for it any more, and what it left running is not touched. Dropping a tree
+/// ends nothing.
+#[derive(Debug)]
+pub struct Tree {
+    child: Box<dyn ChildWrapper>,
+    ended: Option<ExitStatus>,
+}
+
+impl Tree {
+    /// Starts `command` as a tree. The command's standard streams, its
+    /// environment and its folder are as the caller set them.
+    ///
+    /// # Errors
+    ///
+    /// When the system does not start the program.
+    pub fn start(command: Command) -> io::Result<Tree> {
+        let child = this::tree_command(command).spawn()?;
+        Ok(Tree { child, ended: None })
+    }
+
+    /// The program's process id.
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// The program's standard output, when the command made it a pipe and
+    /// it was not taken before.
+    pub fn take_output(&mut self) -> Option<ChildStdout> {
+        self.child.stdout().take()
+    }
+
+    /// The program's standard error, when the command made it a pipe and it
+    /// was not taken before.
+    pub fn take_errors(&mut self) -> Option<ChildStderr> {
+        self.child.stderr().take()
+    }
+
+    /// How the program itself ended, or none while it runs. What it started
+    /// is not waited for.
+    ///
+    /// # Errors
+    ///
+    /// When the system does not say.
+    pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        if self.ended.is_none() {
+            self.ended = self.child.inner_mut().try_wait()?;
+        }
+        Ok(self.ended)
+    }
+
+    /// Waits until the program itself ends, and says how. What it started
+    /// is not waited for.
+    ///
+    /// # Errors
+    ///
+    /// When the system does not say.
+    pub fn wait(&mut self) -> io::Result<ExitStatus> {
+        if let Some(status) = self.ended {
+            return Ok(status);
+        }
+        let status = self.child.inner_mut().wait()?;
+        self.ended = Some(status);
+        Ok(status)
+    }
+
+    /// Ends the program at once, with every process it started, and does
+    /// not wait for them: [`Tree::try_wait`] and [`Tree::wait`] say when the
+    /// program has gone. A program that has already ended by itself is left
+    /// alone, so nothing is ended in its name once its id may have been
+    /// given to another.
+    ///
+    /// # Errors
+    ///
+    /// The system's words when it refused.
+    pub fn end(&mut self) -> io::Result<()> {
+        if self.try_wait()?.is_some() {
+            return Ok(());
+        }
+        self.child.start_kill()
+    }
+
+    /// Asks the program to stop cleanly, and does not wait for it. A
+    /// program that has already ended is not asked.
+    ///
+    /// # Errors
+    ///
+    /// The system's words when it refused.
+    pub fn ask_to_stop(&mut self) -> io::Result<()> {
+        if self.try_wait()?.is_some() {
+            return Ok(());
+        }
+        this::ask_to_stop(self.id())
+    }
+}

@@ -68,12 +68,7 @@ impl Dumps {
     /// When the device refuses the folder.
     pub fn open(data: &Path) -> io::Result<Dumps> {
         let folder = data.join(DUMP_FOLDER);
-        fs::create_dir_all(&folder)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            fs::set_permissions(&folder, fs::Permissions::from_mode(0o700))?;
-        }
+        thread_flow_system::make_private_folder(&folder)?;
         let mut last = 0;
         for entry in fs::read_dir(&folder)? {
             let name = entry?.file_name();
