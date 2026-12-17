@@ -5166,6 +5166,7 @@ dependencies = [
  "thread-flow-persistence",
  "thread-flow-ports",
  "thread-flow-service",
+ "thread-flow-system",
 ]
 
 [[package]]

@@ -16,6 +16,7 @@ pub mod folder;
 pub mod folder_contract;
 pub mod knowledge;
 pub mod notify;
+pub mod program;
 /// The knowledge seam's fake under its plural name.
 pub mod knowledge_bases {
     pub use crate::knowledge::*;
