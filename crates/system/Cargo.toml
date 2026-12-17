@@ -14,8 +14,24 @@ publish.workspace = true
 [lib]
 name = "thread_flow_system"
 
-[lints]
-workspace = true
+# The workspace's lints, written out because this crate departs from one:
+# `unsafe_code` is `deny` here, not `forbid`, so the one module of the
+# Windows file that calls Windows can allow it, and no other module can
+# (`design/decisions/0026-the-windows-file-calls-windows-itself.md`). Cargo
+# takes no mix of `workspace = true` and a lint of the crate's own, so the
+# rest is copied from the root `Cargo.toml` and must move with it.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+let_underscore_must_use = "deny"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
 
 [dependencies]
 process-wrap.workspace = true
@@ -27,4 +43,4 @@ nix.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 process-wrap = { workspace = true, features = ["job-object", "creation-flags"] }
-clack-private-fs.workspace = true
+windows-sys.workspace = true

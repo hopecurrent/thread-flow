@@ -1,29 +1,46 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Windows: each thing the part offers, as Windows does it
 //! (`design/seams/system.md`). The Unix file has the same functions with the
-//! same signatures. The workspace forbids `unsafe`, so every call into
-//! Windows is a library's, and one thing is done by a program Windows ships:
-//! a process an earlier run left is ended by `taskkill.exe`, which the
-//! `sysinfo` crate runs, since no library that passes the checks of
-//! `design/seams/system.md`, "Dependencies", ends a process by its handle.
+//! same signatures. Windows' own interfaces are called through Microsoft's
+//! bindings, `windows-sys`, with no other crate between
+//! (`design/decisions/0026-the-windows-file-calls-windows-itself.md`). Every
+//! such call is `unsafe` in Rust, and all of them are in one module,
+//! `calls`, the one place of the workspace where `unsafe` is allowed; this
+//! file and `access` are safe Rust.
+
+#[allow(
+    unsafe_code,
+    reason = "the one exception to the workspace's rule: \
+              design/decisions/0026-the-windows-file-calls-windows-itself.md"
+)]
+#[path = "windows/calls.rs"]
+mod calls;
+
+#[path = "windows/access.rs"]
+mod access;
 
 use std::ffi::OsString;
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
+use std::os::windows::fs::OpenOptionsExt as _;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::process::Command;
 
 use process_wrap::std::{ChildWrapper, CommandWrap, CreationFlags, JobObject};
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::signal::windows::{
     CtrlBreak, CtrlC, CtrlClose, CtrlLogoff, CtrlShutdown, ctrl_break, ctrl_c, ctrl_close,
     ctrl_logoff, ctrl_shutdown,
 };
+use windows_sys::Win32::Storage::FileSystem::{
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, READ_CONTROL,
+    WRITE_DAC, WRITE_OWNER,
+};
 
 use crate::known::{not_the_one, start_time};
-use crate::private::NotPrivate;
+use crate::private::{Cause, NotPrivate};
 use crate::stop::Heard;
+use access::{Descriptor, Fault, Kind, Sid};
+use calls::Process;
 
 // A tree of processes ---------------------------------------------------
 
@@ -53,76 +70,98 @@ pub(crate) fn end_tree(child: &mut dyn ChildWrapper) -> io::Result<()> {
 
 // A process known again ------------------------------------------------
 
+/// How many times the process table is looked at again for what a process
+/// ended here started just before it ended.
+const ROUNDS: usize = 8;
+
+/// Seconds between 1601-01-01, where Windows counts from, and 1970-01-01.
+const EPOCH_GAP: u64 = 11_644_473_600;
+
+/// When a process was made, in whole seconds since the Unix epoch, from
+/// Windows' count of 100-nanosecond steps since 1601, rounded down: the
+/// time `sysinfo` gives as a process's start, so it compares with what
+/// [`crate::Known::started`] said.
+fn seconds(made: u64) -> Option<u64> {
+    start_time((made / 10_000_000).saturating_sub(EPOCH_GAP))
+}
+
 /// Ends the process `id` that started at `started`, and each process whose
-/// chain of parents leads to it. The job that held them went with the run
-/// that made it, so they are found in one look at the process table: a
-/// process counts when its parent counts and it started no earlier than
-/// that parent, since Windows keeps a parent's id in a child whose parent
-/// ended and may give that id to another process; one whose start the
-/// table does not say is not counted.
+/// chain of parents leads to it, through handles held on each.
 ///
-/// What escapes, and is said in `design/seams/system.md`: a process started
-/// after the look; a process whose parent ended before the look, since
-/// nothing then leads to it; and one whose start time the system does not
-/// say. Each process is ended by `sysinfo`, which runs
-/// `taskkill.exe /PID ID /F` for it, one after another, by its id alone.
+/// The job object that held them was made with no name and went with the
+/// run that held it, so it cannot be opened again. So the process is held
+/// open first, which keeps its id from being given to another, and its
+/// start compared with `started`; then the process table is read, and a
+/// process counts when its parent counts and it was made no earlier than
+/// that parent (to the 100 nanoseconds Windows keeps), since Windows keeps
+/// a parent's id in a child whose parent ended, and may give that id to
+/// another. Each one counted is held open when it is found, so no id is
+/// given away while this works. All are ended through their handles, the
+/// first first; then the table is read again for what a process ended here
+/// started just before it ended, up to [`ROUNDS`] times.
+///
+/// What escapes, and is said in `design/seams/system.md`: a process whose
+/// parent ended before the first look, since nothing then leads to it; one
+/// this account may not open; and one started by a process this account
+/// may not open.
 pub(crate) fn end_known(id: u32, started: u64) -> io::Result<()> {
-    let mut system = System::new().map_err(io::Error::other)?;
-    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    let root = Pid::from_u32(id);
-    if system
-        .process(root)
-        .and_then(|process| start_time(process.start_time()))
-        != Some(started)
-    {
+    let root = match Process::open(id) {
+        Ok(root) => root,
+        // Windows answers an id no process has as a wrong parameter.
+        Err(err) if err.kind() == io::ErrorKind::InvalidInput => return Err(not_the_one()),
+        Err(err) => return Err(err),
+    };
+    let made = root.made()?;
+    if seconds(made) != Some(started) {
         return Err(not_the_one());
     }
-    let mut tree = vec![(root, started)];
-    let mut next = 0;
-    while let Some(&(parent, born)) = tree.get(next) {
-        next += 1;
-        let children: Vec<_> = system
-            .processes()
-            .iter()
-            .filter_map(|(pid, process)| {
-                let start = start_time(process.start_time())?;
-                (process.parent() == Some(parent)
-                    && start >= born
-                    && !tree.iter().any(|(known, _)| known == pid))
-                .then_some((*pid, start))
-            })
-            .collect();
-        tree.extend(children);
+    let mut held: Vec<(u32, u64, Process)> = vec![(id, made, root)];
+    let mut ended = 0;
+    let mut refused = 0;
+    for _ in 0..ROUNDS {
+        let table = calls::processes()?;
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for &(child, parent) in &table {
+                if held.iter().any(|(known, _, _)| *known == child) {
+                    continue;
+                }
+                let Some(parent_made) = held
+                    .iter()
+                    .find(|(known, _, _)| *known == parent)
+                    .map(|(_, made, _)| *made)
+                else {
+                    continue;
+                };
+                let Ok(process) = Process::open(child) else {
+                    continue;
+                };
+                match process.made() {
+                    Ok(made) if made >= parent_made => {
+                        held.push((child, made, process));
+                        grew = true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if held.len() == ended {
+            break;
+        }
+        for (_, _, process) in held.iter().skip(ended) {
+            // A process that ended by itself meanwhile is no refusal.
+            if process.end().is_err() && !process.has_ended().unwrap_or(false) {
+                refused += 1;
+            }
+        }
+        ended = held.len();
     }
-    let refused: Vec<Pid> = tree
-        .iter()
-        .filter(|(pid, _)| system.process(*pid).is_some_and(|process| !process.kill()))
-        .map(|(pid, _)| *pid)
-        .collect();
-    // A kill refused because the process had already gone, as the console
-    // of a process ended just before it goes, is no refusal: only a process
-    // that still runs, as the same process, counts.
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::Some(&refused),
-        true,
-        ProcessRefreshKind::nothing(),
-    );
-    let not_ended = tree
-        .iter()
-        .filter(|(pid, start)| {
-            refused.contains(pid)
-                && system
-                    .process(*pid)
-                    .and_then(|process| start_time(process.start_time()))
-                    == Some(*start)
-        })
-        .count();
-    if not_ended == 0 {
+    if refused == 0 {
         Ok(())
     } else {
         Err(io::Error::other(format!(
-            "the system did not end {not_ended} of its {} processes",
-            tree.len()
+            "the system did not end {refused} of its {ended} processes"
         )))
     }
 }
@@ -170,157 +209,251 @@ impl Requests {
 
 // A file only this account reads ---------------------------------------
 
-/// A new file whose access list is protected and has one entry: full
-/// control for this account. The `clack-private-fs` crate makes it so as it
-/// creates the file, and reads it back before the file is handed out.
+/// This account, as the user of this process's own token.
+fn account() -> io::Result<Sid> {
+    Sid::read(&calls::this_account()?)
+        .ok_or_else(|| io::Error::other("Windows gave this account's identifier, not whole"))
+}
+
+/// A new file made with a protected access list of one entry, full control
+/// for this account, and this account as owner, in the one call that makes
+/// it (`calls::create_file`). The list is read back from the new file's
+/// handle before the file is handed out: a device that keeps no access list
+/// (FAT, exFAT) takes the list and drops it. A file that fails the reading
+/// back is deleted through its handle; nothing was written in it.
 pub(crate) fn make_private_file(path: &Path) -> io::Result<File> {
-    clack_private_fs::create_new_file(path)
-}
-
-/// The folders that are missing made with a protected access list of one
-/// inheritable entry, full control for this account, so what is made in
-/// them later is the same. A folder that was there already is only read:
-/// `clack-private-fs` cannot narrow an access list, so one open to others
-/// is refused with why, and the line that closes it.
-pub(crate) fn make_private_folder(path: &Path) -> io::Result<()> {
-    clack_private_fs::create_dir_all(path).map_err(|err| refusal(path, true, err))?;
-    clack_private_fs::require_private_directory(path)
-        .map(drop)
-        .map_err(|err| refusal(path, true, err))
-}
-
-/// One new folder made with the protected access list of one inheritable
-/// entry by `clack-private-fs`, which takes no folder that is there.
-pub(crate) fn make_new_private_folder(path: &Path) -> io::Result<()> {
-    clack_private_fs::create_dir(path).map_err(|err| refusal(path, true, err))
-}
-
-/// `FILE_SHARE_READ`: while the file is open here, others may read it but
-/// not write, rename or delete it, so the file the path names is the one
-/// opened until it is closed.
-const SHARE_READ: u32 = 0x1;
-
-/// The file opened first, so nothing can take its place; then the file at
-/// its path checked, which while it is open is the one opened; then the
-/// two compared by when they were made and their size, so a file that
-/// came between the open and the check is refused.
-pub(crate) fn open_private_file(path: &Path) -> io::Result<File> {
-    let file = OpenOptions::new()
-        .read(true)
-        .share_mode(SHARE_READ)
-        .open(path)?;
-    clack_private_fs::require_private_file(path).map_err(|err| refusal(path, false, err))?;
-    let (opened, named) = (file.metadata()?, std::fs::metadata(path)?);
-    if (opened.creation_time(), opened.file_size()) == (named.creation_time(), named.file_size()) {
-        Ok(file)
-    } else {
-        Err(io::Error::other(format!(
-            "{} was put in place of another while it was opened",
-            path.display()
-        )))
+    let account = account()?;
+    let file = calls::create_file(path, &Descriptor::only(&account, Kind::File))?;
+    match judged(&file, &account, path, Kind::File) {
+        Ok(()) => Ok(file),
+        Err(err) => {
+            // When even the delete is refused, the file stays, empty.
+            let _deleted = calls::delete_when_closed(&file);
+            Err(err)
+        }
     }
 }
 
-/// Whether the file's access list grants this account alone, with full
-/// control, and nothing to anyone else.
+/// Each missing folder made with a protected access list of one entry,
+/// full control for this account, that goes to what is made inside; then
+/// the folder itself checked through its handle and, when it is open to
+/// others, narrowed to that list, which Windows passes on to what inside
+/// takes its entries from it, as Unix narrows a folder's mode.
+pub(crate) fn make_private_folder(path: &Path) -> io::Result<()> {
+    let account = account()?;
+    let descriptor = Descriptor::only(&account, Kind::Folder);
+    let whole = std::path::absolute(path)?;
+    let missing: Vec<&Path> = whole
+        .ancestors()
+        .take_while(|folder| {
+            matches!(fs::symlink_metadata(folder), Err(err) if err.kind() == io::ErrorKind::NotFound)
+        })
+        .collect();
+    for folder in missing.into_iter().rev() {
+        match calls::create_folder(folder, &descriptor) {
+            // One made between the look and here is checked below.
+            Err(err) if err.kind() != io::ErrorKind::AlreadyExists => return Err(err),
+            _ => {}
+        }
+    }
+    let folder = opened(&whole, Kind::Folder, READ)?;
+    if judged(&folder, &account, &whole, Kind::Folder).is_ok() {
+        return Ok(());
+    }
+    drop(folder);
+    let folder = opened(&whole, Kind::Folder, READ | CHANGE)?;
+    calls::write_descriptor(&folder, &descriptor)?;
+    judged(&folder, &account, &whole, Kind::Folder)
+}
+
+/// One new folder made with the protected access list of one entry that
+/// goes to what is made inside, in the call that makes it, which takes no
+/// folder that is there; then read back through its handle.
+pub(crate) fn make_new_private_folder(path: &Path) -> io::Result<()> {
+    let account = account()?;
+    calls::create_folder(path, &Descriptor::only(&account, Kind::Folder))?;
+    let folder = opened(path, Kind::Folder, READ)?;
+    judged(&folder, &account, path, Kind::Folder)
+}
+
+/// `READ_CONTROL | FILE_READ_ATTRIBUTES`: the owner, the access list and
+/// what kind of thing it is may be read.
+const READ: u32 = READ_CONTROL | FILE_READ_ATTRIBUTES;
+/// `WRITE_DAC | WRITE_OWNER`: the access list and the owner may be set.
+const CHANGE: u32 = WRITE_DAC | WRITE_OWNER;
+/// `FILE_FLAG_OPEN_REPARSE_POINT`: a link or a junction at the path is
+/// opened itself, never followed, so it is told and refused; and
+/// `FILE_FLAG_BACKUP_SEMANTICS`, which a folder needs to be opened, so a
+/// folder at a file's path is told and refused too. A link or a junction in
+/// the path above is followed: what keeps the secret is the access list of
+/// the thing at the end, read through its own handle.
+const AT_THE_PATH: u32 = FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS;
+
+/// The thing at `path`, opened with `access` (or to be read, when none),
+/// when it is a plain thing of `kind`: never a link or a junction itself.
+fn opened(path: &Path, kind: Kind, access: u32) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).custom_flags(AT_THE_PATH);
+    if access != 0 {
+        options.access_mode(access);
+    }
+    let file = options.open(path)?;
+    let found = file.metadata()?.file_type();
+    if found.is_symlink() {
+        return Err(refused(path, kind, Cause::Link, None));
+    }
+    let plain = match kind {
+        Kind::File => found.is_file(),
+        Kind::Folder => found.is_dir(),
+    };
+    if !plain {
+        return Err(refused(path, kind, Cause::NotPlain, None));
+    }
+    Ok(file)
+}
+
+/// Whether the thing `file` holds open, at `path`, is left to `account`
+/// alone, read through its handle; when it is not, an error that holds a
+/// [`NotPrivate`].
+fn judged(file: &File, account: &Sid, path: &Path, kind: Kind) -> io::Result<()> {
+    let fault = match access::judge(&calls::read_descriptor(file)?, account, kind) {
+        Ok(()) => return Ok(()),
+        Err(fault) => fault,
+    };
+    let cause = match fault {
+        Fault::FromAbove => Cause::TakenFromAbove,
+        Fault::Owner => Cause::AnotherOwner,
+        Fault::Unreadable => {
+            return Err(io::Error::other(format!(
+                "Windows gave an access list of {} that cannot be read",
+                shown(path).display()
+            )));
+        }
+        Fault::NoList | Fault::Listed(_) | Fault::NotPassedDown => Cause::OpenToOthers,
+    };
+    Err(refused(path, kind, cause, Some((&fault, account))))
+}
+
+/// The refusal of `path`, a thing of `kind`, for `cause`, with the
+/// `icacls` line that mends it when the fault read from its access list
+/// says one does.
+fn refused(path: &Path, kind: Kind, cause: Cause, read: Option<(&Fault, &Sid)>) -> io::Error {
+    let shown = shown(path);
+    let shown = shown.display();
+    let thing = match kind {
+        Kind::File => "file",
+        Kind::Folder => "folder",
+    };
+    let reason = match (cause, read.map(|(fault, _)| fault)) {
+        (Cause::Link, _) => format!(
+            "{shown} is itself a link or a junction, so the {thing} it leads to is not the one \
+             checked; give the path of the {thing} itself"
+        ),
+        (Cause::NotPlain, _) => format!("{shown} is not a plain {thing}"),
+        (Cause::AnotherOwner, _) => {
+            format!("another account owns {shown}, and an owner may let others open it")
+        }
+        (Cause::TakenFromAbove, _) => format!(
+            "other accounts on this device can open {shown}: its access list takes entries for \
+             them from the folder above"
+        ),
+        (_, Some(Fault::NoList)) => format!(
+            "every account on this device can open {shown}: it has no access list, as on a drive \
+             that keeps none (FAT or exFAT)"
+        ),
+        (_, Some(Fault::NotPassedDown)) => format!(
+            "what is made in {shown} would be open to other accounts: its access list does not \
+             pass this account's entry down"
+        ),
+        _ => format!(
+            "other accounts on this device can open {shown}: its access list has entries for them"
+        ),
+    };
+    let fix = read.and_then(|(fault, account)| icacls(path, kind, fault, account));
+    NotPrivate::because(cause, reason, fix).into_error()
+}
+
+/// The `icacls` line that leaves `path` to `account` alone, when a line
+/// mends `fault`: the entries taken from above dropped, full control given
+/// to the account, and each entry given to another directly removed; or the
+/// account made the owner. The account is named by its SID, so no other
+/// account of the same name is ever meant.
+fn icacls(path: &Path, kind: Kind, fault: &Fault, account: &Sid) -> Option<String> {
+    let rights = match kind {
+        Kind::File => "F",
+        Kind::Folder => "(OI)(CI)F",
+    };
+    let shown = shown(path);
+    let shown = shown.display();
+    match fault {
+        Fault::Owner => Some(format!("icacls \"{shown}\" /setowner \"*{account}\"")),
+        Fault::FromAbove | Fault::NotPassedDown => Some(format!(
+            "icacls \"{shown}\" /inheritance:r /grant:r \"*{account}:{rights}\""
+        )),
+        Fault::Listed(others) => {
+            let mut line =
+                format!("icacls \"{shown}\" /inheritance:r /grant:r \"*{account}:{rights}\"");
+            if !others.is_empty() {
+                line.push_str(" /remove:g");
+                for other in others {
+                    line.push_str(&format!(" \"*{other}\""));
+                }
+            }
+            Some(line)
+        }
+        Fault::NoList | Fault::Unreadable => None,
+    }
+}
+
+/// The file opened to be read, never through a link or a junction at its
+/// path; then the owner and the access list of that same open file read
+/// through its handle, so the file checked is the file read.
+pub(crate) fn open_private_file(path: &Path) -> io::Result<File> {
+    let account = account()?;
+    let file = opened(path, Kind::File, 0)?;
+    judged(&file, &account, path, Kind::File)?;
+    Ok(file)
+}
+
+/// Whether the file or folder at `path`, opened as it is and read through
+/// its handle, is left to this account alone.
 pub(crate) fn is_private(path: &Path) -> io::Result<bool> {
-    match clack_private_fs::require_private_file(path).map_err(|err| refusal(path, false, err)) {
+    let account = account()?;
+    let kind = if fs::symlink_metadata(path)?.is_dir() {
+        Kind::Folder
+    } else {
+        Kind::File
+    };
+    match opened(path, kind, READ).and_then(|file| judged(&file, &account, path, kind)) {
         Ok(()) => Ok(true),
         Err(err) if NotPrivate::of(&err).is_some() => Ok(false),
         Err(err) => Err(err),
     }
 }
 
-/// `err` from `clack-private-fs` about `path`, a folder when `folder`: a
-/// refusal of a file or folder that is not private, which carries no error
-/// of the system's own, as a [`NotPrivate`] that says why in plain words;
-/// any other error as it is. The library's reasons are told apart by its
-/// words, which are fixed in its release.
-fn refusal(path: &Path, folder: bool, err: io::Error) -> io::Error {
-    if err.kind() != io::ErrorKind::PermissionDenied || err.raw_os_error().is_some() {
-        return err;
-    }
-    let shown = shown(path);
-    let shown = shown.display();
-    let said = err.to_string();
-    let list = || Some(icacls(path, if folder { "(OI)(CI)F" } else { "F" }));
-    let (reason, fix) = if said.contains("reparse point") {
-        (
-            format!(
-                "{shown} is reached through a link or a junction, or is not a plain {}, so it \
-                 cannot be shown to be this account's alone; give it a path with no link in it",
-                if folder { "folder" } else { "file" }
-            ),
-            None,
-        )
-    } else if said.contains("default file owner") {
-        (
-            String::from(
-                "this account makes its new files owned by another account, so no file it makes \
-                 can be shown to be its own",
-            ),
-            None,
-        )
-    } else if said.contains("not owned exclusively") {
-        (
-            format!(
-                "other accounts on this device may open {shown}: its access list has entries \
-                 for others, which the icacls line mends, or another account owns it"
-            ),
-            list(),
-        )
-    } else if said.contains("DACL") {
-        (
-            format!(
-                "other accounts on this device can open {shown}: its access list has entries \
-                 for others, or takes them from the folder above it{}",
-                if folder {
-                    ", and on Windows a folder that is there is not narrowed for you"
-                } else {
-                    ""
-                }
-            ),
-            list(),
-        )
-    } else {
-        (
-            format!("{shown} cannot be shown to be this account's alone: {said}"),
-            None,
-        )
-    };
-    NotPrivate::new(reason, fix).into_error()
-}
-
-/// `path` as a person writes it: a drive's path in Windows' verbatim form,
-/// as the standard library's `canonicalize` gives it, without that form's
-/// start, which a person never types; any other path as it is.
+/// `path` as a person writes it: a path in Windows' verbatim form, as the
+/// standard library's `canonicalize` gives it, without that form's start,
+/// which a person never types; any other path as it is.
 fn shown(path: &Path) -> PathBuf {
     let mut parts = path.components();
     match parts.next() {
         Some(Component::Prefix(prefix)) => match prefix.kind() {
             Prefix::VerbatimDisk(drive) => {
-                let mut plain = PathBuf::from(format!("{}:", char::from(drive)));
-                plain.extend(parts);
+                let mut plain = PathBuf::from(format!("{}:\\", char::from(drive)));
+                plain.extend(parts.filter(|part| *part != Component::RootDir));
+                plain
+            }
+            Prefix::VerbatimUNC(server, share) => {
+                let mut plain = PathBuf::from(r"\\");
+                plain.push(server);
+                plain.push(share);
+                plain.extend(parts.filter(|part| *part != Component::RootDir));
                 plain
             }
             _ => path.to_path_buf(),
         },
         _ => path.to_path_buf(),
     }
-}
-
-/// The `icacls` line that leaves `path` to this account alone, with
-/// `rights`: the entries it takes from above taken away, and full control
-/// given to this account, named with its domain, so a local account of the
-/// same name is never meant.
-fn icacls(path: &Path, rights: &str) -> String {
-    let named = |name: &str| std::env::var(name).unwrap_or_else(|_| format!("%{name}%"));
-    format!(
-        "icacls \"{}\" /inheritance:r /grant:r \"{}\\{}:{rights}\"",
-        shown(path).display(),
-        named("USERDOMAIN"),
-        named("USERNAME")
-    )
 }
 
 // A program on the PATH ------------------------------------------------
