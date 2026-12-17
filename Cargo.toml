@@ -45,6 +45,8 @@ tokio-stream = { version = "0.1.19", features = ["sync"] }
 tower = { version = "0.5", features = ["util"] }
 getrandom = "0.4.3"
 sha2 = "0.10.9"
+flate2 = "1.1.11"
+tar = { version = "0.4.47", default-features = false }
 globset = "0.4.21"
 regex = "1.13.2"
 tracing-appender = "0.2.5"
