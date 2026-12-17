@@ -21,8 +21,8 @@ fn paths(texts: &[&str]) -> Vec<PathBuf> {
 #[test]
 fn a_shell_reads_the_folder_it_is_in() {
     assert_eq!(
-        shell_folders(Path::new("/usr/bin/bash"), None),
-        paths(&["/usr/bin"])
+        shell_folders(Path::new("/usr/local/bin/bash"), None),
+        paths(&["/usr/local/bin"])
     );
 }
 
@@ -40,8 +40,11 @@ fn a_shell_reads_the_folder_its_resolved_program_is_in() {
 #[test]
 fn a_shell_whose_resolved_program_is_in_the_same_folder_reads_it_once() {
     assert_eq!(
-        shell_folders(Path::new("/usr/bin/bash"), Some(Path::new("/usr/bin/bash")),),
-        paths(&["/usr/bin"])
+        shell_folders(
+            Path::new("/usr/local/bin/bash"),
+            Some(Path::new("/usr/local/bin/bash")),
+        ),
+        paths(&["/usr/local/bin"])
     );
 }
 
