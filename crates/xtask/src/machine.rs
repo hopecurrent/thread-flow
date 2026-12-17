@@ -284,6 +284,25 @@ impl Machine {
         }
     }
 
+    /// Why the system's own packages are left to the person here, said when
+    /// one is missing and xtask does not install it: on macOS when Homebrew
+    /// is not installed, and always on Linux and Windows.
+    #[must_use]
+    pub fn by_hand(&self) -> &'static str {
+        match self.system {
+            System::MacOs => {
+                "on macOS xtask installs them with Homebrew, which is not here: https://brew.sh"
+            }
+            System::Linux => {
+                "on Linux a system package is installed as root, and xtask never runs as another user"
+            }
+            System::Windows => {
+                "on Windows the package manager, winget, installs them only once its agreements \
+                 are accepted, and xtask accepts no agreement for the person"
+            }
+        }
+    }
+
     /// The system's name in the run's record, as `uname -s` says it.
     #[must_use]
     pub fn name(&self) -> &'static str {
