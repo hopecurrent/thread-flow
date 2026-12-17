@@ -22,6 +22,7 @@ use std::process::Stdio;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use thread_flow_system::Heard;
 use thread_flow_testkit::program::{ask_to_stop, stoppable};
 
 /// The variable that tells the program started again that it is the one
@@ -29,7 +30,9 @@ use thread_flow_testkit::program::{ask_to_stop, stoppable};
 const LISTENS: &str = "THREAD_FLOW_SYSTEM_TEST_LISTENS";
 
 /// The program started again: it listens, says `listening`, waits until it
-/// is asked to stop, and says `asked`. Run by the test alone.
+/// is asked to stop and says what it heard (`asked` when it was asked),
+/// then waits on the same listener once more and says what it heard then
+/// (`again` when it was asked a second time). Run by the test alone.
 #[test]
 #[ignore = "the program the test below starts; it waits to be asked to stop"]
 fn listening_program() {
@@ -41,11 +44,22 @@ fn listening_program() {
         .build()
         .expect("a runtime");
     runtime.block_on(async {
-        let asked = thread_flow_system::asked_to_stop().expect("the program listens");
+        let mut requests = thread_flow_system::asked_to_stop().expect("the program listens");
         println!("listening");
-        asked.await;
-        println!("asked");
+        let first = requests.next().await;
+        println!("{}", said(first, "asked"));
+        let second = requests.next().await;
+        println!("{}", said(second, "again"));
     });
+}
+
+/// What the listening program says it heard: `asked` for a request to
+/// stop, `ended` when the listening ended.
+fn said(heard: Heard, asked: &str) -> &str {
+    match heard {
+        Heard::AskedToStop => asked,
+        Heard::ListeningEnded => "ended",
+    }
 }
 
 /// This test file started again as the listening program, with its output
@@ -118,6 +132,31 @@ fn a_program_asked_to_stop_hears_it() {
     let said = said_after(|child| ask_to_stop(child).expect("the request is sent"));
 
     assert_eq!(said, heard());
+}
+
+/// `WEAVE-stop-signal`, `StopRequests::next`: one listener is awaited again
+/// after it heard a request, and hears the second.
+#[test]
+fn a_second_request_is_heard_by_the_same_listener() {
+    let mut child = listener();
+    let words = words_of(child.stdout.take().expect("its output"));
+    let ready = first(&words, "listening");
+    ask_to_stop(&child).expect("the first request is sent");
+    let asked = first(&words, "asked");
+
+    ask_to_stop(&child).expect("the second request is sent");
+
+    let again = first(&words, "again");
+    drop(child.kill());
+    drop(child.wait());
+    assert_eq!(
+        (ready, asked, again),
+        (
+            Some(String::from("listening")),
+            Some(String::from("asked")),
+            Some(String::from("again"))
+        )
+    );
 }
 
 /// `WEAVE-stop-signal`: what Unix alone sends a program to stop, the
