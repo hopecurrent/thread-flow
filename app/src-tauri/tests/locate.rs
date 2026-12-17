@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 use thread_flow_shell_lib::locate::core_args;
+use thread_flow_shell_lib::one_system::{SCRIPT_SANDBOX, ScriptSandbox};
 
 fn no_env(_name: &str) -> Option<String> {
     None
@@ -31,23 +32,26 @@ fn after(args: &[String], flag: &str) -> Option<String> {
     args.get(at + 1).cloned()
 }
 
-#[cfg(unix)]
+/// A developer's build names the sandbox runtime where this system's script
+/// sandbox is the runtime, and no sandbox where it is not set up yet
+/// (`one_system::SCRIPT_SANDBOX`).
 #[test]
-fn a_shell_in_the_source_trees_target_names_the_sandbox() {
+fn a_shell_in_the_source_trees_target_names_the_sandbox_where_it_runs() {
     let args = core_args(
         &no_env,
         Some(Path::new("/src/target/debug/thread-flow-shell")),
         &manifest(),
         &|_| true,
     );
-    assert!(
-        after(&args, "--sandbox").is_some_and(|path| path.ends_with("sandbox-runtime/dist/cli.js"))
+    assert_eq!(
+        after(&args, "--sandbox").is_some_and(|path| path.ends_with("sandbox-runtime/dist/cli.js")),
+        SCRIPT_SANDBOX == ScriptSandbox::Runtime
     );
 }
 
 /// `GATE-run`: a folder's gate may be cargo's, whose toolchain is in the
-/// person's home, which the sandbox closes.
-#[cfg(unix)]
+/// person's home, which the sandbox closes; where no sandbox is set up, no
+/// script runs, and nothing is opened to one.
 #[test]
 fn a_developers_shell_lets_scripts_read_the_rust_toolchain_that_is_there() {
     let env = |name: &str| (name == "HOME").then(|| String::from("/me"));
@@ -62,7 +66,12 @@ fn a_developers_shell_lets_scripts_read_the_rust_toolchain_that_is_there() {
         .filter(|pair| pair[0] == "--script-read")
         .map(|pair| pair[1].as_str())
         .collect();
-    assert_eq!(reads, ["/me/.cargo"]);
+    let toolchain = Path::new("/me").join(".cargo").display().to_string();
+    let opened: Vec<&str> = [toolchain.as_str()]
+        .into_iter()
+        .filter(|_| SCRIPT_SANDBOX == ScriptSandbox::Runtime)
+        .collect();
+    assert_eq!(reads, opened);
 }
 
 #[test]

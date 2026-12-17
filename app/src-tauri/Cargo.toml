@@ -48,3 +48,4 @@ tracing-subscriber.workspace = true
 tauri = { workspace = true, features = ["test"] }
 insta.workspace = true
 rstest.workspace = true
+thread-flow-testkit.workspace = true

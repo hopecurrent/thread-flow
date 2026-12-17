@@ -5140,6 +5140,7 @@ dependencies = [
  "thread-flow-protocol",
  "thread-flow-server",
  "thread-flow-service",
+ "thread-flow-testkit",
  "tokio",
  "tracing",
  "tracing-subscriber",
