@@ -103,12 +103,14 @@ const TOOLS: [Tool; 8] = [
 pub const BROWSER: &str = "playwright-chromium";
 
 /// The words that ask the screens' Playwright about its browser, or with
-/// no `--dry-run` fetch it.
-const PLAYWRIGHT: [&str; 7] = [
+/// no `--dry-run` fetch it. `--no` keeps npm from fetching a Playwright of
+/// its own, or asking whether to, when the screens' packages are not here.
+const PLAYWRIGHT: [&str; 8] = [
     "npm",
     "--prefix",
     "app",
     "exec",
+    "--no",
     "--",
     "playwright",
     "install",
@@ -257,11 +259,23 @@ fn browser_places(said: &str) -> Vec<&str> {
 /// Whether the browser the page's test opens is here: the screens'
 /// Playwright names each place it keeps a part of it, and each is a folder.
 fn browser() -> State {
+    browser_with(Path::new("app/node_modules"), &|words| {
+        run::capture(words)
+            .map(|(_, text)| text)
+            .unwrap_or_default()
+    })
+}
+
+/// Whether the browser is here, with the screens' packages at `packages`
+/// and `ask` to run a command and give what it said. With no packages there
+/// is no Playwright of the screens' to ask, and nothing is asked.
+fn browser_with(packages: &Path, ask: &dyn Fn(&[&str]) -> String) -> State {
+    if !packages.is_dir() {
+        return State::Missing;
+    }
     let mut words = PLAYWRIGHT.to_vec();
     words.extend(["--dry-run", "chromium"]);
-    let said = run::capture(&words)
-        .map(|(_, text)| text)
-        .unwrap_or_default();
+    let said = ask(&words);
     let places = browser_places(&said);
     if !places.is_empty() && places.iter().all(|place| Path::new(place).is_dir()) {
         State::Here(String::from("as the screens' Playwright asks"))
@@ -486,5 +500,24 @@ mod tests {
             browser_places("npm error could not determine executable"),
             [""; 0]
         );
+    }
+
+    /// With the screens' packages not here, the browser is missing and no
+    /// Playwright is asked, so npm neither fetches one nor waits on a
+    /// question.
+    #[test]
+    fn with_no_screens_packages_no_playwright_is_asked() {
+        let asked = std::cell::Cell::new(false);
+        let state = browser_with(Path::new("no-such-folder"), &|_| {
+            asked.set(true);
+            String::new()
+        });
+        assert_eq!((state, asked.get()), (State::Missing, false));
+    }
+
+    /// npm runs only the screens' own Playwright, never one it fetches.
+    #[test]
+    fn npm_is_told_to_fetch_no_playwright_of_its_own() {
+        assert_eq!(&PLAYWRIGHT[..5], ["npm", "--prefix", "app", "exec", "--no"]);
     }
 }
