@@ -8,6 +8,8 @@
 //! screen it answers (`CORE-door`, `CORE-screen`, `CORE-transport`). The
 //! shell holds no rule.
 //!
+//! What one system alone has is in `one_system`, and nowhere else.
+//!
 //! When the core cannot start, the window shows the shell's own page with
 //! the reason (`waiting`), since there are then no screens to show.
 //!
@@ -27,6 +29,7 @@ pub mod local;
 pub mod locate;
 pub mod login;
 pub mod notify;
+pub mod one_system;
 pub mod waiting;
 
 use notify::ShellNotify;
@@ -175,44 +178,24 @@ fn options() -> Result<Options, String> {
     }
 }
 
-/// How long the person's login shell may take to say its `PATH`.
-#[cfg(target_os = "macos")]
-const LOGIN_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// Starts this program again, in this process, with the `PATH` of the
-/// person's login shell when a Mac started it with none of its own
-/// (`login`). Comes back when there is nothing to change.
-#[cfg(target_os = "macos")]
-fn with_the_login_path() {
-    let path = login::path_for(
-        std::env::var("PATH").ok().as_deref(),
-        std::env::var_os("SHELL").as_deref().map(Path::new),
-        LOGIN_LIMIT,
-    );
-    let (Some(path), Ok(program)) = (path, std::env::current_exe()) else {
-        return;
-    };
-    let failed = std::os::unix::process::CommandExt::exec(
-        std::process::Command::new(program)
-            .args(std::env::args_os().skip(1))
-            .env("PATH", path),
-    );
-    eprintln!("thread-flow: the app could not start again with the login shell's PATH: {failed}");
-}
-
 /// Starts the core, opens the window on the screens, and runs until the
 /// window closes; then the core stops. When the core cannot start, the
 /// window shows why. A shell that cannot show either page prints why and
 /// ends with a failure status.
 pub fn run() -> ExitCode {
-    #[cfg(target_os = "macos")]
-    with_the_login_path();
+    let path = one_system::take_the_persons_path();
     let file = FileSlot::default();
     let opened = options().and_then(|options| {
         let lines = run::subscriber_of(&run::plan(&options), std::io::stderr, file.clone());
         if tracing::subscriber::set_global_default(lines).is_err() {
             tracing::debug!("the log was set up already");
         }
+        tracing::debug!(
+            event = "shell.path",
+            file = file!(),
+            line = line!(),
+            persons_path = ?path,
+        );
         let notify = ShellNotify::new();
         let door = run::open_with(&options, &file, Box::new(notify.clone()))?;
         let dumps = if dumping_on(std::env::var("THREAD_FLOW_DUMP").ok().as_deref()) {
