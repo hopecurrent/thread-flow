@@ -10,7 +10,8 @@
 //! `Taped…` types here, each over the real port when recording and over
 //! nothing when replaying. The store is the one port a replay does not
 //! answer from the tape: it starts from a copy of the store the recording
-//! started from, so only its writes are on the tape, as readable text.
+//! started from, so only its writes are on the tape, each entry in the
+//! written form the domain gives it (`design/seams/service.md`, invariant 13).
 
 use crate::core::{Alarm, Core, Event, Ports, Settings};
 use crate::permissions::Permissions;
@@ -199,22 +200,32 @@ impl Bytes {
     }
 }
 
-fn kind_name(kind: io::ErrorKind) -> String {
-    format!("{kind:?}")
+/// The kinds of error a tape names, each by its written name. A kind not
+/// here is written and read as `Other`, so a name reads back as the kind it
+/// was written from (`design/seams/service.md`, invariant 13).
+const KINDS: [(io::ErrorKind, &str); 8] = [
+    (io::ErrorKind::NotFound, "NotFound"),
+    (io::ErrorKind::PermissionDenied, "PermissionDenied"),
+    (io::ErrorKind::AlreadyExists, "AlreadyExists"),
+    (io::ErrorKind::InvalidInput, "InvalidInput"),
+    (io::ErrorKind::InvalidData, "InvalidData"),
+    (io::ErrorKind::Unsupported, "Unsupported"),
+    (io::ErrorKind::BrokenPipe, "BrokenPipe"),
+    (io::ErrorKind::TimedOut, "TimedOut"),
+];
+
+fn kind_name(kind: io::ErrorKind) -> &'static str {
+    KINDS
+        .iter()
+        .find(|(known, _)| *known == kind)
+        .map_or("Other", |(_, name)| name)
 }
 
 fn kind_of(name: &str) -> io::ErrorKind {
-    match name {
-        "NotFound" => io::ErrorKind::NotFound,
-        "PermissionDenied" => io::ErrorKind::PermissionDenied,
-        "AlreadyExists" => io::ErrorKind::AlreadyExists,
-        "InvalidInput" => io::ErrorKind::InvalidInput,
-        "InvalidData" => io::ErrorKind::InvalidData,
-        "Unsupported" => io::ErrorKind::Unsupported,
-        "BrokenPipe" => io::ErrorKind::BrokenPipe,
-        "TimedOut" => io::ErrorKind::TimedOut,
-        _ => io::ErrorKind::Other,
-    }
+    KINDS
+        .iter()
+        .find(|(_, known)| *known == name)
+        .map_or(io::ErrorKind::Other, |(kind, _)| *kind)
 }
 
 fn answer_of<T: Serialize>(result: &io::Result<T>) -> Value {
@@ -578,8 +589,9 @@ impl Files for TapedFiles {
     }
 }
 
-/// The store, taped: its writes are on the tape as readable text, and it
-/// answers its reads itself, in a replay too.
+/// The store, taped: its writes are on the tape, each entry in its written
+/// form (`Entry`'s `Serialize`), and it answers its reads itself, in a replay
+/// too.
 pub struct TapedStore {
     tape: TapeDeck,
     real: Box<dyn Store + Send>,
@@ -596,11 +608,11 @@ impl TapedStore {
 impl Store for TapedStore {
     fn append(&mut self, entry: &Entry) -> io::Result<()> {
         let result = self.real.append(entry);
-        self.tape.keep(
-            "store.append",
-            json!(format!("{entry:?}")),
-            answer_of(&result),
-        );
+        // An entry the writer refuses (a time before 1970) is kept as the
+        // refusal, so the tape still holds the call.
+        let written = serde_json::to_value(entry)
+            .unwrap_or_else(|err| json!({ "unwritten": err.to_string() }));
+        self.tape.keep("store.append", written, answer_of(&result));
         result
     }
 
