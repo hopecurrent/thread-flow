@@ -24,12 +24,28 @@ fn plan(args: &[&str]) -> (bool, String) {
     )
 }
 
+/// `parts` joined under the made-up home `/home/p`, as this system joins a
+/// path.
+fn under_home(parts: &[&str]) -> String {
+    parts
+        .iter()
+        .fold(std::path::PathBuf::from("/home/p"), |path, part| {
+            path.join(part)
+        })
+        .display()
+        .to_string()
+}
+
 #[test]
 fn a_dump_by_number_is_in_the_live_data_folder() {
     let (ok, text) = plan(&["59", "raw-markdown"]);
     assert!(ok);
     assert!(
-        text.contains("/home/p/thread-flow-data/dumps/000059.view.json"),
+        text.contains(&under_home(&[
+            "thread-flow-data",
+            "dumps",
+            "000059.view.json"
+        ])),
         "{text}"
     );
 }
@@ -38,7 +54,11 @@ fn a_dump_by_number_is_in_the_live_data_folder() {
 fn a_dump_by_number_of_a_named_instance_is_in_its_data_folder() {
     let (_, text) = plan(&["--name", "proto", "59", "raw-markdown"]);
     assert!(
-        text.contains("/home/p/thread-flow-data-proto/dumps/000059.view.json"),
+        text.contains(&under_home(&[
+            "thread-flow-data-proto",
+            "dumps",
+            "000059.view.json"
+        ])),
         "{text}"
     );
 }
@@ -95,7 +115,7 @@ fn tape_plan(args: &[&str]) -> (bool, String) {
 fn a_tape_by_number_of_a_named_instance_is_in_its_tapes() {
     let (_, text) = tape_plan(&["--name", "proto", "3", "first-run"]);
     assert!(
-        text.contains("/home/p/thread-flow-data-proto/tapes/000003"),
+        text.contains(&under_home(&["thread-flow-data-proto", "tapes", "000003"])),
         "{text}"
     );
 }

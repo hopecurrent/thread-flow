@@ -19,6 +19,12 @@ fn pin() -> &'static str {
         .expect("the tag's line")
 }
 
+/// The file name of the `stol` binary on this system, as `cargo xtask stol`
+/// keeps it (`stol.exe` on Windows).
+fn binary() -> String {
+    format!("stol{}", std::env::consts::EXE_SUFFIX)
+}
+
 /// `WEAVE-pin`: a second run with the same pin fetches nothing,
 /// and its last line is the binary's path.
 #[test]
@@ -28,7 +34,7 @@ fn a_binary_already_kept_for_the_pin_is_left_alone_and_its_path_is_the_last_line
     drop(fs::remove_dir_all(&data));
     let folder = data.join("stol").join(pin());
     fs::create_dir_all(&folder).expect("the binary's folder");
-    fs::write(folder.join("stol"), b"kept").expect("a binary");
+    fs::write(folder.join(binary()), b"kept").expect("a binary");
 
     let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["stol", "--data"])
@@ -37,7 +43,7 @@ fn a_binary_already_kept_for_the_pin_is_left_alone_and_its_path_is_the_last_line
         .env("PATH", "")
         .output()
         .expect("the binary runs");
-    let kept = fs::read(folder.join("stol")).expect("the binary is still there");
+    let kept = fs::read(folder.join(binary())).expect("the binary is still there");
     let left: Vec<_> = fs::read_dir(data.join("stol"))
         .expect("the folder of binaries")
         .collect();
@@ -47,7 +53,14 @@ fn a_binary_already_kept_for_the_pin_is_left_alone_and_its_path_is_the_last_line
         String::from_utf8_lossy(&output.stdout)
             .replace(&data.display().to_string(), "DATA")
             .replace(pin(), "PIN"),
-        "== stol at PIN\n   already here\nDATA/stol/PIN/stol\n"
+        format!(
+            "== stol at PIN\n   already here\n{}\n",
+            std::path::Path::new("DATA")
+                .join("stol")
+                .join("PIN")
+                .join(binary())
+                .display()
+        )
     );
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(kept, b"kept");
