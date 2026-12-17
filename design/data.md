@@ -22,6 +22,11 @@ home.
 | The key for a model provider | the device's keychain | the person, through the app's own field | the person removes it |
 | Code and documents | the folder's git repository | whoever commits | git's own rules |
 
+A fact has one written form too. An entry is written, on a tape, in the form the domain gives
+it (`seams/domain.md`, invariant 10), the same on every system; the store keeps it in its own
+columns (`seams/persistence.md`). A time is written as seconds and nanoseconds since 1970 in
+both.
+
 A weave's command keeps nothing of its own. It is handed the record, prints the record, and ends.
 What it learns goes into the record.
 

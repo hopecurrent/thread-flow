@@ -131,15 +131,38 @@ The desk is Windows. A step that moves Unix code is proven here only to compile 
 Whether Unix still passes is known from one of two places: the Ubuntu inside WSL, which has no
 Rust yet, or GitHub's pipeline once a branch is pushed. Both are the owner's to allow.
 
-## A tape's times, left after the code pass of Dec 17
+## A tape's times, done in the second code pass of Dec 17
 
-A tape now writes every path it records with `/` between parts on every system
-(`design/seams/service.md`, invariant 13). The entry the store takes is still written as its
-`Debug` text, whose time differs by system (`SystemTime { tv_sec: …, tv_nsec: … }` on Unix,
-`SystemTime { intervals: … }` on Windows), so a scenario's baseline and a kept tape still read
-otherwise on Windows. The step left: the domain's `Entry` and every type inside it derive
-`serde::Serialize`, and the tape writes the entry as JSON, in which a time is
-`{"secs_since_epoch": …, "nanos_since_epoch": …}` on every system. That changes the domain, which
-the code pass did not own, and the recorded form: every baseline under
+A tape writes every path it records with `/` between parts on every system, and now writes the
+entry the store takes in the domain's written form of an entry, never its `Debug` text, whose time
+differed by system (`SystemTime { tv_sec: …, tv_nsec: … }` on Unix, `SystemTime { intervals: … }`
+on Windows). `design/seams/service.md`, invariant 13, and `design/seams/domain.md`, invariant 10,
+say the shape.
+
+- **One form, owned by the domain.** `Entry` and every type inside it derive `serde::Serialize`
+  and nothing else: the form is only written, so no record is made from its text and skips its
+  constructor. The domain already depended on `serde`, and already wrote `Terms`, `What`,
+  `DoerId`, `PracticeRef`, `ModelUse` and `GateOutcome` this way; the store already keeps
+  `DoerId` and `PracticeRef` in that form. A form of the tape's own in the service would have
+  been a second list of every change that a new change could miss. The store's columns are not
+  a written form the tape could share: they are SQL columns, and the service does not depend on
+  `persistence`.
+- **A time is two numbers**, `{"secs_since_epoch": S, "nanos_since_epoch": N}`: the form
+  `clock.now`'s answer already had on the tape, and the same two numbers the store keeps in its
+  columns. RFC 3339 text would have been a third form of the same fact.
+- **An enum is its kebab-case name** (`"report-done"`, `"card-maker"`), as the domain's enums
+  already were; a doer and a wait are tagged by `kind`, as `DoerId` is; a change is the object
+  named for its kind (`{"draft": {…}}`), since one change has a field named `kind`.
+- **An error's kind** on a tape was its `Debug` name; it is now written from the one table that
+  reads it back, and a kind outside the table is `Other` both ways.
+- **Left as it is:** the text of an error the system gave (`No such file or directory (os error
+  2)`) differs by system. It is an answer a replay hands back to the core, never compared, so a
+  tape still replays on another system; making it the same would change what a person reads, which
+  is not this pass's to decide. Fault and view texts that quote a value with `{:?}` quote a string
+  or name a refusal; that text is the same on every system.
+
+Decision 0015 says a change to the run's recorded shape is a deliberate tape change, visible in
+review, and promises no replay of an earlier form. The baselines under
 `crates/service/tests/scenarios/baselines` and the kept tape `crates/server/tests/tapes/first-session`
-are made again. Decision 0015 promises no replay of an earlier form.
+are made again by the test lane; a replay of the old tape differs only in each `store.append`'s
+arguments.

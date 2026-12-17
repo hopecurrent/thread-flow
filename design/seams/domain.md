@@ -50,6 +50,13 @@ The requirements are `TASK-*`, `ASG-*`, `GATE-*`, and `MERGE-*` in
    names** (`PRAC-expand`, `PRAC-card`). Held by
    `every_generated_step_becomes_one_card_with_the_links_it_named` in
    `crates/domain/tests/practice.rs`.
+10. **An entry has one written form, the same on every system, and the domain owns it.** It is
+    the `Serialize` of `Entry` and of every type inside it: an enum by its kebab-case name, a doer
+    and a wait tagged by `kind`, a name or a text as the bare value, and a time as
+    `{"secs_since_epoch": S, "nanos_since_epoch": N}`. It is only written, by the service's tape
+    (`service.md`, invariant 13); nothing reads an entry back from it, so no record skips its
+    constructor. It never depends on `Debug`. Held by the baselines in
+    `crates/service/tests/baselines.rs` and the kept tapes in `crates/server/tests/tapes.rs`.
 
 ## Illegal states and their mechanism
 
@@ -84,8 +91,9 @@ The requirements are `TASK-*`, `ASG-*`, `GATE-*`, and `MERGE-*` in
 - It does not decide which model, which character, or which policy a card uses. A doer is a value
   here; choosing one is `service` (`DSP-strategy`).
 - It does not compute a view. A view is `protocol`, and a screen is `screens`.
-- It does not own the shape of a stored entry. It owns the entry record; `persistence` owns the
-  columns and the migrations.
+- It does not own the shape of a stored entry. It owns the entry record and its written form
+  (invariant 10); `persistence` owns the columns and the migrations, which keep a time as the same
+  two numbers, seconds and nanoseconds since 1970.
 
 ## Checks
 
