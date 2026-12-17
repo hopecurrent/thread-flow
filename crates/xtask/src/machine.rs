@@ -194,15 +194,26 @@ impl Machine {
     }
 
     /// The folder the app keeps its data in, under `home` or the folder the
-    /// environment `env` names, where the server keeps it by default
-    /// (`crates/server/src/args.rs`, `default_data`). Windows names it in
-    /// `APPDATA`; with none, there is none.
+    /// environment `env` names, by the server's rule
+    /// (`crates/server/src/args.rs`, `default_data`): `APPDATA` on Windows,
+    /// with none there is none; `Library/Application Support` under the
+    /// home on macOS; `XDG_DATA_HOME` on Linux, else `.local/share` under
+    /// the home. A variable set empty counts as unset. The rule is written
+    /// twice, here and in the server, until the system part offers the base
+    /// folder to both.
     #[must_use]
     pub fn app_data(&self, home: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+        let set = |name: &str| {
+            env(name)
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+        };
         let base = match self.system {
             System::MacOs => home.join("Library").join("Application Support"),
-            System::Linux => home.join(".local").join("share"),
-            System::Windows => PathBuf::from(env("APPDATA").filter(|base| !base.is_empty())?),
+            System::Linux => {
+                set("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local").join("share"))
+            }
+            System::Windows => set("APPDATA")?,
         };
         Some(base.join("thread-flow"))
     }
@@ -291,6 +302,32 @@ mod tests {
                 Some(home.join(".local").join("share").join("thread-flow")),
                 Some(Path::new("roaming").join("thread-flow")),
                 None,
+            ]
+        );
+    }
+
+    /// On Linux the app's data is under `XDG_DATA_HOME` when it is set and
+    /// not empty, as the server keeps it; elsewhere that variable means
+    /// nothing.
+    #[test]
+    fn the_apps_data_folder_follows_xdg_data_home_on_linux_alone() {
+        let home = Path::new("home");
+        let xdg = |name: &str| (name == "XDG_DATA_HOME").then(|| OsString::from("xdg"));
+        let empty = |name: &str| (name == "XDG_DATA_HOME").then(OsString::new);
+        assert_eq!(
+            [
+                machine("linux").app_data(home, &xdg),
+                machine("linux").app_data(home, &empty),
+                machine("macos").app_data(home, &xdg),
+            ],
+            [
+                Some(Path::new("xdg").join("thread-flow")),
+                Some(home.join(".local").join("share").join("thread-flow")),
+                Some(
+                    home.join("Library")
+                        .join("Application Support")
+                        .join("thread-flow")
+                ),
             ]
         );
     }
