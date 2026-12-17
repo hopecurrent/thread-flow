@@ -20,6 +20,7 @@ use thread_flow_ports::Store;
 use thread_flow_ports::host::Tool;
 use thread_flow_ports::knowledge::{FolderRev, IndexKind};
 use thread_flow_ports::{DoerId, DoerInfo, Location, MailAccount, Slots};
+use thread_flow_system::real_path;
 
 /// The setting that keeps the role assignments.
 pub const ROLES: &str = "cast-roles";
@@ -754,13 +755,15 @@ fn check_place_root(folder: &Path, root: &Path) -> Result<(), String> {
     if !root.is_dir() {
         return Err(format!("the place root {} is not a folder", root.display()));
     }
-    let folder = fs::canonicalize(folder).map_err(|err| {
+    // Both made real by the system part, in one form, so one is inside the
+    // other only when it is (`design/seams/system.md`, "A path made real").
+    let folder = real_path(folder).map_err(|err| {
         format!(
             "the folder's location {} cannot be read: {err}",
             folder.display()
         )
     })?;
-    let root = fs::canonicalize(root)
+    let root = real_path(root)
         .map_err(|err| format!("the place root {} cannot be read: {err}", root.display()))?;
     if root.starts_with(&folder) {
         return Err(format!(

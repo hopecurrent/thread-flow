@@ -4984,6 +4984,7 @@ dependencies = [
  "thread-flow-persistence",
  "thread-flow-ports",
  "thread-flow-protocol",
+ "thread-flow-system",
  "thread-flow-testkit",
  "toml 1.2.3+spec-1.1.0",
 ]

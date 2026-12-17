@@ -77,19 +77,18 @@ impl Known {
     /// not say, is not touched. It must have been started as a
     /// [`crate::Tree`] by a run that has ended. Nothing is waited for.
     ///
-    /// How much of what it started is found differs by system
+    /// What it started is found as [`crate::Tree::end`] finds it
     /// (`design/seams/system.md`, "Known differences"): on Unix its process
-    /// group and the process itself are killed, as [`crate::Tree::end`]
-    /// does; on Windows the job that held them cannot be opened again, so
-    /// the process and each one whose chain of parents leads to it are held
-    /// open and ended through their handles, and one whose parent ended
-    /// before the first look is not found.
+    /// group is killed, then the process itself; on Windows the job it and
+    /// all it started are in is opened again by a name made of its id and
+    /// its start, and ended, a process whose parent has ended among them.
     ///
     /// # Errors
     ///
     /// `NotFound` when the process is no longer the one this says, or the
-    /// system does not say when it started; else the system's words when it
-    /// refused.
+    /// system does not say when it started, or, on Windows, when it runs in
+    /// no job of its name, and was ended alone; else the system's words
+    /// when it refused.
     pub fn end(&self) -> io::Result<()> {
         let Some(started) = self.started else {
             return Err(io::Error::new(

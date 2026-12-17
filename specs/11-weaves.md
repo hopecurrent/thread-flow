@@ -142,8 +142,9 @@ nothing kept:
 | the records of one state | 1,000 records |
 | an error's text | 2,000 bytes |
 
-**`WEAVE-timeout`.** Every port call MUST have a longest wait of ten seconds. A call that has no
-answer by then MUST fail as `TimedOut`, and the caller MUST go on without the answer.
+**`WEAVE-timeout`.** Every port call MUST have a longest wait of ten seconds. A call that has a
+connection and no answer by then MUST fail as `TimedOut`, one that has no connection by then MUST
+fail as `Unreachable` (`WEAVE-error`), and the caller MUST go on without the answer.
 
 **`WEAVE-error`.** Every port call MUST fail with one error type. The error MUST hold exactly one
 reason from this set, and a text of at most 2,000 bytes with no control character:
@@ -151,8 +152,8 @@ reason from this set, and a text of at most 2,000 bytes with no control characte
 | reason | when |
 |---|---|
 | `NoToken` | the token variable is not set, or is empty |
-| `Unreachable` | no connection to the address |
-| `TimedOut` | no answer within the longest wait |
+| `Unreachable` | no connection to the address within the longest wait |
+| `TimedOut` | a connection, and no answer within the longest wait |
 | `Unauthorized` | the running weave refused the token |
 | `NotHeld` | the running weave holds no record under that id |
 | `NoSuchState` | the weave has no state of that name |
@@ -162,6 +163,10 @@ reason from this set, and a text of at most 2,000 bytes with no control characte
 | `Unreadable` | the answer is not what the call answers |
 
 The error MUST NOT hold the token or a request header.
+
+*Informative.* Whether there is a connection is known before the request is sent, so a refused
+connection is `Unreachable` on every system, though a system tries it again before it says so:
+Windows does for about two seconds, on the loopback address too.
 
 **`WEAVE-key`.** A post MUST carry an idempotency key. A post repeated with the same key MUST
 answer the same record id and MUST make no second record.

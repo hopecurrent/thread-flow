@@ -16,11 +16,13 @@ pub trait Clock {
 /// The device's files: the part of the platform port the core uses.
 pub trait Files {
     /// The real place of `path`, with every `..` and every link followed, for
-    /// a path that may not exist yet.
+    /// a path that may not exist yet, in the form the programs it is handed
+    /// to read (`design/seams/system.md`, "A path made real").
     ///
     /// # Errors
     ///
-    /// When the device cannot say.
+    /// When the device cannot say, or a part of the path above its end is a
+    /// file, not a folder.
     fn resolve(&self, path: &Path) -> io::Result<PathBuf>;
 
     /// The whole file.

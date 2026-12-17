@@ -155,6 +155,14 @@ pub(crate) fn program_file_name(name: &str) -> OsString {
     OsString::from(name)
 }
 
+// A path made real ------------------------------------------------------
+
+/// A real path as Unix gives it is the one form a path has, and every
+/// program reads it.
+pub(crate) fn readable(real: PathBuf) -> PathBuf {
+    real
+}
+
 // Where apps keep a person's data --------------------------------------
 
 /// On a Mac `~/Library/Application Support`; on any other Unix

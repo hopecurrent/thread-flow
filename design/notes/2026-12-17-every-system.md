@@ -130,3 +130,16 @@ commits meet. Where a lane waits, the wait is on an interface, never on a file.
 The desk is Windows. A step that moves Unix code is proven here only to compile for Windows.
 Whether Unix still passes is known from one of two places: the Ubuntu inside WSL, which has no
 Rust yet, or GitHub's pipeline once a branch is pushed. Both are the owner's to allow.
+
+## A tape's times, left after the code pass of Dec 17
+
+A tape now writes every path it records with `/` between parts on every system
+(`design/seams/service.md`, invariant 13). The entry the store takes is still written as its
+`Debug` text, whose time differs by system (`SystemTime { tv_sec: …, tv_nsec: … }` on Unix,
+`SystemTime { intervals: … }` on Windows), so a scenario's baseline and a kept tape still read
+otherwise on Windows. The step left: the domain's `Entry` and every type inside it derive
+`serde::Serialize`, and the tape writes the entry as JSON, in which a time is
+`{"secs_since_epoch": …, "nanos_since_epoch": …}` on every system. That changes the domain, which
+the code pass did not own, and the recorded form: every baseline under
+`crates/service/tests/scenarios/baselines` and the kept tape `crates/server/tests/tapes/first-session`
+are made again. Decision 0015 promises no replay of an earlier form.

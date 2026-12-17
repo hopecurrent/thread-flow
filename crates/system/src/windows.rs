@@ -23,10 +23,11 @@ use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::os::windows::fs::OpenOptionsExt as _;
+use std::os::windows::io::BorrowedHandle;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::process::Command;
 
-use process_wrap::std::{ChildWrapper, CommandWrap, CreationFlags, JobObject};
+use process_wrap::std::{ChildWrapper, CommandWrap, CommandWrapper, CreationFlags, resume_process};
 use tokio::signal::windows::{
     CtrlBreak, CtrlC, CtrlClose, CtrlLogoff, CtrlShutdown, ctrl_break, ctrl_c, ctrl_close,
     ctrl_logoff, ctrl_shutdown,
@@ -46,20 +47,100 @@ use calls::Process;
 
 /// `CREATE_NO_WINDOW`: the program gets a console of its own that has no
 /// window, so no window opens for it when this program has none, and Ctrl-C
-/// and Ctrl-Break typed in this program's console do not reach it. It is
-/// given through `process-wrap`'s `CreationFlags`, which its job object
-/// keeps; a flag set on the command itself the job object would overwrite.
+/// and Ctrl-Break typed in this program's console do not reach it.
 const NO_WINDOW: u32 = 0x0800_0000;
 
-/// The command as a tree: the program is put in a job object of its own,
-/// which every process it starts joins and none may leave, so ending the
-/// job ends them all, the program itself among them. It has no window and
-/// shares no console with this program ([`NO_WINDOW`]).
+/// `CREATE_SUSPENDED`: the program is made and does not run until it is put
+/// in its job ([`InAJob`]), so nothing it starts is ever outside the job.
+const SUSPENDED: u32 = 0x0000_0004;
+
+/// The name of the job of the tree whose program has the id `id` and
+/// started at `started`, in whole seconds since the Unix epoch: what the
+/// note of a process left behind holds (`WEAVE-left`), so a later run finds
+/// the job again by it. It is in this session's own space of names.
+fn job_name(id: u32, started: u64) -> String {
+    format!(r"Local\thread-flow-tree-{id}-{started}")
+}
+
+/// The command as a tree: the program is made suspended, with no window
+/// and no console shared with this program ([`NO_WINDOW`]), and is put in a
+/// job of its own ([`InAJob`]), which every process it starts joins and none
+/// may leave, so ending the job ends them all, the program itself among
+/// them.
 pub(crate) fn tree_command(command: Command) -> CommandWrap {
     let mut wrap = CommandWrap::from(command);
-    wrap.wrap(CreationFlags(NO_WINDOW));
-    wrap.wrap(JobObject);
+    wrap.wrap(CreationFlags(NO_WINDOW | SUSPENDED));
+    wrap.wrap(InAJob);
     wrap
+}
+
+/// Puts a program made suspended in a job named for it ([`job_name`]),
+/// gives the program a handle to its job, so the name lasts while it runs,
+/// though this program end; then lets it run. A program that cannot be put
+/// in its job is ended, and does not start.
+#[derive(Clone, Copy, Debug)]
+struct InAJob;
+
+impl CommandWrapper for InAJob {
+    fn wrap_child(
+        &mut self,
+        mut child: Box<dyn ChildWrapper>,
+        _core: &CommandWrap,
+    ) -> io::Result<Box<dyn ChildWrapper>> {
+        match put_in_a_job(child.as_ref()) {
+            Ok(job) => Ok(Box::new(Jobbed { child, job })),
+            Err(err) => {
+                // A program that never ran; when even its end is refused,
+                // the error that matters is why it was not put in its job.
+                let _ended = child.start_kill().and_then(|()| child.wait());
+                Err(err)
+            }
+        }
+    }
+}
+
+/// The job of the suspended program `child`, made, holding it, given to it,
+/// and the program let run.
+fn put_in_a_job(child: &dyn ChildWrapper) -> io::Result<calls::Job> {
+    let process = child
+        .process_handle()
+        .ok_or_else(|| io::Error::other("the program was started with no handle to it"))?;
+    let started = seconds(calls::made(process)?)
+        .ok_or_else(|| io::Error::other("Windows gave the program no time it was made"))?;
+    let job = calls::Job::make(&job_name(child.id(), started))?;
+    job.take(process)?;
+    job.give_to(process)?;
+    resume_process(process)?;
+    Ok(job)
+}
+
+/// A program in its job: ending it ends the job.
+#[derive(Debug)]
+struct Jobbed {
+    child: Box<dyn ChildWrapper>,
+    job: calls::Job,
+}
+
+impl ChildWrapper for Jobbed {
+    fn inner(&self) -> &dyn ChildWrapper {
+        self.child.as_ref()
+    }
+
+    fn inner_mut(&mut self) -> &mut dyn ChildWrapper {
+        self.child.as_mut()
+    }
+
+    fn into_inner(self: Box<Self>) -> Box<dyn ChildWrapper> {
+        self.child
+    }
+
+    fn process_handle(&self) -> Option<BorrowedHandle<'_>> {
+        self.child.process_handle()
+    }
+
+    fn start_kill(&mut self) -> io::Result<()> {
+        self.job.end()
+    }
 }
 
 /// Ends the job, and with it the program and all it started: the job does
@@ -69,10 +150,6 @@ pub(crate) fn end_tree(child: &mut dyn ChildWrapper) -> io::Result<()> {
 }
 
 // A process known again ------------------------------------------------
-
-/// How many times the process table is looked at again for what a process
-/// ended here started just before it ended.
-const ROUNDS: usize = 8;
 
 /// Seconds between 1601-01-01, where Windows counts from, and 1970-01-01.
 const EPOCH_GAP: u64 = 11_644_473_600;
@@ -85,25 +162,17 @@ fn seconds(made: u64) -> Option<u64> {
     start_time((made / 10_000_000).saturating_sub(EPOCH_GAP))
 }
 
-/// Ends the process `id` that started at `started`, and each process whose
-/// chain of parents leads to it, through handles held on each.
+/// Ends the process `id` that started at `started`, with all it started:
+/// it was started as a tree, so it and every process it started are in a
+/// job named for it ([`job_name`]), which it holds open while it runs, and
+/// ending the job ends them all, a process whose parent has ended among
+/// them.
 ///
-/// The job object that held them was made with no name and went with the
-/// run that held it, so it cannot be opened again. So the process is held
-/// open first, which keeps its id from being given to another, and its
-/// start compared with `started`; then the process table is read, and a
-/// process counts when its parent counts and it was made no earlier than
-/// that parent (to the 100 nanoseconds Windows keeps), since Windows keeps
-/// a parent's id in a child whose parent ended, and may give that id to
-/// another. Each one counted is held open when it is found, so no id is
-/// given away while this works. All are ended through their handles, the
-/// first first; then the table is read again for what a process ended here
-/// started just before it ended, up to [`ROUNDS`] times.
-///
-/// What escapes, and is said in `design/seams/system.md`: a process whose
-/// parent ended before the first look, since nothing then leads to it; one
-/// this account may not open; and one started by a process this account
-/// may not open.
+/// The process is held open first, which keeps its id from being given to
+/// another, and its start compared with `started`; only then is its job
+/// opened by name. A process that runs and has no job of that name was not
+/// started as a tree by this part, or closed what this part gave it: it is
+/// ended alone, and the error says what it started was not found.
 pub(crate) fn end_known(id: u32, started: u64) -> io::Result<()> {
     let root = match Process::open(id) {
         Ok(root) => root,
@@ -111,58 +180,21 @@ pub(crate) fn end_known(id: u32, started: u64) -> io::Result<()> {
         Err(err) if err.kind() == io::ErrorKind::InvalidInput => return Err(not_the_one()),
         Err(err) => return Err(err),
     };
-    let made = root.made()?;
-    if seconds(made) != Some(started) {
+    if seconds(root.made()?) != Some(started) {
         return Err(not_the_one());
     }
-    let mut held: Vec<(u32, u64, Process)> = vec![(id, made, root)];
-    let mut ended = 0;
-    let mut refused = 0;
-    for _ in 0..ROUNDS {
-        let table = calls::processes()?;
-        let mut grew = true;
-        while grew {
-            grew = false;
-            for &(child, parent) in &table {
-                if held.iter().any(|(known, _, _)| *known == child) {
-                    continue;
-                }
-                let Some(parent_made) = held
-                    .iter()
-                    .find(|(known, _, _)| *known == parent)
-                    .map(|(_, made, _)| *made)
-                else {
-                    continue;
-                };
-                let Ok(process) = Process::open(child) else {
-                    continue;
-                };
-                match process.made() {
-                    Ok(made) if made >= parent_made => {
-                        held.push((child, made, process));
-                        grew = true;
-                    }
-                    _ => {}
-                }
-            }
+    match calls::Job::open(&job_name(id, started)) {
+        Ok(job) => job.end(),
+        // A process that ended meanwhile took its job's name with it.
+        Err(_) if root.has_ended().unwrap_or(false) => Err(not_the_one()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            root.end()?;
+            Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "the process was ended alone: no job holds what it started",
+            ))
         }
-        if held.len() == ended {
-            break;
-        }
-        for (_, _, process) in held.iter().skip(ended) {
-            // A process that ended by itself meanwhile is no refusal.
-            if process.end().is_err() && !process.has_ended().unwrap_or(false) {
-                refused += 1;
-            }
-        }
-        ended = held.len();
-    }
-    if refused == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::other(format!(
-            "the system did not end {refused} of its {ended} processes"
-        )))
+        Err(err) => Err(err),
     }
 }
 
@@ -435,24 +467,93 @@ pub(crate) fn is_private(path: &Path) -> io::Result<bool> {
 /// standard library's `canonicalize` gives it, without that form's start,
 /// which a person never types; any other path as it is.
 fn shown(path: &Path) -> PathBuf {
+    ordinary(path).unwrap_or_else(|| path.to_path_buf())
+}
+
+/// A path in the verbatim form of a lettered disk (`\\?\C:\…`) or of a
+/// share (`\\?\UNC\server\share\…`) written in the ordinary form (`C:\…`,
+/// `\\server\share\…`), name for name; none for a path in any other form.
+/// Whether the ordinary form reads as the same path is [`fits`]'s.
+fn ordinary(path: &Path) -> Option<PathBuf> {
     let mut parts = path.components();
-    match parts.next() {
-        Some(Component::Prefix(prefix)) => match prefix.kind() {
-            Prefix::VerbatimDisk(drive) => {
-                let mut plain = PathBuf::from(format!("{}:\\", char::from(drive)));
-                plain.extend(parts.filter(|part| *part != Component::RootDir));
-                plain
-            }
-            Prefix::VerbatimUNC(server, share) => {
-                let mut plain = PathBuf::from(r"\\");
-                plain.push(server);
-                plain.push(share);
-                plain.extend(parts.filter(|part| *part != Component::RootDir));
-                plain
-            }
-            _ => path.to_path_buf(),
-        },
-        _ => path.to_path_buf(),
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return None;
+    };
+    let mut plain = match prefix.kind() {
+        Prefix::VerbatimDisk(drive) => PathBuf::from(format!("{}:\\", char::from(drive))),
+        Prefix::VerbatimUNC(server, share) => {
+            let mut plain = PathBuf::from(r"\\");
+            plain.push(server);
+            plain.push(share);
+            plain
+        }
+        _ => return None,
+    };
+    plain.extend(parts.filter(|part| *part != Component::RootDir));
+    Some(plain)
+}
+
+/// The longest path, in UTF-16 units, the ordinary form holds for every
+/// program: `MAX_PATH`, 260, less the ending zero.
+const LONGEST_ORDINARY: usize = 259;
+
+/// The names the ordinary form takes as a device, whatever follows a dot.
+const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+
+/// Whether the ordinary form of a path reads as the path it was made from:
+/// it is shorter than [`LONGEST_ORDINARY`], and no name in it is one that
+/// form reads otherwise. That form drops a dot or a space at a name's end,
+/// takes `CON`, `NUL`, `COM1` and the like as devices, and reads `/`, `:`
+/// and the other marks Windows keeps out of names as marks; the verbatim
+/// form reads each name as it is.
+fn fits(plain: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt as _;
+    if plain.as_os_str().encode_wide().count() > LONGEST_ORDINARY {
+        return false;
+    }
+    plain.components().all(|part| match part {
+        Component::Normal(name) => {
+            let name = String::from_utf16_lossy(&name.encode_wide().collect::<Vec<u16>>());
+            plain_name(&name)
+        }
+        _ => true,
+    })
+}
+
+/// Whether the ordinary form reads the name `name` as written.
+fn plain_name(name: &str) -> bool {
+    let marked = name
+        .chars()
+        .any(|c| c < ' ' || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'));
+    let stem = name.split('.').next().unwrap_or_default().trim_end();
+    let numbered = |start: &str| {
+        let mut last = stem.chars().skip(3);
+        stem.get(..3)
+            .is_some_and(|head| head.eq_ignore_ascii_case(start))
+            && last
+                .next()
+                .is_some_and(|c| c.is_ascii_digit() || matches!(c, '¹' | '²' | '³'))
+            && last.next().is_none()
+    };
+    let device = DEVICES
+        .iter()
+        .any(|device| stem.eq_ignore_ascii_case(device))
+        || numbered("COM")
+        || numbered("LPT");
+    !(marked || device || name.ends_with('.') || name.ends_with(' '))
+}
+
+// A path made real ------------------------------------------------------
+
+/// The real path as the programs this one starts read it: the standard
+/// library gives every real path in the verbatim form (`\\?\C:\…`), which
+/// `git`, `sh`, `node` and most other programs do not read. It is written
+/// in the ordinary form when that form [`fits`], and stays verbatim when
+/// it must: then no program that cannot read it could have read it at all.
+pub(crate) fn readable(real: PathBuf) -> PathBuf {
+    match ordinary(&real) {
+        Some(plain) if fits(&plain) => plain,
+        _ => real,
     }
 }
 
