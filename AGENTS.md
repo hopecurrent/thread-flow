@@ -53,8 +53,9 @@ model. A new fact adds its row there first.
 - `cargo xtask live [--name N] [--port P] [--model M]` builds the server and the screens and runs one
   server in the foreground, with its own port and data folder; `--plan` prints its command.
 - `cargo xtask app [--name N] [--model M]` builds and runs the Tauri shell with the server in its own
-  process. `cargo xtask build shell` makes `thread-flow.app` under
-  `target/debug/bundle/macos`; with `--dump`, each page the window draws goes to `DATA/dumps/`.
+  process. `cargo xtask build shell` makes this system's bundle under `target/debug/bundle/`:
+  an `app` on macOS, an NSIS installer on Windows, a `deb` on Linux; with `--dump`, each page the
+  window draws goes to `DATA/dumps/`.
 - `cargo xtask keep-dump [--name N] DUMP FIXTURE` keeps a dump's view as a regression fixture of
   the screens, whose drawn HTML the screens' tests then keep.
 - `cargo xtask app --tape` and `cargo xtask live --tape` keep a tape of the service's edge in
@@ -62,7 +63,8 @@ model. A new fact adds its row there first.
   tests to replay.
 - `cargo xtask stol [--name N] [--data DIR]` fetches the `stol` binary that runs weaves, from the
   one release in `stol.pin`, checks its SHA-256 against the pin, and keeps it as
-  `DATA/stol/TAG/stol` (`stol.exe` on Windows); `--plan` prints its steps.
+  `DATA/stol/TAG/stol` (`stol.exe` on Windows, once `stol.pin` holds a Windows asset); `--plan`
+  prints its steps.
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
 - `cargo xtask setup` installs what lint and check need and would otherwise skip; `--check` only
   says what is here.
