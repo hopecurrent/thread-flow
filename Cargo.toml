@@ -69,6 +69,17 @@ process-wrap = { version = "11.1.0", default-features = false, features = ["std"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 nix = { version = "0.32.0", default-features = false, features = ["signal"] }
 clack-private-fs = "1.0.0"
+# Microsoft's own bindings of Windows' interfaces, for the system part's
+# Windows file alone, with the features its calls need
+# (`design/decisions/0026-the-windows-file-calls-windows-itself.md`).
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+] }
 tauri-build = { version = "2", features = [] }
 # 2.4 is the newest that takes the tauri the lock has (2.11); 2.5 asks 2.12, and the
 # CLI and `@tauri-apps/api` must move with tauri, so the plugin follows them, never leads.
