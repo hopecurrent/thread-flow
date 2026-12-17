@@ -11,9 +11,10 @@ name of a program's file, and the folder where a person's data of apps is kept.
 What is the same on every system is written once, in `src/lib.rs` and the modules beside it.
 What differs is in the system's own file, `src/unix.rs` or `src/windows.rs`, which have the same
 functions with the same signatures; a system with neither file does not compile. What a library
-already does on both systems comes from the library. The workspace forbids `unsafe`, so every
-call into a system is a library's, with one exception said where it stands: on Windows a process
-an earlier run left is ended by `taskkill.exe`, a program Windows ships, which `sysinfo` runs.
+already does on both systems comes from the library. On Windows the part calls Windows' own
+interfaces through Microsoft's bindings, `windows-sys`, with no other crate between; those calls
+are `unsafe` in Rust, and all of them are in one module, `src/windows/calls.rs`, the one place of
+the workspace where `unsafe` is allowed (decision 0026, and "The one `unsafe` module" below).
 
 Decision 0025 makes the part, from the plan in
 [`notes/2026-12-17-every-system.md`](../notes/2026-12-17-every-system.md). The requirements it
@@ -28,8 +29,8 @@ in [`specs/04-server.md`](../../specs/04-server.md).
 | a command started so that all it starts ends with it; ended at once, the program itself too; left alone once it ended by itself; no window, and no console shared with this program | `Tree::start`, `Tree::end`, `Tree::try_wait`, `Tree::wait` | a process group the program leads, killed as one, then the program itself (`process-wrap`) | a job object the program and all it starts join and none may leave, ended as one; started with `CREATE_NO_WINDOW` through `process-wrap`'s `CreationFlags` | server: scripts (`runner.rs`), weaves (`supervisor.rs`) |
 | a running program asked to stop cleanly | `Tree::ask_to_stop` | its standard input closed | the same | server: weaves |
 | each request this program gets to stop, and whether requests can still be heard | `asked_to_stop`, `StopRequests::next`, `Heard` | the interrupt, SIGTERM, SIGHUP (tokio) | Ctrl-C, Ctrl-Break, the console closing; a log-off and a shut-down where Windows passes them (tokio) | server (`run.rs`); the shell |
-| a file or folder only this account reads: made so, opened only when it is so, and whether one is, with why not | `make_private_file`, `make_private_folder`, `make_new_private_folder`, `open_private_file`, `is_private`, `NotPrivate` | mode 0600, folders 0700 as they are made, `chmod 600` | a protected access list with one entry, this account's full control (`clack-private-fs`); `icacls` with the account's domain | server: the data folder, the token, the env file, the log, dumps, tapes |
-| a process known again: whether it runs, when it started, its command line; ended with what it started when it is still that process | `known`, `Known::started`, `Known::command_line`, `Known::end` | the process table (`sysinfo`); its process group and itself killed (`nix`) | the process table (`sysinfo`); it and each process whose chain of parents leads to it ended by `taskkill.exe` (`sysinfo`) | server: what an earlier run left (`leftover.rs`) |
+| a file or folder only this account reads: made so, opened only when it is so, and whether one is, with why not | `make_private_file`, `make_private_folder`, `make_new_private_folder`, `open_private_file`, `is_private`, `NotPrivate` | mode 0600, folders 0700 as they are made, `chmod 600` | a protected access list with one entry, this account's full control, set in the call that makes the file or folder (`CreateFileW`, `CreateDirectoryW`), set on one that is there through its handle (`SetSecurityInfo`), and read through the open handle (`GetSecurityInfo`); this account is its own token's user (`GetTokenInformation`); `icacls` with the account's SID | server: the data folder, the token, the env file, the log, dumps, tapes |
+| a process known again: whether it runs, when it started, its command line; ended with what it started when it is still that process | `known`, `Known::started`, `Known::command_line`, `Known::end` | the process table (`sysinfo`); its process group and itself killed (`nix`) | the process table (`sysinfo`); it and each process whose chain of parents leads to it held open (`OpenProcess`), its making time compared (`GetProcessTimes`), found in snapshots of the process table (`CreateToolhelp32Snapshot`) and ended through its handle (`TerminateProcess`) | server: what an earlier run left (`leftover.rs`) |
 | a `PATH` taken apart and a program found on it | `find_program` | the standard library's `split_paths`; the name as given | the same; a name that ends in `.com`, `.exe`, `.bat` or `.cmd` as given, any other with each of those endings `PATHEXT` names | server: the sandbox's Node and shell |
 | the name of a program's file | `program_file_name` | the program's name | the name and `.exe` | server: where `stol` is kept (`stol.rs`), which xtask reads too |
 | where a person's data of apps is kept | `app_data_folder` | `~/Library/Application Support` on a Mac; `$XDG_DATA_HOME` or `~/.local/share` elsewhere | `%APPDATA%` | server: the default data folder (`args.rs`); xtask |
@@ -50,26 +51,41 @@ Each of these is what the system does, not a gap; a caller that must not depend 
   this program is a windowed app, and Ctrl-C typed in this program's console does not reach it.
   Tried on this desk: the tree's program lists itself alone on its console, where a program the
   standard library starts lists this program's processes beside it.
-- **A folder open to others.** On Unix `make_private_folder` makes each missing folder with mode
-  0700 as it makes it, and narrows a folder that is there to 0700. On Windows the access list of a
-  folder that is there is only read, since no library that passes the checks below can narrow
-  one: one open to others is refused, and the refusal says why, and gives the `icacls` line that
-  closes it when the access list is the reason. Whether Windows should narrow it too, which needs
-  `unsafe` in this part or a library that does not pass yet, is the owner's question. The server
-  makes the data folder this way only when it makes it; one that is there is the person's.
-- **Why a file is not private on Windows.** Exactly one entry, full control for this account, and
-  the account as owner, count as private. `NotPrivate` tells the reasons apart in plain words: a
-  link or junction in the path, or a thing that is not a plain file or folder; an account whose
-  new files another account owns; an access list with other entries, or one taken from the folder
-  above. `clack-private-fs` gives one reason for an owner that is another account and for a list
-  with more than one entry, so that refusal names both and gives the `icacls` line, which mends
-  the list only. The line names the account with its domain (`DOMAIN\name`), so a local account
-  of the same name is never meant. Administrators and the system's own account are not counted
-  on either system: no system keeps a file from them.
+- **A folder that is there, narrowed.** On both systems `make_private_folder` makes each missing
+  folder private as it makes it, and narrows a folder that is there. On Unix the folder's mode
+  becomes 0700, which closes what is inside to others by closing the way in. On Windows its access
+  list becomes the one entry, and Windows passes that entry on to each file and folder inside that
+  takes its entries from the folder, so their lists change too; one inside with entries of its
+  own keeps them. Tried on this desk: a folder made with `mkdir`, with a file in it, both with
+  the entries of the folder above, came out with one entry each.
+- **Why a file is not private on Windows.** Private is: an access list in which every entry that
+  lets anyone in is this account's, and an owner that is this account or the group
+  Administrators, whose members may take any file anyway; a folder's entry must also go to what
+  is made in it. An entry taken from the folder above counts like any other, so a file written
+  with a plain write into a private folder, whose one entry is inherited, is private, and a file
+  in an ordinary folder is not. `NotPrivate::cause` says why as a value on both systems
+  (`Cause`): entries for others given directly, or no access list at all (a FAT or exFAT drive
+  keeps none); entries for others taken from the folder above; another owner; not a plain file or
+  folder; the thing at the path is itself a link. On Unix the cause is always entries for others,
+  told by the mode. The `icacls` line names the account by its SID (`*S-1-5-21-…`), so no other
+  account of the same name is ever meant, and names each other account's entry it removes.
+  Administrators and the system's own account are not counted on either system: no system keeps
+  a file from them.
+- **An elevated program.** An elevated program's token makes the group Administrators the owner
+  of what it makes by default. What the part makes is owned by the account itself whether the
+  program is elevated or not, because the part sets the owner in the call that makes it; a file
+  another elevated program writes into a private folder is owned by Administrators, which counts
+  as private, as above.
 - **A file opened only when it is private.** On Unix the open file's own mode is read. On Windows
-  the file is opened first, shared for reading only, so it cannot be renamed, replaced or deleted
-  while it is open; then the file its path names, which is that one, is checked, and the two are
-  compared by when they were made and their size.
+  the file is opened first and its owner and access list are read through that open handle, so
+  the file checked is the file read, whatever is put at its path meanwhile.
+- **A link at the end of the path.** On Unix the file a link at the end of the path leads to is
+  opened and checked. On Windows the thing at the path is opened itself, never followed, and a
+  link or a junction there is refused (`Cause::Link`), so what is checked is never other than
+  what the path names. A link or a junction above it, as for a data folder under OneDrive or
+  behind a junction, is followed on both systems: what keeps the secret is the access list of the
+  thing at the end, read through its own handle. Tried on this desk: a private file made, checked
+  and opened through a junction above it.
 - **Being asked to stop.** Windows passes a log-off and a shut-down to a program's console
   handler only while the program has loaded no window library; a windowed app hears them from its
   window. After the console closes, a log-off or a shut-down, Windows ends the program about five
@@ -77,13 +93,17 @@ Each of these is what the system does, not a gap; a caller that must not depend 
   (`WEAVE-stop`); each weave then stops because its standard input closed. On Unix the listening
   can end; on Windows tokio's never does.
 - **A process an earlier run left.** On Unix its process group is killed, then the process itself.
-  On Windows the job went with the run that made it, so its descendants are found by their
-  parents' ids in one look at the process table, counting only a process that started no earlier
-  than its parent, and each is ended by `taskkill.exe /PID ID /F`, one after another, by id. That
-  is not atomic, and these escape: a process started after the look; a process whose parent ended
-  before the look, since no chain of parents leads to it then; and one whose start time the
-  system does not say. On both systems the process is ended only when it is still the one known:
-  the system is asked again just before, and its start time must be the known one.
+  On Windows the job object that held them was made with no name and cannot be opened again, so
+  the process is held open first, which keeps its id from being given to another, and its making
+  time compared with the known one; then its descendants are found in a snapshot of the process
+  table by their parents' ids, counting only a process made no earlier than its parent, and each
+  is held open when it is found. All are ended through their handles, the first first; the table
+  is read again, up to eight times, for what one of them started just before it ended. That is
+  not atomic, and these escape: a process whose parent ended before the first look, since no
+  chain of parents leads to it then; and one this account may not open. Tried on this desk: a
+  `cmd` with a child `cmd` and three `ping`s ended whole; with the middle `cmd` ended first, the
+  first `cmd` ended by itself and the `ping`s were not found. On both systems the process is ended
+  only when it is still the one known: its start time must be the known one.
 - **A start time the system does not say.** The process table says 0 for a process this account
   cannot open. That is no time: `Known::started` is none, such a process is never taken for one
   that was noted, and it is never ended by `Known::end`.
@@ -115,7 +135,9 @@ Each of these is what the system does, not a gap; a caller that must not depend 
 | a caller that says signal, group, mode or handle | the part's items are named for the need; none takes a signal or a mode |
 | a kill sent to an id the system gave to another process | `Tree::end` checks the program has not ended; `Known::end` reads the process again and compares its start time |
 | a tree's program that left its group escapes `Tree::end` | on Unix the program itself is killed after its group; on Windows the job lets no process leave |
-| a private file that was open for a moment | made with its rights in one call, by the system or by `clack-private-fs` |
+| a private file that was open for a moment | made with its rights in the one call that makes it (`open` with a mode on Unix, `CreateFileW` with a security descriptor on Windows), and on Windows read back through its handle before it is handed out |
+| a file checked, and another read | on Windows the check reads the open handle the read uses; on Unix the open file's mode |
+| a reason told apart by its words | `NotPrivate::cause`, a value |
 | an ask to stop with nothing to close | `Tree::ask_to_stop` answers `Unsupported` when the command gave no pipe |
 
 ## Failure classes and their oracle
@@ -124,7 +146,7 @@ Each of these is what the system does, not a gap; a caller that must not depend 
 |---|---|
 | the system refuses to end a tree | `Tree::end`'s error, which the supervisor and the runner write in their notes |
 | a process cannot be known | `known` answers none, and the note is taken as not the process's (`WEAVE-left`) |
-| a folder is open to others and cannot be closed | `make_private_folder`'s error holds a `NotPrivate`: why, and the line that closes it when a line can |
+| a folder cannot be narrowed | `make_private_folder`'s error: the system's words when it refuses the change, or a `NotPrivate` when the folder is a link, or is still open to others after the change |
 | no request to stop can be heard | `asked_to_stop`'s error, and the server does not start; `Heard::ListeningEnded` later, and the server stops; the shell does neither |
 
 None of these has a test yet: the part's tests are the tests lane's, after this one.
@@ -134,8 +156,30 @@ None of these has a test yet: the part's tests are the tests lane's, after this 
 - No policy. The part ends, asks, makes and finds; the server decides when.
 - No second way to do one thing on one system. Where the two systems can share a way, they do:
   the ask to stop is the closed standard input on both.
-- No `unsafe`. A thing no library offers safely is a question for the owner, never a block of
-  `unsafe` here.
+- No `unsafe` outside `src/windows/calls.rs` (decision 0026).
+
+## The one `unsafe` module
+
+`src/windows/calls.rs` holds every call into Windows, and is the one module of the workspace
+where `unsafe` is allowed. Every other crate keeps the workspace's `unsafe_code = "forbid"`. This
+part writes the workspace's lints out in its own manifest, with `unsafe_code` as `deny`, since
+Cargo takes no mix of `workspace = true` and a lint of the crate's own; `src/lib.rs` denies
+`unsafe_code`, `unsafe_op_in_unsafe_fn`, clippy's `undocumented_unsafe_blocks` and
+`multiple_unsafe_ops_per_block` as well; and `src/windows.rs` allows `unsafe_code` on the module
+`calls` alone. Its rules:
+
+- each `unsafe` block does one thing, and its `// SAFETY:` comment says why that is sound;
+- each sits in a small safe function; a handle Windows gives becomes an `OwnedHandle` or a `File`
+  in the next statement, and memory Windows allocates (`GetSecurityInfo`'s descriptor) is held by
+  an owning type that frees it with `LocalFree`;
+- no raw handle or pointer leaves the function that made it, except inside one of those types;
+- what safe Rust can do is done outside it: `src/windows/access.rs` builds the security
+  descriptor Windows is given and reads the one it gives back, as bytes, with every bound checked;
+  this account's SID is read out of the token's answer as bytes, by its offset, without following
+  a pointer.
+
+A path given to those calls is made whole and put in the verbatim form `\\?\`, so a path longer
+than 260 characters works, and a path already in that form, as the hub gives it, stays as it is.
 
 ## Dependencies
 
@@ -146,25 +190,29 @@ Each library was checked on 2026-12-17 against crates.io and OSV (`decided-libra
 | `process-wrap` | the tree: a process group on Unix, a job object on Windows | 11.1.0 | Apache-2.0 OR MIT | 2026-12-09 | 35.6 million downloads | none |
 | `sysinfo` | the process table: whether a process runs, its start, its command line, its parent | 0.40.5 | MIT | 2026-11-30 | 277 million downloads | a version that starts at 0 |
 | `nix` | Unix: the kill of a process group known again | 0.32.0 | MIT | 2026-11-17 | 1.1 billion downloads | a version that starts at 0 |
-| `clack-private-fs` | Windows: a file or folder made with one access entry, and read back | 1.0.0 | MIT | 2026-09-17 | 25,000 downloads | one maintainer; little use; it cannot narrow an existing access list |
+| `windows-sys` | Windows: Microsoft's own declarations of Windows' functions, which `src/windows/calls.rs` calls | 0.101 | MIT OR Apache-2.0 | 2026-11-30 | 2.19 billion downloads | none |
 | `tokio` | the requests to stop, on both systems | as the workspace | MIT | as the workspace | as the workspace | none |
 
 `process-wrap` is taken with its `job-object` and `creation-flags` features on Windows.
+`windows-sys` is Microsoft's (the `microsoft/windows-rs` repository), declares the functions and
+adds no code of its own; it is taken with the features its calls need (`Win32_Foundation`,
+`Win32_Security`, `Win32_Security_Authorization`, `Win32_Storage_FileSystem`,
+`Win32_System_Diagnostics_ToolHelp`, `Win32_System_Threading`), and its version is a range, not
+a pin.
 
 None has a known vulnerability in OSV for its version, and none sends anything anywhere.
-To end a process by its handle on Windows, `kill_tree` (0.2.4, MIT) was read on 2026-12-17: its
-last release is of 2024-02-12, so it fails the check of a release in the last year, and the part
-keeps `sysinfo`'s `taskkill.exe`.
-`windows-acl` and `windows-permissions` are the most used libraries for access lists, but neither
-has had a release since 2021, so they fail the check of a release in the last year; `clack-private-fs`
-is the most used of those that pass.
+`windows-acl` and `windows-permissions`, the most used libraries for access lists, have had no
+release since 2021, and fail the check of a release in the last year; `clack-private-fs`, which
+the part used before, was refused on review (decision 0026). `kill_tree` (0.2.4, MIT), which ends
+a process by its handle, has had no release since 2024-02-12. `sysinfo` stays for the process
+table, which the part reads on both systems; it no longer ends a process.
 
 ## Checks
 
 | check | what it holds |
 |---|---|
 | `cargo check -p thread-flow-system -p thread-flow-server` | each system's file has every function the part calls, with its signature |
-| `cargo clippy -p thread-flow-system -p thread-flow-server -- -D warnings` | the workspace's lints, `unsafe_code` forbidden among them |
+| `cargo clippy -p thread-flow-system -p thread-flow-server -- -D warnings` | the workspace's lints, `unsafe_code` forbidden among them; in this part `unsafe` only in `src/windows/calls.rs`, each block documented and doing one thing |
 
 The part's own tests, and the test that no source outside it names a system, come with the tests
 lane. A Unix build is proven by the pipeline, not on a Windows desk.
