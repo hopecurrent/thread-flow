@@ -34,18 +34,14 @@ enum System {
     Windows,
 }
 
-/// Each system xtask knows, by the name Rust gives it.
-const NAMES: [(&str, System); 3] = [
-    ("macos", System::MacOs),
-    ("linux", System::Linux),
-    ("windows", System::Windows),
-];
+/// Each system xtask knows.
+const ALL: [System; 3] = [System::MacOs, System::Linux, System::Windows];
 
 /// The names of the systems xtask knows, as Rust names them, for a refusal.
 const KNOWN: &str = "macos, linux and windows";
 
 /// The system xtask is built for. It is known when xtask is compiled, so
-/// xtask built for a system [`NAMES`] does not hold fails to compile, with
+/// xtask built for a system [`ALL`] does not hold fails to compile, with
 /// this sentence, before any command can run (ADR 0025, point 3).
 #[allow(
     clippy::panic,
@@ -59,12 +55,21 @@ const THIS: System = match System::named(env::consts::OS) {
 };
 
 impl System {
+    /// The name Rust gives the system.
+    const fn name(self) -> &'static str {
+        match self {
+            System::MacOs => "macos",
+            System::Linux => "linux",
+            System::Windows => "windows",
+        }
+    }
+
     /// The system Rust names `os`, when xtask knows it.
     const fn named(os: &str) -> Option<System> {
         let mut index = 0;
-        while index < NAMES.len() {
-            let (name, system) = NAMES[index];
-            if same(name, os) {
+        while index < ALL.len() {
+            let system = ALL[index];
+            if same(system.name(), os) {
                 return Some(system);
             }
             index += 1;
@@ -144,14 +149,68 @@ pub fn here() -> (&'static str, &'static str) {
     (env::consts::OS, env::consts::ARCH)
 }
 
+/// Each machine `stol` is released for (ADR 0022): its system, its
+/// processor as Rust names it, and its build. The one list of them: the
+/// fetch and the refusal are both read from it.
+const RELEASES: [(System, &str, Release); 4] = [
+    (
+        System::MacOs,
+        "aarch64",
+        Release {
+            target: "aarch64-apple-darwin",
+            packing: Packing::TarGz,
+        },
+    ),
+    (
+        System::Linux,
+        "x86_64",
+        Release {
+            target: "x86_64-unknown-linux-musl",
+            packing: Packing::TarGz,
+        },
+    ),
+    (
+        System::Linux,
+        "aarch64",
+        Release {
+            target: "aarch64-unknown-linux-musl",
+            packing: Packing::TarGz,
+        },
+    ),
+    (
+        System::Windows,
+        "x86_64",
+        Release {
+            target: "x86_64-pc-windows-msvc",
+            packing: Packing::Zip,
+        },
+    ),
+];
+
 /// The sentence that refuses to fetch `stol` for the system `os` on the
-/// processor `arch`, and names each machine it is released for.
+/// processor `arch`, and names each machine it is released for, from
+/// [`RELEASES`].
 #[must_use]
 pub fn no_stol(os: &str, arch: &str) -> String {
-    format!(
-        "stol has no release for {os} on {arch}: it is released for macos on aarch64, \
-         for linux on x86_64 and aarch64, and for windows on x86_64"
-    )
+    let mut systems: Vec<(&str, Vec<&str>)> = Vec::new();
+    for &(system, processor, _) in &RELEASES {
+        let name = system.name();
+        match systems.last_mut() {
+            Some((last, processors)) if *last == name => processors.push(processor),
+            _ => systems.push((name, vec![processor])),
+        }
+    }
+    let each: Vec<String> = systems
+        .iter()
+        .map(|(name, processors)| format!("for {name} on {}", processors.join(" and ")))
+        .collect();
+    let released = match each.as_slice() {
+        [] => String::from("for no machine"),
+        [one] => one.clone(),
+        [first, second] => format!("{first} and {second}"),
+        [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
+    };
+    format!("stol has no release for {os} on {arch}: it is released {released}")
 }
 
 /// The person's home folder: `HOME` when it is set, else the one the system
@@ -191,14 +250,11 @@ impl Machine {
     /// The build of `stol` released for this machine; a machine `stol` is
     /// not released for is refused in one sentence (ADR 0022).
     pub fn stol(&self) -> Result<Release, String> {
-        let (target, packing) = match (self.system, self.arch.as_str()) {
-            (System::MacOs, "aarch64") => ("aarch64-apple-darwin", Packing::TarGz),
-            (System::Linux, "x86_64") => ("x86_64-unknown-linux-musl", Packing::TarGz),
-            (System::Linux, "aarch64") => ("aarch64-unknown-linux-musl", Packing::TarGz),
-            (System::Windows, "x86_64") => ("x86_64-pc-windows-msvc", Packing::Zip),
-            _ => return Err(no_stol(&self.os, &self.arch)),
-        };
-        Ok(Release { target, packing })
+        RELEASES
+            .iter()
+            .find(|(system, arch, _)| *system == self.system && *arch == self.arch)
+            .map(|&(_, _, release)| release)
+            .ok_or_else(|| no_stol(&self.os, &self.arch))
     }
 
     /// The file name of the program `name` on this system: on Windows it
