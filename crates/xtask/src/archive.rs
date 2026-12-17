@@ -15,6 +15,9 @@ use std::path::{Component, Path};
 pub enum Packing {
     /// A tar archive compressed with gzip.
     TarGz,
+    /// A zip archive. It keeps no mode for its file: a program on Windows,
+    /// the one system whose asset is a zip, needs none.
+    Zip,
 }
 
 impl Packing {
@@ -23,6 +26,7 @@ impl Packing {
     pub fn ending(self) -> &'static str {
         match self {
             Packing::TarGz => ".tar.gz",
+            Packing::Zip => ".zip",
         }
     }
 
@@ -32,6 +36,7 @@ impl Packing {
     pub fn take(self, archive: &Path, member: &str, to: &Path) -> io::Result<()> {
         let found = match self {
             Packing::TarGz => take_from_tar_gz(archive, member, to)?,
+            Packing::Zip => take_from_zip(archive, member, to)?,
         };
         if found {
             Ok(())
@@ -66,6 +71,21 @@ fn take_from_tar_gz(archive: &Path, member: &str, to: &Path) -> io::Result<bool>
     Ok(false)
 }
 
+/// Takes `member` out of the zip at `archive` to `to`, and gives whether it
+/// was there.
+fn take_from_zip(archive: &Path, member: &str, to: &Path) -> io::Result<bool> {
+    let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
+    for index in 0..zip.len() {
+        let mut entry = zip.by_index(index)?;
+        let name = entry.name()?.into_owned();
+        if entry.is_file() && is_member(Path::new(&name), member) {
+            io::copy(&mut entry, &mut File::create(to)?)?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 pub mod tests {
     #![allow(
@@ -94,6 +114,16 @@ pub mod tests {
             .expect("the tar")
             .finish()
             .expect("the gzip")
+    }
+
+    /// A zip that holds the file `name` with the bytes `bytes`, deflated.
+    pub fn zip(name: &str, bytes: &[u8]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file(name, options).expect("the file");
+        io::Write::write_all(&mut zip, bytes).expect("its bytes");
+        zip.finish().expect("the zip").into_inner()
     }
 
     /// A fresh folder for `test`, outside the tree, with the asset `bytes`
@@ -163,5 +193,47 @@ pub mod tests {
         let taken = Packing::TarGz.take(&at.join("a.tar.gz"), "stol", &at.join("stol"));
         fs::remove_dir_all(&at).expect("the folder goes");
         assert!(taken.is_err());
+    }
+
+    /// `WEAVE-pin`: the one file is taken out of a zip, as stol's release
+    /// for Windows packs `stol.exe`.
+    #[test]
+    fn the_file_is_taken_out_of_a_zip() {
+        let at = folder("zip", "a.zip", &zip("stol.exe", b"binary"));
+        let taken = Packing::Zip.take(&at.join("a.zip"), "stol.exe", &at.join("stol.exe"));
+        let bytes = fs::read(at.join("stol.exe")).expect("the file taken");
+        fs::remove_dir_all(&at).expect("the folder goes");
+        assert_eq!(
+            (taken.ok(), bytes.as_slice()),
+            (Some(()), b"binary".as_slice())
+        );
+    }
+
+    /// A zip that does not hold the file is an error that names both, as a
+    /// tar.gz is.
+    #[test]
+    fn a_zip_without_the_file_is_an_error_that_names_both() {
+        let at = folder("zip-missing", "a.zip", &zip("README", b"words"));
+        let archive = at.join("a.zip");
+        let taken = Packing::Zip
+            .take(&archive, "stol.exe", &at.join("stol.exe"))
+            .map_err(|err| (err.kind(), err.to_string()));
+        fs::remove_dir_all(&at).expect("the folder goes");
+        assert_eq!(
+            taken,
+            Err((
+                io::ErrorKind::NotFound,
+                format!("{} holds no file stol.exe", archive.display())
+            ))
+        );
+    }
+
+    /// Each packing names its asset's ending.
+    #[test]
+    fn each_packing_names_its_ending() {
+        assert_eq!(
+            [Packing::TarGz.ending(), Packing::Zip.ending()],
+            [".tar.gz", ".zip"]
+        );
     }
 }

@@ -7,8 +7,9 @@
 //! read by [`crate::pin`], the module the server reads it with. The command
 //! downloads the release's asset for this machine with the desk's own `gh`,
 //! checks its SHA-256 against the pin before it unpacks anything, takes the
-//! one file out of it ([`crate::archive`]), and keeps it in the data folder as `DATA/stol/TAG/stol`
-//! with one rename. A binary already there is left alone and nothing is
+//! one file out of it ([`crate::archive`]), and keeps it in the data folder
+//! as `DATA/stol/TAG/stol`, by the name the system gives a program
+//! ([`Machine::executable`]), with one rename. A binary already there is left alone and nothing is
 //! fetched; a new pin is a new path, so it fetches anew. The folder it
 //! fetches into, beside the binary's, goes whether the fetch ends well or
 //! not, so a checksum that does not match leaves nothing behind. The last
@@ -116,10 +117,14 @@ struct Fetch {
 impl Fetch {
     /// The fetch of `built`'s binary on the platform `os` and `arch`. A
     /// platform with no asset, and an asset the pin holds no checksum for,
-    /// are refused.
+    /// are refused. The binary is named in the asset, and kept, by the name
+    /// the platform gives a program.
     fn of(built: &Built, os: &str, arch: &str) -> Result<Fetch, String> {
         let tag = built.pin.id();
         let release = target(os, arch)?;
+        let member = Machine::of(os, arch)
+            .map_err(|unhandled| unhandled.to_string())?
+            .executable(pin::BINARY);
         let asset = asset(tag, release);
         let sum = built
             .pin
@@ -133,9 +138,9 @@ impl Fetch {
             asset,
             sum,
             packing: release.packing,
-            member: pin::BINARY.to_owned(),
+            kept: built.path.with_file_name(&member),
+            member,
             workshop,
-            kept: built.path.clone(),
         })
     }
 
@@ -232,7 +237,7 @@ pub fn stol(args: &[String]) -> Result<(), Failed> {
     let (os, arch) = machine::here();
     let fetch = Fetch::of(&built, os, arch).map_err(refuse)?;
     println!("== stol at {}", fetch.tag);
-    if built.here {
+    if fetch.kept.is_file() {
         println!("   already here");
     } else {
         for line in fetch.plan() {
@@ -245,7 +250,7 @@ pub fn stol(args: &[String]) -> Result<(), Failed> {
             })?;
         }
     }
-    println!("{}", built.path.display());
+    println!("{}", fetch.kept.display());
     Ok(())
 }
 
@@ -559,6 +564,81 @@ mod tests {
         })
         .map_err(|failed| failed.message);
         let kept = fs::read(&fetch.kept).expect("the kept binary");
+        let left = left(&data);
+        fs::remove_dir_all(&data).expect("the data folder goes");
+        assert_eq!((made, kept.as_slice()), (Ok(()), b"binary".as_slice()));
+        assert_eq!(left, ["v1.2.3-rc.1"]);
+    }
+
+    /// The fetch on Windows of a pin of the release `v1.2.3-rc.1` that
+    /// holds `sum` for its Windows asset, with the binary's place under
+    /// `data`.
+    fn fetch_on_windows(data: &Path, sum: &str) -> Fetch {
+        let written = format!(
+            "v1.2.3-rc.1
+{sum}  stol-v1.2.3-rc.1-x86_64-pc-windows-msvc.zip
+"
+        );
+        let pin = Pin::read(&written).expect("a pin");
+        let built = Built {
+            path: pin::binary(data, &pin),
+            pin,
+            here: false,
+        };
+        Fetch::of(&built, "windows", "x86_64").expect("a fetch")
+    }
+
+    /// `WEAVE-pin`: on Windows the asset is the release's zip, the binary in
+    /// it is `stol.exe`, and it is kept by that name.
+    #[test]
+    fn a_fetch_on_windows_takes_stol_exe_out_of_the_zip_and_keeps_it_so() {
+        let sum = "a".repeat(64);
+        let data = Path::new("d");
+        let asset = "stol-v1.2.3-rc.1-x86_64-pc-windows-msvc.zip";
+        let shop = data.join("stol").join("v1.2.3-rc.1.fetch");
+        assert_eq!(
+            fetch_on_windows(data, &sum).plan(),
+            [
+                format!(
+                    "gh release download v1.2.3-rc.1 --repo hopecurrent/stol --pattern {asset} \
+                     --dir {}",
+                    shop.display()
+                ),
+                format!(
+                    "check the SHA-256 of {} is {sum}",
+                    shop.join(asset).display()
+                ),
+                format!(
+                    "take stol.exe out of {} as {}",
+                    shop.join(asset).display(),
+                    shop.join("stol.exe").display()
+                ),
+                format!(
+                    "keep {} as {}",
+                    shop.join("stol.exe").display(),
+                    data.join("stol")
+                        .join("v1.2.3-rc.1")
+                        .join("stol.exe")
+                        .display()
+                ),
+            ]
+        );
+    }
+
+    /// `WEAVE-pin`: a zip with the pinned checksum is unpacked, its
+    /// `stol.exe` kept where the server looks, and the workshop goes.
+    #[test]
+    fn a_zip_asset_with_the_pinned_checksum_is_unpacked_and_kept_as_stol_exe() {
+        let data = folder("zip");
+        let asset = crate::archive::tests::zip("stol.exe", b"binary");
+        let fetch = fetch_on_windows(&data, &sha256(&asset));
+        let archive = fetch.archive();
+        let made = make(&fetch, &|_: &[String]| {
+            fs::write(&archive, &asset).map_err(|err| Failed::new(err.to_string(), 1))
+        })
+        .map_err(|failed| failed.message);
+        let kept = fs::read(data.join("stol").join("v1.2.3-rc.1").join("stol.exe"))
+            .expect("the kept binary");
         let left = left(&data);
         fs::remove_dir_all(&data).expect("the data folder goes");
         assert_eq!((made, kept.as_slice()), (Ok(()), b"binary".as_slice()));

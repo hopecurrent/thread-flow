@@ -96,8 +96,8 @@ pub fn here() -> (&'static str, &'static str) {
 #[must_use]
 pub fn no_stol(os: &str, arch: &str) -> String {
     format!(
-        "stol has no release for {os} on {arch}: it is released for macos on aarch64 and \
-         for linux on x86_64 and aarch64"
+        "stol has no release for {os} on {arch}: it is released for macos on aarch64, \
+         for linux on x86_64 and aarch64, and for windows on x86_64"
     )
 }
 
@@ -137,16 +137,14 @@ impl Machine {
     /// The build of `stol` released for this machine; a machine `stol` is
     /// not released for is refused in one sentence (ADR 0022).
     pub fn stol(&self) -> Result<Release, String> {
-        let target = match (self.system, self.arch.as_str()) {
-            (System::MacOs, "aarch64") => "aarch64-apple-darwin",
-            (System::Linux, "x86_64") => "x86_64-unknown-linux-musl",
-            (System::Linux, "aarch64") => "aarch64-unknown-linux-musl",
+        let (target, packing) = match (self.system, self.arch.as_str()) {
+            (System::MacOs, "aarch64") => ("aarch64-apple-darwin", Packing::TarGz),
+            (System::Linux, "x86_64") => ("x86_64-unknown-linux-musl", Packing::TarGz),
+            (System::Linux, "aarch64") => ("aarch64-unknown-linux-musl", Packing::TarGz),
+            (System::Windows, "x86_64") => ("x86_64-pc-windows-msvc", Packing::Zip),
             _ => return Err(no_stol(&self.os, &self.arch)),
         };
-        Ok(Release {
-            target,
-            packing: Packing::TarGz,
-        })
+        Ok(Release { target, packing })
     }
 
     /// The file name of the program `name` on this system: on Windows it
@@ -382,5 +380,51 @@ mod tests {
         ];
         fs::remove_dir_all(&empty).expect("the folder goes");
         assert_eq!(found, [None, None, None]);
+    }
+
+    /// ADR 0022: each machine stol is released for has its build and its
+    /// packing; Windows' is a zip.
+    #[test]
+    fn each_released_machine_has_its_build_and_packing() {
+        let release = |os, arch| Machine::of(os, arch).expect("a machine").stol();
+        assert_eq!(
+            [
+                release("macos", "aarch64"),
+                release("linux", "x86_64"),
+                release("linux", "aarch64"),
+                release("windows", "x86_64"),
+            ],
+            [
+                Ok(Release {
+                    target: "aarch64-apple-darwin",
+                    packing: Packing::TarGz
+                }),
+                Ok(Release {
+                    target: "x86_64-unknown-linux-musl",
+                    packing: Packing::TarGz
+                }),
+                Ok(Release {
+                    target: "aarch64-unknown-linux-musl",
+                    packing: Packing::TarGz
+                }),
+                Ok(Release {
+                    target: "x86_64-pc-windows-msvc",
+                    packing: Packing::Zip
+                }),
+            ]
+        );
+    }
+
+    /// ADR 0022: a machine stol is not released for is refused in one
+    /// sentence that names each it is released for.
+    #[test]
+    fn a_machine_with_no_release_of_stol_is_refused_in_one_sentence() {
+        assert_eq!(
+            Machine::of("windows", "aarch64").expect("a machine").stol(),
+            Err(String::from(
+                "stol has no release for windows on aarch64: it is released for macos on \
+                 aarch64, for linux on x86_64 and aarch64, and for windows on x86_64"
+            ))
+        );
     }
 }
