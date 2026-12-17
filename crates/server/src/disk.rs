@@ -16,7 +16,9 @@ impl Files for DiskFiles {
     /// Walks the path a part at a time, as the system does: a link is
     /// followed where it stands, so a `..` after a link leaves the link's
     /// target, and the parts after the last one that exists are taken as
-    /// written.
+    /// written. The path's start, a root and on some systems a drive before
+    /// it, is taken as written: it names no folder by itself, and a drive
+    /// alone is the drive's own device or its current folder, never its root.
     fn resolve(&self, path: &Path) -> io::Result<PathBuf> {
         let mut real = if path.is_absolute() {
             PathBuf::new()
@@ -32,6 +34,7 @@ impl Files for DiskFiles {
                     // What is left may exist again, and a link may follow.
                     exists = true;
                 }
+                Component::Prefix(_) | Component::RootDir => real.push(part),
                 other => {
                     real.push(other);
                     if !exists {
