@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! What xtask needs to know of the machine it runs on. Each system is written
-//! out here, and no other file of xtask names one (ADR 0025;
-//! `design/notes/2026-12-17-every-system.md`, rules 1 to 3). A system that is
-//! not written out here is an error, never a skip: xtask does not compile for
-//! it ([`THIS`]), so no command can run there and take a quiet path; and a
+//! What xtask needs to know of the machine it runs on. Which machine this is
+//! comes from the system part ([`this_machine`], a [`System`] and a
+//! processor), and xtask names no system itself (ADR 0025;
+//! `design/decisions/0027-this-machine-is-the-system-parts.md`); this file
+//! keeps only the tooling's facts for each [`System`]. A system the part does
+//! not name is an error, never a skip: xtask does not compile for it
+//! ([`THIS`]), so no command can run there and take a quiet path; and a
 //! machine named by words, as the tests name one, is an error that names its
 //! system ([`Unhandled`]). Every question below is a `match` over [`System`],
 //! so a new system is one arm in each, and the compiler lists them.
@@ -21,87 +23,34 @@ use std::env;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use thread_flow_system::find_program;
-
-/// The systems xtask knows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum System {
-    /// Apple's macOS.
-    MacOs,
-    /// Linux.
-    Linux,
-    /// Microsoft Windows.
-    Windows,
-}
-
-/// Each system xtask knows.
-const ALL: [System; 3] = [System::MacOs, System::Linux, System::Windows];
+use thread_flow_system::{System, find_program, this_machine};
 
 /// The names of the systems xtask knows, as Rust names them, for a refusal.
 const KNOWN: &str = "macos, linux and windows";
 
-/// The system xtask is built for. It is known when xtask is compiled, so
-/// xtask built for a system [`ALL`] does not hold fails to compile, with
-/// this sentence, before any command can run (ADR 0025, point 3).
+/// The system xtask is built for, as the system part says it
+/// ([`this_machine`]). It is known when xtask is compiled, so xtask built
+/// for a system [`System`] does not hold fails to compile, with this
+/// sentence, before any command can run (ADR 0025, point 3).
 #[allow(
     clippy::panic,
     reason = "a panic in a constant is a compile error, the one refusal ADR 0025 point 3 asks for"
 )]
-const THIS: System = match System::named(env::consts::OS) {
+const THIS: System = match this_machine().system() {
     Some(system) => system,
     None => panic!(
-        "xtask does not know the system it is built for: crates/xtask/src/machine.rs writes out          macos, linux and windows"
+        "xtask does not know the system it is built for: the system part's System holds          macos, linux and windows"
     ),
 };
-
-impl System {
-    /// The name Rust gives the system.
-    const fn name(self) -> &'static str {
-        match self {
-            System::MacOs => "macos",
-            System::Linux => "linux",
-            System::Windows => "windows",
-        }
-    }
-
-    /// The system Rust names `os`, when xtask knows it.
-    const fn named(os: &str) -> Option<System> {
-        let mut index = 0;
-        while index < ALL.len() {
-            let system = ALL[index];
-            if same(system.name(), os) {
-                return Some(system);
-            }
-            index += 1;
-        }
-        None
-    }
-}
-
-/// Whether `a` and `b` are the same words, as a constant can ask.
-const fn same(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut index = 0;
-    while index < a.len() {
-        if a[index] != b[index] {
-            return false;
-        }
-        index += 1;
-    }
-    true
-}
 
 /// The machine: its system and its processor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Machine {
     /// The system, as xtask knows it.
     system: System,
-    /// The system's name, as `std::env::consts::OS` gives it.
+    /// The system's name, as Rust names it ([`this_machine`]).
     os: String,
-    /// The processor's name, as `std::env::consts::ARCH` gives it.
+    /// The processor's name, as Rust names it ([`this_machine`]).
     arch: String,
 }
 
@@ -142,11 +91,12 @@ pub enum PackageManager {
     Homebrew,
 }
 
-/// This machine's system and processor, as Rust names them. The one place
-/// xtask reads them.
+/// This machine's system and processor, as Rust names them, as the system
+/// part says them ([`this_machine`]).
 #[must_use]
 pub fn here() -> (&'static str, &'static str) {
-    (env::consts::OS, env::consts::ARCH)
+    let machine = this_machine();
+    (machine.os(), machine.processor())
 }
 
 /// Each machine `stol` is released for (ADR 0022): its system, its
