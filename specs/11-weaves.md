@@ -422,7 +422,10 @@ place as the release's tag and the SHA-256 of each asset it fetches. The tooling
 branch name or a bare commit as the pin, and a pin with no SHA-256 for the asset of the platform
 at hand. It MUST check the fetched asset's SHA-256 against the pin before it unpacks the asset or
 keeps the binary, and MUST keep nothing of an asset whose SHA-256 differs. It MUST NOT build
-`stol`.
+`stol`. The pinned release MUST take `--stop-with-stdin` (`WEAVE-stop-bound`). When a `stol` the
+server started ends before it answers and what it wrote to its standard error names
+`--stop-with-stdin`, the fault MUST say that the pinned release may be older than Thread Flow
+needs, and MUST name its tag.
 
 **`WEAVE-threading`.** For a weave it starts, the server MUST write one threading under the data
 folder. The threading MUST name the weave's file, a loopback listen address, a port, a data file
@@ -452,13 +455,18 @@ be given up on: the stop MUST return, MUST write to the log each ask and each ki
 refused and that the process still runs, and MUST leave the process's note for the next start
 (`WEAVE-left`).
 
-**`WEAVE-stop-signal`.** The server MUST take each request its system sends a program to stop
+**`WEAVE-stop-signal`.** The server MUST take each request its system passes a program to stop
 alike as being told to stop: on Unix the interrupt, SIGTERM, and SIGHUP; on Windows Ctrl-C,
-Ctrl-Break, the console closing, the person logging off, and the system shutting down. It MUST
-stop the weaves it runs for each as `WEAVE-stop` says, and MUST listen for them all before it
-listens for a screen. *Informative.* Windows ends a program a few seconds after the last three
-whatever it is doing; each weave then stops because its standard input closed
-(`WEAVE-stop-bound`).
+Ctrl-Break, and the console closing, and the person logging off and the system shutting down as
+far as Windows passes them to it. It MUST stop the weaves it runs for each as `WEAVE-stop` says,
+and MUST listen for them all before it listens for a screen. When it cannot listen it MUST NOT
+start, and when the listening ends while it runs it MUST stop as if it were told to.
+*Informative.* Windows passes a log-off and a shut-down to a program's console handler only while
+the program has loaded no window library; a windowed app hears them from its window. After the
+console closes, a log-off, or a shut-down, Windows ends the program about five seconds later
+whatever it is doing, which is less than the ten seconds `WEAVE-stop` allows. What holds then is
+that each weave's standard input closes as the server ends, so each weave stops by itself
+(`WEAVE-stop-bound`), and one that does not is stopped by the next start (`WEAVE-left`).
 
 **`WEAVE-left`.** For each `stol` process it starts, the server MUST keep a note under the data
 folder, as `weaves/ID/process.json`, that holds the process's id, by which the system knows it
@@ -469,7 +477,7 @@ fault the person sees.
 
 At its start, before it starts any weave, the server MUST read every such note of its data
 folder. A process MUST be taken as the server's own only when all of these hold: a process of the
-noted id runs, the system says it started at the noted time, and its command line ends with
+noted id runs, the system says when it started and that is the noted time, and its command line ends with
 `--host` and the path of that weave's threading under this data folder. The server MUST stop a
 process that is its own by the steps of `WEAVE-stop`: it was asked to stop when the run that
 held its standard input ended, and it is killed with everything it started when it is still that
@@ -484,7 +492,8 @@ start.
 *Informative.* A killed app cannot stop anything itself, but its end closes the standard input
 of each `stol` it started, and a `stol` started with `--stop-with-stdin` stops then; what still
 runs, the next start stops. The start time and the
-command line are what tie an id to the process that was noted: the system gives an id again once
+command line are what tie an id to the process that was noted. A note an earlier build wrote
+holds the start time as `ps` said it in UTC, and is read as that second or the next: the system gives an id again once
 its process has ended, and a process that got the id later started at another time, or was not
 started from this data folder's threading. A data folder opened under another spelling of its
 path does not match its own notes, and such a process is left alone. A session that keeps a tape
