@@ -53,3 +53,10 @@ tauri = { workspace = true, features = ["test"] }
 insta.workspace = true
 rstest.workspace = true
 thread-flow-testkit.workspace = true
+# The mobile guard reads the manifest as TOML (`tests/mobile.rs`).
+toml.workspace = true
+# The mobile guard reads the shell's sources as Rust's syntax
+# (`tests/mobile.rs`). Checked 2026-12-17: MIT OR Apache-2.0; 2.0.119
+# released 2026-07-15; no RustSec advisory for `syn`; a parser that sends
+# nothing anywhere. Already in the lock through the workspace's macros.
+syn = { version = "2.0.119", default-features = false, features = ["full", "parsing", "printing", "visit"] }
