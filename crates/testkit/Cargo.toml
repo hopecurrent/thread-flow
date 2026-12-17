@@ -30,3 +30,4 @@ globset.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true
+thread-flow-system.workspace = true

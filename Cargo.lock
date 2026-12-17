@@ -4853,6 +4853,7 @@ dependencies = [
  "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
+ "thread-flow-testkit",
 ]
 
 [[package]]
@@ -4945,6 +4946,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sysinfo",
  "thread-flow-channels",
  "thread-flow-domain",
  "thread-flow-inference",
@@ -5002,6 +5004,7 @@ dependencies = [
  "thread-flow-server",
  "thread-flow-service",
  "thread-flow-system",
+ "thread-flow-testkit",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -5014,6 +5017,7 @@ dependencies = [
  "nix",
  "process-wrap",
  "sysinfo",
+ "thread-flow-testkit",
  "tokio",
  "windows-sys 0.101.0",
 ]
@@ -5030,6 +5034,7 @@ dependencies = [
  "thread-flow-persistence",
  "thread-flow-ports",
  "thread-flow-service",
+ "thread-flow-system",
 ]
 
 [[package]]
@@ -5043,6 +5048,7 @@ dependencies = [
  "serde_json",
  "thread-flow-inference",
  "thread-flow-server",
+ "thread-flow-testkit",
  "tokio",
 ]
 

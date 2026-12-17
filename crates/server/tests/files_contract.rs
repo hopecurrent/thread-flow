@@ -358,20 +358,24 @@ fn in_memory_with_links(check: LinkCheck) {
     });
 }
 
+/// The scratch folder's real place, as the system says it.
+fn real_place(scratch: &Scratch) -> std::path::PathBuf {
+    std::fs::canonicalize(scratch.path()).expect("the scratch folder has a real place")
+}
+
 /// The real disk, in a scratch folder at its real place.
 fn on_disk(check: Check, name: &str) {
     let scratch = Scratch::new(name);
     let mut files = DiskFiles;
-    check(&mut files, scratch.path());
+    check(&mut files, &real_place(&scratch));
 }
 
-/// The real disk, with symbolic links.
-#[cfg(unix)]
+/// The real disk, with symbolic links as the system makes them.
 fn on_disk_with_links(check: LinkCheck, name: &str) {
     let scratch = Scratch::new(name);
     let mut files = DiskFiles;
-    check(&mut files, scratch.path(), &|link, target| {
-        std::os::unix::fs::symlink(target, link).expect("the link can be made");
+    check(&mut files, &real_place(&scratch), &|link, target| {
+        thread_flow_testkit::place::link(target, link).expect("the link can be made");
     });
 }
 
@@ -402,7 +406,6 @@ macro_rules! contract {
                 }
             )+
             $(
-                #[cfg(unix)]
                 #[test]
                 fn $linked() {
                     super::on_disk_with_links(

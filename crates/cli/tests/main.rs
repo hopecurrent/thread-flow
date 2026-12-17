@@ -171,16 +171,9 @@ fn os(args: &[&str]) -> Vec<OsString> {
     args.iter().map(OsString::from).collect()
 }
 
-#[cfg(windows)]
+/// A word that is not text, as this system's words can be.
 fn not_utf8() -> OsString {
-    use std::os::windows::ffi::OsStringExt;
-    OsString::from_wide(&[0xD800])
-}
-
-#[cfg(unix)]
-fn not_utf8() -> OsString {
-    use std::os::unix::ffi::OsStringExt;
-    OsString::from_vec(vec![0xff])
+    thread_flow_testkit::place::not_text("")
 }
 
 /// Runs the program with `args`, the two variables as given (cleared when

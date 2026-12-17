@@ -119,7 +119,11 @@ fn a_line_names_the_code_that_wrote_it() {
     }));
     let line = last(&kept);
     let file = line["file"].as_str().expect("a line names its file");
-    assert!(file.ends_with("src/trace.rs"), "{file}");
+    // The file as the compiler names it, with this system's separator.
+    assert!(
+        std::path::Path::new(file).ends_with(std::path::Path::new("src").join("trace.rs")),
+        "{file}"
+    );
     assert!(line["line"].is_u64(), "{line}");
 }
 

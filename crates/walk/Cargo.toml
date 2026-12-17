@@ -33,3 +33,4 @@ tokio.workspace = true
 futures.workspace = true
 rstest.workspace = true
 thread-flow-server.workspace = true
+thread-flow-testkit.workspace = true

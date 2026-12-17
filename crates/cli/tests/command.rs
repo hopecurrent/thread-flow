@@ -99,14 +99,9 @@ fn os(list: &[&str]) -> Vec<OsString> {
     list.iter().map(OsString::from).collect()
 }
 
-#[cfg(windows)]
+/// A word that is not text, as this system's words can be.
 fn bad() -> OsString {
-    std::os::windows::ffi::OsStringExt::from_wide(&[0xD800])
-}
-
-#[cfg(unix)]
-fn bad() -> OsString {
-    std::os::unix::ffi::OsStringExt::from_vec(vec![0xff])
+    thread_flow_testkit::place::not_text("")
 }
 
 /// Both variables given, standard input never read.
