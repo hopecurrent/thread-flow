@@ -33,6 +33,26 @@ Free   { card }
 `rule` is one `ATTN-*` id. `at` is the version of the entry that put the entry in the set. The
 identity is `(card, rule, at)`. No notice carries a card body, a model's words, or a key.
 
+## On the device
+
+The shell hands each notice to Tauri's notification plugin (`tauri-plugin-notification` 2.4),
+which sends it in a task of its own and drops the answer on every system. The shell therefore
+never knows that a notice was shown; it logs only the plugin refusing one before sending it. The
+plugin is registered without the script it puts in each page, since a page never raises a
+notice.
+
+The device shows a notice under a name the plugin chooses by system and build. The shell logs
+that name once at start (`shell.notices`), as a warning where the device may drop the notices
+without a word (`shell.notices_may_be_dropped`).
+
+| system | build | shown under |
+|---|---|---|
+| Windows | run from `target\debug` or `target\release` | "Windows PowerShell" |
+| Windows | run from anywhere else | the app ID `app.thread-flow.shell`, which Windows knows only once the installer put it on the Start menu's shortcut; a copy that was not installed may have every notice dropped |
+| macOS | without the `custom-protocol` feature (`tauri dev`) | "Terminal" |
+| macOS | with it (`cargo xtask app`, the bundle) | the app ID, once macOS knows an app with it (`thread-flow.app` built or opened); not seen on this desk |
+| Linux | any | the program file's name, through the desktop's notification service over D-Bus; not seen on this desk |
+
 ## Invariants
 
 1. **No notice for work.** A wait on work that still has a next check is silent.

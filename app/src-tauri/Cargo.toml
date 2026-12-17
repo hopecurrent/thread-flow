@@ -8,9 +8,11 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# A Rust library alone: the shell is built for macOS, Linux and Windows
+# (`src/one_system.rs`), and only Tauri's mobile targets link a static or a
+# dynamic one.
 [lib]
 name = "thread_flow_shell_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
 default = []
@@ -39,6 +41,8 @@ thread-flow-server.workspace = true
 thread-flow-service.workspace = true
 thread-flow-protocol.workspace = true
 thread-flow-ports.workspace = true
+# The wait until this program is asked to stop (decision 0025, point 2).
+thread-flow-system.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

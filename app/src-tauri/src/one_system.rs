@@ -12,6 +12,9 @@
 //!
 //! One more such thing lives where Rust puts it: `main.rs` asks Windows for
 //! no console window in a release build, an attribute other systems ignore.
+//!
+//! Where [`ScriptSandbox`] lives is open under decision 0025, point 1: the
+//! owner is deciding whether the script sandbox stays at all.
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 compile_error!(
@@ -22,9 +25,14 @@ compile_error!(
 /// programs the person installed (the Node it runs scripts with).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PersonsPath {
-    /// This system starts an app with the person's `PATH`: there is nothing
-    /// to take.
+    /// This system starts every app with the account's own `PATH`, the one
+    /// the person set: there is nothing to take.
     NotNeeded,
+    /// Not taken: the program goes on with the `PATH` it was started with.
+    /// From a terminal that is the person's; from a desktop launcher it is
+    /// the session's, which may lack the folders the person's shell start-up
+    /// files add, and a program installed there is then not found.
+    NotTaken,
     /// It was asked for, and this process goes on with the `PATH` it has:
     /// that was the person's already, the login shell said no other, or the
     /// start again failed and said why on standard error.
@@ -36,7 +44,10 @@ pub enum PersonsPath {
 /// A Mac gives an app opened from Finder or the Dock launchd's bare `PATH`
 /// (`login`): there this program starts itself again, in this process, with
 /// the login shell's, and comes back only when there is nothing to change or
-/// the start failed. Linux and Windows start an app with the person's `PATH`.
+/// the start failed. Windows starts every app with the account's `PATH`.
+/// Linux has no one bare `PATH` that tells a launcher's start from a
+/// terminal's, so `login`'s test does not apply there, and the `PATH` is not
+/// taken.
 #[must_use]
 pub fn take_the_persons_path() -> PersonsPath {
     #[cfg(target_os = "macos")]
@@ -44,9 +55,82 @@ pub fn take_the_persons_path() -> PersonsPath {
         mac::start_again_with_the_login_path();
         PersonsPath::Kept
     }
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    {
+        PersonsPath::NotTaken
+    }
+    #[cfg(target_os = "windows")]
     {
         PersonsPath::NotNeeded
+    }
+}
+
+/// The name the device shows the shell's notices under, as Tauri's
+/// notification plugin chooses it (`tauri-plugin-notification` 2.4,
+/// `src/desktop.rs`), so the shell can say at start where they go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticesShownAs {
+    /// Another program's, which the device already knows: on Windows
+    /// "Windows PowerShell" for a build run from `target\debug` or
+    /// `target\release`; on a Mac "Terminal" for a build without the
+    /// `custom-protocol` feature.
+    Borrowed(&'static str),
+    /// The app's identifier, `app.thread-flow.shell` (`tauri.conf.json`),
+    /// which the device shows notices under only once it knows an app with
+    /// it. Windows knows it once the installer put it on the Start menu's
+    /// shortcut (`tauri.windows.conf.json`), and drops the notices of a copy
+    /// that was not installed without a word. A Mac knows it once
+    /// `thread-flow.app` was built or opened; before that the plugin names
+    /// no app, which was not seen on this desk.
+    IdentifierIfRegistered,
+    /// The program file's own name, which the desktop's notification
+    /// service shows as it is.
+    ProgramName,
+    /// None: the plugin cannot name the program's file, and refuses each
+    /// notice before it sends it.
+    Refused,
+}
+
+impl NoticesShownAs {
+    /// Whether the device may drop the notices without a word.
+    #[must_use]
+    pub const fn may_be_dropped(self) -> bool {
+        matches!(
+            self,
+            NoticesShownAs::IdentifierIfRegistered | NoticesShownAs::Refused
+        )
+    }
+}
+
+/// The name this build's notices are shown under, by the plugin's own test.
+#[must_use]
+pub fn notices_shown_as() -> NoticesShownAs {
+    #[cfg(target_os = "windows")]
+    {
+        let Some(folder) = tauri::utils::platform::current_exe()
+            .ok()
+            .and_then(|program| program.parent().map(std::path::Path::to_path_buf))
+        else {
+            return NoticesShownAs::Refused;
+        };
+        let target = std::path::Path::new("target");
+        if folder.ends_with(target.join("debug")) || folder.ends_with(target.join("release")) {
+            NoticesShownAs::Borrowed("Windows PowerShell")
+        } else {
+            NoticesShownAs::IdentifierIfRegistered
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if tauri::is_dev() {
+            NoticesShownAs::Borrowed("Terminal")
+        } else {
+            NoticesShownAs::IdentifierIfRegistered
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        NoticesShownAs::ProgramName
     }
 }
 
@@ -57,7 +141,8 @@ pub enum ScriptSandbox {
     /// system's own sandbox and needs nothing set up beforehand.
     Runtime,
     /// Nowhere yet: the runtime needs a setup of the whole device here, which
-    /// is step 9 of the plan. The core is named no sandbox and refuses scripts.
+    /// is step 9 of `design/notes/2026-12-17-every-system.md`. The core is
+    /// named no sandbox and refuses scripts; the shell logs why at start.
     NotSetUp,
 }
 
