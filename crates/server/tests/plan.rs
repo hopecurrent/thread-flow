@@ -44,7 +44,7 @@ fn options_of(command_line: &str, token: &str) -> Options {
         "THREAD_FLOW_TOKEN" => Some(token.to_owned()),
         _ => None,
     };
-    match read(&line, "macos", &env) {
+    match read(&line, &env) {
         Ok(Asked::Run(options)) => *options,
         other => panic!("{command_line:?} was not read as a run: {other:?}"),
     }

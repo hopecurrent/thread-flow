@@ -2,9 +2,9 @@
 source: crates/server/tests/texts.rs
 expression: said
 ---
-$ thread-flow-hub  (on macos, with {})
+$ thread-flow-hub  (with {})
 Options {
-    data: "/home/p/Library/Application Support/thread-flow",
+    data: "<app data>/thread-flow",
     folder: None,
     port: 1421,
     screens: None,
@@ -22,49 +22,9 @@ Options {
     migrate: false,
 }
 
-$ thread-flow-hub  (on linux, with {})
+$ thread-flow-hub  (with {"THREAD_FLOW_MODEL": "anthropic/claude-sonnet-4-6"})
 Options {
-    data: "/home/p/.local/share/thread-flow",
-    folder: None,
-    port: 1421,
-    screens: None,
-    node: "node",
-    sandbox: None,
-    script_reads: [],
-    model: None,
-    character: "character",
-    origins: [],
-    token: None,
-    poll: 60s,
-    log: Warn,
-    network: false,
-    tape: false,
-    migrate: false,
-}
-
-$ thread-flow-hub  (on windows, with {"APPDATA": "C:\\Users\\p\\AppData\\Roaming"})
-Options {
-    data: "C:\\Users\\p\\AppData\\Roaming/thread-flow",
-    folder: None,
-    port: 1421,
-    screens: None,
-    node: "node",
-    sandbox: None,
-    script_reads: [],
-    model: None,
-    character: "character",
-    origins: [],
-    token: None,
-    poll: 60s,
-    log: Warn,
-    network: false,
-    tape: false,
-    migrate: false,
-}
-
-$ thread-flow-hub  (on macos, with {"THREAD_FLOW_MODEL": "anthropic/claude-sonnet-4-6"})
-Options {
-    data: "/home/p/Library/Application Support/thread-flow",
+    data: "<app data>/thread-flow",
     folder: None,
     port: 1421,
     screens: None,
@@ -87,7 +47,7 @@ Options {
     migrate: false,
 }
 
-$ thread-flow-hub --data /d --folder /w --port 1430 --log verbose --network (on macos, with {})
+$ thread-flow-hub --data /d --folder /w --port 1430 --log verbose --network (with {})
 Options {
     data: "/d",
     folder: Some(
@@ -109,9 +69,9 @@ Options {
     migrate: false,
 }
 
-$ thread-flow-hub --model openrouter/anthropic/claude-sonnet-4.6 --character wren (on macos, with {})
+$ thread-flow-hub --model openrouter/anthropic/claude-sonnet-4.6 --character wren (with {})
 Options {
-    data: "/home/p/Library/Application Support/thread-flow",
+    data: "<app data>/thread-flow",
     folder: None,
     port: 1421,
     screens: None,
@@ -134,9 +94,9 @@ Options {
     migrate: false,
 }
 
-$ thread-flow-hub --sandbox /s/cli.js --script-read /home/p/.cargo (on macos, with {})
+$ thread-flow-hub --sandbox /s/cli.js --script-read /home/p/.cargo (with {})
 Options {
-    data: "/home/p/Library/Application Support/thread-flow",
+    data: "<app data>/thread-flow",
     folder: None,
     port: 1421,
     screens: None,
@@ -158,9 +118,9 @@ Options {
     migrate: false,
 }
 
-$ thread-flow-hub --allow-origin http://localhost:1420 (on macos, with {})
+$ thread-flow-hub --allow-origin http://localhost:1420 (with {})
 Options {
-    data: "/home/p/Library/Application Support/thread-flow",
+    data: "<app data>/thread-flow",
     folder: None,
     port: 1421,
     screens: None,
@@ -180,26 +140,26 @@ Options {
     migrate: false,
 }
 
-$ thread-flow-hub --help (on macos, with {})
+$ thread-flow-hub --help (with {})
 Help
 
-$ thread-flow-hub -V (on macos, with {})
+$ thread-flow-hub -V (with {})
 Version
 
-$ thread-flow-hub --port high (on macos, with {})
+$ thread-flow-hub --port high (with {})
 error: --port "high" is not a port
 
-$ thread-flow-hub --port (on macos, with {})
+$ thread-flow-hub --port (with {})
 error: --port needs a value
 
-$ thread-flow-hub --log loud (on macos, with {})
+$ thread-flow-hub --log loud (with {})
 error: --log "loud" is not error, warn, info or verbose
 
-$ thread-flow-hub --model no-slash (on macos, with {})
+$ thread-flow-hub --model no-slash (with {})
 error: the model "no-slash" is not PROVIDER/MODEL
 
-$ thread-flow-hub --allow-origin localhost (on macos, with {})
+$ thread-flow-hub --allow-origin localhost (with {})
 error: --allow-origin "localhost" is not an origin, or is one too many
 
-$ thread-flow-hub --fly (on macos, with {})
+$ thread-flow-hub --fly (with {})
 error: unknown option "--fly"; try --help

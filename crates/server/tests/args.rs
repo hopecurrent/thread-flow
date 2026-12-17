@@ -37,7 +37,7 @@ fn words(line: &[&str]) -> Vec<String> {
 fn read_with_data(line: &[&str]) -> Result<Asked, String> {
     let mut all = vec!["--data", "/d"];
     all.extend_from_slice(line);
-    read(&words(&all), "linux", &none)
+    read(&words(&all), &none)
 }
 
 fn options(line: &[&str]) -> Options {
@@ -164,157 +164,71 @@ fn a_model_name_that_is_no_provider_and_model_is_refused(#[case] name: &str) {
 
 // default_data.
 
-/// Without `--data` the folder is `%APPDATA%\\thread-flow` on Windows, Application
-/// Support on a Mac, and XDG on the other systems (`PROG-data-default`).
+/// An environment in which every system's own variable names a folder, so
+/// the folder this system keeps apps' data in is there on every system.
+const EVERY_SYSTEMS_HOME: &[(&str, &str)] = &[
+    ("HOME", "/home/p"),
+    ("APPDATA", "/home/p/AppData/Roaming"),
+];
+
+/// Without `--data` the folder is `thread-flow` in the folder this system
+/// keeps a person's data of apps in (`PROG-data-default`). Which folder that
+/// is on each system is the system part's, and its tests say it
+/// (`thread_flow_system::app_data_folder`).
 #[test]
-fn on_windows_the_data_folder_is_under_appdata() {
-    let env = env_of(&[("APPDATA", "C:\\Users\\p\\AppData\\Roaming")]);
+fn the_default_data_folder_is_thread_flow_in_the_systems_folder_of_apps_data() {
+    let env = env_of(EVERY_SYSTEMS_HOME);
+    let base = thread_flow_system::app_data_folder(&|name| env(name).map(Into::into))
+        .expect("every system's variable is set");
+    assert_eq!(default_data(&env), Ok(base.join("thread-flow")));
+}
+
+/// With no variable that names a home, there is no default, and the words
+/// say `--data` and the variable this system needs.
+#[test]
+fn with_nothing_naming_a_home_there_is_no_data_folder_and_the_words_say_what_to_give() {
+    let unset = thread_flow_system::app_data_folder(&|_| None).expect_err("nothing is set");
     assert_eq!(
-        default_data("windows", &env),
-        Ok(PathBuf::from("C:\\Users\\p\\AppData\\Roaming").join("thread-flow"))
+        default_data(&none),
+        Err(format!("no --data was given and {unset} is not set"))
     );
 }
 
+/// An empty variable counts as not set.
 #[test]
-fn on_windows_without_appdata_there_is_no_data_folder() {
-    let why = default_data("windows", &none).expect_err("nothing names a home");
-    assert!(why.contains("APPDATA"), "{why}");
-}
-
-#[test]
-fn on_windows_an_empty_appdata_counts_as_not_set() {
-    let env = env_of(&[("APPDATA", "")]);
-    assert!(default_data("windows", &env).is_err());
-}
-
-#[test]
-fn on_windows_home_does_not_stand_in_for_appdata() {
-    let env = env_of(&[("HOME", "/home/p"), ("XDG_DATA_HOME", "/x")]);
-    assert!(default_data("windows", &env).is_err());
-}
-
-/// On a Mac the folder is under Application Support (`PROG-data-default`).
-#[test]
-fn on_a_mac_the_data_folder_is_under_application_support() {
-    let env = env_of(&[("HOME", "/Users/p")]);
-    assert_eq!(
-        default_data("macos", &env),
-        Ok(PathBuf::from(
-            "/Users/p/Library/Application Support/thread-flow"
-        ))
-    );
-}
-
-#[test]
-fn on_a_mac_without_home_there_is_no_data_folder() {
-    let why = default_data("macos", &none).expect_err("nothing names a home");
-    assert!(why.contains("HOME"), "{why}");
-}
-
-#[test]
-fn on_a_mac_an_empty_home_counts_as_not_set() {
-    let env = env_of(&[("HOME", "")]);
-    assert!(default_data("macos", &env).is_err());
-}
-
-#[test]
-fn on_a_mac_xdg_data_home_is_not_used() {
-    let env = env_of(&[("HOME", "/Users/p"), ("XDG_DATA_HOME", "/x")]);
-    assert_eq!(
-        default_data("macos", &env),
-        Ok(PathBuf::from(
-            "/Users/p/Library/Application Support/thread-flow"
-        ))
-    );
-}
-
-/// Elsewhere the folder is under `$XDG_DATA_HOME` or `~/.local/share`
-/// (`PROG-data-default`).
-#[test]
-fn on_linux_the_data_folder_is_under_xdg_data_home() {
-    let env = env_of(&[("HOME", "/home/p"), ("XDG_DATA_HOME", "/x/data")]);
-    assert_eq!(
-        default_data("linux", &env),
-        Ok(PathBuf::from("/x/data/thread-flow"))
-    );
-}
-
-#[test]
-fn on_linux_xdg_data_home_is_enough_without_home() {
-    let env = env_of(&[("XDG_DATA_HOME", "/x/data")]);
-    assert_eq!(
-        default_data("linux", &env),
-        Ok(PathBuf::from("/x/data/thread-flow"))
-    );
-}
-
-#[test]
-fn on_linux_without_xdg_data_home_the_data_folder_is_under_local_share() {
-    let env = env_of(&[("HOME", "/home/p")]);
-    assert_eq!(
-        default_data("linux", &env),
-        Ok(PathBuf::from("/home/p/.local/share/thread-flow"))
-    );
-}
-
-#[test]
-fn on_linux_an_empty_xdg_data_home_counts_as_not_set() {
-    let env = env_of(&[("HOME", "/home/p"), ("XDG_DATA_HOME", "")]);
-    assert_eq!(
-        default_data("linux", &env),
-        Ok(PathBuf::from("/home/p/.local/share/thread-flow"))
-    );
-}
-
-#[test]
-fn on_linux_without_xdg_data_home_and_home_there_is_no_data_folder() {
-    let why = default_data("linux", &none).expect_err("nothing names a home");
-    assert!(why.contains("HOME"), "{why}");
-}
-
-#[test]
-fn on_linux_an_empty_home_counts_as_not_set() {
-    let env = env_of(&[("HOME", ""), ("XDG_DATA_HOME", "")]);
-    assert!(default_data("linux", &env).is_err());
-}
-
-#[test]
-fn a_system_with_another_name_is_read_as_linux_is() {
-    let env = env_of(&[("HOME", "/home/p")]);
-    assert_eq!(
-        default_data("freebsd", &env),
-        Ok(PathBuf::from("/home/p/.local/share/thread-flow"))
-    );
+fn empty_variables_name_no_data_folder() {
+    let env = env_of(&[("HOME", ""), ("APPDATA", ""), ("XDG_DATA_HOME", "")]);
+    assert!(default_data(&env).is_err());
 }
 
 // read: what is asked.
 
 #[test]
 fn long_help_asks_for_the_help() {
-    assert_eq!(read(&words(&["--help"]), "linux", &none), Ok(Asked::Help));
+    assert_eq!(read(&words(&["--help"]), &none), Ok(Asked::Help));
 }
 
 #[test]
 fn short_help_asks_for_the_help() {
-    assert_eq!(read(&words(&["-h"]), "linux", &none), Ok(Asked::Help));
+    assert_eq!(read(&words(&["-h"]), &none), Ok(Asked::Help));
 }
 
 #[test]
 fn long_version_asks_for_the_version() {
     assert_eq!(
-        read(&words(&["--version"]), "linux", &none),
+        read(&words(&["--version"]), &none),
         Ok(Asked::Version)
     );
 }
 
 #[test]
 fn short_version_asks_for_the_version() {
-    assert_eq!(read(&words(&["-V"]), "linux", &none), Ok(Asked::Version));
+    assert_eq!(read(&words(&["-V"]), &none), Ok(Asked::Version));
 }
 
 #[test]
 fn help_is_answered_even_when_nothing_names_a_data_folder() {
-    assert_eq!(read(&words(&["--help"]), "macos", &none), Ok(Asked::Help));
+    assert_eq!(read(&words(&["--help"]), &none), Ok(Asked::Help));
 }
 
 #[test]
@@ -333,18 +247,17 @@ fn an_unknown_option_before_help_is_refused() {
 /// gives (`PROG-options`).
 #[test]
 fn no_arguments_run_with_every_default() {
-    let env = env_of(&[("HOME", "/home/p")]);
+    let env = env_of(EVERY_SYSTEMS_HOME);
+    let data = default_data(&env).expect("every system's variable is set");
     assert_eq!(
-        read(&[], "linux", &env),
-        Ok(Asked::Run(Box::new(Options::with_defaults(PathBuf::from(
-            "/home/p/.local/share/thread-flow"
-        )))))
+        read(&[], &env),
+        Ok(Asked::Run(Box::new(Options::with_defaults(data))))
     );
 }
 
 #[test]
 fn no_data_option_and_no_home_is_refused() {
-    let why = read(&[], "macos", &none).expect_err("nothing names a data folder");
+    let why = read(&[], &none).expect_err("nothing names a data folder");
     assert!(why.contains("--data"), "{why}");
 }
 
@@ -356,7 +269,7 @@ fn the_data_option_needs_no_home() {
 #[test]
 fn the_data_option_wins_over_the_environment() {
     let env = env_of(&[("HOME", "/home/p"), ("XDG_DATA_HOME", "/x")]);
-    let asked = read(&words(&["--data", "/mine"]), "linux", &env);
+    let asked = read(&words(&["--data", "/mine"]), &env);
     let Ok(Asked::Run(options)) = asked else {
         panic!("expected a run, got {asked:?}");
     };
@@ -481,7 +394,7 @@ fn the_model_option_reads_a_providers_model() {
 #[test]
 fn the_model_comes_from_the_environment_when_no_option_names_one() {
     let env = env_of(&[("THREAD_FLOW_MODEL", "p/m")]);
-    let asked = read(&words(&["--data", "/d"]), "linux", &env);
+    let asked = read(&words(&["--data", "/d"]), &env);
     let Ok(Asked::Run(options)) = asked else {
         panic!("expected a run, got {asked:?}");
     };
@@ -497,7 +410,7 @@ fn the_model_comes_from_the_environment_when_no_option_names_one() {
 #[test]
 fn the_model_option_wins_over_the_environment() {
     let env = env_of(&[("THREAD_FLOW_MODEL", "p/m")]);
-    let asked = read(&words(&["--data", "/d", "--model", "q/n"]), "linux", &env);
+    let asked = read(&words(&["--data", "/d", "--model", "q/n"]), &env);
     let Ok(Asked::Run(options)) = asked else {
         panic!("expected a run, got {asked:?}");
     };
@@ -513,14 +426,14 @@ fn the_model_option_wins_over_the_environment() {
 #[test]
 fn a_good_model_option_wins_over_a_bad_model_in_the_environment() {
     let env = env_of(&[("THREAD_FLOW_MODEL", "nonsense")]);
-    let asked = read(&words(&["--data", "/d", "--model", "p/m"]), "linux", &env);
+    let asked = read(&words(&["--data", "/d", "--model", "p/m"]), &env);
     assert!(matches!(asked, Ok(Asked::Run(_))), "{asked:?}");
 }
 
 #[test]
 fn an_empty_model_in_the_environment_counts_as_not_set() {
     let env = env_of(&[("THREAD_FLOW_MODEL", "")]);
-    let asked = read(&words(&["--data", "/d"]), "linux", &env);
+    let asked = read(&words(&["--data", "/d"]), &env);
     let Ok(Asked::Run(options)) = asked else {
         panic!("expected a run, got {asked:?}");
     };
@@ -530,7 +443,7 @@ fn an_empty_model_in_the_environment_counts_as_not_set() {
 #[test]
 fn a_bad_model_in_the_environment_is_refused() {
     let env = env_of(&[("THREAD_FLOW_MODEL", "nonsense")]);
-    assert!(read(&words(&["--data", "/d"]), "linux", &env).is_err());
+    assert!(read(&words(&["--data", "/d"]), &env).is_err());
 }
 
 #[test]
@@ -722,7 +635,7 @@ const TOKEN: &str = "0123456789abcdef0123456789abcdef";
 /// Reads a command line that names only its data folder, with `token` in
 /// the environment.
 fn read_with_token(token: &'static str) -> Result<Asked, String> {
-    read(&words(&["--data", "/d"]), "linux", &move |name| {
+    read(&words(&["--data", "/d"]), &move |name| {
         (name == "THREAD_FLOW_TOKEN").then(|| token.to_owned())
     })
 }
@@ -811,7 +724,7 @@ fn the_help_names_the_token_variable_and_the_token_file() {
 /// The help is for a person whose command line or environment is wrong.
 #[test]
 fn help_is_answered_even_when_the_token_in_the_environment_is_bad() {
-    let asked = read(&words(&["--help"]), "linux", &|name| {
+    let asked = read(&words(&["--help"]), &|name| {
         (name == "THREAD_FLOW_TOKEN").then(|| String::from("short"))
     });
     assert_eq!(asked, Ok(Asked::Help));

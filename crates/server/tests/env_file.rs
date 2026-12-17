@@ -17,7 +17,8 @@ use thread_flow_server::args::Options;
 use thread_flow_server::env_file::EnvFile;
 use thread_flow_server::log::FileSlot;
 use thread_flow_server::run;
-use thread_flow_system::{how_to_make_private, is_private};
+use thread_flow_system::{NotPrivate, is_private};
+use thread_flow_testkit::place::let_others_read;
 
 /// What `name` is with a file of `text` before an environment that holds
 /// `from the process` under every name.
@@ -74,21 +75,22 @@ fn prog_env_file_a_line_that_is_not_one_is_named_by_its_number(
     );
 }
 
-/// A file made as any file is made is open to the other accounts on the
-/// device, on every system; the system part says what to run to close it.
+/// A file others may read, by an entry given to it on Windows or by its
+/// mode on Unix, stops the start (`PROG-env-file`), on every system: the
+/// words are why, that the file may hold a key, and the line the system
+/// part gives to run. That line on each system is the part's, and its tests
+/// say it (`crates/system/tests/windows.rs`, `unix.rs`).
 #[test]
 fn prog_env_file_a_file_others_can_open_stops_the_start_and_says_what_to_run() {
     let scratch = Scratch::new("env-file-open");
     let mut options = Options::with_defaults(scratch.path().to_path_buf());
     options.folder = Some(scratch.join("work"));
     let file = scratch.join("env");
-    fs::write(
-        &file,
-        "A_KEY=made-up-value
-",
-    )
-    .expect("the file is written as any file is");
+    fs::write(&file, "A_KEY=made-up-value\n").expect("the file is written as any file is");
+    let_others_read(&file);
     let place = fs::canonicalize(&file).expect("its place");
+    let not = thread_flow_system::open_private_file(&place).expect_err("others may read it");
+    let not = NotPrivate::of(&not).expect("the part says why");
 
     let why = run::open(&options, &FileSlot::default()).err();
 
@@ -97,9 +99,9 @@ fn prog_env_file_a_file_others_can_open_stops_the_start_and_says_what_to_run() {
         (
             Some(false),
             Some(format!(
-                "other accounts on this device can open {}, which may hold a key. Run: {}",
-                place.display(),
-                how_to_make_private(&place)
+                "{}. The file may hold a key. Run: {}",
+                not.reason(),
+                not.fix().expect("a line mends it")
             ))
         )
     );
