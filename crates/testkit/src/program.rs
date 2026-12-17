@@ -38,9 +38,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// Writes `script` at `path` as a program a test can run, read by `sh` on
+/// Writes `script` as a program a test can run at `path`, read by `sh` on
 /// every system, and gives the place the system starts it by: started by
 /// the server as `stol` is, by a `stol` as a leaf file is, or by `sh`.
+///
+/// `path` is the program's name, as a test or the server names it: with
+/// the ending this system gives a program (`stol.exe` on Windows), or with
+/// none. The script is at that name without the ending.
 ///
 /// # Panics
 ///
@@ -48,12 +52,13 @@ use std::time::{Duration, Instant};
 /// on.
 #[must_use]
 pub fn program(path: impl AsRef<Path>, script: &str) -> PathBuf {
-    let path = path.as_ref();
-    if let Some(folder) = path.parent() {
+    let (script_at, started_by) = this::places(path.as_ref());
+    if let Some(folder) = script_at.parent() {
         std::fs::create_dir_all(folder).expect("the program's folder can be made");
     }
-    std::fs::write(path, format!("#!/bin/sh\n{script}")).expect("the script can be written");
-    this::runnable(path).expect("the script can be made a program")
+    std::fs::write(&script_at, format!("#!/bin/sh\n{script}")).expect("the script can be written");
+    this::runnable(&script_at, &started_by).expect("the script can be made a program");
+    started_by
 }
 
 /// `path` as one word of a `sh` line, quoted so that nothing in it is read
@@ -132,11 +137,15 @@ mod this {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
+    /// The script is the program, at the name given.
+    pub(super) fn places(path: &Path) -> (PathBuf, PathBuf) {
+        (path.to_path_buf(), path.to_path_buf())
+    }
+
     /// The script given an execute bit: a file Unix runs as it is.
-    pub(super) fn runnable(path: &Path) -> io::Result<PathBuf> {
+    pub(super) fn runnable(script: &Path, _started_by: &Path) -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
-        Ok(path.to_path_buf())
+        std::fs::set_permissions(script, std::fs::Permissions::from_mode(0o755))
     }
 
     /// The program as it is: a request to terminate reaches it by its id.
@@ -167,12 +176,23 @@ mod this {
 
     /// The launcher copied beside the script, as the script's name and
     /// `.exe`: a file Windows starts, which runs the script by `sh`.
-    pub(super) fn runnable(path: &Path) -> io::Result<PathBuf> {
-        let mut name = OsString::from(path.as_os_str());
-        name.push(".exe");
-        let started = PathBuf::from(name);
-        std::fs::copy(LAUNCHER, &started)?;
-        Ok(started)
+    pub(super) fn runnable(_script: &Path, started_by: &Path) -> io::Result<()> {
+        std::fs::copy(LAUNCHER, started_by).map(drop)
+    }
+
+    /// The script at the name without `.exe`, and the program at the name
+    /// and `.exe`, whether the name was given with the ending or without.
+    pub(super) fn places(path: &Path) -> (PathBuf, PathBuf) {
+        let ends_exe = path
+            .extension()
+            .is_some_and(|ending| ending.eq_ignore_ascii_case("exe"));
+        if ends_exe {
+            (path.with_extension(""), path.to_path_buf())
+        } else {
+            let mut name = OsString::from(path.as_os_str());
+            name.push(".exe");
+            (path.to_path_buf(), PathBuf::from(name))
+        }
     }
 
     /// `CREATE_NEW_PROCESS_GROUP`: the group Ctrl-Break is sent to.
