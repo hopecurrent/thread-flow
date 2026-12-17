@@ -162,23 +162,49 @@ fn seconds(made: u64) -> Option<u64> {
     start_time((made / 10_000_000).saturating_sub(EPOCH_GAP))
 }
 
+/// The process `id` held open while it runs: none when no process of this
+/// id is there, or when it has ended and Windows keeps it only because
+/// something still holds a handle to it (its exit code is set, and a wait on
+/// it returns at once). Holding it keeps its id from being given to another
+/// while it is used. This is the one place where a process that has ended
+/// is told from one that runs: [`ended`] and [`end_known`] both ask it.
+fn running(id: u32) -> io::Result<Option<Process>> {
+    let process = match Process::open(id) {
+        Ok(process) => process,
+        // Windows answers an id no process has as a wrong parameter.
+        Err(err) if err.kind() == io::ErrorKind::InvalidInput => return Ok(None),
+        Err(err) => return Err(err),
+    };
+    if process.has_ended()? {
+        Ok(None)
+    } else {
+        Ok(Some(process))
+    }
+}
+
+/// A process the table lists has ended when [`running`] finds it ended.
+/// One this account may not open cannot be asked, and is taken as the
+/// table says it is: there.
+pub(crate) fn ended(id: u32, _listed: &sysinfo::Process) -> bool {
+    matches!(running(id), Ok(None))
+}
+
 /// Ends the process `id` that started at `started`, with all it started:
 /// it was started as a tree, so it and every process it started are in a
 /// job named for it ([`job_name`]), which it holds open while it runs, and
 /// ending the job ends them all, a process whose parent has ended among
 /// them.
 ///
-/// The process is held open first, which keeps its id from being given to
-/// another, and its start compared with `started`; only then is its job
-/// opened by name. A process that runs and has no job of that name was not
+/// The process is held open first, while it runs ([`running`]), which keeps
+/// its id from being given to another, and its start compared with
+/// `started`; only then is its job opened by name. One that has ended, even
+/// while something still holds it, is not the one known, and nothing is
+/// ended in its name. A process that runs and has no job of that name was not
 /// started as a tree by this part, or closed what this part gave it: it is
 /// ended alone, and the error says what it started was not found.
 pub(crate) fn end_known(id: u32, started: u64) -> io::Result<()> {
-    let root = match Process::open(id) {
-        Ok(root) => root,
-        // Windows answers an id no process has as a wrong parameter.
-        Err(err) if err.kind() == io::ErrorKind::InvalidInput => return Err(not_the_one()),
-        Err(err) => return Err(err),
+    let Some(root) = running(id)? else {
+        return Err(not_the_one());
     };
     if seconds(root.made()?) != Some(started) {
         return Err(not_the_one());

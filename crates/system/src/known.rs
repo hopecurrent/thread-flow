@@ -7,7 +7,7 @@
 use std::ffi::OsString;
 use std::io;
 
-use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 use crate::this;
 
@@ -20,8 +20,13 @@ pub struct Known {
 }
 
 /// The process of id `id`, or none when no process of that id runs, or the
-/// system does not say. One that has ended and waits only for its parent to
-/// ask holds nothing, and does not run.
+/// system does not say. A process runs from its start until it ends: one
+/// that has ended is not known, though the system keeps it for a while,
+/// for its parent to ask how it ended or for whatever still holds it open.
+/// That is decided once, by the system's file (`ended`), and is what the
+/// server's look at what an earlier run left reads (`WEAVE-left`), and what
+/// [`Known::end`] holds to before it ends anything
+/// (`design/seams/system.md`, "A process that has ended").
 #[must_use]
 pub fn known(id: u32) -> Option<Known> {
     let pid = Pid::from_u32(id);
@@ -32,7 +37,7 @@ pub fn known(id: u32) -> Option<Known> {
         ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
     );
     let process = system.process(pid)?;
-    if process.status() == ProcessStatus::Zombie {
+    if this::ended(id, process) {
         return None;
     }
     Some(Known {

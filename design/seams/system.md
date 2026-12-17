@@ -113,6 +113,12 @@ Each of these is what the system does, not a gap; a caller that must not depend 
 - **A start time the system does not say.** The process table says 0 for a process this account
   cannot open. That is no time: `Known::started` is none, such a process is never taken for one
   that was noted, and it is never ended by `Known::end`.
+- **A process that has ended.** A process runs from its start until it ends, on both systems.
+  Unix keeps one that has ended in its table, as a zombie, until its parent asks how it ended;
+  Windows keeps one, openable, while anything holds a handle to it, with its exit code set. Either
+  is not known, and is never ended in its name. The system's file says so in one place (`ended`
+  on Unix, `running` on Windows), which `known` asks, and so the server's look at what an earlier
+  run left, and which `Known::end` asks again, on Windows through the handle it then holds.
 - **A path made real.** The standard library writes every real path on Windows in the long
   form (`\\?\C:\…`), which has no limit of 260 characters and reads each name as it is; `git`,
   `sh`, `node` and most programs do not read it. `real_path` writes it in the ordinary form
