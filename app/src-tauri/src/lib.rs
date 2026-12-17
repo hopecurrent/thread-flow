@@ -46,6 +46,7 @@ use thread_flow_server::dump::{Dump, Dumps};
 use thread_flow_server::http::{Seen, screen_name};
 use thread_flow_server::log::FileSlot;
 use thread_flow_server::run::{self, Door};
+use thread_flow_system::{Heard, StopRequests};
 use tokio::sync::broadcast::error::RecvError;
 
 /// What a screen that fell behind the views is sent in place of those it
@@ -162,7 +163,7 @@ fn options() -> Result<Options, String> {
         Path::new(env!("CARGO_MANIFEST_DIR")),
         &|path| path.exists(),
     );
-    match args::read(&words, std::env::consts::OS, &env)? {
+    match args::read(&words, &env)? {
         Asked::Run(options) => {
             let mut options = *options;
             // With no model named, start on a local one: setup should not ask
@@ -311,42 +312,65 @@ fn show_screens(
 ///
 /// The core's stop may take up to ten seconds (`WEAVE-stop`); a second
 /// request in that time ends the program at once, with a failure status,
-/// since the core did not finish its stop. Each request is logged.
+/// since the core did not finish its stop. Each request is logged. One
+/// listener hears both, so no request is lost between them.
 ///
-/// When the system does not let the program listen, the log says so and the
-/// app runs on: it then stops only when its window closes.
+/// When the system does not let the program listen, or passes no more
+/// requests on, the log says so and the app runs on: it then stops only
+/// when its window closes.
 fn end_when_asked_to_stop(door: &Door, app: tauri::AppHandle) {
     door.runtime().spawn(async move {
-        let Some(first) = listening() else {
+        let Some(mut requests) = listening() else {
             return;
         };
-        first.await;
-        tracing::info!(
-            event = "shell.asked_to_stop",
-            file = file!(),
-            line = line!(),
-            request = 1,
-        );
-        // Listening again before the app ends, so a second request made
-        // while the core stops is heard.
-        let again = listening();
+        if !asked(&mut requests, 1).await {
+            return;
+        }
         app.exit(0);
-        if let Some(again) = again {
-            again.await;
-            tracing::warn!(
-                event = "shell.asked_to_stop",
-                file = file!(),
-                line = line!(),
-                request = 2,
-            );
+        if asked(&mut requests, 2).await {
             std::process::exit(1);
         }
     });
 }
 
-/// The wait until this program is asked to stop; nothing, and a log line,
-/// when the system does not let the program listen.
-fn listening() -> Option<impl std::future::Future<Output = ()> + Send + 'static> {
+/// Waits for the next request to stop, logs it as the request `count`, and
+/// says whether one came; when listening ended instead, logs that once and
+/// says no.
+async fn asked(requests: &mut StopRequests, count: u8) -> bool {
+    match requests.next().await {
+        Heard::AskedToStop => {
+            if count == 1 {
+                tracing::info!(
+                    event = "shell.asked_to_stop",
+                    file = file!(),
+                    line = line!(),
+                    request = count,
+                );
+            } else {
+                tracing::warn!(
+                    event = "shell.asked_to_stop",
+                    file = file!(),
+                    line = line!(),
+                    request = count,
+                );
+            }
+            true
+        }
+        Heard::ListeningEnded => {
+            tracing::warn!(
+                event = "shell.stop_listening_ended",
+                file = file!(),
+                line = line!(),
+                request = count,
+            );
+            false
+        }
+    }
+}
+
+/// The requests to stop this program, heard from now on; nothing, and a log
+/// line, when the system does not let the program listen.
+fn listening() -> Option<StopRequests> {
     thread_flow_system::asked_to_stop()
         .inspect_err(|err| {
             tracing::warn!(
