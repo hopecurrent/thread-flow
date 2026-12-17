@@ -6,7 +6,7 @@
 use crate::ask;
 use crate::read;
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 /// The most facts one job may want.
 pub const FACTS_MOST: usize = 20;
@@ -195,7 +195,7 @@ impl Form {
                     Form::File { suffix } => (suffix, "file", std::fs::Metadata::is_file),
                     _ => ("", "folder", std::fs::Metadata::is_dir),
                 };
-                if !bounded(&path, PATH_MOST) || !path.starts_with('/') || !path.ends_with(ending) {
+                if !bounded(&path, PATH_MOST) || !absolute(&path) || !path.ends_with(ending) {
                     return Err(needs());
                 }
                 if std::fs::metadata(&path).is_ok_and(|found| there(&found)) {
@@ -222,30 +222,50 @@ impl Form {
 }
 
 /// `path` with a leading `~` replaced by `home`, when a home is known: `~`
-/// alone, or `~/` and what follows. Any other text is as it was.
+/// alone, or `~` and a separator of this system's paths and what follows.
+/// The rest is joined to `home` name by name with the path type, so the
+/// whole path is written in this system's one form (`WALK-forms`). Any other
+/// text is as it was.
 #[must_use]
 pub fn expanded(path: &str, home: Option<&Path>) -> String {
     let rest = match path.strip_prefix('~') {
-        Some(rest) if rest.is_empty() || rest.starts_with('/') => rest,
+        Some(rest) if rest.is_empty() || rest.starts_with(std::path::is_separator) => rest,
         _ => return path.to_owned(),
     };
     home.map_or_else(
         || path.to_owned(),
-        |home| format!("{}{rest}", home.to_string_lossy().trim_end_matches('/')),
+        |home| {
+            let mut whole = home.to_path_buf();
+            whole.extend(
+                Path::new(rest)
+                    .components()
+                    .filter(|part| matches!(part, Component::Normal(_) | Component::ParentDir)),
+            );
+            whole.to_string_lossy().into_owned()
+        },
     )
 }
 
+/// Whether `path` names a place on this device whatever folder the command
+/// runs in: an absolute path, as this system writes one (`WALK-forms`).
+#[must_use]
+pub fn absolute(path: &str) -> bool {
+    Path::new(path).is_absolute()
+}
+
 /// `path` as a person and the model are shown it: the home folder at its
-/// start written as `~`.
+/// start written as `~`, and the rest joined to it name by name with the
+/// path type, so the whole is written as this system writes paths
+/// (`WALK-questions`).
 #[must_use]
 pub fn shown(path: &str, home: Option<&Path>) -> String {
     home.and_then(|home| Path::new(path).strip_prefix(home).ok())
         .map_or_else(
             || path.to_owned(),
             |rest| {
-                format!("~/{}", rest.to_string_lossy())
-                    .trim_end_matches('/')
-                    .to_owned()
+                let mut short = PathBuf::from("~");
+                short.extend(rest.components());
+                short.to_string_lossy().into_owned()
             },
         )
 }
