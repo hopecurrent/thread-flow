@@ -23,10 +23,12 @@ use thread_flow_testkit::place::{Locked, link};
 
 // resolve.
 
-/// The scratch folder's real place, as the system says it: the place a
-/// resolve that follows the system's links names (`Files::resolve`).
+/// The scratch folder's real place, in the form this system's programs
+/// read: the place a resolve that follows the system's links names
+/// (`Files::resolve`), as the test kit gives it.
 fn real_place(scratch: &Scratch) -> std::path::PathBuf {
-    fs::canonicalize(scratch.path()).expect("the scratch folder has a real place")
+    thread_flow_testkit::place::real_place(scratch.path())
+        .expect("the scratch folder has a real place")
 }
 
 #[test]
@@ -49,11 +51,11 @@ fn resolve_of_an_existing_folder_is_its_real_place() {
 fn resolve_of_a_place_the_system_made_real_is_that_place() {
     let scratch = Scratch::new("disk-resolve-real");
     fs::create_dir(scratch.join("work")).expect("the folder can be made");
-    let real = fs::canonicalize(scratch.join("work")).expect("the system makes it real");
+    let made_real = fs::canonicalize(scratch.join("work")).expect("the system makes it real");
 
-    let resolved = DiskFiles.resolve(&real).map_err(|err| err.to_string());
+    let resolved = DiskFiles.resolve(&made_real).map_err(|err| err.to_string());
 
-    assert_eq!(resolved, Ok(real));
+    assert_eq!(resolved, Ok(real_place(&scratch).join("work")));
 }
 
 #[test]
@@ -145,7 +147,7 @@ fn resolve_through_a_file_as_a_folder_is_an_error() {
     let err = DiskFiles
         .resolve(&scratch.join("file/under.txt"))
         .expect_err("a file holds no path");
-    assert_ne!(err.kind(), ErrorKind::NotFound);
+    assert_eq!(err.kind(), ErrorKind::NotADirectory);
 }
 
 // read and size.

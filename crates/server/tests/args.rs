@@ -166,10 +166,8 @@ fn a_model_name_that_is_no_provider_and_model_is_refused(#[case] name: &str) {
 
 /// An environment in which every system's own variable names a folder, so
 /// the folder this system keeps apps' data in is there on every system.
-const EVERY_SYSTEMS_HOME: &[(&str, &str)] = &[
-    ("HOME", "/home/p"),
-    ("APPDATA", "/home/p/AppData/Roaming"),
-];
+const EVERY_SYSTEMS_HOME: &[(&str, &str)] =
+    &[("HOME", "/home/p"), ("APPDATA", "/home/p/AppData/Roaming")];
 
 /// Without `--data` the folder is `thread-flow` in the folder this system
 /// keeps a person's data of apps in (`PROG-data-default`). Which folder that
@@ -215,10 +213,7 @@ fn short_help_asks_for_the_help() {
 
 #[test]
 fn long_version_asks_for_the_version() {
-    assert_eq!(
-        read(&words(&["--version"]), &none),
-        Ok(Asked::Version)
-    );
+    assert_eq!(read(&words(&["--version"]), &none), Ok(Asked::Version));
 }
 
 #[test]

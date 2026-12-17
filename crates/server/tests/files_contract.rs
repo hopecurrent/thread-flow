@@ -358,9 +358,11 @@ fn in_memory_with_links(check: LinkCheck) {
     });
 }
 
-/// The scratch folder's real place, as the system says it.
+/// The scratch folder's real place, in the form this system's programs
+/// read, as the test kit gives it.
 fn real_place(scratch: &Scratch) -> std::path::PathBuf {
-    std::fs::canonicalize(scratch.path()).expect("the scratch folder has a real place")
+    thread_flow_testkit::place::real_place(scratch.path())
+        .expect("the scratch folder has a real place")
 }
 
 /// The real disk, in a scratch folder at its real place.
