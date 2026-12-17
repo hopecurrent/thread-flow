@@ -11,9 +11,12 @@ use process_wrap::std::ChildWrapper;
 use crate::this;
 
 /// A program started so that every process it starts ends with it. On
-/// request it is ended at once, with all it started ([`Tree::end`]). Once
-/// the program has ended by itself, the tree is left alone: nothing is ended
-/// for it any more, and what it left running is not touched.
+/// request the program itself is ended at once, with all it started
+/// ([`Tree::end`]). Once the program has ended by itself, the tree is left
+/// alone: nothing is ended for it any more, and what it left running is not
+/// touched. It has no window of its own and shares no console with this
+/// program, so a key typed in this program's console reaches it only
+/// through this program.
 ///
 /// A program whose standard input the command made a pipe is asked to stop
 /// cleanly by closing that pipe ([`Tree::ask_to_stop`]), the same on every
@@ -92,11 +95,12 @@ impl Tree {
         Ok(status)
     }
 
-    /// Ends the program at once, with every process it started, and does
-    /// not wait for them: [`Tree::try_wait`] and [`Tree::wait`] say when the
-    /// program has gone. A program that has already ended by itself is left
-    /// alone, so nothing is ended in its name once its id may have been
-    /// given to another.
+    /// Ends the program itself at once, and every process it started, and
+    /// does not wait for them: [`Tree::try_wait`] and [`Tree::wait`] say
+    /// when the program has gone. The program is ended even when it has
+    /// left what holds the tree together. A program that has already ended
+    /// by itself is left alone, so nothing is ended in its name once its id
+    /// may have been given to another.
     ///
     /// # Errors
     ///
@@ -105,12 +109,12 @@ impl Tree {
         if self.try_wait()?.is_some() {
             return Ok(());
         }
-        self.child.start_kill()
+        this::end_tree(self.child.as_mut())
     }
 
     /// Asks the program to stop cleanly by closing its standard input, and
-    /// does not wait for it: a program that stops when its input ends, as
-    /// `stol --stop-with-stdin` does, then stops. Asking again does nothing.
+    /// does not wait for it: a program made to stop when its input ends
+    /// then stops. Asking again does nothing.
     ///
     /// # Errors
     ///

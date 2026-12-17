@@ -3,6 +3,7 @@
 //! environment itself: the caller hands both in.
 
 use crate::log::Level;
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 use thread_flow_ports::host::Model;
@@ -169,44 +170,28 @@ pub fn model(name: &str) -> Result<Model, String> {
     }
 }
 
-/// The person's data folder for thread-flow: `%APPDATA%\thread-flow` on
+/// The person's data folder for thread-flow: `thread-flow` in the folder
+/// this system keeps a person's data of apps in
+/// ([`thread_flow_system::app_data_folder`]): `%APPDATA%\thread-flow` on
 /// Windows, `~/Library/Application Support/thread-flow` on a Mac,
 /// `$XDG_DATA_HOME/thread-flow` or `~/.local/share/thread-flow` elsewhere.
 ///
 /// # Errors
 ///
-/// A line for the person when the environment names no home.
-pub fn default_data(os: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, String> {
-    let set = |name: &str| {
-        env(name)
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-    };
-    let home =
-        || set("HOME").ok_or_else(|| String::from("no --data was given and HOME is not set"));
-    let base = match os {
-        "windows" => set("APPDATA")
-            .ok_or_else(|| String::from("no --data was given and APPDATA is not set"))?,
-        "macos" => home()?.join("Library").join("Application Support"),
-        _ => match set("XDG_DATA_HOME") {
-            Some(base) => base,
-            None => home()?.join(".local").join("share"),
-        },
-    };
-    Ok(base.join("thread-flow"))
+/// A line for the person when the environment does not name that folder.
+pub fn default_data(env: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, String> {
+    thread_flow_system::app_data_folder(&|name| env(name).map(OsString::from))
+        .map(|base| base.join("thread-flow"))
+        .map_err(|unset| format!("no --data was given and {unset} is not set"))
 }
 
-/// Reads the command line. `os` is the system's name as Rust gives it.
+/// Reads the command line.
 ///
 /// # Errors
 ///
 /// A line for the person when an option is unknown, lacks its value, or
 /// holds a value that cannot be read.
-pub fn read(
-    args: &[String],
-    os: &str,
-    env: &dyn Fn(&str) -> Option<String>,
-) -> Result<Asked, String> {
+pub fn read(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<Asked, String> {
     let mut data = None;
     let mut folder = None;
     let mut port = DEFAULT_PORT;
@@ -301,7 +286,7 @@ pub fn read(
     }
     let data = match data {
         Some(data) => data,
-        None => default_data(os, env)?,
+        None => default_data(env)?,
     };
     let model = model_name.as_deref().map(model).transpose()?;
     Ok(Asked::Run(Box::new(Options {

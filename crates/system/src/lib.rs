@@ -7,11 +7,16 @@
 //! system does it:
 //!
 //! - [`Tree`]: a command started so that all it starts ends with it;
-//! - [`asked_to_stop`]: the wait until this program is asked to stop;
-//! - [`make_private_file`], [`make_private_folder`], [`is_private`]: a file
-//!   only this account reads, made so, and whether one is;
+//! - [`asked_to_stop`]: each request this program gets to stop, as it
+//!   comes, and whether requests can still be heard;
+//! - [`make_private_file`], [`make_private_folder`],
+//!   [`make_new_private_folder`], [`open_private_file`], [`is_private`]: a
+//!   file or a folder only this account reads, made so, opened only when it
+//!   is so, and whether one is; [`NotPrivate`] says why one is not;
 //! - [`known`]: a process known again, by its id;
-//! - [`find_program`]: a `PATH` taken apart, and a program found on it.
+//! - [`find_program`], [`program_file_name`]: a `PATH` taken apart and a
+//!   program found on it, and the name of a program's file;
+//! - [`app_data_folder`]: where this system keeps a person's data of apps.
 //!
 //! What is the same on every system is written once, here and in the
 //! modules beside it. What differs is in the system's own file, which has one
@@ -32,14 +37,19 @@ compile_error!(
      `design/seams/system.md` says what one must offer"
 );
 
+mod data;
 mod known;
 mod path;
 mod private;
 mod stop;
 mod tree;
 
+pub use data::app_data_folder;
 pub use known::{Known, known};
-pub use path::find_program;
-pub use private::{how_to_make_private, is_private, make_private_file, make_private_folder};
-pub use stop::asked_to_stop;
+pub use path::{find_program, program_file_name};
+pub use private::{
+    NotPrivate, is_private, make_new_private_folder, make_private_file, make_private_folder,
+    open_private_file,
+};
+pub use stop::{Heard, StopRequests, asked_to_stop};
 pub use tree::Tree;

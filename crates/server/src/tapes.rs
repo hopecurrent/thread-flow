@@ -15,7 +15,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use thread_flow_service::tape::{Start, Turn};
-use thread_flow_system::make_private_folder;
+use thread_flow_system::{make_new_private_folder, make_private_folder};
 
 /// The folder of the tapes, in the data folder.
 pub const TAPE_FOLDER: &str = "tapes";
@@ -58,7 +58,9 @@ impl Recorder {
         let tapes = data.join(TAPE_FOLDER);
         make_private_folder(&tapes)?;
         let (number, folder) = next_folder(&tapes)?;
-        make_private_folder(&folder)?;
+        // A folder made there by another start since it was numbered is
+        // that start's tape, never taken over.
+        make_new_private_folder(&folder)?;
         if store.exists() {
             fs::copy(store, folder.join(START_STORE))?;
         }

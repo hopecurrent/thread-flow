@@ -26,5 +26,5 @@ tokio.workspace = true
 nix.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-process-wrap = { workspace = true, features = ["job-object"] }
+process-wrap = { workspace = true, features = ["job-object", "creation-flags"] }
 clack-private-fs.workspace = true
