@@ -26,11 +26,11 @@ in [`specs/04-server.md`](../../specs/04-server.md).
 
 | the caller needs | the part's item | Unix does it with | Windows does it with | who asks |
 |---|---|---|---|---|
-| a command started so that all it starts ends with it; ended at once, the program itself too; left alone once it ended by itself; no window, and no console shared with this program | `Tree::start`, `Tree::end`, `Tree::try_wait`, `Tree::wait` | a process group the program leads, killed as one, then the program itself (`process-wrap`) | a job object the program and all it starts join and none may leave, ended as one; started with `CREATE_NO_WINDOW` through `process-wrap`'s `CreationFlags` | server: scripts (`runner.rs`), weaves (`supervisor.rs`) |
+| a command started so that all it starts ends with it; ended at once, the program itself too; left alone once it ended by itself; no window, and no console shared with this program | `Tree::start`, `Tree::end`, `Tree::try_wait`, `Tree::wait` | a process group the program leads, killed as one, then the program itself (`process-wrap`) | a job object, named for the program's id and start, that the program and all it starts join and none may leave, ended as one (`CreateJobObjectW`, `AssignProcessToJobObject`, `TerminateJobObject`); the program made suspended with `CREATE_NO_WINDOW` through `process-wrap`'s `CreationFlags`, put in the job, given a handle to it (`DuplicateHandle`), then let run (`process-wrap`'s `resume_process`) | server: scripts (`runner.rs`), weaves (`supervisor.rs`) |
 | a running program asked to stop cleanly | `Tree::ask_to_stop` | its standard input closed | the same | server: weaves |
 | each request this program gets to stop, and whether requests can still be heard | `asked_to_stop`, `StopRequests::next`, `Heard` | the interrupt, SIGTERM, SIGHUP (tokio) | Ctrl-C, Ctrl-Break, the console closing; a log-off and a shut-down where Windows passes them (tokio) | server (`run.rs`); the shell |
 | a file or folder only this account reads: made so, opened only when it is so, and whether one is, with why not | `make_private_file`, `make_private_folder`, `make_new_private_folder`, `open_private_file`, `is_private`, `NotPrivate` | mode 0600, folders 0700 as they are made, `chmod 600` | a protected access list with one entry, this account's full control, set in the call that makes the file or folder (`CreateFileW`, `CreateDirectoryW`), set on one that is there through its handle (`SetSecurityInfo`), and read through the open handle (`GetSecurityInfo`); this account is its own token's user (`GetTokenInformation`); `icacls` with the account's SID | server: the data folder, the token, the env file, the log, dumps, tapes |
-| a process known again: whether it runs, when it started, its command line; ended with what it started when it is still that process | `known`, `Known::started`, `Known::command_line`, `Known::end` | the process table (`sysinfo`); its process group and itself killed (`nix`) | the process table (`sysinfo`); it and each process whose chain of parents leads to it held open (`OpenProcess`), its making time compared (`GetProcessTimes`), found in snapshots of the process table (`CreateToolhelp32Snapshot`) and ended through its handle (`TerminateProcess`) | server: what an earlier run left (`leftover.rs`) |
+| a process known again: whether it runs, when it started, its command line; ended with what it started when it is still that process | `known`, `Known::started`, `Known::command_line`, `Known::end` | the process table (`sysinfo`); its process group and itself killed (`nix`) | the process table (`sysinfo`); it held open (`OpenProcess`), its making time compared (`GetProcessTimes`), and its tree's job opened by name and ended (`OpenJobObjectW`, `TerminateJobObject`) | server: what an earlier run left (`leftover.rs`) |
 | a `PATH` taken apart and a program found on it | `find_program` | the standard library's `split_paths`; the name as given | the same; a name that ends in `.com`, `.exe`, `.bat` or `.cmd` as given, any other with each of those endings `PATHEXT` names | server: the sandbox's Node and shell |
 | the name of a program's file | `program_file_name` | the program's name | the name and `.exe` | server: where `stol` is kept (`stol.rs`), which xtask reads too |
 | a path made real: absolute, links followed, in the form the programs it is handed to read | `real_path` | the standard library's `canonicalize`; Unix has one form | the standard library's `canonicalize`, then the ordinary form (`C:\…`, `\\server\share\…`) whenever the path fits it, the long form (`\\?\C:\…`) only when it must | server: the files port's `resolve` (`disk.rs`), a folder's place and place root (`folder.rs`); service: a place root's check (`resources.rs`) |
@@ -94,17 +94,21 @@ Each of these is what the system does, not a gap; a caller that must not depend 
   (`WEAVE-stop`); each weave then stops because its standard input closed. On Unix the listening
   can end; on Windows tokio's never does.
 - **A process an earlier run left.** On Unix its process group is killed, then the process itself.
-  On Windows the job object that held them was made with no name and cannot be opened again, so
-  the process is held open first, which keeps its id from being given to another, and its making
-  time compared with the known one; then its descendants are found in a snapshot of the process
-  table by their parents' ids, counting only a process made no earlier than its parent, and each
-  is held open when it is found. All are ended through their handles, the first first; the table
-  is read again, up to eight times, for what one of them started just before it ended. That is
-  not atomic, and these escape: a process whose parent ended before the first look, since no
-  chain of parents leads to it then; and one this account may not open. Tried on this desk: a
-  `cmd` with a child `cmd` and three `ping`s ended whole; with the middle `cmd` ended first, the
-  first `cmd` ended by itself and the `ping`s were not found. On both systems the process is ended
-  only when it is still the one known: its start time must be the known one.
+  On Windows the tree's program was made suspended, and put in a job named for it,
+  `Local\thread-flow-tree-ID-START` (its id, and its start in whole seconds, as the note of
+  `WEAVE-left` holds them), before it ran; the program is given a handle of its own to that job,
+  which it does not pass on, so the name lasts while the program runs, though the run that started
+  it has ended. A later run holds the process open first, which keeps its id from being given to
+  another, compares its making time with the known one, then opens the job by its name and ends
+  it: every process in it ends, one whose parent has ended among them. The name is made once:
+  a job of that name already there is never taken, and the program then does not start. What
+  escapes is only what was never in the job: a process another service starts on a program's
+  asking (the task scheduler, a COM server), and nothing else, since the job lets no process
+  leave. A process that runs in no job of its name, as a program that closed the handle it was
+  given, is ended alone, and `Known::end` says so. Tried on this desk: a `sh` that started
+  `sleep` in the background, its tree dropped, then known again by its id and ended; the `sleep`,
+  which a search by parents' ids had not found, ended with it. On both systems the process
+  is ended only when it is still the one known: its start time must be the known one.
 - **A start time the system does not say.** The process table says 0 for a process this account
   cannot open. That is no time: `Known::started` is none, such a process is never taken for one
   that was noted, and it is never ended by `Known::end`.
@@ -202,17 +206,17 @@ Each library was checked on 2026-12-17 against crates.io and OSV (`decided-libra
 
 | library | what it does here | version | license | last release | use | warning |
 |---|---|---|---|---|---|---|
-| `process-wrap` | the tree: a process group on Unix, a job object on Windows | 11.1.0 | Apache-2.0 OR MIT | 2026-12-09 | 35.6 million downloads | none |
+| `process-wrap` | the tree: a process group on Unix; on Windows the program made with its flags, and let run once in its job | 11.1.0 | Apache-2.0 OR MIT | 2026-12-09 | 35.6 million downloads | none |
 | `sysinfo` | the process table: whether a process runs, its start, its command line, its parent | 0.40.5 | MIT | 2026-11-30 | 277 million downloads | a version that starts at 0 |
 | `nix` | Unix: the kill of a process group known again | 0.32.0 | MIT | 2026-11-17 | 1.1 billion downloads | a version that starts at 0 |
 | `windows-sys` | Windows: Microsoft's own declarations of Windows' functions, which `src/windows/calls.rs` calls | 0.101 | MIT OR Apache-2.0 | 2026-11-30 | 2.19 billion downloads | none |
 | `tokio` | the requests to stop, on both systems | as the workspace | MIT | as the workspace | as the workspace | none |
 
-`process-wrap` is taken with its `job-object` and `creation-flags` features on Windows.
+`process-wrap` is taken with its `creation-flags` feature on Windows; the job is the part's own, since `process-wrap`'s job has no name and a later run could not open it again.
 `windows-sys` is Microsoft's (the `microsoft/windows-rs` repository), declares the functions and
 adds no code of its own; it is taken with the features its calls need (`Win32_Foundation`,
 `Win32_Security`, `Win32_Security_Authorization`, `Win32_Storage_FileSystem`,
-`Win32_System_Diagnostics_ToolHelp`, `Win32_System_Threading`), and its version is a range, not
+`Win32_System_JobObjects`, `Win32_System_Threading`), and its version is a range, not
 a pin.
 
 None has a known vulnerability in OSV for its version, and none sends anything anywhere.

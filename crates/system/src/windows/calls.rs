@@ -22,13 +22,15 @@ use std::io;
 use std::mem::{size_of, size_of_val};
 use std::os::windows::ffi::OsStrExt as _;
 use std::os::windows::io::{
-    AsRawHandle as _, FromRawHandle as _, HandleOrInvalid, HandleOrNull, OwnedHandle,
+    AsRawHandle as _, BorrowedHandle, FromRawHandle as _, HandleOrInvalid, HandleOrNull,
+    OwnedHandle,
 };
 use std::path::{Component, Path, Prefix};
 use std::ptr;
 
 use windows_sys::Win32::Foundation::{
-    ERROR_NO_MORE_FILES, ERROR_SUCCESS, FILETIME, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, FILETIME,
+    GetLastError, LocalFree, SetLastError, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Security::Authorization::{
     GetSecurityInfo, SE_FILE_OBJECT, SetSecurityInfo,
@@ -44,8 +46,8 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FileDispositionInfo,
     SetFileInformationByHandle,
 };
-use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+use windows_sys::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, OpenJobObjectW, TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken,
@@ -80,6 +82,19 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "a path holds a zero character",
+        ));
+    }
+    wide.push(0);
+    Ok(wide)
+}
+
+/// `text` as Windows' calls take a name: UTF-16, ended by a zero.
+fn wide_name(text: &str) -> io::Result<Vec<u16>> {
+    let mut wide: Vec<u16> = text.encode_utf16().collect();
+    if wide.contains(&0) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a name holds a zero character",
         ));
     }
     wide.push(0);
@@ -371,31 +386,10 @@ impl Process {
             .map_err(|_| io::Error::last_os_error())
     }
 
-    /// When the process was made, in 100-nanosecond steps since 1601-01-01
-    /// in UTC, as Windows keeps it.
+    /// When the process was made, as [`made`] says.
     pub(crate) fn made(&self) -> io::Result<u64> {
-        let mut made = FILETIME::default();
-        let (mut ended, mut kernel, mut user) = (
-            FILETIME::default(),
-            FILETIME::default(),
-            FILETIME::default(),
-        );
-        // SAFETY: the handle is borrowed from `self`, open across the call;
-        // the four places are valid `FILETIME`s that live across it.
-        let done = unsafe {
-            GetProcessTimes(
-                self.0.as_raw_handle(),
-                &raw mut made,
-                &raw mut ended,
-                &raw mut kernel,
-                &raw mut user,
-            )
-        };
-        if done == 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(u64::from(made.dwHighDateTime) << 32 | u64::from(made.dwLowDateTime))
-        }
+        use std::os::windows::io::AsHandle as _;
+        made(self.0.as_handle())
     }
 
     /// Ends the process at once.
@@ -423,36 +417,151 @@ impl Process {
     }
 }
 
-/// Each process that runs now, as its id and its parent's id, from one
-/// snapshot of the process table. A parent's id is the one it had when the
-/// child started: the parent may have ended since, and its id be another's.
-pub(crate) fn processes() -> io::Result<Vec<(u32, u32)>> {
-    // SAFETY: the call takes plain values and returns a new handle or
-    // `INVALID_HANDLE_VALUE`.
-    let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-    // SAFETY: `raw` is what `CreateToolhelp32Snapshot` returned: a new handle
-    // nothing else holds, or `INVALID_HANDLE_VALUE`, which the conversion
-    // below turns into an error.
-    let snapshot = unsafe { HandleOrInvalid::from_raw_handle(raw) };
-    let snapshot = OwnedHandle::try_from(snapshot).map_err(|_| io::Error::last_os_error())?;
-    let mut entry = PROCESSENTRY32W {
-        dwSize: length_of::<PROCESSENTRY32W>()?,
-        ..PROCESSENTRY32W::default()
+/// When the process `process` was made, in 100-nanosecond steps since
+/// 1601-01-01 in UTC, as Windows keeps it. The handle must allow its times
+/// to be read.
+pub(crate) fn made(process: BorrowedHandle<'_>) -> io::Result<u64> {
+    let mut made = FILETIME::default();
+    let (mut ended, mut kernel, mut user) = (
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+    );
+    // SAFETY: the handle is borrowed, so open across the call; the four
+    // places are valid `FILETIME`s that live across it.
+    let done = unsafe {
+        GetProcessTimes(
+            process.as_raw_handle(),
+            &raw mut made,
+            &raw mut ended,
+            &raw mut kernel,
+            &raw mut user,
+        )
     };
-    let mut found = Vec::new();
-    // SAFETY: the snapshot handle is borrowed from `snapshot`, open across
-    // the call; `entry` is a whole `PROCESSENTRY32W` whose size field is
-    // set, as the call needs, and which lives across it.
-    let mut more = unsafe { Process32FirstW(snapshot.as_raw_handle(), &raw mut entry) };
-    while more != 0 {
-        found.push((entry.th32ProcessID, entry.th32ParentProcessID));
-        // SAFETY: as for `Process32FirstW` above.
-        more = unsafe { Process32NextW(snapshot.as_raw_handle(), &raw mut entry) };
-    }
-    let last = io::Error::last_os_error();
-    if last.raw_os_error() == Some(ERROR_NO_MORE_FILES.cast_signed()) {
-        Ok(found)
+    if done == 0 {
+        Err(io::Error::last_os_error())
     } else {
-        Err(last)
+        Ok(u64::from(made.dwHighDateTime) << 32 | u64::from(made.dwLowDateTime))
+    }
+}
+
+// Jobs ------------------------------------------------------------------
+
+/// `JOB_OBJECT_TERMINATE`: the right to end every process in a job. It is
+/// declared with the system's services in `windows-sys`, a large set of
+/// declarations this part has no other use for.
+const JOB_TERMINATE: u32 = 0x0008;
+
+/// A job object held open: a set of processes that every process started
+/// by one in it joins, which none may leave, and which ends as one. Its
+/// name lets a later run of this program open it again while any handle to
+/// it is open.
+#[derive(Debug)]
+pub(crate) struct Job(OwnedHandle);
+
+impl Job {
+    /// A new job named `name`, with every right to it. A job of that name
+    /// that is there already is never taken: the error is `AlreadyExists`.
+    pub(crate) fn make(name: &str) -> io::Result<Job> {
+        let name = wide_name(name)?;
+        // The last error is cleared first: the call below sets it when it
+        // finds the name taken, and may leave it as it was when it does not.
+        // SAFETY: the call takes a plain value and sets only this thread's
+        // last error.
+        unsafe { SetLastError(ERROR_SUCCESS) };
+        // SAFETY: no attributes are given, so the job takes the default
+        // security of this process's token; `name` ends in a zero and lives
+        // across the call. The call returns a new handle or null.
+        let raw = unsafe { CreateJobObjectW(ptr::null(), name.as_ptr()) };
+        // SAFETY: the call takes nothing and reads this thread's last error.
+        let last = unsafe { GetLastError() };
+        // SAFETY: `raw` is what `CreateJobObjectW` returned: a new handle
+        // nothing else holds, or null, which the conversion below turns into
+        // an error.
+        let handle = unsafe { HandleOrNull::from_raw_handle(raw) };
+        let job = OwnedHandle::try_from(handle)
+            .map(Job)
+            .map_err(|_| io::Error::last_os_error())?;
+        if last == ERROR_ALREADY_EXISTS {
+            // The handle to the job that was there closes as `job` drops.
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "a job of this name is there already",
+            ));
+        }
+        Ok(job)
+    }
+
+    /// The job named `name`, open to end what is in it; `NotFound` when no
+    /// job of that name is open.
+    pub(crate) fn open(name: &str) -> io::Result<Job> {
+        let name = wide_name(name)?;
+        // SAFETY: `name` ends in a zero and lives across the call, which
+        // takes plain values beside it and returns a new handle or null.
+        let raw = unsafe { OpenJobObjectW(JOB_TERMINATE, 0, name.as_ptr()) };
+        // SAFETY: `raw` is what `OpenJobObjectW` returned: a new handle
+        // nothing else holds, or null, which the conversion below turns into
+        // an error.
+        let handle = unsafe { HandleOrNull::from_raw_handle(raw) };
+        OwnedHandle::try_from(handle)
+            .map(Job)
+            .map_err(|_| io::Error::last_os_error())
+    }
+
+    /// Puts the process `process` in the job, with every process it starts
+    /// from then on. The handle must allow the process to be put in a job
+    /// and to be ended.
+    pub(crate) fn take(&self, process: BorrowedHandle<'_>) -> io::Result<()> {
+        // SAFETY: both handles are borrowed, so open across the call.
+        let done =
+            unsafe { AssignProcessToJobObject(self.0.as_raw_handle(), process.as_raw_handle()) };
+        if done == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Gives the process `process` a handle of its own to the job, which it
+    /// holds until it ends and does not pass on to what it starts: the job's
+    /// name stays while that process runs, though this program end. The
+    /// handle `process` must allow a handle to be put in its process.
+    pub(crate) fn give_to(&self, process: BorrowedHandle<'_>) -> io::Result<()> {
+        // SAFETY: `GetCurrentProcess` takes nothing and returns a
+        // pseudo-handle that stands for this process and needs no closing.
+        let this = unsafe { GetCurrentProcess() };
+        let mut given = ptr::null_mut();
+        // SAFETY: `this` is the pseudo-handle above; the job's handle and
+        // `process` are borrowed, so open across the call; `given` is a
+        // valid place for the value of the handle made in `process`, which
+        // is that process's own and is never used or closed here.
+        let done = unsafe {
+            DuplicateHandle(
+                this,
+                self.0.as_raw_handle(),
+                process.as_raw_handle(),
+                &raw mut given,
+                0,
+                0,
+                DUPLICATE_SAME_ACCESS,
+            )
+        };
+        if done == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Ends every process in the job at once, and does not wait for them.
+    pub(crate) fn end(&self) -> io::Result<()> {
+        // SAFETY: the handle is borrowed from `self`, open across the call,
+        // with the right to end the job's processes.
+        let done = unsafe { TerminateJobObject(self.0.as_raw_handle(), 1) };
+        if done == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
     }
 }
