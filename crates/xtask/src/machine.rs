@@ -160,14 +160,37 @@ impl Machine {
     /// What starts the program `name`: the file the system part finds for
     /// it on the `PATH`, as this system's shell would
     /// (`thread_flow_system::find_program`), so a program Windows runs by
-    /// another ending than `.exe`, such as npm's `npm.cmd`, is found. A name
-    /// not found is given as it is, and starting it fails with the system's
-    /// own words.
+    /// another ending than `.exe`, such as npm's `npm.cmd`, is found. Only a
+    /// file this system starts as a program counts. A
+    /// name not found is given as it is, and starting it fails with the
+    /// system's own words.
     #[must_use]
     pub fn program(&self, name: &str) -> OsString {
         let path = env::var_os("PATH").unwrap_or_default();
-        find_program(name, path, &|file: &Path| file.is_file())
-            .map_or_else(|| OsString::from(name), PathBuf::into_os_string)
+        find_program(name, path, &|file: &Path| {
+            self.starts(file) && file.is_file()
+        })
+        .map_or_else(|| OsString::from(name), PathBuf::into_os_string)
+    }
+
+    /// Whether this system starts the file at `path` as a program. Windows
+    /// starts a file by its name's ending, and only these four: `PATHEXT`
+    /// may name more, such as `.JS` or `.VBS`, which Windows opens with
+    /// another program and a process cannot be started from. macOS and Linux
+    /// start a file by its mode, which the start itself checks.
+    #[must_use]
+    fn starts(&self, path: &Path) -> bool {
+        match self.system {
+            System::MacOs | System::Linux => true,
+            System::Windows => path
+                .extension()
+                .and_then(|ending| ending.to_str())
+                .is_some_and(|ending| {
+                    ["com", "exe", "bat", "cmd"]
+                        .iter()
+                        .any(|runs| ending.eq_ignore_ascii_case(runs))
+                }),
+        }
     }
 
     /// The folder the app keeps its data in, under `home` or the folder the
@@ -295,6 +318,35 @@ mod tests {
                 machine("windows").package_manager(),
             ],
             [Some(PackageManager::Homebrew), None, None]
+        );
+    }
+
+    /// A program on Windows is a file with one of the four endings Windows
+    /// starts, whatever `PATHEXT` names; on macOS and Linux any file may be
+    /// one, and its mode decides.
+    #[test]
+    fn windows_starts_a_program_by_four_endings_alone() {
+        let names = [
+            "npm.cmd",
+            "cargo.EXE",
+            "a.bat",
+            "b.com",
+            "npm.js",
+            "x.vbs",
+            "npm",
+        ];
+        let started = |os| {
+            names
+                .iter()
+                .map(|name| machine(os).starts(Path::new(name)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            [started("windows"), started("linux")],
+            [
+                vec![true, true, true, true, false, false, false],
+                vec![true; names.len()]
+            ]
         );
     }
 
