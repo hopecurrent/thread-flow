@@ -39,6 +39,8 @@ thread-flow-server.workspace = true
 thread-flow-service.workspace = true
 thread-flow-protocol.workspace = true
 thread-flow-ports.workspace = true
+# The wait until this program is asked to stop (decision 0025, point 2).
+thread-flow-system.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

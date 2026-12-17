@@ -5011,6 +5011,7 @@ dependencies = [
  "thread-flow-protocol",
  "thread-flow-server",
  "thread-flow-service",
+ "thread-flow-system",
  "tokio",
  "tracing",
  "tracing-subscriber",

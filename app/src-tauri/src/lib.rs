@@ -196,6 +196,7 @@ pub fn run() -> ExitCode {
             line = line!(),
             persons_path = ?path,
         );
+        log_what_this_system_lacks();
         let notify = ShellNotify::new();
         let door = run::open_with(&options, &file, Box::new(notify.clone()))?;
         let dumps = if dumping_on(std::env::var("THREAD_FLOW_DUMP").ok().as_deref()) {
@@ -216,6 +217,37 @@ pub fn run() -> ExitCode {
             eprintln!("thread-flow: {why}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Says at start, once, what this build on this system cannot do that the
+/// person would otherwise meet only as a silence or a refusal: notices the
+/// device may drop, and card scripts the core refuses for want of a sandbox
+/// (`one_system`).
+fn log_what_this_system_lacks() {
+    let shown_as = one_system::notices_shown_as();
+    if shown_as.may_be_dropped() {
+        tracing::warn!(
+            event = "shell.notices_may_be_dropped",
+            file = file!(),
+            line = line!(),
+            shown_as = ?shown_as,
+        );
+    } else {
+        tracing::info!(
+            event = "shell.notices",
+            file = file!(),
+            line = line!(),
+            shown_as = ?shown_as,
+        );
+    }
+    if one_system::SCRIPT_SANDBOX == one_system::ScriptSandbox::NotSetUp {
+        tracing::warn!(
+            event = "shell.scripts_refused",
+            file = file!(),
+            line = line!(),
+            sandbox = ?one_system::SCRIPT_SANDBOX,
+        );
     }
 }
 
@@ -248,7 +280,7 @@ fn show_screens(
     let stopping = Arc::clone(&door);
     let notify = notify.clone();
     wire(tauri::Builder::default(), door, dumps)
-        .plugin(tauri_plugin_notification::init())
+        .plugin(notify::plugin())
         .setup(move |app| {
             notify.attach(app.handle());
             end_when_asked_to_stop(&stopping, app.handle().clone());
@@ -274,25 +306,57 @@ fn show_screens(
 }
 
 /// Ends the app as closing its window does, so the core stops with it, once
-/// this program is asked to stop: the interrupt on every system, and on a
-/// Unix the signals of a quit and a closed terminal too. The wait is the
-/// server's today, and is the one `crates/system` offers once that part
-/// lands (decision 0025, point 2).
+/// this program is asked to stop, by any request the system sends a program
+/// to stop (`thread_flow_system::asked_to_stop`; decision 0025, point 2).
+///
+/// The core's stop may take up to ten seconds (`WEAVE-stop`); a second
+/// request in that time ends the program at once, with a failure status,
+/// since the core did not finish its stop. Each request is logged.
+///
+/// When the system does not let the program listen, the log says so and the
+/// app runs on: it then stops only when its window closes.
 fn end_when_asked_to_stop(door: &Door, app: tauri::AppHandle) {
     door.runtime().spawn(async move {
-        match run::stop_signals() {
-            Ok(asked) => {
-                asked.await;
-                app.exit(0);
-            }
-            Err(err) => tracing::warn!(
+        let Some(first) = listening() else {
+            return;
+        };
+        first.await;
+        tracing::info!(
+            event = "shell.asked_to_stop",
+            file = file!(),
+            line = line!(),
+            request = 1,
+        );
+        // Listening again before the app ends, so a second request made
+        // while the core stops is heard.
+        let again = listening();
+        app.exit(0);
+        if let Some(again) = again {
+            again.await;
+            tracing::warn!(
+                event = "shell.asked_to_stop",
+                file = file!(),
+                line = line!(),
+                request = 2,
+            );
+            std::process::exit(1);
+        }
+    });
+}
+
+/// The wait until this program is asked to stop; nothing, and a log line,
+/// when the system does not let the program listen.
+fn listening() -> Option<impl std::future::Future<Output = ()> + Send + 'static> {
+    thread_flow_system::asked_to_stop()
+        .inspect_err(|err| {
+            tracing::warn!(
                 event = "shell.stop_unheard",
                 file = file!(),
                 line = line!(),
                 error = %err,
-            ),
-        }
-    });
+            );
+        })
+        .ok()
 }
 
 /// The window on the shell's own page, saying why the core did not start.
