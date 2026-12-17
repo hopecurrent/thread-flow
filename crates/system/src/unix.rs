@@ -49,6 +49,12 @@ fn pid(id: u32) -> io::Result<Pid> {
 
 // A process known again ------------------------------------------------
 
+/// A process the table lists has ended when it is a zombie: it has ended,
+/// and waits only for its parent to ask how.
+pub(crate) fn ended(_id: u32, listed: &sysinfo::Process) -> bool {
+    listed.status() == sysinfo::ProcessStatus::Zombie
+}
+
 /// Ends the process `id` that started at `started`, with all it started:
 /// it led a process group of its own, whose id is its own, and the group
 /// is killed, then the process itself, as [`end_tree`] does. The process is
@@ -148,6 +154,11 @@ pub(crate) fn is_private(path: &Path) -> io::Result<bool> {
 /// A program's file has the program's name.
 pub(crate) fn program_names(name: &str) -> Vec<OsString> {
     vec![OsString::from(name)]
+}
+
+/// A name holds every mark but the separator of folders and the zero.
+pub(crate) fn name_holds(mark: char) -> bool {
+    mark != '/' && mark != '\0'
 }
 
 /// A program's file has the program's name.

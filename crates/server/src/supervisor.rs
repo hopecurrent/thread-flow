@@ -234,7 +234,9 @@ impl fmt::Display for Fault {
             Why::Ended { code: None, said } => write!(f, "the system ended stol: {said}"),
             Why::Older { tag, said } => write!(
                 f,
-                "stol ended at once: {said}; the stol Thread Flow pins, {tag}, may be older than                  Thread Flow needs: it must take --stop-with-stdin, so stol.pin must name a                  release that does"
+                "stol ended at once: {said}; the stol Thread Flow pins, {tag}, may be older than \
+                 Thread Flow needs: it must take --stop-with-stdin, so stol.pin must name a \
+                 release that does"
             ),
             Why::NoAnswer { last, said } => write!(
                 f,

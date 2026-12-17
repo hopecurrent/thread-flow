@@ -31,9 +31,9 @@ Audience: a session that writes or changes a test.
   a scenario's events, a call, or a session's command lines. Review a diff with
   `cargo insta review`, or for the screens `npx vitest run -u`.
 - **A session in the app becomes a kept tape.** Run the app or the hub with `--tape`, and keep the
-  tape with `cargo xtask keep-tape --name N NUMBER FIXTURE`. The program's tests replay it into a
+  tape with `cargo xtask keep-tape --name N NUMBER FIXTURE`. The server's tests replay it into a
   fresh core and expect the same outcome, turn by turn. A change to the protocol re-records every
-  tape from its own session with `THREAD_FLOW_WRITE_TAPES=1 cargo test -p thread-flow-program
+  tape from its own session with `THREAD_FLOW_WRITE_TAPES=1 cargo test -p thread-flow-server
 --test tapes`; review the diff, and never edit a tape by hand.
 - **A fault seen in the app becomes a kept view.** Run the app with `--dump`, find the dump that
   shows the fault, and keep it with `cargo xtask keep-dump --name N NUMBER FIXTURE`. Its view goes

@@ -17,6 +17,9 @@
 //! - [`known`]: a process known again, by its id;
 //! - [`find_program`], [`program_file_name`]: a `PATH` taken apart and a
 //!   program found on it, and the name of a program's file;
+//! - [`name_holds`]: whether a file's name can hold a mark;
+//! - [`this_machine`]: the system this program was built for, as a
+//!   [`System`], and its processor;
 //! - [`app_data_folder`]: where this system keeps a person's data of apps;
 //! - [`real_path`]: a path made real, in the form this system's programs
 //!   read.
@@ -53,6 +56,7 @@ compile_error!(
 
 mod data;
 mod known;
+mod machine;
 mod path;
 mod private;
 mod real;
@@ -61,7 +65,8 @@ mod tree;
 
 pub use data::app_data_folder;
 pub use known::{Known, known};
-pub use path::{find_program, program_file_name};
+pub use machine::{Machine, System, this_machine};
+pub use path::{find_program, name_holds, program_file_name};
 pub use private::{
     Cause, NotPrivate, is_private, make_new_private_folder, make_private_file, make_private_folder,
     open_private_file,

@@ -5,7 +5,7 @@
 //! picks one, so a model never makes a path up. Only names are read: no
 //! file is opened.
 
-use crate::form::{Form, NAME_MOST, PATH_MOST, bounded, expanded, shown};
+use crate::form::{Form, NAME_MOST, PATH_MOST, absolute, bounded, expanded, shown};
 use serde::Deserialize;
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -133,8 +133,7 @@ impl Places {
         offered.or_else(|| {
             let home = self.home.as_deref();
             let path = expanded(named, home);
-            let there =
-                bounded(&path, PATH_MOST) && path.starts_with('/') && Path::new(&path).is_dir();
+            let there = bounded(&path, PATH_MOST) && absolute(&path) && Path::new(&path).is_dir();
             there.then(|| Place {
                 label: format!("in {}", shown(&path, home)),
                 roots: vec![PathBuf::from(&path)],

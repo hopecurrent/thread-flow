@@ -19,6 +19,7 @@ workspace = true
 
 [dependencies]
 thread-flow-ports.workspace = true
+thread-flow-system.workspace = true
 humantime.workspace = true
 imap = "2.4.1"
 mail-parser = "1.0.2"

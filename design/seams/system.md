@@ -32,8 +32,10 @@ in [`specs/04-server.md`](../../specs/04-server.md).
 | a file or folder only this account reads: made so, opened only when it is so, and whether one is, with why not | `make_private_file`, `make_private_folder`, `make_new_private_folder`, `open_private_file`, `is_private`, `NotPrivate` | mode 0600, folders 0700 as they are made, `chmod 600` | a protected access list with one entry, this account's full control, set in the call that makes the file or folder (`CreateFileW`, `CreateDirectoryW`), set on one that is there through its handle (`SetSecurityInfo`), and read through the open handle (`GetSecurityInfo`); this account is its own token's user (`GetTokenInformation`); `icacls` with the account's SID | server: the data folder, the token, the env file, the log, dumps, tapes |
 | a process known again: whether it runs, when it started, its command line; ended with what it started when it is still that process | `known`, `Known::started`, `Known::command_line`, `Known::end` | the process table (`sysinfo`); its process group and itself killed (`nix`) | the process table (`sysinfo`); it held open (`OpenProcess`), its making time compared (`GetProcessTimes`), and its tree's job opened by name and ended (`OpenJobObjectW`, `TerminateJobObject`) | server: what an earlier run left (`leftover.rs`) |
 | a `PATH` taken apart and a program found on it | `find_program` | the standard library's `split_paths`; the name as given | the same; a name that ends in `.com`, `.exe`, `.bat` or `.cmd` as given, any other with each of those endings `PATHEXT` names | server: the sandbox's Node and shell |
+| whether a file's name can hold a mark | `name_holds` | every mark but `/` and the zero | none of `<`, `>`, `:`, `"`, `/`, `\`, `\|`, `?`, `*`, and no control character; the same list says which names the ordinary form of a path reads as written | channels: a Maildir's flags after `:` |
 | the name of a program's file | `program_file_name` | the program's name | the name and `.exe` | server: where `stol` is kept (`stol.rs`), which xtask reads too |
 | a path made real: absolute, links followed, in the form the programs it is handed to read | `real_path` | the standard library's `canonicalize`; Unix has one form | the standard library's `canonicalize`, then the ordinary form (`C:\…`, `\\server\share\…`) whenever the path fits it, the long form (`\\?\C:\…`) only when it must | server: the files port's `resolve` (`disk.rs`), a folder's place and place root (`folder.rs`); service: a place root's check (`resources.rs`) |
+| this machine: the system this program was built for, as the part's own `System`, and its processor | `this_machine`, `Machine`, `System` | the standard library's names (`std::env::consts`) | the same | xtask: `stol`'s release, the package manager, the run's record (decision 0027) |
 | where a person's data of apps is kept | `app_data_folder` | `~/Library/Application Support` on a Mac; `$XDG_DATA_HOME` or `~/.local/share` elsewhere | `%APPDATA%` | server: the default data folder (`args.rs`); xtask |
 
 A program a test can run, made from a script's text, is the next row: the test kit asks for it,
@@ -112,6 +114,12 @@ Each of these is what the system does, not a gap; a caller that must not depend 
 - **A start time the system does not say.** The process table says 0 for a process this account
   cannot open. That is no time: `Known::started` is none, such a process is never taken for one
   that was noted, and it is never ended by `Known::end`.
+- **A process that has ended.** A process runs from its start until it ends, on both systems.
+  Unix keeps one that has ended in its table, as a zombie, until its parent asks how it ended;
+  Windows keeps one, openable, while anything holds a handle to it, with its exit code set. Either
+  is not known, and is never ended in its name. The system's file says so in one place (`ended`
+  on Unix, `running` on Windows), which `known` asks, and so the server's look at what an earlier
+  run left, and which `Known::end` asks again, on Windows through the handle it then holds.
 - **A path made real.** The standard library writes every real path on Windows in the long
   form (`\\?\C:\…`), which has no limit of 260 characters and reads each name as it is; `git`,
   `sh`, `node` and most programs do not read it. `real_path` writes it in the ordinary form
