@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A process known again by its id, after a restart (`design/seams/system.md`,
 //! "A process known again"). What the system says of a process comes from the
-//! `sysinfo` crate's table of processes; ending one is the system's own.
+//! `sysinfo` crate's table of processes; ending one is each system file's
+//! own.
 
 use std::ffi::OsString;
 use std::io;
@@ -79,10 +80,10 @@ impl Known {
     /// How much of what it started is found differs by system
     /// (`design/seams/system.md`, "Known differences"): on Unix its process
     /// group and the process itself are killed, as [`crate::Tree::end`]
-    /// does; on Windows the job that held them ended with the run that made
-    /// it, so the process and each one whose chain of parents leads to it
-    /// are ended one by one, and what started after the look, or whose
-    /// parent ended before it, is not found.
+    /// does; on Windows the job that held them cannot be opened again, so
+    /// the process and each one whose chain of parents leads to it are held
+    /// open and ended through their handles, and one whose parent ended
+    /// before the first look is not found.
     ///
     /// # Errors
     ///

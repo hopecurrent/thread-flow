@@ -11,18 +11,59 @@ use std::path::Path;
 
 use crate::this;
 
-/// Why a file or a folder is not open to this account alone, in words for a
-/// person, with the line they type to make it so when a line can.
+/// Why a file or a folder is not open to this account alone, as a value a
+/// caller tells apart without reading words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Cause {
+    /// Other accounts may open it, by what it says itself: on Unix the
+    /// group's or others' bits of its mode; on Windows entries for others
+    /// in its access list, or no access list at all.
+    OpenToOthers,
+    /// Other accounts may open it by entries its access list takes from the
+    /// folder above (Windows).
+    TakenFromAbove,
+    /// Another account owns it, and an owner may let others in (Windows).
+    AnotherOwner,
+    /// It is not a plain file or folder.
+    NotPlain,
+    /// It is itself a link or a junction, so what it leads to is not what
+    /// was checked (Windows).
+    Link,
+}
+
+/// Why a file or a folder is not open to this account alone: the cause as a
+/// value, in words for a person, with the line they type to make it so when
+/// a line can.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotPrivate {
+    cause: Cause,
     reason: String,
     fix: Option<String>,
 }
 
 impl NotPrivate {
-    /// One with its reason and, when a line makes it private, that line.
+    /// One that other accounts may open by what it says itself
+    /// ([`Cause::OpenToOthers`]), with its reason and, when a line makes it
+    /// private, that line.
+    #[cfg_attr(
+        windows,
+        expect(dead_code, reason = "the Windows file names the cause of each refusal")
+    )]
     pub(crate) fn new(reason: String, fix: Option<String>) -> NotPrivate {
-        NotPrivate { reason, fix }
+        NotPrivate::because(Cause::OpenToOthers, reason, fix)
+    }
+
+    /// One of `cause`, with its reason and, when a line makes it private,
+    /// that line.
+    pub(crate) fn because(cause: Cause, reason: String, fix: Option<String>) -> NotPrivate {
+        NotPrivate { cause, reason, fix }
+    }
+
+    /// Why, as a value.
+    #[must_use]
+    pub fn cause(&self) -> Cause {
+        self.cause
     }
 
     /// Why, in a sentence that names the file or folder.
@@ -33,7 +74,10 @@ impl NotPrivate {
 
     /// The line a person types on this system to make it open to their
     /// account alone, when one does; none when no line does, as for a link
-    /// in its path or an owner that is another account.
+    /// or a thing that is not a plain file. The part makes private what it
+    /// makes and narrows the folders it is asked to make, so a person needs
+    /// the line only for a file they put in place themselves that the
+    /// program reads, such as the `env` file of `PROG-env-file`.
     #[must_use]
     pub fn fix(&self) -> Option<&str> {
         self.fix.as_deref()
@@ -78,14 +122,14 @@ pub fn make_private_file(path: &Path) -> io::Result<File> {
 /// Makes the folder `path`, with any folder above it that is missing, each
 /// open to this account alone from the moment it exists, so what is made in
 /// them later is closed to others as well. A folder that is there already
-/// is narrowed to this account on Unix, and only checked on Windows
-/// (`design/seams/system.md`, "Known differences").
+/// is narrowed to this account; on Windows what inside it takes its entries
+/// from it is narrowed with it.
 ///
 /// # Errors
 ///
-/// When the device refuses; and on Windows, when the folder is there and
-/// open to others: the error holds a [`NotPrivate`] that says why and what
-/// to type.
+/// When the device refuses; and on Windows when the folder is itself a link
+/// or a junction, or still open to others after it was narrowed: the error
+/// holds a [`NotPrivate`] that says why.
 pub fn make_private_folder(path: &Path) -> io::Result<()> {
     this::make_private_folder(path)
 }

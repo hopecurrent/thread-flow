@@ -12,7 +12,8 @@
 //! - [`make_private_file`], [`make_private_folder`],
 //!   [`make_new_private_folder`], [`open_private_file`], [`is_private`]: a
 //!   file or a folder only this account reads, made so, opened only when it
-//!   is so, and whether one is; [`NotPrivate`] says why one is not;
+//!   is so, and whether one is; [`NotPrivate`] says why one is not, and
+//!   [`Cause`] what kind of why;
 //! - [`known`]: a process known again, by its id;
 //! - [`find_program`], [`program_file_name`]: a `PATH` taken apart and a
 //!   program found on it, and the name of a program's file;
@@ -22,6 +23,17 @@
 //! modules beside it. What differs is in the system's own file, which has one
 //! function for each need with one signature; a system with no file does not
 //! compile.
+
+// `unsafe` is denied in the whole part, and allowed only on the module of
+// the Windows file that calls Windows, where each block says why it is
+// sound (`design/decisions/0026-the-windows-file-calls-windows-itself.md`).
+// The manifest says the same; this says it where the code is read.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks,
+    clippy::multiple_unsafe_ops_per_block
+)]
 
 #[cfg(unix)]
 #[path = "unix.rs"]
@@ -48,7 +60,7 @@ pub use data::app_data_folder;
 pub use known::{Known, known};
 pub use path::{find_program, program_file_name};
 pub use private::{
-    NotPrivate, is_private, make_new_private_folder, make_private_file, make_private_folder,
+    Cause, NotPrivate, is_private, make_new_private_folder, make_private_file, make_private_folder,
     open_private_file,
 };
 pub use stop::{Heard, StopRequests, asked_to_stop};
