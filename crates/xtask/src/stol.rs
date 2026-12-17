@@ -589,6 +589,25 @@ mod tests {
         );
     }
 
+    /// `WEAVE-pin`, ADR 0022 point 3: a whole, valid tar.gz whose SHA-256 is
+    /// not the pin's is refused with both values named, is never unpacked,
+    /// and leaves nothing behind.
+    #[test]
+    fn a_valid_tar_gz_with_another_checksum_is_refused_and_nothing_is_kept() {
+        let data = folder("valid-but-not-pinned");
+        let asset = crate::archive::tests::tar_gz("stol", b"binary");
+        let fetch = fetch(&data, &"a".repeat(64));
+        let (made, kept, left) = made_with(&data, &fetch, &asset);
+        assert_eq!(
+            (
+                made.map_err(|said| said.contains(&sha256(&asset))),
+                kept,
+                left
+            ),
+            (Err(true), None, Vec::<String>::new())
+        );
+    }
+
     /// The fetch on Windows of a pin of the release `v1.2.3-rc.1` that
     /// holds `sum` for its Windows asset, with the binary's place under
     /// `data`.
