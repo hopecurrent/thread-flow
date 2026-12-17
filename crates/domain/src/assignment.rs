@@ -26,7 +26,8 @@ pub const RULE_BYTES: usize = 2_000;
 pub type Reason = Rule;
 
 /// A role in the orchestration: what part the assignment plays for a card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Role {
     /// The card's doer.
     Doer,
@@ -73,7 +74,7 @@ impl Role {
 
 /// The rule that chose the assignment, readable and auditable
 /// (`design/outcomes.md`: every decision names its rule).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct Rule(String);
 
 impl Rule {
@@ -116,7 +117,8 @@ impl Error for Bad {}
 
 /// What a waiting card waits on. There are exactly three cases for the person,
 /// and no fourth for code (`ASG-wait`).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum WaitOn {
     /// A run, a build, a CI job, or a script the dispatcher can poll.
     Work {
@@ -404,7 +406,8 @@ impl Assignment {
 }
 
 /// Which step of a claim a [`Claim`] permits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum ClaimTo {
     /// Take an offered assignment: offered to claimed.
     Claimed,
@@ -457,7 +460,8 @@ impl Claim {
 }
 
 /// Where a waking wait goes (`ASG-wake`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum WakeTo {
     /// The work goes on.
     Running,

@@ -10,7 +10,8 @@ use crate::scripts::Scripts;
 use crate::usage::Usage;
 
 /// What checks a task's result.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum DoneWhen {
     /// A check the code runs.
     Check,
@@ -21,7 +22,8 @@ pub enum DoneWhen {
 }
 
 /// Who does a task.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Doer {
     /// The person.
     Person,
@@ -87,7 +89,8 @@ impl DoerId {
 }
 
 /// What sorting found about a task.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Sort {
     /// Nobody has sorted it.
     NotSorted,
@@ -109,7 +112,7 @@ pub const NEED_BYTES: usize = 200;
 
 /// What a task asks of its doer: each need 1 to [`NEED_BYTES`] bytes, with
 /// no control character, each once.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct Needs(Vec<String>);
 
 /// A need that is empty, too long, holds a control character, or comes

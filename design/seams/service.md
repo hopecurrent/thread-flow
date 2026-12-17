@@ -66,9 +66,12 @@ resource and practice requirements in [`specs/06-resources.md`](../../specs/06-r
     (`tape::Written`): its parts separated by `/`, whatever separator the system uses, each part as
     it is. The path the core uses is never that form; a replay reads it back as a path, and `/`
     separates parts on every system. Held by `crates/service/tests/baselines.rs` and
-    `crates/server/tests/tapes.rs`. A time in an entry the store takes is still written as the
-    standard library's `Debug` text, which differs by system; its written form is the next step
-    (`notes/2026-12-17-every-system.md`).
+    `crates/server/tests/tapes.rs`. An entry the store takes is written in the domain's written
+    form of an entry, its `Serialize` (`domain.md`, invariant 10), never as `Debug` text: a time is
+    `{"secs_since_epoch": S, "nanos_since_epoch": N}`, as `clock.now`'s answer already is. An
+    error's kind is written by its name from one table that also reads it back, and a kind outside
+    the table is `Other` both ways. The text of an error the system gave is kept as the system
+    wrote it: it is an answer a replay hands back, never compared.
 
 ## Illegal states and their mechanism
 
