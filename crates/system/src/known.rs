@@ -14,7 +14,7 @@ use crate::this;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Known {
     id: u32,
-    started: u64,
+    started: Option<u64>,
     command_line: Vec<OsString>,
 }
 
@@ -36,9 +36,15 @@ pub fn known(id: u32) -> Option<Known> {
     }
     Some(Known {
         id,
-        started: process.start_time(),
+        started: start_time(process.start_time()),
         command_line: process.cmd().to_vec(),
     })
+}
+
+/// A start time as the process table gives it: 0 is what it gives when it
+/// could not read the process, and is no time.
+pub(crate) fn start_time(seconds: u64) -> Option<u64> {
+    (seconds != 0).then_some(seconds)
 }
 
 impl Known {
@@ -50,9 +56,11 @@ impl Known {
 
     /// When the process started, in whole seconds since the Unix epoch, as
     /// the system says: two looks at one process read the same time, and a
-    /// process given the same id later reads another.
+    /// process given the same id later reads another. None when the system
+    /// does not say, as for a process this account may not read: such a
+    /// process cannot be told from another of its id.
     #[must_use]
-    pub fn started(&self) -> u64 {
+    pub fn started(&self) -> Option<u64> {
         self.started
     }
 
@@ -62,16 +70,41 @@ impl Known {
         &self.command_line
     }
 
-    /// Ends the process at once with every process it started, as
-    /// [`crate::Tree::end`] does: it must have been started as a
-    /// [`crate::Tree`]. Nothing is waited for. The caller knows it again
-    /// first ([`known`]), so nothing is ended in the name of an id the system
-    /// has given to another process since.
+    /// Ends the process at once, with what it started, when it is still the
+    /// one this says: the system is asked again first, and a process of
+    /// this id that started at another time, or whose start the system does
+    /// not say, is not touched. It must have been started as a
+    /// [`crate::Tree`] by a run that has ended. Nothing is waited for.
+    ///
+    /// How much of what it started is found differs by system
+    /// (`design/seams/system.md`, "Known differences"): on Unix its process
+    /// group and the process itself are killed, as [`crate::Tree::end`]
+    /// does; on Windows the job that held them ended with the run that made
+    /// it, so the process and each one whose chain of parents leads to it
+    /// are ended one by one, and what started after the look, or whose
+    /// parent ended before it, is not found.
     ///
     /// # Errors
     ///
-    /// The system's words when it refused.
+    /// `NotFound` when the process is no longer the one this says, or the
+    /// system does not say when it started; else the system's words when it
+    /// refused.
     pub fn end(&self) -> io::Result<()> {
-        this::end_known(self.id)
+        let Some(started) = self.started else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "the system did not say when this process started, so it cannot be told from \
+                 another of its id",
+            ));
+        };
+        this::end_known(self.id, started)
     }
+}
+
+/// The error for a process that is no longer the one that was known.
+pub(crate) fn not_the_one() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        "no process of this id that started at the known time runs",
+    )
 }

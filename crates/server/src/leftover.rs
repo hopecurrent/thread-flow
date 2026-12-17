@@ -38,7 +38,9 @@ pub struct Note {
     /// ([`thread_flow_system::Tree`]), so this id names all it started too.
     pub pid: u32,
     /// When the process started, as the system says: whole seconds since
-    /// the Unix epoch, in decimal.
+    /// the Unix epoch, in decimal. A note an earlier build wrote holds the
+    /// time as `ps -o lstart` said it in UTC, such as
+    /// `Thu Dec 17 21:33:33 2026`, and is still read ([`own`]).
     pub started: String,
 }
 
@@ -56,20 +58,74 @@ pub fn runs(pid: u32) -> bool {
 }
 
 /// When the system says the process `pid` started, or none when no such
-/// process is there. Two looks at one process read the same words.
+/// process is there or the system does not say. Two looks at one process
+/// read the same words.
 #[must_use]
 pub fn started(pid: u32) -> Option<String> {
-    known(pid).map(|process| process.started().to_string())
+    known(pid)
+        .and_then(|process| process.started())
+        .map(|seconds| seconds.to_string())
+}
+
+/// The seconds since the Unix epoch a note's start time allows, first and
+/// last. A note of this build holds one second. A note of an earlier build
+/// holds `ps -o lstart` in UTC, `Www Mmm dd hh:mm:ss yyyy`, which `ps` and
+/// the process table may round a second apart, so it allows the second
+/// after too. None for words of neither form.
+fn noted_seconds(started: &str) -> Option<(u64, u64)> {
+    if let Ok(seconds) = started.parse::<u64>() {
+        return Some((seconds, seconds));
+    }
+    let [_weekday, month, day, time, year] = started
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .try_into()
+        .ok()?;
+    let month = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .iter()
+    .position(|name| *name == month)?;
+    let [hours, minutes, seconds] = time
+        .split(':')
+        .map(str::parse::<u64>)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?
+        .try_into()
+        .ok()?;
+    let days = days_since_epoch(year.parse().ok()?, month, day.parse().ok()?)?;
+    let at = days * 86_400 + hours * 3_600 + minutes * 60 + seconds;
+    Some((at, at + 1))
+}
+
+/// The days from 1970-01-01 to the day `day` of the month `month`, counted
+/// from 0 for January, of the year `year`, by the Gregorian calendar.
+fn days_since_epoch(year: u64, month: usize, day: u64) -> Option<u64> {
+    const BEFORE: [u64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    let leap = |year: u64| {
+        year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+    };
+    if year < 1970 || !(1..=31).contains(&day) {
+        return None;
+    }
+    let years: u64 = (1970..year)
+        .map(|one| if leap(one) { 366 } else { 365 })
+        .sum();
+    let leap_day = u64::from(month > 1 && leap(year));
+    Some(years + BEFORE.get(month)? + leap_day + day - 1)
 }
 
 /// The process `note` names, when it is still the one that was noted, the
 /// `stol` started from `threading`: it runs, it started when the note says,
 /// and its command line ends with `--host` and that threading. None when
-/// any of them fails.
+/// any of them fails, or the system does not say when it started.
 #[must_use]
 pub fn own(note: &Note, threading: &Path) -> Option<Known> {
+    let (first, last) = noted_seconds(&note.started)?;
     known(note.pid).filter(|process| {
-        process.started().to_string() == note.started
+        process
+            .started()
+            .is_some_and(|seconds| (first..=last).contains(&seconds))
             && matches!(
                 process.command_line(),
                 [.., host, path] if host == "--host" && Path::new(path) == threading

@@ -4,25 +4,40 @@
 //! the same signatures.
 
 use std::ffi::OsString;
-use std::fs::{self, File, OpenOptions};
-use std::future::Future;
+use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io;
-use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
-use std::path::Path;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nix::sys::signal::{Signal, killpg};
+use nix::sys::signal::{Signal, kill, killpg};
 use nix::unistd::Pid;
-use process_wrap::std::{CommandWrap, ProcessGroup};
+use process_wrap::std::{ChildWrapper, CommandWrap, ProcessGroup};
+use tokio::signal::unix::{SignalKind, signal};
+
+use crate::known::{known, not_the_one};
+use crate::private::NotPrivate;
+use crate::stop::Heard;
 
 // A tree of processes ---------------------------------------------------
 
 /// The command as a tree: the program leads a process group of its own, so
-/// ending the group ends what it started.
+/// ending the group ends what it started. A process group is apart from
+/// the terminal's, so the interrupt typed there does not reach it.
 pub(crate) fn tree_command(command: Command) -> CommandWrap {
     let mut wrap = CommandWrap::from(command);
     wrap.wrap(ProcessGroup::leader());
     wrap
+}
+
+/// Kills the tree's process group, then the program itself, which a
+/// program that moved to another group would escape otherwise. A kill
+/// either way that the system refused is the error; the program's own is
+/// said first.
+pub(crate) fn end_tree(child: &mut dyn ChildWrapper) -> io::Result<()> {
+    let group = child.start_kill();
+    let program = child.inner_mut().start_kill();
+    program.and(group)
 }
 
 /// The process id `id` as Unix takes it.
@@ -34,28 +49,52 @@ fn pid(id: u32) -> io::Result<Pid> {
 
 // A process known again ------------------------------------------------
 
-/// Ends the process `id` with all it started: it leads a process group of
-/// its own, whose id is its own, and the group is killed.
-pub(crate) fn end_known(id: u32) -> io::Result<()> {
-    killpg(pid(id)?, Signal::SIGKILL).map_err(io::Error::from)
+/// Ends the process `id` that started at `started`, with all it started:
+/// it led a process group of its own, whose id is its own, and the group
+/// is killed, then the process itself, as [`end_tree`] does. The process is
+/// known again just before, so nothing is killed in the name of an id the
+/// system gave to another; between that look and the kill no handle holds
+/// the process, so the two are as close as Unix allows.
+pub(crate) fn end_known(id: u32, started: u64) -> io::Result<()> {
+    if known(id).and_then(|process| process.started()) != Some(started) {
+        return Err(not_the_one());
+    }
+    let pid = pid(id)?;
+    let group = killpg(pid, Signal::SIGKILL).map_err(io::Error::from);
+    let process = kill(pid, Signal::SIGKILL).map_err(io::Error::from);
+    process.and(group)
 }
 
 // Asked to stop --------------------------------------------------------
 
-/// Listens for the interrupt, and for the signals a quit, a logout, and a
-/// closed terminal send: SIGTERM and SIGHUP (`WEAVE-stop-signal`).
-pub(crate) fn asked_to_stop() -> io::Result<impl Future<Output = ()> + Send + 'static> {
-    use tokio::signal::unix::{SignalKind, signal};
-    let mut interrupt = signal(SignalKind::interrupt())?;
-    let mut quit = signal(SignalKind::terminate())?;
-    let mut hung_up = signal(SignalKind::hangup())?;
-    Ok(async move {
+/// Listens for the interrupt, and for the signals a request to terminate, a
+/// logout, and a closed terminal send: SIGTERM and SIGHUP.
+#[derive(Debug)]
+pub(crate) struct Requests {
+    interrupt: tokio::signal::unix::Signal,
+    terminate: tokio::signal::unix::Signal,
+    hung_up: tokio::signal::unix::Signal,
+}
+
+impl Requests {
+    pub(crate) fn listen() -> io::Result<Requests> {
+        Ok(Requests {
+            interrupt: signal(SignalKind::interrupt())?,
+            terminate: signal(SignalKind::terminate())?,
+            hung_up: signal(SignalKind::hangup())?,
+        })
+    }
+
+    /// The next of the three; the listening has ended only when it has for
+    /// all three.
+    pub(crate) async fn next(&mut self) -> Heard {
         tokio::select! {
-            _ = interrupt.recv() => {}
-            _ = quit.recv() => {}
-            _ = hung_up.recv() => {}
+            Some(()) = self.interrupt.recv() => Heard::AskedToStop,
+            Some(()) = self.terminate.recv() => Heard::AskedToStop,
+            Some(()) = self.hung_up.recv() => Heard::AskedToStop,
+            else => Heard::ListeningEnded,
         }
-    })
+    }
 }
 
 // A file only this account reads ---------------------------------------
@@ -67,20 +106,41 @@ pub(crate) fn make_private_file(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
-/// The folder and those above it made, and the folder's mode set to 0700.
+/// The folder and each missing one above it made with mode 0700 as they are
+/// made, and the folder's own mode set to 0700, which narrows one that was
+/// there.
 pub(crate) fn make_private_folder(path: &Path) -> io::Result<()> {
-    fs::create_dir_all(path)?;
+    DirBuilder::new().recursive(true).mode(0o700).create(path)?;
     fs::set_permissions(path, fs::Permissions::from_mode(0o700))
 }
 
-/// Whether no bit of the mode lets the group or others in.
-pub(crate) fn is_private(path: &Path) -> io::Result<bool> {
-    Ok(fs::metadata(path)?.permissions().mode() & 0o077 == 0)
+/// One new folder of mode 0700, made so.
+pub(crate) fn make_new_private_folder(path: &Path) -> io::Result<()> {
+    DirBuilder::new().mode(0o700).create(path)
 }
 
-/// `chmod 600` and the file.
-pub(crate) fn how_to_make_private(path: &Path) -> String {
-    format!("chmod 600 '{}'", path.display())
+/// Whether no bit of `mode` lets the group or others in.
+fn closed_to_others(mode: u32) -> bool {
+    mode & 0o077 == 0
+}
+
+/// The file opened, and the mode of the open file itself checked.
+pub(crate) fn open_private_file(path: &Path) -> io::Result<File> {
+    let file = File::open(path)?;
+    if closed_to_others(file.metadata()?.permissions().mode()) {
+        Ok(file)
+    } else {
+        Err(NotPrivate::new(
+            format!("other accounts on this device can open {}", path.display()),
+            Some(format!("chmod 600 '{}'", path.display())),
+        )
+        .into_error())
+    }
+}
+
+/// Whether no bit of the file's mode lets the group or others in.
+pub(crate) fn is_private(path: &Path) -> io::Result<bool> {
+    Ok(closed_to_others(fs::metadata(path)?.permissions().mode()))
 }
 
 // A program on the PATH ------------------------------------------------
@@ -88,4 +148,26 @@ pub(crate) fn how_to_make_private(path: &Path) -> String {
 /// A program's file has the program's name.
 pub(crate) fn program_names(name: &str) -> Vec<OsString> {
     vec![OsString::from(name)]
+}
+
+/// A program's file has the program's name.
+pub(crate) fn program_file_name(name: &str) -> OsString {
+    OsString::from(name)
+}
+
+// Where apps keep a person's data --------------------------------------
+
+/// On a Mac `~/Library/Application Support`; on any other Unix
+/// `$XDG_DATA_HOME`, or `~/.local/share`.
+pub(crate) fn app_data_folder(
+    set: &dyn Fn(&str) -> Option<PathBuf>,
+) -> Result<PathBuf, &'static str> {
+    let home = || set("HOME").ok_or("HOME");
+    if cfg!(target_os = "macos") {
+        return Ok(home()?.join("Library").join("Application Support"));
+    }
+    match set("XDG_DATA_HOME") {
+        Some(base) => Ok(base),
+        None => Ok(home()?.join(".local").join("share")),
+    }
 }

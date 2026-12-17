@@ -19,7 +19,9 @@ const WRITTEN: &str = include_str!("../../../stol.pin");
 /// The folder of the kept binaries, in the data folder.
 pub const FOLDER: &str = "stol";
 
-/// The binary's name, in its release's folder and in the release's asset.
+/// The program's name: the release's assets are named for it, and its
+/// kept file is named for it as this system names a program's file
+/// ([`binary`]).
 pub const BINARY: &str = "stol";
 
 /// How long a SHA-256 is, written in hexadecimal.
@@ -145,10 +147,16 @@ impl Pin {
 }
 
 /// Where the binary of the release `pin` is kept under the data folder
-/// `data`: `DATA/stol/TAG/stol`, so another pin is another file.
+/// `data`: `DATA/stol/TAG/stol`, `stol.exe` on Windows, so another pin is
+/// another file. The file's name is the one this system gives the program
+/// `stol` ([`thread_flow_system::program_file_name`]), here once for the
+/// server, the sandbox, and `cargo xtask stol`, which reads this file as
+/// its own module.
 #[must_use]
 pub fn binary(data: &Path, pin: &Pin) -> PathBuf {
-    data.join(FOLDER).join(pin.id()).join(BINARY)
+    data.join(FOLDER)
+        .join(pin.id())
+        .join(thread_flow_system::program_file_name(BINARY))
 }
 
 /// The binary for a pin, and whether it is kept.

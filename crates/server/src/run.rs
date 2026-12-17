@@ -37,7 +37,7 @@ use thread_flow_protocol::{Fault, Intent, View};
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::tape::{Start, TapeDeck, TapedSettings};
-use thread_flow_system::find_program;
+use thread_flow_system::{Heard, find_program, make_private_folder};
 use tokio::sync::broadcast;
 use tracing::Subscriber;
 use tracing_subscriber::fmt::MakeWriter;
@@ -401,7 +401,12 @@ fn compose(
 ) -> Result<Running, String> {
     let mut files = DiskFiles;
     let made = |what: &str, err: std::io::Error| format!("{what}: {err}");
-    std::fs::create_dir_all(&options.data).map_err(|err| made("the data folder", err))?;
+    // A data folder the program makes is open to this account alone from
+    // the start, so what is written in it later, such as the `env` file,
+    // is too (`PROG-env-file`). One that is there is the person's own.
+    if !options.data.exists() {
+        make_private_folder(&options.data).map_err(|err| made("the data folder", err))?;
+    }
     let data = files
         .resolve(&options.data)
         .map_err(|err| made("the data folder", err))?;
@@ -962,7 +967,7 @@ async fn serve(options: &Options, door: &Arc<Door>) -> Result<(), String> {
     // The program listens for its stop before it listens for a screen, so
     // a request to stop that comes once a screen can reach it is heard
     // (`WEAVE-stop-signal`).
-    let told_to_stop = thread_flow_system::asked_to_stop()
+    let mut requests = thread_flow_system::asked_to_stop()
         .map_err(|err| format!("a request to stop cannot be heard: {err}"))?;
     let intents = {
         let door = Arc::clone(door);
@@ -991,7 +996,14 @@ async fn serve(options: &Options, door: &Arc<Door>) -> Result<(), String> {
     let leaving = Arc::clone(door);
     let served = axum::serve(listener, http::router(protocol, options.screens.clone()))
         .with_graceful_shutdown(async move {
-            told_to_stop.await;
+            // A program that can no longer hear a request to stop would
+            // outlive one, so it stops then too, and says why.
+            if requests.next().await == Heard::ListeningEnded {
+                note(
+                    Level::Error,
+                    "requests to stop can no longer be heard, so the program stops",
+                );
+            }
             // The stop began here. The listener goes on until every open
             // screen has let its stream go, which may be long after, so
             // the weaves are stopped now and not at the door's close
@@ -1074,7 +1086,7 @@ pub fn migrate(data: &std::path::Path) -> Result<String, String> {
 
 /// The program, from its command line to its exit status.
 pub fn main(arguments: &[String], env: &dyn Fn(&str) -> Option<String>) -> ExitCode {
-    match args::read(arguments, std::env::consts::OS, env) {
+    match args::read(arguments, env) {
         Ok(Asked::Help) => {
             println!("{}", args::HELP);
             ExitCode::SUCCESS
