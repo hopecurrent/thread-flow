@@ -11,7 +11,7 @@ use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::Path;
 use std::process::Command;
 
-use nix::sys::signal::{Signal, kill, killpg};
+use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 use process_wrap::std::{CommandWrap, ProcessGroup};
 
@@ -30,11 +30,6 @@ fn pid(id: u32) -> io::Result<Pid> {
     i32::try_from(id)
         .map(Pid::from_raw)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "no process has this id"))
-}
-
-/// Asks the process `id` to stop cleanly: SIGTERM, to it alone.
-pub(crate) fn ask_to_stop(id: u32) -> io::Result<()> {
-    kill(pid(id)?, Signal::SIGTERM).map_err(io::Error::from)
 }
 
 // A process known again ------------------------------------------------

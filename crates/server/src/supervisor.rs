@@ -294,11 +294,13 @@ fn runs(tree: &mut Tree) -> bool {
 /// wait: the supervisor reaches the system only through this, so a test
 /// can stand in a system that refuses, and see the stop give up.
 pub trait Stops {
-    /// Asks the process `tree` started to stop cleanly, as `stol` ends.
+    /// Asks the process `tree` started to stop cleanly: its standard input
+    /// is closed, and `stol --stop-with-stdin` stops as at a request to
+    /// terminate (`WEAVE-stop-bound`).
     ///
     /// # Errors
     ///
-    /// The system's words when it refused.
+    /// Why it could not be asked.
     fn ask(&self, tree: &mut Tree) -> io::Result<()>;
 
     /// Ends `tree` at once, with everything it started.
@@ -307,13 +309,6 @@ pub trait Stops {
     ///
     /// The system's words when it refused.
     fn end(&self, tree: &mut Tree) -> io::Result<()>;
-
-    /// Asks `left`, a process an earlier run started, to stop cleanly.
-    ///
-    /// # Errors
-    ///
-    /// The system's words when it refused.
-    fn ask_left(&self, left: &Known) -> io::Result<()>;
 
     /// Ends `left`, a process an earlier run started as a tree, at once,
     /// with everything it started.
@@ -337,17 +332,13 @@ impl Stops for SystemStops {
         tree.end()
     }
 
-    fn ask_left(&self, left: &Known) -> io::Result<()> {
-        left.ask_to_stop()
-    }
-
     fn end_left(&self, left: &Known) -> io::Result<()> {
         left.end()
     }
 }
 
-/// Asks a process to stop, as `stol` ends cleanly. Adds to `notes` when the
-/// system refused.
+/// Asks a process to stop, as `stol` ends cleanly. Adds to `notes` when it
+/// could not be asked.
 fn ask(stops: &dyn Stops, one: &mut Started, notes: &mut Vec<String>) {
     if let Err(why) = stops.ask(&mut one.tree) {
         notes.push(format!("the weave {} was not asked to stop: {why}", one.id));
@@ -492,12 +483,16 @@ impl Supervisor {
         if !self.stol.is_file() {
             return Err(fault(Why::NotBuilt(self.stol.clone())));
         }
+        // The process holds a pipe from the supervisor as its standard
+        // input, and stops when it closes: when it is asked to stop, and
+        // when Thread Flow ends however it ends (`WEAVE-stop-bound`).
         let mut command = Command::new(&self.stol);
         command
+            .arg("--stop-with-stdin")
             .arg("--host")
             .arg(&start.threading)
             .envs(&self.names)
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
         if let Some(name) = &start.running.token_variable {
@@ -594,20 +589,18 @@ impl Supervisor {
     }
 
     /// Stops a process this supervisor did not start itself but that is
-    /// shown to be an earlier run's: it is asked to stop, and ended with all
-    /// it started when it is still that process after [`ASK_TO_STOP`]. Each
-    /// look shows again that the id is still that process's, so nothing is
-    /// sent to an id the system has given away. It answers whether the
-    /// process still runs.
+    /// shown to be an earlier run's. It was asked to stop when that run
+    /// ended, since its standard input closed with it; it is given
+    /// [`ASK_TO_STOP`] to be gone, and ended with all it started when it is
+    /// still that process then. Each look shows again that the id is still
+    /// that process's, so nothing is ended in the name of an id the system
+    /// has given away. It answers whether the process still runs.
     fn stop_other(&self, note: &leftover::Note, threading: &Path) -> bool {
         let mut still = || leftover::own(note, threading).is_some();
-        // A refusal shows as a process that still runs.
-        if let Some(left) = leftover::own(note, threading) {
-            drop(self.stops.ask_left(&left));
-        }
         if !wait_while(self.pause.as_ref(), ASK_TO_STOP, &mut still) {
             return false;
         }
+        // A refusal shows as a process that still runs.
         if let Some(left) = leftover::own(note, threading) {
             drop(self.stops.end_left(&left));
         }

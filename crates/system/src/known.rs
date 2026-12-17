@@ -62,15 +62,6 @@ impl Known {
         &self.command_line
     }
 
-    /// Asks the process to stop cleanly, and does not wait for it.
-    ///
-    /// # Errors
-    ///
-    /// The system's words when it refused.
-    pub fn ask_to_stop(&self) -> io::Result<()> {
-        this::ask_to_stop(self.id)
-    }
-
     /// Ends the process at once with every process it started, as
     /// [`crate::Tree::end`] does: it must have been started as a
     /// [`crate::Tree`]. Nothing is waited for. The caller knows it again

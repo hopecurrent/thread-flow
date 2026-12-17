@@ -4,7 +4,7 @@
 //! `process-wrap` crate; the system's own file says how it is held together.
 
 use std::io;
-use std::process::{ChildStderr, ChildStdout, Command, ExitStatus};
+use std::process::{ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus};
 
 use process_wrap::std::ChildWrapper;
 
@@ -13,12 +13,19 @@ use crate::this;
 /// A program started so that every process it starts ends with it. On
 /// request it is ended at once, with all it started ([`Tree::end`]). Once
 /// the program has ended by itself, the tree is left alone: nothing is ended
-/// for it any more, and what it left running is not touched. Dropping a tree
-/// ends nothing.
+/// for it any more, and what it left running is not touched.
+///
+/// A program whose standard input the command made a pipe is asked to stop
+/// cleanly by closing that pipe ([`Tree::ask_to_stop`]), the same on every
+/// system. Dropping a tree closes the pipe too, and ends nothing.
 #[derive(Debug)]
 pub struct Tree {
     child: Box<dyn ChildWrapper>,
     ended: Option<ExitStatus>,
+    /// The program's standard input, held open until it is asked to stop.
+    input: Option<ChildStdin>,
+    /// Whether the command made the program's standard input a pipe.
+    piped: bool,
 }
 
 impl Tree {
@@ -29,8 +36,14 @@ impl Tree {
     ///
     /// When the system does not start the program.
     pub fn start(command: Command) -> io::Result<Tree> {
-        let child = this::tree_command(command).spawn()?;
-        Ok(Tree { child, ended: None })
+        let mut child = this::tree_command(command).spawn()?;
+        let input = child.stdin().take();
+        Ok(Tree {
+            child,
+            ended: None,
+            piped: input.is_some(),
+            input,
+        })
     }
 
     /// The program's process id.
@@ -95,16 +108,22 @@ impl Tree {
         self.child.start_kill()
     }
 
-    /// Asks the program to stop cleanly, and does not wait for it. A
-    /// program that has already ended is not asked.
+    /// Asks the program to stop cleanly by closing its standard input, and
+    /// does not wait for it: a program that stops when its input ends, as
+    /// `stol --stop-with-stdin` does, then stops. Asking again does nothing.
     ///
     /// # Errors
     ///
-    /// The system's words when it refused.
+    /// When the command did not make the program's standard input a pipe,
+    /// so there is nothing to close.
     pub fn ask_to_stop(&mut self) -> io::Result<()> {
-        if self.try_wait()?.is_some() {
-            return Ok(());
+        if !self.piped {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "its standard input is no pipe this program holds",
+            ));
         }
-        this::ask_to_stop(self.id())
+        drop(self.input.take());
+        Ok(())
     }
 }
