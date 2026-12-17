@@ -245,6 +245,22 @@ sandbox changes: both commands run their cases in process, and need no network a
 outside the working folder. When it is not there, the script gets the shell's own "not found",
 and the end of its output says to run `cargo xtask stol`.
 
+### What `cargo xtask stol` stands on
+
+`cargo xtask stol` takes the one file out of the asset in Rust, so no `tar` or `unzip` program
+need be on the device, and the bytes it unpacks are the bytes whose SHA-256 it checked (ADR 0025,
+point 5). Each library was checked on 2026-12-17 against crates.io and OSV
+(`decided-library-acceptance-criteria`).
+
+| library | what it does here | version | license | last release | use | warning |
+|---|---|---|---|---|---|---|
+| `tar` | reads the asset packed as a tar archive, for macOS and Linux, and gives the file its mode | 0.4.47 | MIT OR Apache-2.0 | 2026-12-14 | 335.7 million downloads | a version that starts at 0 |
+| `flate2` | takes the gzip off that tar archive | 1.1.11 | MIT OR Apache-2.0 | 2026-11-06 | 989.6 million downloads | none |
+| `zip` | reads the asset packed as a zip, for Windows | 9.9.0 | MIT | 2026-11-28 | 401.8 million downloads | none |
+
+None has a known vulnerability in OSV for its version, each is pure Rust and runs on every system
+the design names, and none sends anything anywhere. Each is the most used crate for its packing.
+
 ## No new table
 
 A weave is a new value in the resource table's `kind` column. Persistence gains no table and no

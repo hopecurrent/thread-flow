@@ -8,9 +8,10 @@
 //! downloads the release's asset for this machine with the desk's own `gh`,
 //! checks its SHA-256 against the pin before it unpacks anything, takes the
 //! one file out of it ([`crate::archive`]), and keeps it in the data folder
-//! as `DATA/stol/TAG/stol`, by the name the system gives a program
-//! ([`Machine::executable`]), with one rename. A binary already there is left alone and nothing is
-//! fetched; a new pin is a new path, so it fetches anew. The folder it
+//! at the path the server looks for it, [`pin::binary`], with one rename.
+//! The binary's name in the asset is the one the asset's system gives a
+//! program ([`Machine::executable`]); where it is kept is the server's alone
+//! to say. A binary already there is left alone and nothing is fetched; a new pin is a new path, so it fetches anew. The folder it
 //! fetches into, beside the binary's, goes whether the fetch ends well or
 //! not, so a checksum that does not match leaves nothing behind. The last
 //! line it prints is the binary's path. It names no address and holds no
@@ -110,15 +111,16 @@ struct Fetch {
     /// The folder the asset is fetched into and unpacked in: beside the
     /// folder of the binary, and named for the same tag.
     workshop: PathBuf,
-    /// Where the binary is kept.
+    /// Where the binary is kept: the path the server looks for it at,
+    /// [`pin::binary`], and no other.
     kept: PathBuf,
 }
 
 impl Fetch {
     /// The fetch of `built`'s binary on the platform `os` and `arch`. A
     /// platform with no asset, and an asset the pin holds no checksum for,
-    /// are refused. The binary is named in the asset, and kept, by the name
-    /// the platform gives a program.
+    /// are refused. The binary is named in the asset by the name the
+    /// platform gives a program, and kept where the server looks for it.
     fn of(built: &Built, os: &str, arch: &str) -> Result<Fetch, String> {
         let tag = built.pin.id();
         let release = target(os, arch)?;
@@ -138,7 +140,7 @@ impl Fetch {
             asset,
             sum,
             packing: release.packing,
-            kept: built.path.with_file_name(&member),
+            kept: built.path.clone(),
             member,
             workshop,
         })
@@ -279,7 +281,8 @@ fn make(fetch: &Fetch, run: &dyn Fn(&[String]) -> Result<(), Failed>) -> Result<
 }
 
 /// Downloads the asset, checks it is the one that was pinned before it
-/// unpacks it, and keeps the binary with one rename, so a file where the
+/// unpacks it, unpacks the very bytes it checked, and keeps the binary with
+/// one rename, so a file where the
 /// binary is kept is always a whole binary of the pinned asset.
 fn fetch_and_keep(
     fetch: &Fetch,
@@ -293,7 +296,7 @@ fn fetch_and_keep(
     let unpacked = fetch.unpacked();
     fetch
         .packing
-        .take(&archive, &fetch.member, &unpacked)
+        .take(&archive, &bytes, &fetch.member, &unpacked)
         .map_err(|err| failed(&unpacked, &err))?;
     let folder = fetch.kept.parent().unwrap_or(&fetch.kept);
     fs::create_dir_all(folder).map_err(|err| failed(folder, &err))?;
@@ -586,6 +589,25 @@ mod tests {
         );
     }
 
+    /// `WEAVE-pin`, ADR 0022 point 3: a whole, valid tar.gz whose SHA-256 is
+    /// not the pin's is refused with both values named, is never unpacked,
+    /// and leaves nothing behind.
+    #[test]
+    fn a_valid_tar_gz_with_another_checksum_is_refused_and_nothing_is_kept() {
+        let data = folder("valid-but-not-pinned");
+        let asset = crate::archive::tests::tar_gz("stol", b"binary");
+        let fetch = fetch(&data, &"a".repeat(64));
+        let (made, kept, left) = made_with(&data, &fetch, &asset);
+        assert_eq!(
+            (
+                made.map_err(|said| said.contains(&sha256(&asset))),
+                kept,
+                left
+            ),
+            (Err(true), None, Vec::<String>::new())
+        );
+    }
+
     /// The fetch on Windows of a pin of the release `v1.2.3-rc.1` that
     /// holds `sum` for its Windows asset, with the binary's place under
     /// `data`.
@@ -654,6 +676,46 @@ mod tests {
                 )
             )
         );
+    }
+
+    /// `WEAVE-pin`, ADR 0022 point 4: on every machine stol is released for,
+    /// the binary is kept at exactly the path the server looks for it at,
+    /// [`pin::binary`], so a fetched stol is found.
+    #[test]
+    fn the_binary_is_kept_where_the_server_looks_on_every_released_machine() {
+        let machines = [
+            ("macos", "aarch64"),
+            ("linux", "x86_64"),
+            ("linux", "aarch64"),
+            ("windows", "x86_64"),
+        ];
+        let sum = "a".repeat(64);
+        let written = machines.iter().fold(
+            String::from(
+                "v1.2.3
+",
+            ),
+            |pin, (os, arch)| {
+                let release = target(os, arch).expect("a release");
+                format!(
+                    "{pin}{sum}  {}
+",
+                    asset("v1.2.3", release)
+                )
+            },
+        );
+        let pin = Pin::read(&written).expect("a pin");
+        let data = Path::new("data");
+        let built = Built {
+            path: pin::binary(data, &pin),
+            pin: pin.clone(),
+            here: false,
+        };
+        let kept: Vec<PathBuf> = machines
+            .iter()
+            .map(|(os, arch)| Fetch::of(&built, os, arch).expect("a fetch").kept)
+            .collect();
+        assert_eq!(kept, vec![pin::binary(data, &pin); machines.len()]);
     }
 
     /// What `parse` makes of `args`.

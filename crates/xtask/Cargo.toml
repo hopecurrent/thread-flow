@@ -18,6 +18,9 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+# A program found on the `PATH` as this system's shell finds it (ADR 0025:
+# the system part is the one place that knows how).
+thread-flow-system.workspace = true
 # The SHA-256 of a fetched `stol` asset, checked against the pin (`WEAVE-pin`).
 sha2.workspace = true
 # The one file of a fetched `stol` asset packed as a tar.gz, taken out with

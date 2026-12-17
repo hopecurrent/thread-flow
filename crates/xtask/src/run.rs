@@ -25,36 +25,64 @@ impl Failed {
 }
 
 /// A command that starts the program `name`, found as this machine finds
-/// a program ([`Machine::program`]). A system xtask does not know is an
-/// error.
-pub fn command(name: &str) -> io::Result<Command> {
-    let machine = Machine::this().map_err(io::Error::other)?;
-    Ok(Command::new(machine.program(name)))
+/// a program ([`Machine::program`]).
+#[must_use]
+pub fn command(name: &str) -> Command {
+    Command::new(Machine::this().program(name))
 }
 
-/// The program that runs a script whose first line is `first`: the one its
-/// `#!` line names, by its name alone, or the `sh` every script may assume
-/// when it has none. `#!/usr/bin/env bash` names `bash`.
+/// What runs a script whose first line is `first`: the program its `#!`
+/// line names, by its name alone, and the words the line gives it before
+/// the script's path; or the `sh` every script may assume when it has none.
+/// `#!/usr/bin/env bash` names `bash`, and `#!/usr/bin/env -S bash -e`
+/// names `bash` given `-e`. An `env` line with any other option or a
+/// variable is run by `env` itself, with all its words, as the system
+/// would run it.
+fn shebang(first: &str) -> (String, Vec<String>) {
+    let words: Vec<&str> = first
+        .strip_prefix("#!")
+        .map(|line| line.split_whitespace().collect())
+        .unwrap_or_default();
+    let Some((path, rest)) = words.split_first() else {
+        return (String::from("sh"), Vec::new());
+    };
+    let plain = |word: &&str| !word.starts_with('-') && !word.contains('=');
+    let run: &[&str] = match (path.rsplit('/').next(), rest) {
+        (Some("env"), ["-S", tail @ ..]) if tail.first().is_some_and(plain) => tail,
+        (Some("env"), [first, ..]) if plain(first) => rest,
+        _ => &words,
+    };
+    let Some((program, given)) = run.split_first() else {
+        return (String::from("sh"), Vec::new());
+    };
+    (
+        program.rsplit('/').next().unwrap_or(program).to_owned(),
+        given.iter().map(|&word| word.to_owned()).collect(),
+    )
+}
+
+/// The program that runs a script whose first line is `first`, by its name
+/// ([`shebang`]).
 #[must_use]
 pub fn interpreter(first: &str) -> String {
-    let named = first
-        .strip_prefix("#!")
-        .map(|line| line.split_whitespace().collect::<Vec<_>>())
-        .unwrap_or_default();
-    let program = match named.as_slice() {
-        [env, name, ..] if env.rsplit('/').next() == Some("env") => name,
-        [path, ..] => path.rsplit('/').next().unwrap_or(path),
-        [] => "sh",
-    };
-    program.to_owned()
+    shebang(first).0
+}
+
+/// The words a script's first line `first` gives its program before the
+/// script's path ([`shebang`]).
+#[must_use]
+pub fn arguments(first: &str) -> Vec<String> {
+    shebang(first).1
 }
 
 /// A command that runs the script at `path`, a file of the tree, with the
-/// program its first line names, found as any program is.
+/// program its first line names, found as any program is, and the words
+/// that line gives it.
 pub fn script(path: &str) -> io::Result<Command> {
     let text = std::fs::read_to_string(path)?;
-    let mut command = command(&interpreter(text.lines().next().unwrap_or_default()))?;
-    command.arg(path);
+    let first = text.lines().next().unwrap_or_default();
+    let mut command = command(&interpreter(first));
+    command.args(arguments(first)).arg(path);
     Ok(command)
 }
 
@@ -65,7 +93,8 @@ pub fn status(words: &[&str]) -> Result<ExitStatus, Failed> {
         .split_first()
         .ok_or_else(|| Failed::new("xtask: a command needs a program", 1))?;
     command(program)
-        .and_then(|mut command| command.args(rest).status())
+        .args(rest)
+        .status()
         .map_err(|err| Failed::new(format!("{program}: {err}"), 1))
 }
 
@@ -102,7 +131,7 @@ fn capture_with(words: &[&str], env: &[(&str, &str)]) -> io::Result<(ExitStatus,
     let (program, rest) = words
         .split_first()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "a command needs a program"))?;
-    let output = command(program)?
+    let output = command(program)
         .args(rest)
         .envs(env.iter().copied())
         .output()?;
@@ -114,27 +143,23 @@ fn capture_with(words: &[&str], env: &[(&str, &str)]) -> io::Result<(ExitStatus,
 /// Whether `program` is on the PATH.
 #[must_use]
 pub fn have(program: &str) -> bool {
-    command(program).is_ok_and(|mut command| {
-        command
-            .arg("--version")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok()
-    })
+    command(program)
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok()
 }
 
 /// Whether a cargo subcommand answers.
 #[must_use]
 pub fn have_cargo(subcommand: &str) -> bool {
-    command("cargo").is_ok_and(|mut command| {
-        command
-            .args([subcommand, "--version"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
-    })
+    command("cargo")
+        .args([subcommand, "--version"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 #[cfg(test)]
@@ -153,6 +178,37 @@ mod tests {
                 interpreter("#! /bin/sh -e"),
             ],
             ["sh", "bash", "bash", "sh"]
+        );
+    }
+
+    /// A `#!` line's words after the program are given to it, and the
+    /// forms of `env` that name a program are read as that program; any
+    /// other `env` line is run by `env`, with all its words.
+    #[test]
+    fn a_scripts_first_line_gives_its_program_its_words() {
+        let read = |first| {
+            let (program, given) = shebang(first);
+            (program, given.join(" "))
+        };
+        assert_eq!(
+            [
+                read("#!/bin/sh -e"),
+                read("#!/usr/bin/env bash"),
+                read("#!/usr/bin/env bash -eu"),
+                read("#!/usr/bin/env -S bash -e"),
+                read("#!/usr/bin/env -i PATH=/x bash"),
+                read("#!/usr/bin/env"),
+                read("#!"),
+            ],
+            [
+                (String::from("sh"), String::from("-e")),
+                (String::from("bash"), String::new()),
+                (String::from("bash"), String::from("-eu")),
+                (String::from("bash"), String::from("-e")),
+                (String::from("env"), String::from("-i PATH=/x bash")),
+                (String::from("env"), String::new()),
+                (String::from("sh"), String::new()),
+            ]
         );
     }
 

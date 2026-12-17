@@ -7,7 +7,7 @@
 
 use flate2::read::GzDecoder;
 use std::fs::File;
-use std::io;
+use std::io::{self, Cursor};
 use std::path::{Component, Path};
 
 /// How an asset is packed.
@@ -30,13 +30,16 @@ impl Packing {
         }
     }
 
-    /// Takes the file `member` out of the asset at `archive` and writes it
-    /// to `to`, with the mode the asset gives it. Only a plain file by that
-    /// name is taken; an asset with none is an error that names both.
-    pub fn take(self, archive: &Path, member: &str, to: &Path) -> io::Result<()> {
+    /// Takes the file `member` out of `bytes`, the asset that was read from
+    /// `archive` and checked, and writes it to `to`, with the mode the asset
+    /// gives it. The bytes checked are the bytes unpacked: the file is not
+    /// read again, so nothing can change it between the two. Only a plain
+    /// file by that name is taken; an asset with none is an error that names
+    /// both.
+    pub fn take(self, archive: &Path, bytes: &[u8], member: &str, to: &Path) -> io::Result<()> {
         let found = match self {
-            Packing::TarGz => take_from_tar_gz(archive, member, to)?,
-            Packing::Zip => take_from_zip(archive, member, to)?,
+            Packing::TarGz => take_from_tar_gz(bytes, member, to)?,
+            Packing::Zip => take_from_zip(bytes, member, to)?,
         };
         if found {
             Ok(())
@@ -57,10 +60,10 @@ fn is_member(path: &Path, member: &str) -> bool {
         .eq(Path::new(member).components())
 }
 
-/// Takes `member` out of the tar.gz at `archive` to `to`, and gives whether
-/// it was there. The tar library sets the file's mode from the archive.
-fn take_from_tar_gz(archive: &Path, member: &str, to: &Path) -> io::Result<bool> {
-    let mut tar = tar::Archive::new(GzDecoder::new(File::open(archive)?));
+/// Takes `member` out of the tar.gz `bytes` to `to`, and gives whether it
+/// was there. The tar library sets the file's mode from the archive.
+fn take_from_tar_gz(bytes: &[u8], member: &str, to: &Path) -> io::Result<bool> {
+    let mut tar = tar::Archive::new(GzDecoder::new(Cursor::new(bytes)));
     for entry in tar.entries()? {
         let mut entry = entry?;
         if entry.header().entry_type().is_file() && is_member(&entry.path()?, member) {
@@ -71,10 +74,10 @@ fn take_from_tar_gz(archive: &Path, member: &str, to: &Path) -> io::Result<bool>
     Ok(false)
 }
 
-/// Takes `member` out of the zip at `archive` to `to`, and gives whether it
-/// was there.
-fn take_from_zip(archive: &Path, member: &str, to: &Path) -> io::Result<bool> {
-    let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
+/// Takes `member` out of the zip `bytes` to `to`, and gives whether it was
+/// there.
+fn take_from_zip(bytes: &[u8], member: &str, to: &Path) -> io::Result<bool> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes))?;
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index)?;
         let name = entry.name()?.into_owned();
@@ -143,7 +146,7 @@ pub mod tests {
         fs::write(&asset, bytes).expect("the asset");
         let to = at.join(member);
         let taken = packing
-            .take(&asset, member, &to)
+            .take(&asset, bytes, member, &to)
             .and_then(|()| fs::read(&to))
             .map_err(|err| {
                 let words = err.to_string();
@@ -220,6 +223,121 @@ pub mod tests {
             ],
             [true, true]
         );
+    }
+
+    /// A tar.gz of `entries`, in order: each its name written as it is, its
+    /// kind, the path a link points at, and its bytes, with a program's mode.
+    fn tar_gz_of(entries: &[(&str, tar::EntryType, &str, &[u8])]) -> Vec<u8> {
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+            Vec::new(),
+            flate2::Compression::default(),
+        ));
+        for &(name, kind, link, bytes) in entries {
+            let mut header = tar::Header::new_old();
+            header.as_old_mut().name[..name.len()].copy_from_slice(name.as_bytes());
+            header.as_old_mut().linkname[..link.len()].copy_from_slice(link.as_bytes());
+            header.set_size(bytes.len() as u64);
+            header.set_mode(0o755);
+            header.set_entry_type(kind);
+            header.set_cksum();
+            tar.append(&header, bytes).expect("the entry");
+        }
+        tar.into_inner()
+            .expect("the tar")
+            .finish()
+            .expect("the gzip")
+    }
+
+    /// What [`Packing::take`] makes of a tar.gz of the one plain file `name`.
+    fn taken_by_name(test: &str, name: &str) -> Result<Vec<u8>, (io::ErrorKind, String)> {
+        let asset = tar_gz_of(&[(name, tar::EntryType::Regular, "", b"binary")]);
+        taken(test, Packing::TarGz, &asset, "stol")
+    }
+
+    /// The refusal of an asset that holds no file `stol` at its top.
+    fn no_stol() -> Result<Vec<u8>, (io::ErrorKind, String)> {
+        Err((
+            io::ErrorKind::NotFound,
+            String::from("ASSET holds no file stol"),
+        ))
+    }
+
+    /// `WEAVE-pin`: a file `stol` in a folder of the asset is not the file.
+    #[test]
+    fn a_file_in_a_folder_of_the_asset_is_not_the_file() {
+        assert_eq!(taken_by_name("in-folder", "bin/stol"), no_stol());
+    }
+
+    /// `WEAVE-pin`: an entry that climbs out of the asset's folder is not the
+    /// file.
+    #[test]
+    fn an_entry_that_climbs_out_is_not_the_file() {
+        assert_eq!(taken_by_name("climbs", "../stol"), no_stol());
+    }
+
+    /// `WEAVE-pin`: an entry named from the root is not the file.
+    #[test]
+    fn an_entry_named_from_the_root_is_not_the_file() {
+        assert_eq!(taken_by_name("rooted", "/stol"), no_stol());
+    }
+
+    /// `WEAVE-pin`: a symbolic link named `stol` is not the file, whatever it
+    /// points at.
+    #[test]
+    fn a_symbolic_link_named_stol_is_not_the_file() {
+        let asset = tar_gz_of(&[("stol", tar::EntryType::Symlink, "/elsewhere", b"")]);
+        assert_eq!(taken("symlink", Packing::TarGz, &asset, "stol"), no_stol());
+    }
+
+    /// `WEAVE-pin`: a hard link named `stol` is not the file, even to a file
+    /// the asset holds.
+    #[test]
+    fn a_hard_link_named_stol_is_not_the_file() {
+        let asset = tar_gz_of(&[
+            ("other", tar::EntryType::Regular, "", b"binary"),
+            ("stol", tar::EntryType::Link, "other", b""),
+        ]);
+        assert_eq!(
+            taken("hard-link", Packing::TarGz, &asset, "stol"),
+            no_stol()
+        );
+    }
+
+    /// `WEAVE-pin`: the file is found after other entries.
+    #[test]
+    fn the_file_is_found_after_other_entries() {
+        let asset = tar_gz_of(&[
+            ("README", tar::EntryType::Regular, "", b"words"),
+            ("stol", tar::EntryType::Regular, "", b"binary"),
+        ]);
+        assert_eq!(
+            taken("second", Packing::TarGz, &asset, "stol"),
+            Ok(b"binary".to_vec())
+        );
+    }
+
+    /// `WEAVE-pin`: on a system that starts a program by its mode, the file
+    /// taken out of a tar.gz keeps the mode that lets it run. Windows starts
+    /// a program by its name's ending and keeps no mode: there the tar
+    /// library reads any writable file back as 0o644, and the test says
+    /// only that the file was taken.
+    #[test]
+    fn the_file_keeps_its_mode_where_the_system_runs_a_program_by_it() {
+        let at = std::env::temp_dir().join(format!("xtask-archive-mode-{}", std::process::id()));
+        // A folder left from an earlier run goes first; none is no failure.
+        drop(fs::remove_dir_all(&at));
+        fs::create_dir_all(&at).expect("the folder");
+        let to = at.join("stol");
+        let asset = tar_gz("stol", b"binary");
+        Packing::TarGz
+            .take(&at.join("asset.tar.gz"), &asset, "stol", &to)
+            .expect("the file is taken");
+        let mut header = tar::Header::new_gnu();
+        header.set_metadata(&fs::metadata(&to).expect("the file's metadata"));
+        let mode = header.mode().expect("a mode") & 0o777;
+        fs::remove_dir_all(&at).expect("the folder goes");
+        let by_mode = crate::machine::Machine::this().executable("stol") == "stol";
+        assert_eq!(mode, if by_mode { 0o755 } else { 0o644 });
     }
 
     /// Each packing names its asset's ending.

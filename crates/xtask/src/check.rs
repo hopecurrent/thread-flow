@@ -3,7 +3,7 @@
 //! test, then the coverage report and the mutation check. Every run leaves
 //! one JUnit XML record in the store outside the tree (T-record, K-records).
 
-use crate::machine::{self, Machine};
+use crate::machine::Machine;
 use crate::record::{self, Case, Facts};
 use crate::run::{self, Failed};
 use std::env;
@@ -208,8 +208,7 @@ impl State {
         let target = env::var("CARGO_TARGET_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("target"));
-        let hub = crate::live::executable_in(&target.join("debug"), "thread-flow-hub")
-            .is_ok_and(|hub| hub.exists());
+        let hub = crate::live::executable_in(&target.join("debug"), "thread-flow-hub").exists();
         if run::have("npm") && Path::new("app/node_modules").is_dir() && hub {
             println!("== npm --prefix app run e2e (the page in a browser)");
             let (status, text) = capture(&["npm", "--prefix", "app", "run", "--silent", "e2e"]);
@@ -320,11 +319,10 @@ impl State {
         // The tooling crate is the checker itself; a second checker would be
         // needed to mutate it, so the mutation check covers the product's Rust
         // code only.
-        let _git = run::command("git").and_then(|mut git| {
-            git.args(["diff", base, "--", "*.rs", ":(exclude)crates/xtask/*"])
-                .stdout(file)
-                .status()
-        });
+        let _git = run::command("git")
+            .args(["diff", base, "--", "*.rs", ":(exclude)crates/xtask/*"])
+            .stdout(file)
+            .status();
         let empty = fs::metadata(&diff)
             .map(|meta| meta.len() == 0)
             .unwrap_or(true);
@@ -433,7 +431,7 @@ fn base_of(merge_base: &dyn Fn(&str) -> String) -> Option<String> {
 /// clean.
 fn facts() -> Facts {
     let when = humantime::format_rfc3339_seconds(SystemTime::now()).to_string();
-    let system = Machine::this().map_or(machine::here().0, |machine| machine.name());
+    let system = Machine::this().name();
     let commit = capture(&["git", "rev-parse", "--short", "HEAD"]).1;
     let porcelain = capture(&["git", "status", "--porcelain"]).1;
     Facts {

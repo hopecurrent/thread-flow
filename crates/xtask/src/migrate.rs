@@ -58,9 +58,8 @@ pub fn migrate(args: &[String]) -> Result<(), Failed> {
         }
     }
     let home = crate::live::home("migrate")?;
-    let machine = Machine::this().map_err(|unhandled| Failed::new(unhandled.to_string(), 2))?;
     let folders = if named.is_empty() {
-        data_folders(&home, &machine)
+        data_folders(&home, &Machine::this())
     } else {
         named
     };
@@ -74,7 +73,7 @@ pub fn migrate(args: &[String]) -> Result<(), Failed> {
     std::env::set_current_dir(crate::live::root())
         .map_err(|err| Failed::new(format!("xtask migrate: the repo: {err}"), 1))?;
     run::run(&["cargo", "build", "--quiet", "-p", "thread-flow-server"])?;
-    let hub = crate::live::built(&crate::live::root(), "thread-flow-hub")?;
+    let hub = crate::live::built(&crate::live::root(), "thread-flow-hub");
     let hub = hub.display().to_string();
     for folder in &folders {
         let folder = folder.display().to_string();

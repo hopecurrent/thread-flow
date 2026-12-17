@@ -136,15 +136,19 @@ pub fn parse(args: &[String]) -> Result<Options, Failed> {
     Ok(options)
 }
 
-/// Whether `name` names one folder: a single part of a path, on every
-/// system, and neither `.` nor `..`.
+/// Whether `name` names one folder, and the same one, on every system:
+/// letters and digits of ASCII, `-`, `_`, and `.` inside it. So no name
+/// holds a separator of folders, a trailing one as in `a/` or `a/.`
+/// included, nor a `:`, which on Windows names a stream of a file, nor an
+/// ending `.`, which Windows drops; `.` and `..` are no names.
 #[must_use]
 pub fn is_a_name(name: &str) -> bool {
-    let mut parts = Path::new(name).components();
-    matches!(
-        (parts.next(), parts.next()),
-        (Some(std::path::Component::Normal(_)), None)
-    )
+    !name.is_empty()
+        && !name.starts_with('.')
+        && !name.ends_with('.')
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
 /// The path of `relative`, written with `/` as the tree's files name one,
@@ -158,13 +162,14 @@ pub fn under(root: &Path, relative: &str) -> PathBuf {
 }
 
 /// The program `name` in `folder`, by the file name this system gives it.
-pub fn executable_in(folder: &Path, name: &str) -> Result<PathBuf, Failed> {
-    let machine = Machine::this().map_err(|unhandled| Failed::new(unhandled.to_string(), 2))?;
-    Ok(folder.join(machine.executable(name)))
+#[must_use]
+pub fn executable_in(folder: &Path, name: &str) -> PathBuf {
+    folder.join(Machine::this().executable(name))
 }
 
 /// The program `name` that cargo builds, under the worktree `root`.
-pub fn built(root: &Path, name: &str) -> Result<PathBuf, Failed> {
+#[must_use]
+pub fn built(root: &Path, name: &str) -> PathBuf {
     executable_in(&under(root, "target/debug"), name)
 }
 
@@ -257,7 +262,7 @@ pub fn live(args: &[String]) -> Result<(), Failed> {
     let home = home("live")?;
     let sandbox = Some(under(&root, SANDBOX)).filter(|path| path.is_file());
     let words = hub_args(&options, &root, &home, sandbox.as_deref());
-    let binary = built(&root, "thread-flow-hub")?;
+    let binary = built(&root, "thread-flow-hub");
 
     println!("== live {}", options.name);
     if options.plan {
@@ -381,7 +386,7 @@ pub fn app(args: &[String]) -> Result<(), Failed> {
     let root = root();
     let home = home("app")?;
     let env = app_env(&options, &root, &home);
-    let binary = built(&root, "thread-flow-shell")?;
+    let binary = built(&root, "thread-flow-shell");
 
     println!("== app {}", options.name);
     let words: Vec<String> = env
@@ -444,6 +449,26 @@ mod tests {
                 is_a_name("/abs"),
             ],
             [true, true, false, false, false, false, false]
+        );
+    }
+
+    /// A name with a trailing separator, a stream of a file, or a dot at
+    /// either end names no one folder on every system.
+    #[test]
+    fn a_name_that_some_system_reads_otherwise_is_refused() {
+        assert_eq!(
+            [
+                is_a_name("a/"),
+                is_a_name("a/."),
+                is_a_name(r"a\b"),
+                is_a_name("x:y"),
+                is_a_name("demo:stream"),
+                is_a_name("demo."),
+                is_a_name(".demo"),
+                is_a_name("v1.2"),
+                is_a_name("my_demo"),
+            ],
+            [false, false, false, false, false, false, false, true, true]
         );
     }
 
