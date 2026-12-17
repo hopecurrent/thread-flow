@@ -15,11 +15,11 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use thread_flow_testkit::program::{ask_to_stop, program, stoppable};
 
 const TOKEN: &str = "a-persons-token-0123456789abcdef0123";
 
@@ -116,10 +116,24 @@ pub fn tiny_weave(scratch: &Scratch, title: &str, body: &str) {
     std::fs::write(folder.join("tiny.stol.json"), weave.to_string()).expect("the weave");
     let record = json!({ "title": title, "body": body }).to_string();
     std::fs::write(folder.join("record.json"), record).expect("the record it ends with");
-    let leaf = folder.join("leaves/work");
-    let script = "#!/bin/sh\nhere=$(dirname \"$0\")/..\ncat > \"$here/heard.json\"\ncat \"$here/record.json\"\n";
-    std::fs::write(&leaf, script).expect("the command");
-    std::fs::set_permissions(&leaf, std::fs::Permissions::from_mode(0o755)).expect("it may run");
+    let script =
+        "here=$(dirname \"$0\")/..\ncat > \"$here/heard.json\"\ncat \"$here/record.json\"\n";
+    drop(program(folder.join("leaves").join("work"), script));
+}
+
+/// Copies the folder `from` and all it holds to `to`, as the kept `stol`
+/// binaries are taken into a test's data folder.
+fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("the copy's folder");
+    for entry in std::fs::read_dir(from).expect("the folder can be listed") {
+        let entry = entry.expect("the entry can be read");
+        let to = to.join(entry.file_name());
+        if entry.file_type().expect("its kind").is_dir() {
+            copy_folder(&entry.path(), &to);
+        } else {
+            std::fs::copy(entry.path(), &to).expect("the file is copied");
+        }
+    }
 }
 
 /// The settings operation that makes the shipped coder one of the person's
@@ -182,8 +196,7 @@ impl Drop for Desk {
         // The screen is closed and the program asked to stop, so it stops
         // the weave it runs.
         drop(self.views.get_ref().shutdown(std::net::Shutdown::Both));
-        let pid = self.child.id().to_string();
-        drop(Command::new("kill").args(["-TERM", &pid]).status());
+        drop(ask_to_stop(&self.child));
         let until = Instant::now() + Duration::from_secs(10);
         while Instant::now() < until && matches!(self.child.try_wait(), Ok(None)) {
             std::thread::sleep(Duration::from_millis(50));
@@ -211,11 +224,11 @@ impl Desk {
         std::fs::create_dir_all(&data).expect("the data folder");
         // Only a test that runs a weave needs the binary.
         if let Some(kept) = std::env::var_os("THREAD_FLOW_STOL_DATA") {
-            std::os::unix::fs::symlink(PathBuf::from(kept).join("stol"), data.join("stol"))
-                .expect("the stol binary's folder");
+            copy_folder(&PathBuf::from(kept).join("stol"), &data.join("stol"));
         }
         let port = free_port();
-        let child = Command::new(env!("CARGO_BIN_EXE_thread-flow-hub"))
+        // Started so that it can be asked to stop as a person asks it.
+        let child = stoppable(env!("CARGO_BIN_EXE_thread-flow-hub"))
             .args(["--data", &data.display().to_string()])
             .args(["--folder", &folder.display().to_string()])
             .args(["--port", &port.to_string(), "--model", "llamacpp/replay"])

@@ -11,19 +11,20 @@
 //! `WEAVE-stop-test` and of `WEAVE-left-test`, `specs/11-weaves.md`.
 //!
 //! No test here starts the real `stol`. The process is a small shell script
-//! that stands in for it. The runner's tests answer its health with a
+//! that stands in for it, made a program by the test kit
+//! (`thread_flow_testkit::program`). The runner's tests answer its health with a
 //! double; the server's tests answer it over loopback, with the stand-in
 //! weave the adapter's tests use.
 
 mod common;
 
 use common::far::{Canned, Far, locked};
-use common::{AnswersHealth, HealthOnly, Scratch, WAIT};
+use common::{AnswersHealth, HealthOnly, Scratch, WAIT, runs_with};
 use serde_json::{Value, json};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -39,23 +40,26 @@ use thread_flow_server::http::Sent;
 use thread_flow_server::leftover;
 use thread_flow_server::log::FileSlot;
 use thread_flow_server::run::{self, Door};
-use thread_flow_server::supervisor::{ASK_TO_STOP, STOP_WITHIN, Sleep, Supervisor};
+use thread_flow_server::supervisor::{ASK_TO_STOP, STOP_WITHIN, Sleep, Stops, Supervisor};
 use thread_flow_server::threading::{self, Run};
 use thread_flow_server::weave_runs::{Runner, Runs, sha256, start, wanted};
 use thread_flow_service::resources::{Registry, WeaveBody};
+use thread_flow_system::{Known, Tree};
+use thread_flow_testkit::program::{alive, ask_to_stop, gone, program, stoppable};
 use tokio::sync::broadcast::Receiver;
 
 /// A weave of two made-up states, as written.
 const WRITTEN: &[u8] =
     br#"{"weavecode":0.1,"start":"teal","state":{"teal":{"move":[{"completed":"smew"}]},"smew":{"rests":"finished"}}}"#;
 
-/// The stand-in for `stol`. It is handed `--host THREADING`, and `here` is
-/// the threading's folder, named by the weave's id. A weave whose id starts
-/// with `ends` ends at once with words; one whose id starts with `deaf`
-/// ignores the stop signal; one whose id starts with `calm` ends when asked
-/// and stays the program it was started as; any other says its process id,
-/// says it is ready, and waits to be stopped.
-const STAND_IN: &str = r#"here=$(dirname "$2")
+/// The stand-in for `stol`. It is handed `--stop-with-stdin --host
+/// THREADING`, and `here` is the threading's folder, named by the weave's
+/// id. A weave whose id starts with `ends` ends at once with words; one
+/// whose id starts with `deaf` does not stop when asked, and starts a
+/// process that does not either, whose id, as its `sh` gave it, it says in
+/// `child`; any other says its process id, says it is ready, and ends when
+/// asked, as `stol --stop-with-stdin` does once its standard input closes.
+const STAND_IN: &str = r#"here=$(dirname "$3")
 printf '%s' "${STAND_IN_KEY-unset}" > "$here/key"
 case "$(basename "$here")" in
 ends*)
@@ -63,28 +67,24 @@ ends*)
   exit 3
   ;;
 deaf*)
-  trap '' TERM
+  sleep 120 &
+  echo $! > "$here/child"
   echo $$ > "$here/pid"
   : > "$here/ready"
-  for _ in $(seq 120); do sleep 1; done
-  ;;
-calm*)
-  trap 'exit 0' TERM
-  echo $$ > "$here/pid"
-  : > "$here/ready"
-  for _ in $(seq 120); do sleep 1 & wait $!; done
+  wait $!
+  exit 0
   ;;
 esac
 echo $$ > "$here/pid"
 : > "$here/ready"
-exec sleep 600
+cat > /dev/null
+exit 0
 "#;
 
-/// Writes the stand-in at `file` as a program.
-fn stand_in_at(file: &Path) {
-    fs::create_dir_all(file.parent().expect("its folder")).expect("the stand-in's folder");
-    fs::write(file, format!("#!/bin/sh\n{STAND_IN}")).expect("the stand-in is written");
-    fs::set_permissions(file, fs::Permissions::from_mode(0o755)).expect("it may run");
+/// Writes the stand-in at `file` as a program, and gives the place the
+/// system starts it by.
+fn stand_in_at(file: &Path) -> PathBuf {
+    program(file, STAND_IN)
 }
 
 /// The real clock.
@@ -96,27 +96,10 @@ impl Clock for Real {
     }
 }
 
-/// Whether the system still has a process, or with a `-` before it a
-/// process group, of this id.
-fn remains(id: &str) -> bool {
-    Command::new("/bin/kill")
-        .args(["-0", "--", id])
-        .stderr(Stdio::null())
-        .status()
-        .expect("kill runs")
-        .success()
-}
-
 /// Whether a process started from the threading of the weave `id` under
 /// `data` runs: its command line holds the threading's path.
 fn runs_from_threading(data: &Path, id: &str) -> bool {
-    Command::new("pgrep")
-        .arg("-f")
-        .arg(threading::path(data, id))
-        .stdout(Stdio::null())
-        .status()
-        .expect("pgrep runs")
-        .success()
+    runs_with(threading::path(data, id).as_os_str())
 }
 
 /// Waits, in real time and for [`WAIT`] at most, until `file` is there, and
@@ -130,7 +113,8 @@ fn once_there(file: &Path) -> String {
     fs::read_to_string(file).unwrap_or_default()
 }
 
-/// The process id the stand-in of the weave `id` wrote under `data`.
+/// The process id the stand-in of the weave `id` wrote under `data`, as its
+/// `sh` gave it.
 fn pid_of(data: &Path, id: &str) -> String {
     once_there(&threading::folder(data, id).join("pid"))
         .trim()
@@ -268,18 +252,32 @@ impl Bench {
             .expect("the weave is removed");
     }
 
+    /// The stand-in, written in the scratch folder, and the place the
+    /// system starts it by.
+    fn stand_in(&self) -> PathBuf {
+        stand_in_at(&self.scratch.join("stand-in"))
+    }
+
     /// A runner whose `stol` is the stand-in.
     fn runner(&self) -> Runner {
-        let stol = self.scratch.join("stand-in");
-        stand_in_at(&stol);
-        self.runner_of(stol)
+        self.runner_of(self.stand_in())
     }
 
     /// A runner whose `stol` is at `stol`.
     fn runner_of(&self, stol: PathBuf) -> Runner {
+        self.runner_over(Supervisor::new(
+            stol,
+            Box::new(Real),
+            Box::new(Sleep),
+            Arc::new(|_| None),
+        ))
+    }
+
+    /// A runner over `supervisor`.
+    fn runner_over(&self, supervisor: Supervisor) -> Runner {
         let told = Arc::clone(&self.told);
         Runner::new(
-            Supervisor::new(stol, Box::new(Real), Box::new(Sleep), Arc::new(|_| None)),
+            supervisor,
             Box::new(DiskFiles),
             Box::new(HealthOnly(self.healths.clone())),
             &self.data,
@@ -469,10 +467,10 @@ fn weave_runs_same_weave_another_weave_at_the_port_is_a_fault_and_the_child_is_s
 
     let child = pid_of(&bench.data, "mine");
     assert_eq!(
-        (ids(&runner), remains(&child), bench.fault("mine")),
+        (ids(&runner), gone(&child), bench.fault("mine")),
         (
             Vec::new(),
-            false,
+            true,
             Some(String::from(
                 "the weave mine did not start: another weave answers at this port"
             ))
@@ -510,12 +508,12 @@ fn weave_runs_start_a_weave_removed_is_stopped_at_the_next_look() {
     bench.add_running("mine", 7821);
     let mut runner = bench.runner();
     runner.look();
-    let child = processes(&runner).remove(0);
+    let child = pid_of(&bench.data, "mine");
     bench.remove("mine");
 
     runner.look();
 
-    assert_eq!((ids(&runner), remains(&child)), (Vec::new(), false));
+    assert_eq!((ids(&runner), gone(&child)), (Vec::new(), true));
 }
 
 /// `WEAVE-runs-fault`: a weave removed after it did not start, and added
@@ -543,11 +541,11 @@ fn weave_stop_the_runners_stop_stops_every_process_it_started() {
     bench.add_running("other", 7824);
     let mut runner = bench.runner();
     runner.look();
-    let children = processes(&runner);
+    let children = [pid_of(&bench.data, "mine"), pid_of(&bench.data, "other")];
 
     let refused = runner.stop();
 
-    let left: Vec<&String> = children.iter().filter(|id| remains(id)).collect();
+    let left: Vec<&String> = children.iter().filter(|id| !gone(id)).collect();
     assert_eq!(
         (refused, children.len(), left, ids(&runner)),
         (Vec::new(), 2, Vec::new(), Vec::new())
@@ -600,7 +598,7 @@ fn weave_runs_start_on_its_own_thread_the_runner_looks_at_once() {
 
     let child = pid_of(&bench.data, "mine");
 
-    assert!(remains(&child));
+    assert!(alive(&child));
     runs.stop();
 }
 
@@ -614,7 +612,7 @@ fn weave_stop_the_threads_stop_leaves_no_process_and_a_second_does_nothing() {
     runs.stop();
     runs.stop();
 
-    assert!(!remains(&child));
+    assert!(gone(&child));
 }
 
 /// `WEAVE-stop`: a stop the system refused no step of tells the root
@@ -639,7 +637,7 @@ fn weave_stop_a_runner_let_go_stops_what_it_started() {
 
     drop(runs);
 
-    assert!(!remains(&child));
+    assert!(gone(&child));
 }
 
 /// `WEAVE-runs-start`: a look asked for after the registry gained a weave
@@ -652,7 +650,7 @@ fn weave_runs_start_a_look_asked_for_starts_a_weave_added_since() {
     runs.look();
 
     let child = pid_of(&bench.data, "later");
-    assert!(remains(&child));
+    assert!(alive(&child));
     runs.stop();
 }
 
@@ -690,7 +688,7 @@ impl Served {
         fs::create_dir_all(&data).expect("the data folder");
         if built {
             let stol = thread_flow_server::stol::built(&data).expect("the pin reads");
-            stand_in_at(&stol.path);
+            drop(stand_in_at(&stol.path));
         }
         fs::write(scratch.join("deaf.stol.json"), WRITTEN).expect("the weave's file");
         let far = tokio::runtime::Runtime::new().expect("a runtime");
@@ -797,10 +795,18 @@ impl Served {
     fn child_of(&self, id: &str) -> String {
         pid_of(&self.data, id)
     }
+
+    /// The process id of what the deaf stand-in of the weave `id` started,
+    /// once it runs, as its `sh` gave it.
+    fn started_by(&self, id: &str) -> String {
+        once_there(&threading::folder(&self.data, id).join("child"))
+            .trim()
+            .to_owned()
+    }
 }
 
 /// The server's form of `WEAVE-stop-test`, `WEAVE-stop`: the server is
-/// started with a child that ignores the stop signal; no process the server
+/// started with a child that does not stop when asked; no process the server
 /// started, and nothing that process started, remains ten seconds after
 /// the server's stop began. On the real clock, with a real process.
 #[test]
@@ -809,16 +815,13 @@ fn weave_stop_test_the_server_leaves_no_child_ten_seconds_after_its_stop_began()
     served.add();
     served.row_once(&|row| row["runs"].is_object());
     let child = served.child();
+    let started_by_it = served.started_by("deaf-one");
     let began = Instant::now();
 
     served.door.close();
 
     let took = began.elapsed();
-    let left: Vec<String> = [child.clone(), format!("-{child}")]
-        .into_iter()
-        .filter(|id| remains(id))
-        .collect();
-    assert_eq!(left, Vec::<String>::new());
+    assert_eq!((gone(&child), gone(&started_by_it)), (true, true));
     assert!(
         took >= ASK_TO_STOP && took < STOP_WITHIN,
         "it took {took:?}"
@@ -837,7 +840,7 @@ fn weave_stop_the_weaves_are_stopped_when_the_stop_begins_with_the_door_still_op
 
     served.door.leave();
 
-    assert!(!remains(&child));
+    assert!(gone(&child));
     served.door.close();
 }
 
@@ -852,7 +855,7 @@ fn weave_runs_start_a_weave_added_while_the_server_is_up_is_started_then() {
 
     let row = served.row_once(&|row| row["runs"].is_object());
     assert_eq!(
-        (remains(&child), &row["runs"]["port"], &row["fault"]),
+        (alive(&child), &row["runs"]["port"], &row["fault"]),
         (true, &json!(served.port), &Value::Null)
     );
     served.door.close();
@@ -869,12 +872,9 @@ fn weave_runs_start_a_weave_removed_while_the_server_is_up_is_stopped_then() {
 
     served.row_once(&|row| row.is_null());
 
-    let began = Instant::now();
-    while remains(&child) {
-        assert!(began.elapsed() < STOP_WITHIN, "the child remains");
-        thread::sleep(Duration::from_millis(20));
-    }
+    let ended = ends_within(&child, STOP_WITHIN);
     served.door.close();
+    assert!(ended, "the child remains");
 }
 
 /// `WEAVE-runs-start`: at its start, the server starts each weave the
@@ -891,7 +891,7 @@ fn weave_runs_start_at_its_start_the_server_starts_each_weave_it_runs() {
     let again = run::open(&options(&served.scratch, false), &FileSlot::default()).expect("opens");
 
     let second = served.child();
-    assert_eq!((remains(&first), remains(&second)), (false, true));
+    assert_eq!((gone(&first), alive(&second)), (true, true));
     again.close();
 }
 
@@ -992,21 +992,52 @@ fn weave_runs_start_a_session_that_keeps_a_tape_starts_no_weave() {
     );
 }
 
-// What an earlier run left behind, and the signals that stop the program.
+// What an earlier run left behind, and the requests that stop the program.
 
 /// Starts the stand-in for the weave `id` under `data` as an earlier run
-/// would have, leading a process group of its own when `leads` says so,
-/// notes it as the supervisor does, and gives its process once it says it
-/// is ready. The stand-in's own word of its process id is removed, so the
-/// next one to say it is a later start's.
-fn earlier_run(stol: &Path, data: &Path, id: &str, leads: bool) -> common::StandIn {
+/// would have, notes it as the supervisor does, and gives its process once
+/// it says it is ready, with the run that started it ended: its standard
+/// input has closed. The stand-in's own word of its process id is removed,
+/// so the next one to say it is a later start's.
+fn earlier_run(stol: &Path, data: &Path, id: &str) -> (common::StandIn, String) {
     fs::create_dir_all(threading::folder(data, id)).expect("the weave's folder");
     let threading = threading::path(data, id);
-    let child = common::started_as_stol(stol, &threading, leads);
-    pid_of(data, id);
+    let mut child = common::started_as_stol(stol, &threading);
+    let said = pid_of(data, id);
     fs::remove_file(threading::folder(data, id).join("pid")).expect("the old id");
     leftover::write(&threading, child.id()).expect("the process is noted");
-    child
+    child.input_closes();
+    (child, said)
+}
+
+/// A system that refuses to ask and to end any process.
+struct Refuses;
+
+impl Stops for Refuses {
+    fn ask(&self, _tree: &mut Tree) -> io::Result<()> {
+        Err(io::Error::other("not permitted"))
+    }
+
+    fn end(&self, _tree: &mut Tree) -> io::Result<()> {
+        Err(io::Error::other("not permitted"))
+    }
+
+    fn end_left(&self, _left: &Known) -> io::Result<()> {
+        Err(io::Error::other("not permitted"))
+    }
+}
+
+/// Whether the process `id`, as a script's `sh` gave it, is gone within
+/// `limit`.
+fn ends_within(id: &str, limit: Duration) -> bool {
+    let began = Instant::now();
+    while alive(id) {
+        if began.elapsed() >= limit {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    true
 }
 
 /// `WEAVE-left`: on its own thread the runner first stops what an earlier
@@ -1017,39 +1048,37 @@ fn weave_left_the_runner_stops_what_an_earlier_run_left_before_it_starts_a_weave
     let mut bench = Bench::new("runs-left");
     bench.add_running("calm-mine", 7841);
     let runner = bench.runner();
-    let mut old = earlier_run(
-        &bench.scratch.join("stand-in"),
-        &bench.data,
-        "calm-mine",
-        true,
-    );
+    let (mut old, old_said) = earlier_run(&bench.stand_in(), &bench.data, "calm-mine");
 
     let runs = start(runner).expect("the thread starts");
 
     let new = pid_of(&bench.data, "calm-mine");
-    let ended = old.try_wait().expect("the old process is the test's own");
+    let ended = old.try_wait();
     assert_eq!(
-        (ended.and_then(|status| status.code()), remains(&new)),
+        (ended.and_then(|status| status.code()), alive(&new)),
         (Some(0), true)
     );
-    assert_ne!(new, old.id().to_string());
+    assert_ne!(new, old_said);
     runs.stop();
 }
 
 /// `WEAVE-left`: a process left behind that could not be stopped is told
-/// to the root, in words for the log, before any look. The stand-in leads
-/// no group of its own here and ignores the stop signal, so nothing stops
-/// it. On the real clock: the two waits of a stop pass.
+/// to the root, in words for the log, before any look. The stand-in does
+/// not stop when asked, and the system refuses to end it. On the real
+/// clock: the two waits of a stop pass.
 #[test]
 fn weave_left_a_process_that_could_not_be_stopped_is_told_to_the_root() {
     let bench = Bench::new("runs-left-told");
-    let runner = bench.runner();
-    let mut old = earlier_run(
-        &bench.scratch.join("stand-in"),
-        &bench.data,
-        "deaf-old",
-        false,
+    let runner = bench.runner_over(
+        Supervisor::new(
+            bench.stand_in(),
+            Box::new(Real),
+            Box::new(Sleep),
+            Arc::new(|_| None),
+        )
+        .stopping(Box::new(Refuses)),
     );
+    let (old, _said) = earlier_run(&bench.stand_in(), &bench.data, "deaf-old");
 
     let runs = start(runner).expect("the thread starts");
     runs.stop();
@@ -1061,8 +1090,6 @@ fn weave_left_a_process_that_could_not_be_stopped_is_told_to_the_root() {
             old.id()
         )]]
     );
-    old.kill().expect("the stand-in is killed");
-    old.wait().expect("the stand-in ended");
 }
 
 /// A port nothing listens at now.
@@ -1075,8 +1102,8 @@ fn free_port() -> u16 {
 
 /// The built program, started on the data folder of `served` at `port`,
 /// once it listens there and its weave `id` has said its process id.
-fn program(served: &Served, port: u16, id: &str) -> (std::process::Child, String) {
-    let child = Command::new(env!("CARGO_BIN_EXE_thread-flow-hub"))
+fn hub(served: &Served, port: u16, id: &str) -> (std::process::Child, String) {
+    let child = stoppable(env!("CARGO_BIN_EXE_thread-flow-hub"))
         .args(["--data", &served.data.display().to_string()])
         .args([
             "--folder",
@@ -1099,65 +1126,55 @@ fn program(served: &Served, port: u16, id: &str) -> (std::process::Child, String
     (child, weave)
 }
 
-/// A server's data folder that holds the weave `calm-one` as one Thread
-/// Flow runs, with no program running on it: the weave was added through
-/// the settings intent, and the server that added it has stopped.
-fn holding_a_weave(test: &str) -> Served {
+/// A server's data folder that holds the weave `id` as one Thread Flow
+/// runs, with no program running on it: the weave was added through the
+/// settings intent, and the server that added it has stopped.
+fn holding_a_weave(test: &str, id: &str) -> Served {
     let mut served = Served::running(test);
-    served.add_as("calm-one");
+    served.add_as(id);
     served.row_once(&|row| row["runs"].is_object());
-    served.child_of("calm-one");
+    served.child_of(id);
     served.door.close();
-    fs::remove_file(threading::folder(&served.data, "calm-one").join("pid")).expect("the old id");
+    fs::remove_file(threading::folder(&served.data, id).join("pid")).expect("the old id");
     served
 }
 
-/// Sends `signal` to the process `id`.
-fn signal(signal: &str, id: u32) {
-    Command::new("/bin/kill")
-        .args([signal, "--", &id.to_string()])
-        .status()
-        .expect("kill runs");
-}
+/// `WEAVE-stop-signal`, `WEAVE-stop`: the program asked to stop as a person
+/// asks it on its system (`thread_flow_testkit::program::ask_to_stop`) stops
+/// the weave it runs before it ends, and ends well. The built program, a
+/// real request, and a real process. Each other request a system sends is
+/// heard by the same wait, whose tests are the system part's
+/// (`crates/system/tests/asked_to_stop.rs`).
+#[test]
+fn weave_stop_signal_the_program_asked_to_stop_stops_its_weaves_and_ends_well() {
+    let served = holding_a_weave("served-asked", "calm-one");
+    let (mut program, weave) = hub(&served, free_port(), "calm-one");
 
-/// `WEAVE-stop-signal`, `WEAVE-stop`: the program told to stop by SIGTERM,
-/// by SIGHUP, or by the interrupt stops the weave it runs before it ends,
-/// and ends well. The built program, a real signal, and a real process.
-#[rstest::rstest]
-#[case("-TERM")]
-#[case("-HUP")]
-#[case("-INT")]
-fn weave_stop_signal_the_program_stops_its_weaves_on_each_stop_signal(#[case] sent: &str) {
-    let served = holding_a_weave(&format!("served-signal{sent}"));
-    let (mut program, weave) = program(&served, free_port(), "calm-one");
-
-    signal(sent, program.id());
+    ask_to_stop(&program).expect("the request is sent");
 
     let ended = common::within("the program ends", move || program.wait());
     assert_eq!(
-        (ended.expect("the program ended").code(), remains(&weave)),
-        (Some(0), false)
+        (ended.expect("the program ended").code(), gone(&weave)),
+        (Some(0), true)
     );
 }
 
 /// `WEAVE-left`, the server's form of `WEAVE-left-test`: a program that is
-/// killed leaves its `stol` running; the next start on the same data folder
-/// stops that process before it starts the weave again.
+/// killed leaves running a `stol` that does not stop when its standard
+/// input closes; the next start on the same data folder stops that process
+/// before it starts the weave again.
 #[test]
 fn weave_left_a_start_after_a_kill_stops_the_stol_the_killed_program_left() {
-    let served = holding_a_weave("served-killed");
-    let (mut program, left) = program(&served, free_port(), "calm-one");
-    signal("-KILL", program.id());
+    let served = holding_a_weave("served-killed", "deaf-one");
+    let (mut program, left) = hub(&served, free_port(), "deaf-one");
+    program.kill().expect("the program is killed");
     program.wait().expect("the program was killed");
-    let was_left = remains(&left);
-    fs::remove_file(threading::folder(&served.data, "calm-one").join("pid")).expect("the old id");
+    let was_left = alive(&left);
+    fs::remove_file(threading::folder(&served.data, "deaf-one").join("pid")).expect("the old id");
 
     let again = run::open(&options(&served.scratch, false), &FileSlot::default()).expect("opens");
 
-    let new = served.child_of("calm-one");
-    assert_eq!(
-        (was_left, remains(&left), remains(&new)),
-        (true, false, true)
-    );
+    let new = served.child_of("deaf-one");
+    assert_eq!((was_left, gone(&left), alive(&new)), (true, true, true));
     again.close();
 }

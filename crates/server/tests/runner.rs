@@ -24,6 +24,8 @@ use thread_flow_ports::Runner;
 use thread_flow_ports::host::Outcome;
 use thread_flow_server::runner::{self, KEPT, NoRunner, OUTPUT_BYTES, ScriptRunner, tail};
 use thread_flow_server::stol;
+use thread_flow_system::find_program;
+use thread_flow_testkit::program::program;
 
 /// The sandbox runtime `cargo xtask build packages` installs.
 fn runtime() -> PathBuf {
@@ -34,11 +36,13 @@ fn runtime() -> PathBuf {
 }
 
 fn node() -> PathBuf {
-    let path = std::env::var("PATH").unwrap_or_default();
-    path.split(':')
-        .map(|folder| Path::new(folder).join("node"))
-        .find(|candidate| candidate.is_file())
-        .expect("Node is on the PATH")
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    find_program("node", &path, &|candidate| candidate.is_file()).expect("Node is on the PATH")
+}
+
+/// The `PATH` of these folders, as this system writes one.
+fn path_of(folders: &[&str]) -> std::ffi::OsString {
+    std::env::join_paths(folders).expect("the folders make a PATH")
 }
 
 /// Runs `words` in a new folder of `scratch` with `limit`, and gives the
@@ -89,7 +93,7 @@ fn ran(outcome: Outcome) -> (Option<i32>, String) {
 #[test]
 fn a_script_gives_back_its_card_question_status_and_output() {
     let scratch = Scratch::new("runner-ok");
-    let (card, id, outcome) = run_in(&scratch, &["/bin/echo", "-n", "hello"], runner::TIME_LIMIT);
+    let (card, id, outcome) = run_in(&scratch, &["sh", "-c", "printf hello"], runner::TIME_LIMIT);
     assert_eq!((card, id), (3, 7));
     assert_eq!(ran(outcome), (Some(0), String::from("hello")));
 }
@@ -99,7 +103,7 @@ fn a_failing_script_gives_its_status_and_standard_error() {
     let scratch = Scratch::new("runner-fails");
     let (_, _, outcome) = run_in(
         &scratch,
-        &["/bin/sh", "-c", "echo out; echo wrong >&2; exit 3"],
+        &["sh", "-c", "echo out; echo wrong >&2; exit 3"],
         runner::TIME_LIMIT,
     );
     let (code, output) = ran(outcome);
@@ -118,7 +122,7 @@ fn gate_run_a_script_has_a_folder_for_its_temporary_files() {
     let (_, _, outcome) = run_in(
         &scratch,
         &[
-            "/bin/sh",
+            "sh",
             "-c",
             "echo made > \"$TMPDIR/one\" && cat \"$TMPDIR/one\"",
         ],
@@ -134,7 +138,7 @@ fn a_script_writes_in_its_folder() {
     let scratch = Scratch::new("runner-writes");
     let (_, _, outcome) = run_in(
         &scratch,
-        &["/bin/sh", "-c", "echo made > made.txt"],
+        &["sh", "-c", "echo made > made.txt"],
         runner::TIME_LIMIT,
     );
     assert_eq!(ran(outcome).0, Some(0));
@@ -149,7 +153,7 @@ fn a_script_writes_nowhere_outside_its_folder() {
     let scratch = Scratch::new("runner-walls");
     let outside = scratch.join("outside.txt");
     let line = format!("echo escaped > {}", outside.display());
-    let (_, _, outcome) = run_in(&scratch, &["/bin/sh", "-c", &line], runner::TIME_LIMIT);
+    let (_, _, outcome) = run_in(&scratch, &["sh", "-c", &line], runner::TIME_LIMIT);
     assert_ne!(ran(outcome).0, Some(0));
     assert!(!outside.exists());
 }
@@ -157,8 +161,9 @@ fn a_script_writes_nowhere_outside_its_folder() {
 #[test]
 fn a_script_reads_nothing_of_the_home_folder_it_was_not_given() {
     let scratch = Scratch::new("runner-home");
-    let home = std::env::var("HOME").expect("a home");
-    let (_, _, outcome) = run_in(&scratch, &["/bin/ls", &home], runner::TIME_LIMIT);
+    let home = std::env::home_dir().expect("a home");
+    let home = home.display().to_string();
+    let (_, _, outcome) = run_in(&scratch, &["ls", &home], runner::TIME_LIMIT);
     let (code, output) = ran(outcome);
     assert_ne!(code, Some(0), "{output}");
 }
@@ -166,7 +171,7 @@ fn a_script_reads_nothing_of_the_home_folder_it_was_not_given() {
 #[test]
 fn a_script_gets_only_the_kept_environment() {
     let scratch = Scratch::new("runner-env");
-    let (_, _, outcome) = run_in(&scratch, &["/usr/bin/env"], runner::TIME_LIMIT);
+    let (_, _, outcome) = run_in(&scratch, &["env"], runner::TIME_LIMIT);
     let (code, output) = ran(outcome);
     assert_eq!(code, Some(0));
     assert!(KEPT.contains(&"PATH"));
@@ -188,7 +193,7 @@ fn prog_script_git_a_script_makes_a_repository_and_commits_in_it() {
     let line = "cd \"$TMPDIR\" && git init -q made && cd made && \
                 git -c user.name=a -c user.email=a@example.invalid commit -q --allow-empty -m one && \
                 git rev-list --count HEAD && git config --global --list";
-    let (_, _, outcome) = run_in(&scratch, &["/bin/sh", "-c", line], runner::TIME_LIMIT);
+    let (_, _, outcome) = run_in(&scratch, &["sh", "-c", line], runner::TIME_LIMIT);
     let (code, output) = ran(outcome);
     assert_eq!((code, output.trim()), (Some(0), "1"));
 }
@@ -197,7 +202,7 @@ fn prog_script_git_a_script_makes_a_repository_and_commits_in_it() {
 fn a_script_past_its_time_limit_is_stopped() {
     let scratch = Scratch::new("runner-limit");
     let started = std::time::Instant::now();
-    let (_, _, outcome) = run_in(&scratch, &["/bin/sleep", "30"], Duration::from_secs(1));
+    let (_, _, outcome) = run_in(&scratch, &["sleep", "30"], Duration::from_secs(1));
     assert!(
         started.elapsed() < Duration::from_secs(10),
         "{:?}",
@@ -273,16 +278,11 @@ fn stand_in_stol(test: &str) -> (Scratch, PathBuf) {
 fn prog_script_stol_the_path_ends_with_the_binarys_folder_when_it_is_there() {
     let (_scratch, kept) = stand_in_stol("runner-stol-path");
     let path = runner::path_with(
-        Some(std::ffi::OsStr::new("/own/bin:/usr/bin")),
+        Some(&path_of(&["/own/bin", "/usr/bin"])),
         runner::stol_here(Some(&kept)),
     );
     let folder = kept.parent().expect("a folder").display().to_string();
-    assert_eq!(
-        path,
-        Some(std::ffi::OsString::from(format!(
-            "/own/bin:/usr/bin:{folder}"
-        )))
-    );
+    assert_eq!(path, Some(path_of(&["/own/bin", "/usr/bin", &folder])));
 }
 
 /// `PROG-script-stol`: with no binary there, the `PATH` is the server's own.
@@ -290,10 +290,10 @@ fn prog_script_stol_the_path_ends_with_the_binarys_folder_when_it_is_there() {
 fn prog_script_stol_the_path_is_unchanged_when_the_binary_is_not_there() {
     let (_scratch, kept) = kept_stol("runner-stol-no-path");
     let path = runner::path_with(
-        Some(std::ffi::OsStr::new("/own/bin:/usr/bin")),
+        Some(&path_of(&["/own/bin", "/usr/bin"])),
         runner::stol_here(Some(&kept)),
     );
-    assert_eq!(path, Some(std::ffi::OsString::from("/own/bin:/usr/bin")));
+    assert_eq!(path, Some(path_of(&["/own/bin", "/usr/bin"])));
 }
 
 /// `PROG-script-stol`: a server with no `PATH` gives the binary's folder.
@@ -365,10 +365,8 @@ fn prog_script_stol_a_script_that_finds_no_stol_fails_as_the_shell_says_and_is_t
 /// the server's own `PATH`, and runs it inside the sandbox.
 #[test]
 fn prog_script_stol_a_script_runs_the_kept_binary_by_its_name() {
-    use std::os::unix::fs::PermissionsExt;
     let (scratch, kept) = kept_stol("runner-stol-runs");
-    fs::write(&kept, "#!/bin/sh\necho the stand-in ran \"$@\"\n").expect("the stand-in");
-    fs::set_permissions(&kept, fs::Permissions::from_mode(0o755)).expect("it may be run");
+    let kept = program(&kept, "echo the stand-in ran \"$@\"\n");
     let (_, _, outcome) = run_with(
         &scratch,
         &["stol", "check", "tiny.stol.json"],
