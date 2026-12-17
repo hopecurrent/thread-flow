@@ -33,6 +33,17 @@ pub fn find_program(
         .find(|path| is_file(path))
 }
 
+/// Whether a file's name on this system can hold `mark`: every mark but the
+/// separator of folders and the zero on Unix; on Windows none of the marks
+/// it keeps out of names (`<`, `>`, `:`, `"`, `/`, `\`, `|`, `?`, `*`) and
+/// no control character. A file format that needs a mark in its names, as
+/// a Maildir needs `:`, asks this before it keeps or reads such a name
+/// (`design/seams/system.md`, "A file's name").
+#[must_use]
+pub fn name_holds(mark: char) -> bool {
+    this::name_holds(mark)
+}
+
 /// The name of the file of the program `name` on this system: `name` on
 /// Unix, `name.exe` on Windows. A file kept under this name is one this
 /// system starts as a program by its whole path.

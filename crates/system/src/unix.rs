@@ -150,6 +150,11 @@ pub(crate) fn program_names(name: &str) -> Vec<OsString> {
     vec![OsString::from(name)]
 }
 
+/// A name holds every mark but the separator of folders and the zero.
+pub(crate) fn name_holds(mark: char) -> bool {
+    mark != '/' && mark != '\0'
+}
+
 /// A program's file has the program's name.
 pub(crate) fn program_file_name(name: &str) -> OsString {
     OsString::from(name)

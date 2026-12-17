@@ -520,11 +520,16 @@ fn fits(plain: &Path) -> bool {
     })
 }
 
+/// Whether a name holds `mark`: Windows keeps the control characters and
+/// `<`, `>`, `:`, `"`, `/`, `\`, `|`, `?` and `*` out of names; a `:` in an
+/// ordinary path names a part of a file, not a file of that name.
+pub(crate) fn name_holds(mark: char) -> bool {
+    !(mark < ' ' || matches!(mark, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'))
+}
+
 /// Whether the ordinary form reads the name `name` as written.
 fn plain_name(name: &str) -> bool {
-    let marked = name
-        .chars()
-        .any(|c| c < ' ' || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'));
+    let marked = !name.chars().all(name_holds);
     let stem = name.split('.').next().unwrap_or_default().trim_end();
     let numbered = |start: &str| {
         let mut last = stem.chars().skip(3);
