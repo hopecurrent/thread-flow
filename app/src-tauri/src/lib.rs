@@ -245,11 +245,13 @@ fn show_screens(
     context: tauri::Context,
 ) -> Result<(), String> {
     let closing = Arc::clone(&door);
+    let stopping = Arc::clone(&door);
     let notify = notify.clone();
     wire(tauri::Builder::default(), door, dumps)
         .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             notify.attach(app.handle());
+            end_when_asked_to_stop(&stopping, app.handle().clone());
             tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -269,6 +271,28 @@ fn show_screens(
             }
         });
     Ok(())
+}
+
+/// Ends the app as closing its window does, so the core stops with it, once
+/// this program is asked to stop: the interrupt on every system, and on a
+/// Unix the signals of a quit and a closed terminal too. The wait is the
+/// server's today, and is the one `crates/system` offers once that part
+/// lands (decision 0025, point 2).
+fn end_when_asked_to_stop(door: &Door, app: tauri::AppHandle) {
+    door.runtime().spawn(async move {
+        match run::stop_signals() {
+            Ok(asked) => {
+                asked.await;
+                app.exit(0);
+            }
+            Err(err) => tracing::warn!(
+                event = "shell.stop_unheard",
+                file = file!(),
+                line = line!(),
+                error = %err,
+            ),
+        }
+    });
 }
 
 /// The window on the shell's own page, saying why the core did not start.
