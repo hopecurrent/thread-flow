@@ -17,7 +17,9 @@
 //! - [`known`]: a process known again, by its id;
 //! - [`find_program`], [`program_file_name`]: a `PATH` taken apart and a
 //!   program found on it, and the name of a program's file;
-//! - [`app_data_folder`]: where this system keeps a person's data of apps.
+//! - [`app_data_folder`]: where this system keeps a person's data of apps;
+//! - [`real_path`]: a path made real, in the form this system's programs
+//!   read.
 //!
 //! What is the same on every system is written once, here and in the
 //! modules beside it. What differs is in the system's own file, which has one
@@ -53,6 +55,7 @@ mod data;
 mod known;
 mod path;
 mod private;
+mod real;
 mod stop;
 mod tree;
 
@@ -63,5 +66,6 @@ pub use private::{
     Cause, NotPrivate, is_private, make_new_private_folder, make_private_file, make_private_folder,
     open_private_file,
 };
+pub use real::real_path;
 pub use stop::{Heard, StopRequests, asked_to_stop};
 pub use tree::Tree;

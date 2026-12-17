@@ -435,24 +435,93 @@ pub(crate) fn is_private(path: &Path) -> io::Result<bool> {
 /// standard library's `canonicalize` gives it, without that form's start,
 /// which a person never types; any other path as it is.
 fn shown(path: &Path) -> PathBuf {
+    ordinary(path).unwrap_or_else(|| path.to_path_buf())
+}
+
+/// A path in the verbatim form of a lettered disk (`\\?\C:\…`) or of a
+/// share (`\\?\UNC\server\share\…`) written in the ordinary form (`C:\…`,
+/// `\\server\share\…`), name for name; none for a path in any other form.
+/// Whether the ordinary form reads as the same path is [`fits`]'s.
+fn ordinary(path: &Path) -> Option<PathBuf> {
     let mut parts = path.components();
-    match parts.next() {
-        Some(Component::Prefix(prefix)) => match prefix.kind() {
-            Prefix::VerbatimDisk(drive) => {
-                let mut plain = PathBuf::from(format!("{}:\\", char::from(drive)));
-                plain.extend(parts.filter(|part| *part != Component::RootDir));
-                plain
-            }
-            Prefix::VerbatimUNC(server, share) => {
-                let mut plain = PathBuf::from(r"\\");
-                plain.push(server);
-                plain.push(share);
-                plain.extend(parts.filter(|part| *part != Component::RootDir));
-                plain
-            }
-            _ => path.to_path_buf(),
-        },
-        _ => path.to_path_buf(),
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return None;
+    };
+    let mut plain = match prefix.kind() {
+        Prefix::VerbatimDisk(drive) => PathBuf::from(format!("{}:\\", char::from(drive))),
+        Prefix::VerbatimUNC(server, share) => {
+            let mut plain = PathBuf::from(r"\\");
+            plain.push(server);
+            plain.push(share);
+            plain
+        }
+        _ => return None,
+    };
+    plain.extend(parts.filter(|part| *part != Component::RootDir));
+    Some(plain)
+}
+
+/// The longest path, in UTF-16 units, the ordinary form holds for every
+/// program: `MAX_PATH`, 260, less the ending zero.
+const LONGEST_ORDINARY: usize = 259;
+
+/// The names the ordinary form takes as a device, whatever follows a dot.
+const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+
+/// Whether the ordinary form of a path reads as the path it was made from:
+/// it is shorter than [`LONGEST_ORDINARY`], and no name in it is one that
+/// form reads otherwise. That form drops a dot or a space at a name's end,
+/// takes `CON`, `NUL`, `COM1` and the like as devices, and reads `/`, `:`
+/// and the other marks Windows keeps out of names as marks; the verbatim
+/// form reads each name as it is.
+fn fits(plain: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt as _;
+    if plain.as_os_str().encode_wide().count() > LONGEST_ORDINARY {
+        return false;
+    }
+    plain.components().all(|part| match part {
+        Component::Normal(name) => {
+            let name = String::from_utf16_lossy(&name.encode_wide().collect::<Vec<u16>>());
+            plain_name(&name)
+        }
+        _ => true,
+    })
+}
+
+/// Whether the ordinary form reads the name `name` as written.
+fn plain_name(name: &str) -> bool {
+    let marked = name
+        .chars()
+        .any(|c| c < ' ' || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'));
+    let stem = name.split('.').next().unwrap_or_default().trim_end();
+    let numbered = |start: &str| {
+        let mut last = stem.chars().skip(3);
+        stem.get(..3)
+            .is_some_and(|head| head.eq_ignore_ascii_case(start))
+            && last
+                .next()
+                .is_some_and(|c| c.is_ascii_digit() || matches!(c, '¹' | '²' | '³'))
+            && last.next().is_none()
+    };
+    let device = DEVICES
+        .iter()
+        .any(|device| stem.eq_ignore_ascii_case(device))
+        || numbered("COM")
+        || numbered("LPT");
+    !(marked || device || name.ends_with('.') || name.ends_with(' '))
+}
+
+// A path made real ------------------------------------------------------
+
+/// The real path as the programs this one starts read it: the standard
+/// library gives every real path in the verbatim form (`\\?\C:\…`), which
+/// `git`, `sh`, `node` and most other programs do not read. It is written
+/// in the ordinary form when that form [`fits`], and stays verbatim when
+/// it must: then no program that cannot read it could have read it at all.
+pub(crate) fn readable(real: PathBuf) -> PathBuf {
+    match ordinary(&real) {
+        Some(plain) if fits(&plain) => plain,
+        _ => real,
     }
 }
 

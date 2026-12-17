@@ -33,6 +33,7 @@ in [`specs/04-server.md`](../../specs/04-server.md).
 | a process known again: whether it runs, when it started, its command line; ended with what it started when it is still that process | `known`, `Known::started`, `Known::command_line`, `Known::end` | the process table (`sysinfo`); its process group and itself killed (`nix`) | the process table (`sysinfo`); it and each process whose chain of parents leads to it held open (`OpenProcess`), its making time compared (`GetProcessTimes`), found in snapshots of the process table (`CreateToolhelp32Snapshot`) and ended through its handle (`TerminateProcess`) | server: what an earlier run left (`leftover.rs`) |
 | a `PATH` taken apart and a program found on it | `find_program` | the standard library's `split_paths`; the name as given | the same; a name that ends in `.com`, `.exe`, `.bat` or `.cmd` as given, any other with each of those endings `PATHEXT` names | server: the sandbox's Node and shell |
 | the name of a program's file | `program_file_name` | the program's name | the name and `.exe` | server: where `stol` is kept (`stol.rs`), which xtask reads too |
+| a path made real: absolute, links followed, in the form the programs it is handed to read | `real_path` | the standard library's `canonicalize`; Unix has one form | the standard library's `canonicalize`, then the ordinary form (`C:\…`, `\\server\share\…`) whenever the path fits it, the long form (`\\?\C:\…`) only when it must | server: the files port's `resolve` (`disk.rs`), a folder's place and place root (`folder.rs`); service: a place root's check (`resources.rs`) |
 | where a person's data of apps is kept | `app_data_folder` | `~/Library/Application Support` on a Mac; `$XDG_DATA_HOME` or `~/.local/share` elsewhere | `%APPDATA%` | server: the default data folder (`args.rs`); xtask |
 
 A program a test can run, made from a script's text, is the next row: the test kit asks for it,
@@ -107,6 +108,19 @@ Each of these is what the system does, not a gap; a caller that must not depend 
 - **A start time the system does not say.** The process table says 0 for a process this account
   cannot open. That is no time: `Known::started` is none, such a process is never taken for one
   that was noted, and it is never ended by `Known::end`.
+- **A path made real.** The standard library writes every real path on Windows in the long
+  form (`\\?\C:\…`), which has no limit of 260 characters and reads each name as it is; `git`,
+  `sh`, `node` and most programs do not read it. `real_path` writes it in the ordinary form
+  instead whenever that form reads as the same path: shorter than 260 characters, and no name in
+  it that the ordinary form reads otherwise (one that ends in a dot or a space, a device's name
+  such as `CON`, `NUL` or `COM1`, or one that holds a mark Windows keeps out of names). Otherwise
+  it stays long, and a program that cannot read it could not have read that place at all. On
+  Unix a path has one form. Every path the workspace makes real goes through it, so a path's form
+  is settled once, and two paths made real compare alike.
+- **A path that goes on through a file.** Unix says `NotADirectory` when a part above a path's
+  end is a file; Windows says only that the end is not there. The files port's `resolve` asks,
+  when a part is not there, whether the part above it is a folder, so both answer
+  `NotADirectory`.
 - **A program on the `PATH`.** Windows starts as a program only a file that ends in `.com`,
   `.exe`, `.bat` or `.cmd`. A name with one of those endings is found as it is; any other is found
   under each of them that `PATHEXT` names, in its order. A `PATHEXT` that is not set, is empty,
@@ -179,7 +193,8 @@ Cargo takes no mix of `workspace = true` and a lint of the crate's own; `src/lib
   a pointer.
 
 A path given to those calls is made whole and put in the verbatim form `\\?\`, so a path longer
-than 260 characters works, and a path already in that form, as the hub gives it, stays as it is.
+than 260 characters works, and a path already in that form, as `real_path` gives a long one,
+stays as it is.
 
 ## Dependencies
 

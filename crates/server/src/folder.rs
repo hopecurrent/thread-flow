@@ -19,6 +19,7 @@ use thread_flow_ports::folder::{
     Committed, Cursor, Folder, Head, Location, Merge, OutsideEvent, OutsideKind, Place, Sha,
 };
 use thread_flow_service::resources::Registry;
+use thread_flow_system::real_path;
 
 /// One registered folder, as the adapter reaches it.
 #[derive(Clone, Debug, Default)]
@@ -704,7 +705,9 @@ fn settle(
             format!("the folder {} is not at {}", id, location.display()),
         ));
     }
-    let real = fs::canonicalize(location).map_err(|err| {
+    // Made real by the system part, in the form `git` reads
+    // (`design/seams/system.md`, "A path made real").
+    let real = real_path(location).map_err(|err| {
         io::Error::new(
             io::ErrorKind::NotFound,
             format!("the folder {} cannot be read: {err}", location.display()),
@@ -712,9 +715,9 @@ fn settle(
     })?;
     let root = match place_root {
         Some(root) => {
-            let root = fs::canonicalize(&root).or_else(|_| {
+            let root = real_path(&root).or_else(|_| {
                 fs::create_dir_all(&root)?;
-                fs::canonicalize(&root)
+                real_path(&root)
             })?;
             if root.starts_with(&real) {
                 return Err(io::Error::new(
