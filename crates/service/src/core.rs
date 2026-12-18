@@ -891,7 +891,8 @@ impl Core {
     /// Sends the host one record. A host that takes none is gone, and its
     /// runs with it: that is a fault. Says whether the record went.
     fn tell_host(&mut self, card: Option<u64>, record: &ToHost) -> bool {
-        match self.host.send(record) {
+        let told = self.told_about_itself(record);
+        match self.host.send(told.as_ref().unwrap_or(record)) {
             Ok(()) => true,
             Err(err) => {
                 self.host_state = HostState::Down;
@@ -904,6 +905,34 @@ impl Core {
                 false
             }
         }
+    }
+
+    /// A run with what only the program knows about its model put before
+    /// its instructions: where the model runs, as its provider's profile
+    /// states it (`RUN-about-itself`). `None` for a record that starts no
+    /// run, or a run whose provider is not in the registry.
+    fn told_about_itself(&self, record: &ToHost) -> Option<ToHost> {
+        let ToHost::Run { model, system, .. } = record else {
+            return None;
+        };
+        let at = {
+            let registry = self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let provider = registry.provider(&model.provider)?;
+            if provider.hosted {
+                context::Where::Hosted(provider.label.clone())
+            } else {
+                context::Where::ThisDevice
+            }
+        };
+        let mut told = record.clone();
+        if let ToHost::Run { system: kept, .. } = &mut told {
+            *kept = format!("{}\n\n{system}", context::about_itself(&at));
+        }
+        Some(told)
     }
 
     /// The strategy dispatch works to.
