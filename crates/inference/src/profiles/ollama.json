@@ -4,7 +4,7 @@
   "api": "chat-completions",
   "models": [],
   "quirks": {
-    "streams": false,
+    "streams": true,
     "temperature": true,
     "json_schema": true,
     "preferences": false

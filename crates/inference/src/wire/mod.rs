@@ -105,15 +105,33 @@ impl Reply {
     }
 }
 
+/// Hears each line of a body as it arrives, its line end left off.
+pub type Lines<'a> = &'a (dyn Fn(&str) + Send + Sync);
+
 /// What carries a request to a host. The program hands in one over its own
 /// logged client; a test hands in a recording.
 pub trait Wire: Send + Sync {
     /// Sends `request`, and answers with what the host said.
     fn post(&self, request: Request) -> BoxFuture<'_, Result<Reply, String>>;
+
+    /// Sends `request`, tells `line` each line of the body as it arrives, and
+    /// answers with what the host said, its body whole. A transport that
+    /// reads a body only whole tells each line once it has the body.
+    fn post_lines<'a>(
+        &'a self,
+        request: Request,
+        line: Lines<'a>,
+    ) -> BoxFuture<'a, Result<Reply, String>> {
+        Box::pin(async move {
+            let reply = self.post(request).await?;
+            reply.body.lines().for_each(line);
+            Ok(reply)
+        })
+    }
 }
 
 use crate::failed::Failed;
-use crate::port::{Providers, Stop};
+use crate::port::{Hear, Providers, Stop};
 use crate::profile::{Api, Profile};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -192,6 +210,41 @@ impl Providers for Adapters {
                 Api::ChatCompletions => chat::read(reply, &call.shape),
                 Api::Decisions => decisions::read(reply),
             }
+        })
+    }
+
+    fn call_heard(
+        &self,
+        call: crate::call::Call,
+        stop: Stop,
+        hear: Hear,
+    ) -> BoxFuture<'_, Result<crate::call::Turn, Failed>> {
+        Box::pin(async move {
+            let streams = self
+                .profile(&call.model.profile)
+                .filter(|profile| profile.api == Api::ChatCompletions && profile.quirks.streams);
+            let Some(profile) = streams.cloned() else {
+                return self.call(call, stop).await;
+            };
+            if stop.is_stopped() {
+                return Err(Failed::passing("the call was stopped"));
+            }
+            let key = self.keys.get(&profile.name).map(String::as_str);
+            let request = chat::request_streamed(&profile, &call, key)?;
+            let line = move |line: &str| {
+                if let Some(piece) = chat::piece(line) {
+                    hear(&piece);
+                }
+            };
+            let reply = self
+                .wire
+                .post_lines(request, &line)
+                .await
+                .map_err(Failed::passing)?;
+            if stop.is_stopped() {
+                return Err(Failed::passing("the call was stopped"));
+            }
+            chat::read_streamed(reply, &call.shape)
         })
     }
 }
