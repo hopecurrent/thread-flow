@@ -132,8 +132,9 @@ A template MUST be validated when it loads.
 propose cards for the person, and MUST NOT change a file (`AUD-template`). `coder` MUST add the code
 capability and the same tools. `weaver` MUST carry `coder`'s tools and permissions and MUST add the
 weaves capability, and the tool `add-weave` with a change of a definition it proposes
-(`WEAVE-propose-permit`). Its prompt MUST hold the weavecode reference, MUST name the card's `check`
-and `test` scripts as what says a weave is right, and MUST tell the character never to run the gate.
+(`WEAVE-propose-permit`), and the tool `weaves` (`WEAVE-list-tool`). Its prompt MUST hold the
+weavecode reference, MUST name the card's `check` and `test` scripts as what says a weave is right,
+and MUST tell the character never to run the gate.
 
 **`CHAR-spec`.** A character spec MUST hold an id, a name, its source, the template id and version
 it came from, a provider profile id, a model, a system prompt, capabilities, a tool kit,

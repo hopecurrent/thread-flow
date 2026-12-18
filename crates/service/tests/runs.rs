@@ -100,6 +100,12 @@ fn steps_of_read_is_one_read() {
     assert_eq!(steps_of("read"), &[Step::Read]);
 }
 
+/// `WEAVE-list-tool`.
+#[test]
+fn steps_of_weaves_is_one_read() {
+    assert_eq!(steps_of("weaves"), &[Step::Read]);
+}
+
 #[test]
 fn steps_of_edit_and_write_are_a_read_and_a_write() {
     assert_eq!(steps_of("edit"), &[Step::Read, Step::Write]);

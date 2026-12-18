@@ -5124,12 +5124,33 @@ impl Core {
                 port,
                 needs,
             } => Some(self.add_weave_tool(card, &name, &file, port, &needs)),
+            Question::Weaves => Some(self.weaves_tool(card)),
             Question::Draft { .. } | Question::Parts { .. } | Question::Ready => {
                 Some(refused(HostError::Never, "this run has no such tool"))
             }
             Question::RunScript { name } => self.run_script(card, id, &name),
             Question::Email { to, subject, body } => Some(self.email(card, &to, &subject, &body)),
         }
+    }
+
+    /// The `weaves` tool: the weaves of the registry, in the state the person
+    /// reads in the Settings view (`WEAVE-list-tool`).
+    fn weaves_tool(&mut self, card: u64) -> Outcome {
+        if let Err(outcome) = self.checked(card, Step::Read, ".") {
+            return outcome;
+        }
+        let rows = crate::settings::weave_rows(
+            &self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        let root = self.work_root(card);
+        lines(crate::weave_list::lines(&rows, |file| {
+            let real = permissions::inside(self.files.as_ref(), &root, file).ok()?;
+            Some(real.strip_prefix(&root).ok()?.display().to_string())
+        }))
     }
 
     /// The `add-weave` tool: adds the weave only when the person said yes to

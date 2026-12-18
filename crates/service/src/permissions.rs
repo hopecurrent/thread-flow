@@ -164,6 +164,10 @@ pub const ADD_WEAVE: &str = "add-weave";
 /// nothing checked it (`WEAVE-propose-check`).
 pub const CHECKED_BY: &str = "checked_by";
 
+/// The tool that lists the weaves Thread Flow knows. The check takes it as it
+/// takes `ls` of the working folder (`WEAVE-list-tool`).
+pub const WEAVES: &str = "weaves";
+
 /// The most needs one proposed weave may state (`WEAVE-propose-tool`).
 pub const NEEDS_MOST: usize = 32;
 
@@ -235,7 +239,9 @@ pub fn weave_summary(args: &Value) -> Result<String, String> {
 #[must_use]
 pub fn kind_of(tool: &str) -> Option<ActionKind> {
     match tool {
-        "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" => Some(ActionKind::ChangeFile),
+        "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" | WEAVES => {
+            Some(ActionKind::ChangeFile)
+        }
         "email" => Some(ActionKind::Send),
         "propose" => Some(ActionKind::WriteEntry),
         ADD_WEAVE => Some(ActionKind::ChangeDefinition),
@@ -302,13 +308,15 @@ pub fn check(
     // A read-only file tool is a source read when the character may never
     // change a file but may read the source it was given. That is how the
     // auditor reads a folder without a tool that could write (`AUD-template`).
-    let source_read = matches!(tool, "read" | "ls" | "find" | "grep")
+    let source_read = matches!(tool, "read" | "ls" | "find" | "grep" | WEAVES)
         && permissions.get(action) == Permission::Never
         && permissions.get(ActionKind::ReadSource) != Permission::Never;
     if source_read {
         action = ActionKind::ReadSource;
     }
     let text = |key: &str| match (key, args.get(key).and_then(Value::as_str)) {
+        // The tool takes no argument, so a path given to it names nothing.
+        ("path", _) if tool == WEAVES => ".",
         ("path", None | Some("")) if looks_in_a_folder(tool) => ".",
         (_, found) => found.unwrap_or(""),
     };
@@ -329,6 +337,7 @@ pub fn check(
         ActionKind::Send => {
             format!("{tool} {}: {}", recipients(), text("subject"))
         }
+        _ if tool == WEAVES => String::from(WEAVES),
         _ => format!("{tool} {}", text("path")),
     };
     // The person's yes covers the whole call, so the whole call must fit
