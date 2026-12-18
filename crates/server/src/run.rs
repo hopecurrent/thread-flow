@@ -871,6 +871,9 @@ fn compose(
         core.set_weave(Box::new(adapter.clone()));
     }
     core.set_free_port(Box::new(crate::weave::free_port));
+    // The core reads the index the start opened, which the background run
+    // below fills (`KB-start`).
+    core.set_knowledge(knowledge.clone());
     // The weaves Thread Flow runs (`WEAVE-runs-start`): each is started
     // through the supervisor, on a thread of its own where a start may
     // block, so the server's start waits for none of them. A weave that

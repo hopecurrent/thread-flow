@@ -45,8 +45,8 @@ use thread_flow_ports::host::{
     Tool, WeaveNeed,
 };
 use thread_flow_ports::{
-    Clock, DoerInfo, DoerSource, Draft, Files, Forge, Landed, Mail, MailAccount, ModelHost,
-    NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store, Weave,
+    Clock, DoerInfo, DoerSource, Draft, Files, Forge, Knowledge, Landed, Mail, MailAccount,
+    ModelHost, NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store, Weave,
 };
 use thread_flow_protocol::{
     Action, ActionKind, AdviceView, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault,
@@ -278,6 +278,10 @@ pub struct Core {
     /// Finds a port free on loopback for an approved weave the call gave no
     /// port. The server finds it, since the service holds no socket.
     free_port: FreePort,
+    /// The knowledge index the server opened at its start, shared with the
+    /// server's own index run; none until the server hands it over
+    /// (`KB-start`, `RUN-look-up`).
+    knowledge: Option<SharedKnowledge>,
     notify: Box<dyn Notify + Send>,
     settings: Settings,
     /// What wanted the person at the last wake, and every notice already
@@ -524,6 +528,10 @@ fn fitted(messages: Vec<serde_json::Value>, room: Option<u64>) -> Outcome {
 /// call gave no port, or says why it found none (`WEAVE-propose-apply`).
 pub type FreePort = Box<dyn Fn() -> Result<u16, String> + Send>;
 
+/// The knowledge index the core reads, shared with the program that fills
+/// it in the background (`KB-start`).
+pub type SharedKnowledge = Arc<Mutex<dyn Knowledge + Send>>;
+
 /// What the core finds until the server hands it a [`FreePort`]: no port.
 fn no_free_port() -> Result<u16, String> {
     Err(String::from("this program finds no free port"))
@@ -616,6 +624,7 @@ impl Core {
             mail,
             weave: Box::new(crate::weaves::NotWired),
             free_port: Box::new(no_free_port),
+            knowledge: None,
             weave_waits: None,
             notify,
             settings,
@@ -863,6 +872,13 @@ impl Core {
     /// server calls this, the core finds none, and such a weave is not added.
     pub fn set_free_port(&mut self, free_port: FreePort) {
         self.free_port = free_port;
+    }
+
+    /// Puts `knowledge` in place as the index over the program's own words,
+    /// which the server opened at its start and fills in the background
+    /// (`KB-start`). Until the server calls this, the core holds no index.
+    pub fn set_knowledge(&mut self, knowledge: SharedKnowledge) {
+        self.knowledge = Some(knowledge);
     }
 
     /// Lets the dealer put its advice into words, or stops it. The setting is
