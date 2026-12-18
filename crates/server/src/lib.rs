@@ -35,6 +35,7 @@ pub mod model_door;
 pub mod model_host;
 pub mod models;
 pub mod notify;
+pub mod own_words;
 pub mod places;
 pub mod registry;
 pub mod run;
