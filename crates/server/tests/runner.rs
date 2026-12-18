@@ -23,7 +23,7 @@ use std::time::Duration;
 use thread_flow_ports::Runner;
 use thread_flow_ports::host::Outcome;
 use thread_flow_server::runner::{self, KEPT, NoRunner, OUTPUT_BYTES, ScriptRunner, tail};
-use thread_flow_server::stol;
+use thread_flow_server::{sandbox, stol};
 use thread_flow_system::find_program;
 use thread_flow_testkit::program::program;
 
@@ -64,7 +64,8 @@ fn run_with(
     let (sent, got) = mpsc::channel();
     let sent = Mutex::new(sent);
     let node = node();
-    let mut reads = vec![runtime().parent().expect("a folder").to_path_buf()];
+    // What the server lets a script read for the runtime (`src/run.rs`).
+    let mut reads = vec![sandbox::package_of(&runtime()).expect("a folder")];
     reads.extend(node.parent().and_then(Path::parent).map(Path::to_path_buf));
     let mut runner = ScriptRunner::new(
         node,

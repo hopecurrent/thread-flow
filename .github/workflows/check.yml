@@ -9,7 +9,9 @@
 #
 # - macOS on Apple silicon runs the whole fast check (`cargo xtask check
 #   --fast`): the lint, every test, the screens' tests and the page in a
-#   browser. It alone lints, because `cargo xtask setup` installs the lint's
+#   browser. Its tests go on past a failure, as on the other legs: the
+#   nextest profile `ci`, which the job's `NEXTEST_PROFILE` selects, since
+#   the check gives no option for it. It alone lints, because `cargo xtask setup` installs the lint's
 #   shell tools (`shfmt`, `shellcheck`) at their versions only through
 #   Homebrew; elsewhere they would be skipped or another version, and a lint
 #   that differs by system is not one lint. The lint's findings do not
@@ -24,7 +26,11 @@
 #   the script sandbox's three programs, and lets the sandbox make the user
 #   namespaces it needs, as the sandbox runtime's README says for Ubuntu
 #   24.04. Windows needs nothing more; its runner runs elevated, so the
-#   tests that make symbolic links may.
+#   tests that make symbolic links may. Its nextest profile, `ci-windows`,
+#   leaves out by name, each with its reason, the tests its runner cannot
+#   run: those that run a script in the sandbox, which on Windows needs a
+#   setup of the whole machine (the lane `sandbox-windows`), and the one
+#   that holds only on an account that is not elevated.
 #
 # Every leg then fetches the pinned `stol` and runs the tests that need it.
 # Known red, and no change here makes it green (design/notes/2026-12-17-every-system.md):
@@ -32,10 +38,7 @@
 # the tests that read the pin for this machine; and the
 # server starts `stol` with `--stop-with-stdin`, which the pinned release
 # predates, so the weave's tests fail on every leg until the pin moves to
-# the first stol release that takes it. Windows also fails the tests that
-# run a script in the sandbox: the sandbox runtime needs a machine-wide
-# install there that a runner does not have, and those tests fail rather
-# than say they did not run.
+# the first stol release that takes it.
 #
 # `check`, the one status branch protection requires, passes only when every
 # leg passed. The phone builds are in `mobile.yml` and are not part of it.
@@ -92,6 +95,12 @@ jobs:
           - system: windows
             runner: windows-2025
             lint: false
+            # Less the tests its runner cannot run, each with its reason.
+            profile: ci-windows
+    env:
+      # Every test to the end on every leg, `cargo xtask check --fast`'s
+      # included (`.config/nextest.toml`, profile `ci`).
+      NEXTEST_PROFILE: ${{ matrix.profile || 'ci' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
