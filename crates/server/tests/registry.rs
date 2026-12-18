@@ -126,6 +126,17 @@ fn no_other_template_proposes_or_lists_a_weave(#[case] id: &str) {
     assert!(!template.tools.contains(&Tool::Weaves));
 }
 
+/// Every shipped template holds `look-up`, by which a character learns Thread Flow from its own
+/// words (`CHAR-builtin`, `RUN-look-up`).
+#[test]
+fn every_template_looks_thread_flow_up() {
+    let templates = templates().expect("templates");
+    assert_eq!(templates.len(), 4);
+    for template in templates {
+        assert!(template.tools.contains(&Tool::LookUp), "{}", template.id);
+    }
+}
+
 /// `weaver`'s prompt names the two scripts that say a weave is right, refuses the gate, and
 /// holds the weavecode reference with `why`, `rests`, and the four kinds of rest
 /// (`CHAR-builtin`).

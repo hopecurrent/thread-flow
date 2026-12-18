@@ -263,7 +263,7 @@ fn aud_dedupe_a_run_on_an_unchanged_folder_adds_nothing_the_second_time() {
 }
 
 #[test]
-fn aud_template_the_auditor_has_only_the_read_and_propose_tools() {
+fn aud_template_the_auditor_has_only_the_read_propose_and_look_up_tools() {
     let template: thread_flow_service::resources::CharacterTemplate =
         toml::from_str(include_str!("../../../templates/characters/auditor.toml"))
             .expect("the auditor template");
@@ -274,7 +274,7 @@ fn aud_template_the_auditor_has_only_the_read_and_propose_tools() {
             .iter()
             .map(|tool| tool.name())
             .collect::<Vec<_>>(),
-        ["read", "ls", "find", "grep", "propose"]
+        ["read", "ls", "find", "grep", "propose", "look-up"]
     );
     assert_eq!(
         template

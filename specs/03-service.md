@@ -276,7 +276,7 @@ person to agree. Its artifact is the proposed cards, and every one cites a point
 open. The shipped `auditor` template is the character it runs.
 
 **`AUD-template`.** The `auditor` template, version 1, MUST offer exactly the tools `read`, `ls`,
-`find`, `grep`, and `propose`. It MUST NOT offer a tool that writes or changes a file, sends a
+`find`, `grep`, `propose`, and `look-up` (`RUN-look-up`). It MUST NOT offer a tool that writes or changes a file, sends a
 message, runs a script, publishes, merges, or accepts. Its permissions MUST allow reading the
 source it was given and writing its own draft entries alone, and MUST never allow changing a file,
 sending, publishing, or merging.
@@ -351,9 +351,11 @@ a tape.
 
 **`RUN-look-up`.** A run's tool kit MAY hold the tool `look-up`, by which a character looks something up in Thread Flow's own words, the built-in base `KB-builtin` names. Its call MUST take one argument, `query`, the question or the words to look for; the server MUST refuse a call without one before it asks the core. The call MUST change nothing and MUST NOT ask the person: the permissions check MUST take it as it takes `ls` of the working folder. The answer MUST hold at most `PASSAGES_MOST` passages, 3, most relevant first. The core MUST read each from the laid-out document at its hit's lines (`KB-authority`), and MUST put a line before it that says where it comes from: the document's name, and the headings over it or the term its table row defines, never a path on the device (`C-ai-unlinkable`). The whole answer MUST stay within `ANSWER_BYTES`, 1,500 bytes, before the words that mark a cut: a passage the budget cuts MUST end with words that say so, and the answer MUST leave out a passage with less than `PASSAGE_LEAST`, 120 bytes, of room. A search with no passage MUST answer, with no failure, that it found nothing. While the start's index run holds the index, or before any run filled it, the call MUST answer, with no failure, that the index is not ready yet, and MUST NOT wait for the run.
 
+**`RUN-told-look-up`.** The instructions of a run handed `look-up` MUST tell the model, after `RUN-limits`, in one line, that before it answers from memory about Thread Flow, its cards, weaves or weavecode, it looks it up with that tool. The instructions of a run without the tool MUST say nothing of it.
+
 **`RUN-told-off`.** The service MUST tell a doer's run, after today's date and before its role's rules, one short line for each tool its character's tools hold that `RUN-tools-here` left out, with the reason: for `run`, "You cannot run scripts on this device: no sandbox is set up." The service MUST tell a run with nothing left out nothing of it, and MUST tell a run with no tools, the explainer's and the dealer's, nothing of tools.
 
-**`RUN-told-order`.** The lines a run's instructions carry before its role's rules MUST come in this order, one line each, what never changes first and what changes last, so a prompt's cache keeps the longest start byte for byte: `RUN-about-itself`, `RUN-thread-flow`, `RUN-not-known`, `RUN-limits`, `RUN-today`, then `RUN-told-off`. A blank line MUST part them from the role's rules. Together they MUST stay under 200 words, for a model that reads 16k tokens.
+**`RUN-told-order`.** The lines a run's instructions carry before its role's rules MUST come in this order, one line each, what never changes first and what changes last, so a prompt's cache keeps the longest start byte for byte: `RUN-about-itself`, `RUN-thread-flow`, `RUN-not-known`, `RUN-limits`, `RUN-told-look-up`, `RUN-today`, then `RUN-told-off`. A blank line MUST part them from the role's rules. Together they MUST stay under 200 words, for a model that reads 16k tokens.
 
 **`GATE-run`.** The folder's gate words MUST run in the card's place, through the service's `Runner`, on the head sha the run pushed. The outcome MUST be one entry, `Gate { card, folder, sha, outcome, log_tail }`, whose outcome is green or red, and whose log is the end of the gate's output bounded by `GATE_LOG_BYTES` and kept outside the folder. A gate that cannot start MUST be recorded red with the reason. A card whose gate is red MUST show the end of its output. The card MUST NOT be reported done by its run; a green gate MAY report it done, with the branch, the sha, and the gate as its result.
 

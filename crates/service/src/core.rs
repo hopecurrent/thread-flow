@@ -3956,6 +3956,7 @@ impl Core {
             .unwrap_or_else(|| self.settings.folder.clone());
         let proposing = tools.contains(&Tool::Propose);
         let handed = !tools.is_empty();
+        let look_up = tools.contains(&Tool::LookUp);
         let run = ToHost::Run {
             run: runs::run_id(card),
             cwd: cwd.display().to_string(),
@@ -3972,6 +3973,7 @@ impl Core {
             name: named,
             off,
             tools: handed,
+            look_up,
             ..context::Told::of(Role::Doer)
         };
         if !self.tell_run(card, &run, now, about) {
