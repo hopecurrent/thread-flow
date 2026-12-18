@@ -119,20 +119,10 @@ beside it.
 The owner, Dec 17: work that can be done side by side is a sign the design is right. Each lane
 owns its files and no two write the same one; a lane that must wait says on what.
 
-| lane | owns | waits on |
-|---|---|---|
-| stol: code | `crates/server/src` | nothing |
-| stol: tests | `crates/*/tests`, `src/**/tests.rs` | the seam's names |
-| stol: pipeline | `.github`, `check`, `scripts` | nothing to write; a push to prove |
-| Thread Flow: system | `crates/system`, callers in `crates/server/src` | nothing |
-| Thread Flow: shell | `app/src-tauri` | nothing |
-| Thread Flow: xtask | `crates/xtask` | nothing |
-| Thread Flow: tests | `crates/testkit`, `crates/*/tests` | system |
-| Thread Flow: pipeline | `.github`, `stol.pin` | tests; stol's Windows release |
-| models | Ollama, no repository | nothing |
+This repo's lanes, their state and what each waits on are in [`LANES.md`](../../LANES.md).
 
-Each lane has its own worktree and branch under `D:\hopecurrent\wt`, so no two builds or
-commits meet. Where a lane waits, the wait is on an interface, never on a file.
+Each lane has its own worktree and branch, so no two builds or commits meet. Where a lane waits,
+the wait is on an interface, never on a file.
 
 ## What this desk cannot prove
 

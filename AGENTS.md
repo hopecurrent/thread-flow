@@ -114,6 +114,7 @@ every data folder on the desk.
 
 ## Working
 
+- Read `LANES.md` before taking work up: a row for each lane, with its state, its branch and its doc.
 - A run works until its goal holds and `cargo xtask check` passes, or until every step left waits
   on the owner. A commit is a checkpoint: commit, then take up the next step.
 - Before ending a turn, list every step left. While any step needs nothing from the owner, do it.
