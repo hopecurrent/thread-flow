@@ -11,11 +11,10 @@
 //! The knowledge index's run in SQLite (`src/knowledge_index.rs`): per
 //! folder, at a revision (`specs/10-knowledge.md`, section 2.2).
 
-use std::cell::RefCell;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use rusqlite::Connection;
 use thread_flow_persistence::knowledge_index::{CoveredFolder, SqliteKnowledgeIndex};
@@ -58,16 +57,17 @@ impl Drop for TempDir {
 }
 
 /// The base's folders and their revisions, which a test moves by hand.
-type Revs = Rc<RefCell<Vec<(String, String)>>>;
+type Revs = Arc<Mutex<Vec<(String, String)>>>;
 
 fn open(dir: &TempDir, revs: &Revs) -> SqliteKnowledgeIndex {
     let root = dir.0.join("folders");
-    let revs = Rc::clone(revs);
+    let revs = Arc::clone(revs);
     SqliteKnowledgeIndex::open(&dir.index())
         .expect("open the index")
         .with_coverage(move |_: &str| -> io::Result<Vec<CoveredFolder>> {
             Ok(revs
-                .borrow()
+                .lock()
+                .expect("the revisions")
                 .iter()
                 .map(|(folder, rev)| CoveredFolder {
                     folder: folder.clone(),
@@ -79,7 +79,7 @@ fn open(dir: &TempDir, revs: &Revs) -> SqliteKnowledgeIndex {
 }
 
 fn revs(pairs: &[(&str, &str)]) -> Revs {
-    Rc::new(RefCell::new(
+    Arc::new(Mutex::new(
         pairs
             .iter()
             .map(|(f, r)| ((*f).to_owned(), (*r).to_owned()))
@@ -149,7 +149,7 @@ fn kb_rebuild_a_changed_files_old_passages_are_gone() {
     let mut index = open(&dir, &revs);
     index.index("kb").expect("index once");
     dir.write("notes", "a.txt", b"new words\n");
-    revs.borrow_mut()[0].1 = "r2".to_owned();
+    revs.lock().expect("the revisions")[0].1 = "r2".to_owned();
     let run = index.index("kb").expect("index at r2");
     assert_eq!(run.folders, vec![at("notes", "r2")]);
     let texts: Vec<String> = rows(&dir.index()).into_iter().map(|r| r.4).collect();
@@ -180,7 +180,7 @@ fn kb_rebuild_two_folders_are_independent() {
         "guide.md",
         b"# Moved\n\nbut not at a new revision\n",
     );
-    revs.borrow_mut()[0].1 = "c2".to_owned();
+    revs.lock().expect("the revisions")[0].1 = "c2".to_owned();
     let run = index.index("kb").expect("index again");
     assert_eq!(run.folders, vec![at("code", "c2"), at("docs", "d1")]);
     let after = rows(&dir.index());

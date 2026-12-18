@@ -366,6 +366,76 @@ fn kb_builtin_the_own_words_base_is_in_the_registry_after_a_start() {
     door.close();
 }
 
+/// The core opened over the data folder in `scratch`, again each call.
+fn door_over(scratch: &Scratch) -> Door {
+    let mut options = Options::with_defaults(scratch.join("data"));
+    options.folder = Some(scratch.join("work"));
+    options.token = Some(String::from("a-door-test-token-0123456789abcdef"));
+    run::open(&options, &FileSlot::default()).expect("the core opens")
+}
+
+/// `KB-start`: once the start's index run ends, a word from the glossary
+/// finds a passage in the own-words folder, at the revision of the shipped
+/// documents.
+#[test]
+fn kb_start_indexes_the_own_words_so_a_glossary_word_is_found() {
+    use thread_flow_ports::knowledge::Knowledge as _;
+    use thread_flow_server::registry::OWN_WORDS;
+    let (_scratch, door) = door("door-kb-indexed");
+    let did = door.indexed().expect("the index run ends");
+    let knowledge = door.knowledge();
+    let index = knowledge.lock().expect("the index");
+    let hits = index.search(OWN_WORDS, "maildir", 20).expect("the search");
+    let revision = thread_flow_server::own_words::revision().expect("the revision");
+    let glossary = hits
+        .iter()
+        .find(|hit| hit.folder == OWN_WORDS && hit.path == "glossary.md");
+    assert_eq!(
+        (
+            did.folders,
+            did.rebuilt,
+            did.passages > 0,
+            glossary.map(|hit| hit.rev.as_str())
+        ),
+        (1, 1, true, Some(revision.as_str())),
+        "{hits:?}"
+    );
+    drop(index);
+    door.close();
+}
+
+/// `KB-start`: a second start at the same build indexes nothing again: the
+/// folder's revision stands, and the passages stay as they were.
+#[test]
+fn kb_start_a_second_start_at_the_same_build_rebuilds_nothing() {
+    use thread_flow_ports::knowledge::Knowledge as _;
+    use thread_flow_server::registry::OWN_WORDS;
+    let scratch = Scratch::new("door-kb-again");
+    let first = door_over(&scratch);
+    let once = first.indexed().expect("the first run ends");
+    first.close();
+    drop(first);
+    let second = door_over(&scratch);
+    let again = second.indexed().expect("the second run ends");
+    let knowledge = second.knowledge();
+    let state = knowledge
+        .lock()
+        .expect("the index")
+        .state(OWN_WORDS)
+        .expect("the state");
+    let revision = thread_flow_server::own_words::revision().expect("the revision");
+    assert_eq!(
+        (
+            once.rebuilt,
+            again.rebuilt,
+            again.passages,
+            state.rev_of(OWN_WORDS).cloned()
+        ),
+        (1, 0, once.passages, Some(revision)),
+    );
+    second.close();
+}
+
 /// `KB-builtin`: a built-in base ships once, and only over a folder that
 /// exists.
 #[test]

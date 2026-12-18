@@ -3,9 +3,12 @@
 //! templates, the one shared registry, and the provider test (`specs/06-resources.md`).
 
 use crate::env_file::no_key;
+use std::collections::BTreeMap;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use thread_flow_inference::profile::{Api, Profile, Quirks};
+use thread_flow_persistence::knowledge_index::{Coverage, CoveredFolder};
 
 /// Where the program reads a provider's key or address variable.
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -118,6 +121,55 @@ pub fn ship_own_words(registry: &mut Registry, data: &Path) -> Result<PathBuf, S
         .map_err(|err| format!("the program's own words: {err}"))?;
     registry.ship_knowledge(own_words_base()?, &folder)?;
     Ok(folder)
+}
+
+/// Where the knowledge index learns, at each run, the folders a base
+/// covers, read from `registry` (`KB-start`). A base the program ships
+/// covers its document set: the folder it was laid out in, at the revision
+/// of the documents the program carries ([`crate::own_words::revision`]).
+/// The revision is read once here, as the build carries one.
+///
+/// # Errors
+///
+/// When the program's own words do not read.
+pub fn coverage(registry: Arc<Mutex<Registry>>) -> io::Result<impl Coverage> {
+    let shipped: BTreeMap<&'static str, String> =
+        BTreeMap::from([(OWN_WORDS, crate::own_words::revision()?)]);
+    Ok(move |knowledge: &str| -> io::Result<Vec<CoveredFolder>> {
+        let registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(base) = registry.builtin_base(knowledge) {
+            return base
+                .folders
+                .iter()
+                .map(|covered| {
+                    let id = covered.folder.as_str();
+                    let root = registry.document_set(id);
+                    let rev = shipped.get(id);
+                    match (root, rev) {
+                        (Some(root), Some(rev)) => Ok(CoveredFolder {
+                            folder: id.to_owned(),
+                            root: root.to_path_buf(),
+                            rev: rev.clone(),
+                        }),
+                        _ => Err(io::Error::new(
+                            io::ErrorKind::NotFound,
+                            format!("the program ships no document set {id}"),
+                        )),
+                    }
+                })
+                .collect();
+        }
+        if registry.knowledge_base(knowledge).is_some() {
+            // A base over the person's folders covers nothing yet: the next
+            // knowledge item reads each folder resource's root and its git
+            // head as the revision.
+            return Ok(Vec::new());
+        }
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("no knowledge base {knowledge}"),
+        ))
+    })
 }
 
 /// Loads the person's registry over the program's built-ins.

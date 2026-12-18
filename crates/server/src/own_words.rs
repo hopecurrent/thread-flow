@@ -55,6 +55,27 @@ pub fn documents() -> io::Result<Vec<Document>> {
     ])
 }
 
+/// The revision of the documents the program ships: the SHA-256, in
+/// lowercase hexadecimal, over each document in order, its name, a NUL
+/// byte, its length in bytes as eight little-endian bytes, and its text.
+/// One build of the program answers one revision, so a start indexes the
+/// folder again only when the documents changed (`KB-start`).
+///
+/// # Errors
+///
+/// When a document does not read.
+pub fn revision() -> io::Result<String> {
+    let mut bytes = Vec::new();
+    for document in documents()? {
+        bytes.extend_from_slice(document.name.as_bytes());
+        bytes.push(0);
+        let length = u64::try_from(document.text.len()).map_err(io::Error::other)?;
+        bytes.extend_from_slice(&length.to_le_bytes());
+        bytes.extend_from_slice(document.text.as_bytes());
+    }
+    Ok(crate::weave_runs::sha256(&bytes))
+}
+
 /// The weavecode reference, cut from the weaver's prompt at its heading.
 fn weavecode() -> io::Result<String> {
     let template: toml::Table = toml::from_str(WEAVER)

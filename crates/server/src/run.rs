@@ -41,7 +41,7 @@ use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::Registry;
 use thread_flow_service::tape::{Start, TapeDeck, TapedSettings};
 use thread_flow_system::{Heard, find_program, make_private_folder};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use tracing::Subscriber;
 use tracing_subscriber::fmt::MakeWriter;
 
@@ -255,6 +255,20 @@ struct Running {
     weaves: Option<Arc<crate::weave_runs::Runs>>,
     token: String,
     registry: Arc<Mutex<Registry>>,
+    knowledge: Arc<Mutex<SqliteKnowledgeIndex>>,
+    indexed: watch::Receiver<Option<Result<Indexed, String>>>,
+}
+
+/// What the start's index run of the built-in base did, as its log line
+/// says (`KB-start`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Indexed {
+    /// The folders the base covers.
+    pub folders: usize,
+    /// The folders the run indexed again, their revision having changed.
+    pub rebuilt: usize,
+    /// The passages the index holds for the base after the run.
+    pub passages: u64,
 }
 
 /// The core, running in this process: its door, intents in and views out
@@ -277,6 +291,10 @@ pub struct Door {
     token: String,
     /// The registry the core and the program share.
     registry: Arc<Mutex<Registry>>,
+    /// The knowledge index, read through the registry's coverage.
+    knowledge: Arc<Mutex<SqliteKnowledgeIndex>>,
+    /// Holds the start's index run once it ends.
+    indexed: watch::Receiver<Option<Result<Indexed, String>>>,
     handle: tokio::runtime::Handle,
     runtime: Mutex<Option<tokio::runtime::Runtime>>,
 }
@@ -308,6 +326,32 @@ impl Door {
     #[must_use]
     pub fn registry(&self) -> Arc<Mutex<Registry>> {
         Arc::clone(&self.registry)
+    }
+
+    /// The knowledge index the start opened, over the registry's coverage
+    /// (`KB-start`).
+    #[must_use]
+    pub fn knowledge(&self) -> Arc<Mutex<SqliteKnowledgeIndex>> {
+        Arc::clone(&self.knowledge)
+    }
+
+    /// Waits for the start's index run of the built-in base to end, and
+    /// answers what it did, or why it failed (`KB-start`).
+    ///
+    /// # Errors
+    ///
+    /// The run's reason when it failed, and words for a run that stopped
+    /// with the runtime before it ended.
+    pub fn indexed(&self) -> Result<Indexed, String> {
+        let mut indexed = self.indexed.clone();
+        let ended = self
+            .handle
+            .block_on(indexed.wait_for(Option::is_some))
+            .map(|ended| ended.clone());
+        match ended {
+            Ok(Some(ran)) => ran,
+            Ok(None) | Err(_) => Err(String::from("the start's index run did not end")),
+        }
     }
 
     /// The protocol's token, for a wrapper that puts a door on a listener.
@@ -404,6 +448,8 @@ pub fn open_with(
         weaves: running.weaves,
         token: running.token,
         registry: running.registry,
+        knowledge: running.knowledge,
+        indexed: running.indexed,
         handle,
         runtime: Mutex::new(Some(runtime)),
     })
@@ -474,8 +520,13 @@ fn compose(
     let registry = Arc::new(Mutex::new(registry));
     // The index is opened here, so one that cannot open stops the start, and
     // filled once the start is done: it waits for no index run (`KB-start`).
-    let mut index = SqliteKnowledgeIndex::open(&data.join(KNOWLEDGE_INDEX))
-        .map_err(|err| made("the knowledge index", err))?;
+    let coverage = crate::registry::coverage(Arc::clone(&registry))
+        .map_err(|err| made("the knowledge index's coverage", err))?;
+    let knowledge = Arc::new(Mutex::new(
+        SqliteKnowledgeIndex::open(&data.join(KNOWLEDGE_INDEX))
+            .map_err(|err| made("the knowledge index", err))?
+            .with_coverage(coverage),
+    ));
     let offered = crate::models::offered(plan.model.as_ref(), &|name| std::env::var(name).ok())?;
     // The prices come from a catalog the store keeps, read again when it is
     // stale: a price is a list price, and the reply's own bill always wins. A
@@ -1009,19 +1060,24 @@ fn compose(
     };
     // The base over the program's own words is indexed in the background;
     // a run that fails is logged and stops nothing (`KB-start`).
+    let (ended, indexed) = watch::channel(None);
+    let index = Arc::clone(&knowledge);
     drop(runtime.spawn_blocking(move || {
         let started = std::time::Instant::now();
-        let ran = index.index(crate::registry::OWN_WORDS);
+        let mut index = index.lock().unwrap_or_else(PoisonError::into_inner);
+        let ran = index_own_words(&mut index);
+        drop(index);
         let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        match ran {
-            Ok(run) => {
-                wrote!(info, target: PROGRAM, event = "knowledge.indexed", knowledge = crate::registry::OWN_WORDS, state = run.state.condition().word(), ms = ms);
+        match &ran {
+            Ok(did) => {
+                wrote!(info, target: PROGRAM, event = "knowledge.indexed", knowledge = crate::registry::OWN_WORDS, folders = did.folders, rebuilt = did.rebuilt, passages = did.passages, ms = ms);
             }
             Err(why) => {
-                let why = why.to_string();
                 wrote!(warn, target: PROGRAM, event = "knowledge.index.failed", knowledge = crate::registry::OWN_WORDS, ms = ms, why = why.as_str());
             }
         }
+        // No one waiting is no fault: the door may have gone.
+        let _sent = ended.send(Some(ran));
     }));
     Ok(Running {
         events,
@@ -1032,6 +1088,27 @@ fn compose(
         weaves: door_weaves,
         token,
         registry,
+        knowledge,
+        indexed,
+    })
+}
+
+/// Indexes the built-in base over the program's own words, and counts what
+/// the run did: a folder whose revision did not change is not rebuilt.
+fn index_own_words(index: &mut SqliteKnowledgeIndex) -> Result<Indexed, String> {
+    let id = crate::registry::OWN_WORDS;
+    let before = index.state(id).map_err(|err| err.to_string())?;
+    let run = index.index(id).map_err(|err| err.to_string())?;
+    let rebuilt = run
+        .folders
+        .iter()
+        .filter(|one| before.rev_of(&one.folder) != Some(&one.rev))
+        .count();
+    let passages = index.passages(id).map_err(|err| err.to_string())?;
+    Ok(Indexed {
+        folders: run.folders.len(),
+        rebuilt,
+        passages,
     })
 }
 
