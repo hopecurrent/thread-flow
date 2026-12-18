@@ -24,7 +24,7 @@ the answer, or one named refusal.
   |---|---|
   | no key | the provider needs a key, and there is none or it is not accepted |
   | busy, until a time | the provider asks to be tried later, or did not answer in time |
-  | wrong shape | the model answered, and not in the job's shape |
+  | wrong shape | the model answered, and not in the job's shape, or with no text at all |
   | too large | the request is over its cap, or over what the model reads |
   | refused | the provider or the door refuses the request, and would refuse it again |
 
@@ -64,7 +64,8 @@ time to come back. At most eight small jobs are asked at once.
 door to load it once as it starts, before any request: the smallest call the provider takes, one
 word in and one token back, with no tools. The start MUST NOT wait for it. The warm-up MUST NOT be
 a run, MUST keep nothing, and MUST tell no use; the program MUST log a warm-up that fails, and
-that warm-up MUST change nothing else.
+that warm-up MUST change nothing else. A model that answers the warm-up with no text has loaded,
+and the warm-up MUST NOT fail.
 
 **`DOOR-reads`.** When a provider's profile says where its host states the context a model
 runs with, the door MUST read it there before each request of a run, and the run MUST tell the

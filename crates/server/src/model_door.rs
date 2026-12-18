@@ -387,9 +387,15 @@ impl ModelDoor {
             },
             preferences: Preferences::default(),
         };
-        self.ask(&call, Instant::now() + TURN_TIME, &Stop::new(), None)
+        match self
+            .ask(&call, Instant::now() + TURN_TIME, &Stop::new(), None)
             .await
-            .map(|_| ())
+        {
+            // A model that answered with no text, such as one that reasoned
+            // through its one token, is loaded (`DOOR-warm`).
+            Ok(_) | Err(Refusal::WrongShape(_)) => Ok(()),
+            Err(refusal) => Err(refusal),
+        }
     }
 
     /// Asks the provider, and again after the wait it asks for, until it
@@ -417,6 +423,8 @@ impl ModelDoor {
                 Ok(turn) => return Ok(turn),
                 Err(Failed::Retryable { why, after }) => (why, after),
                 Err(Failed::ContextTooLarge(why)) => return Err(Refusal::TooLarge(why)),
+                // The model answered, with no text: not the shape asked for.
+                Err(Failed::Empty(why)) => return Err(Refusal::WrongShape(why)),
                 // The one such failure past `reach` is a key not accepted.
                 Err(Failed::Fatal(why)) => return Err(Refusal::NoKey(why)),
                 Err(Failed::Quota(why) | Failed::Refused(why)) => {

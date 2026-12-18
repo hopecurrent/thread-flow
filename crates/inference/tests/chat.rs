@@ -290,14 +290,10 @@ fn json_turn(body: &str) -> Turn {
 
 /// The host answered and bills it, so the turn comes back with what it used
 /// (`INF-usage`).
-#[rstest]
-#[case::words("\"Yes, it is.\"")]
-#[case::nothing("null")]
-fn an_answer_that_is_not_the_json_asked_for_still_says_what_it_used(#[case] content: &str) {
-    let body = format!(
-        r#"{{"choices":[{{"finish_reason":"stop","message":{{"content":{content}}}}}],"usage":{{"prompt_tokens":4,"cost":0.5}}}}"#
-    );
-    let got = json_turn(&body);
+#[test]
+fn an_answer_that_is_not_the_json_asked_for_still_says_what_it_used() {
+    let body = r#"{"choices":[{"finish_reason":"stop","message":{"content":"Yes, it is."}}],"usage":{"prompt_tokens":4,"cost":0.5}}"#;
+    let got = json_turn(body);
     assert_eq!((got.json, got.usage.cost), (None, Some(0.5)));
 }
 
@@ -415,5 +411,33 @@ fn a_replys_reasoning_is_its_thought_and_not_its_answer(
     assert_eq!(
         (got.text.as_deref(), got.thought.as_deref()),
         (Some(answer), Some(thought))
+    );
+}
+
+/// A reply of `gpt-oss:20b`, recorded from Ollama 0.35 on 2026-12-18 with
+/// `max_tokens` 16: it reasoned through its whole cap and wrote no answer.
+const OLLAMA_REASONING_ONLY: &str = include_str!("recordings/ollama-reasoning-only.json");
+
+/// A reply with no answer text and no tool call is a failure that says so,
+/// never an empty turn (`INF-empty`).
+#[rstest]
+#[case::reasoned_to_the_cap(OLLAMA_REASONING_ONLY, "token limit")]
+#[case::said_nothing(
+    r#"{"choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":null}}],"usage":{"prompt_tokens":4,"completion_tokens":0}}"#,
+    "no answer text"
+)]
+fn a_reply_with_no_answer_text_is_an_empty_failure_that_says_why(
+    #[case] body: &str,
+    #[case] says: &str,
+) {
+    let (_wire, chat) = answering(200, body);
+
+    let got = futures::executor::block_on(chat.call(call(), Stop::new()));
+
+    let why = got.expect_err("a failure");
+    assert_eq!(
+        (matches!(why, Failed::Empty(_)), why.why().contains(says)),
+        (true, true),
+        "{why:?}"
     );
 }

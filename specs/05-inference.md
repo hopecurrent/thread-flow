@@ -19,8 +19,8 @@ The reader. A session that builds the crate or changes an adapter.
   sits.
 - **turn.** What a host answers: text, thought, tool calls, the answer as JSON, the typed answers,
   the usage, and how it ended.
-- **reason.** Why a call ended without a turn: retryable, quota, too large a context, refused, or
-  fatal.
+- **reason.** Why a call ended without a turn: retryable, quota, an empty answer, too large a
+  context, refused, or fatal.
 - **profile.** What one host states about itself: its name, its base URL, its wire, its models, its
   quirks, and, for a host on the device, how long it keeps a model loaded after a call and where
   it says how many tokens the model reads as it runs.
@@ -37,7 +37,12 @@ with words.
 **`INF-nosocket`.** The crate MUST open no socket of its own. A caller MUST hand it the transport
 its requests go through, which the server implements over the one client it logs.
 
-**`INF-reason`.** A call that ends without a turn MUST name one reason of the five.
+**`INF-reason`.** A call that ends without a turn MUST name one reason of the six.
+
+**`INF-empty`.** A chat reply with no answer text and no tool call MUST end as an empty answer,
+with words that say so, never as a turn. When the reply ended at its token limit, the words MUST
+say that a larger limit or less reasoning may answer, as OpenRouter's errors page says of a
+reasoning model that spends its whole `max_tokens` on reasoning.
 
 **`INF-stream`.** A caller MAY ask to hear the answer's words as the host writes them. For a host
 whose profile says it streams, the crate MUST then ask for a streamed answer, MUST tell each piece
@@ -75,8 +80,8 @@ for code MUST arrive as fields of the call.
 
 Each test's name or its doc comment holds the id it covers.
 
-`INF-call`, `INF-typed`, `INF-reason`, `INF-thought`, `INF-stop`, `INF-usage`, and `INF-contract`
-have a test in `crates/inference/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
+`INF-call`, `INF-typed`, `INF-reason`, `INF-empty`, `INF-thought`, `INF-stop`, `INF-usage`, and
+`INF-contract` have a test in `crates/inference/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
 crate's dependencies and its imports, and `INF-nosocket` and `INF-nowire` against the tests, which
 pass no client of their own and read no network. `INF-usage` reads a recorded answer from each of
 three ways a host states its cached input.

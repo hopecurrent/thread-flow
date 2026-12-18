@@ -350,6 +350,10 @@ async fn a_provider_that_never_answers_is_given_up_after_the_jobs_time() {
     Failed::ContextTooLarge(String::from("no")),
     Refusal::TooLarge(String::from("no"))
 )]
+#[case::empty(
+    Failed::Empty(String::from("no")),
+    Refusal::WrongShape(String::from("no"))
+)]
 #[tokio::test]
 async fn a_refusal_is_named_and_not_tried_again(#[case] failed: Failed, #[case] want: Refusal) {
     let (door, host) = door(vec![Err(failed)]);
@@ -439,6 +443,21 @@ async fn a_warm_up_is_one_word_in_and_one_token_back() {
         ),
         (Ok(()), "ollama", "gpt-oss:20b", 1, 0, Some(1))
     );
+}
+
+/// A model that answers a warm-up with no text, as a reasoning model does
+/// when it reasons through its one token, is loaded (`DOOR-warm`).
+#[tokio::test]
+async fn a_warm_up_answered_with_no_text_has_loaded_the_model() {
+    let (door, _host) = door(vec![Err(Failed::Empty(String::from("no text")))]);
+    let model = thread_flow_ports::host::Model {
+        provider: String::from("ollama"),
+        model: String::from("gpt-oss:20b"),
+    };
+
+    let got = door.warm(&model).await;
+
+    assert_eq!(got, Ok(()));
 }
 
 /// A warm-up the provider refuses is a refusal for the log, and nothing more

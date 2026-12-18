@@ -232,14 +232,14 @@ pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed>
             }))
         })
         .collect();
-    Ok(turn_of(
+    turn_of(
         Some(words),
         Some(thought),
         tool_calls,
         finish.as_deref(),
         usage(&stated),
         shape,
-    ))
+    )
 }
 
 /// The status a reply of 200 should have had, when the host met a fault and
@@ -266,6 +266,10 @@ fn reasoning(said: &Value) -> Option<&str> {
 
 /// The turn of `text`, the model's `thought`, `tool_calls`, the reason it
 /// finished, and `usage`, its JSON read when the shape asks for JSON.
+///
+/// # Errors
+///
+/// [`Failed::Empty`] for a reply with no text and no tool call (`INF-empty`).
 fn turn_of(
     text: Option<String>,
     thought: Option<String>,
@@ -273,9 +277,22 @@ fn turn_of(
     finish: Option<&str>,
     usage: Usage,
     shape: &Shape,
-) -> Turn {
+) -> Result<Turn, Failed> {
     let text = text.filter(|text| !text.is_empty());
     let thought = thought.filter(|thought| !thought.is_empty());
+    // OpenRouter's errors page, "When no content is generated": a 200 with
+    // empty `content` and `finish_reason: "length"` is a reasoning model
+    // that spent its whole `max_tokens` on reasoning, and asking again does
+    // not help.
+    if text.is_none() && tool_calls.is_empty() {
+        return Err(Failed::Empty(match finish {
+            Some("length") => String::from(
+                "the model gave no answer text: it reached its token limit first, \
+                 so a larger limit or less reasoning may answer",
+            ),
+            _ => String::from("the model gave no answer text"),
+        }));
+    }
     let ended = match finish {
         Some("length") => Ending::Length,
         Some("tool_calls") => Ending::Tool,
@@ -287,7 +304,7 @@ fn turn_of(
             .as_deref()
             .and_then(|said| serde_json::from_str(said).ok()),
     };
-    Turn {
+    Ok(Turn {
         text,
         thought,
         tool_calls,
@@ -295,7 +312,7 @@ fn turn_of(
         typed: None,
         usage,
         ended,
-    }
+    })
 }
 
 /// The words one message carries, with its results' text and its calls left
@@ -392,14 +409,14 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
         .and_then(Value::as_array)
         .map(|calls| calls.iter().filter_map(tool_call).collect())
         .unwrap_or_default();
-    Ok(turn_of(
+    turn_of(
         text,
         thought,
         tool_calls,
         choice.get("finish_reason").and_then(Value::as_str),
         usage(&body),
         shape,
-    ))
+    )
 }
 
 /// One tool call the model asked for.
