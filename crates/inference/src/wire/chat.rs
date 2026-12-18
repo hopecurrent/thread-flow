@@ -5,7 +5,7 @@
 
 use crate::call::{Call, Ending, Message, Part, Role, Shape, ToolCall, Turn, Usage};
 use crate::failed::Failed;
-use crate::profile::Profile;
+use crate::profile::{EffortField, Profile};
 use crate::wire::{Reply, Request};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -73,10 +73,17 @@ pub(crate) fn request(
     if !call.sampling.stop.is_empty() {
         object.insert(String::from("stop"), json!(call.sampling.stop));
     }
-    // OpenRouter's `reasoning` object; no profile states whether its host
-    // takes one, so a caller states it only for a host that does.
-    if let Some(effort) = call.sampling.reasoning {
-        object.insert(String::from("reasoning"), json!({"effort": effort}));
+    // The call's own effort, else the profile's, in the field the profile
+    // names (`INF-effort`).
+    if let Some(effort) = call.sampling.reasoning.or(profile.quirks.effort) {
+        match profile.quirks.effort_field {
+            EffortField::Reasoning => {
+                object.insert(String::from("reasoning"), json!({"effort": effort}));
+            }
+            EffortField::ReasoningEffort => {
+                object.insert(String::from("reasoning_effort"), json!(effort));
+            }
+        }
     }
     if profile.quirks.preferences
         && let Some(serving) = super::serving(call)
@@ -166,6 +173,8 @@ pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed>
         return Err(failure(&reply));
     }
     let mut words = String::new();
+    let mut thought = String::new();
+    let mut refusal = String::new();
     let mut calls: std::collections::BTreeMap<u64, Gathered> = std::collections::BTreeMap::new();
     let mut finish: Option<String> = None;
     let mut stated = Value::Null;
@@ -189,6 +198,12 @@ pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed>
         let delta = choice.get("delta").cloned().unwrap_or(Value::Null);
         if let Some(said) = delta.get("content").and_then(Value::as_str) {
             words.push_str(said);
+        }
+        if let Some(thought_piece) = reasoning(&delta) {
+            thought.push_str(thought_piece);
+        }
+        if let Some(refused) = delta.get("refusal").and_then(Value::as_str) {
+            refusal.push_str(refused);
         }
         for part in delta
             .get("tool_calls")
@@ -228,13 +243,15 @@ pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed>
             }))
         })
         .collect();
-    Ok(turn_of(
+    turn_of(
         Some(words),
+        Some(thought),
+        Some(refusal),
         tool_calls,
         finish.as_deref(),
         usage(&stated),
         shape,
-    ))
+    )
 }
 
 /// The status a reply of 200 should have had, when the host met a fault and
@@ -247,20 +264,88 @@ fn named_fault(body: &Value, choice: Option<&Value>) -> Option<u16> {
         .and_then(|code| u16::try_from(code).ok())
 }
 
-/// The turn of `text`, `tool_calls`, the reason it finished, and `usage`, its
-/// JSON read when the shape asks for JSON.
+/// The reasoning a message or a streamed piece carries, apart from its
+/// answer: `reasoning_content` (llama.cpp's server), else `reasoning`
+/// (Ollama's `openai/openai.go`, OpenRouter), read in that order as the
+/// Vercel AI SDK's `openai-compatible` chat model reads them
+/// (`INF-thought`). The OpenAI OpenAPI document's
+/// `ChatCompletionResponseMessage` has neither field.
+fn reasoning(said: &Value) -> Option<&str> {
+    said.get("reasoning_content")
+        .and_then(Value::as_str)
+        .or_else(|| said.get("reasoning").and_then(Value::as_str))
+}
+
+/// The failure a reply's `finish_reason` or its `refusal` names, when it
+/// names one (`INF-finish`).
+fn finished_without_a_turn(finish: Option<&str>, refusal: Option<&str>) -> Option<Failed> {
+    // The OpenAI OpenAPI document's `ChatCompletionResponseMessage.refusal`
+    // holds the model's refusal; the Vercel AI SDK's
+    // `mapOpenAICompatibleFinishReason` reads a reply that has one as
+    // `content-filter` even when it ended `stop`.
+    if let Some(refused) = refusal.filter(|refused| !refused.is_empty()) {
+        return Some(Failed::Refused(format!(
+            "the model refused: {}",
+            squeak(refused)
+        )));
+    }
+    match finish {
+        // The OpenAPI document's `finish_reason`: "`content_filter` if
+        // content was omitted due to a flag from our content filters".
+        Some("content_filter") => Some(Failed::Refused(String::from(
+            "the host's content filter withheld the answer",
+        ))),
+        // OpenRouter's errors page, "Mid-stream errors": a fault met after
+        // the reply began ends it with `finish_reason: "error"`.
+        Some("error") => Some(Failed::passing(
+            "the host met a fault while the model answered",
+        )),
+        _ => None,
+    }
+}
+
+/// The turn of `text`, the model's `thought`, `tool_calls`, the reason it
+/// finished, and `usage`, its JSON read when the shape asks for JSON.
+///
+/// # Errors
+///
+/// The failure [`finished_without_a_turn`] names, and [`Failed::Empty`] for a
+/// reply with no text and no tool call (`INF-empty`).
 fn turn_of(
     text: Option<String>,
+    thought: Option<String>,
+    refusal: Option<String>,
     tool_calls: Vec<ToolCall>,
     finish: Option<&str>,
     usage: Usage,
     shape: &Shape,
-) -> Turn {
+) -> Result<Turn, Failed> {
+    if let Some(failed) = finished_without_a_turn(finish, refusal.as_deref()) {
+        return Err(failed);
+    }
     let text = text.filter(|text| !text.is_empty());
+    let thought = thought.filter(|thought| !thought.is_empty());
+    // OpenRouter's errors page, "When no content is generated": a 200 with
+    // empty `content` and `finish_reason: "length"` is a reasoning model
+    // that spent its whole `max_tokens` on reasoning, and asking again does
+    // not help.
+    if text.is_none() && tool_calls.is_empty() {
+        return Err(Failed::Empty(match finish {
+            Some("length") => String::from(
+                "the model gave no answer text: it reached its token limit first, \
+                 so a larger limit or less reasoning may answer",
+            ),
+            _ => String::from("the model gave no answer text"),
+        }));
+    }
+    // The OpenAPI document's `finish_reason` names `stop`, `length`,
+    // `tool_calls`, and the deprecated `function_call`; any other value ends
+    // as the Vercel AI SDK's `other` does, and no value as `stop`.
     let ended = match finish {
+        Some("stop") | None => Ending::Stop,
         Some("length") => Ending::Length,
-        Some("tool_calls") => Ending::Tool,
-        _ => Ending::Stop,
+        Some("tool_calls" | "function_call") => Ending::Tool,
+        Some(_) => Ending::Other,
     };
     let json = match shape {
         Shape::Text | Shape::Object | Shape::Typed { .. } => None,
@@ -268,15 +353,15 @@ fn turn_of(
             .as_deref()
             .and_then(|said| serde_json::from_str(said).ok()),
     };
-    Turn {
+    Ok(Turn {
         text,
-        thought: None,
+        thought,
         tool_calls,
         json,
         typed: None,
         usage,
         ended,
-    }
+    })
 }
 
 /// The words one message carries, with its results' text and its calls left
@@ -367,18 +452,25 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
         .get("content")
         .and_then(Value::as_str)
         .map(str::to_owned);
+    let thought = reasoning(&message).map(str::to_owned);
+    let refusal = message
+        .get("refusal")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     let tool_calls = message
         .get("tool_calls")
         .and_then(Value::as_array)
         .map(|calls| calls.iter().filter_map(tool_call).collect())
         .unwrap_or_default();
-    Ok(turn_of(
+    turn_of(
         text,
+        thought,
+        refusal,
         tool_calls,
         choice.get("finish_reason").and_then(Value::as_str),
         usage(&body),
         shape,
-    ))
+    )
 }
 
 /// One tool call the model asked for.

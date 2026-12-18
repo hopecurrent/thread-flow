@@ -245,10 +245,13 @@ pub struct Call {
 pub enum Ending {
     /// The model finished saying what it had to say.
     Stop,
-    /// The answer reached its token limit.
+    /// The answer reached its token limit, so its text is cut off.
     Length,
     /// The model asked for a tool, and the caller runs it.
     Tool,
+    /// The host named an ending this crate does not know; the text is the
+    /// host's whole answer as far as the reply says.
+    Other,
 }
 
 /// What one call used, as the host stated it.

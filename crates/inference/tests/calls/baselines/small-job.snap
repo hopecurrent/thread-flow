@@ -1,6 +1,5 @@
 ---
 source: crates/inference/tests/wire_baselines.rs
-assertion_line: 60
 expression: hosts
 ---
 {
@@ -66,9 +65,7 @@ expression: hosts
         }
       ],
       "model": "small",
-      "reasoning": {
-        "effort": "none"
-      },
+      "reasoning_effort": "none",
       "response_format": {
         "json_schema": {
           "name": "answer",

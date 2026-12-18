@@ -1,6 +1,5 @@
 ---
 source: crates/inference/tests/wire_baselines.rs
-assertion_line: 60
 expression: hosts
 ---
 {
@@ -41,6 +40,7 @@ expression: hosts
         }
       ],
       "model": "small",
+      "reasoning_effort": "low",
       "stream": false
     },
     "headers": [

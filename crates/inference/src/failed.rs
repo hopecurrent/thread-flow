@@ -16,6 +16,10 @@ pub enum Failed {
     },
     /// The key's quota is spent, or the account's limit reached.
     Quota(String),
+    /// The host answered with no text and no tool call, such as a reasoning
+    /// model that spent its whole token cap on reasoning. The same call is
+    /// likely to answer the same way.
+    Empty(String),
     /// The messages do not fit the model's window.
     ContextTooLarge(String),
     /// The host refused this request and will refuse it again.
@@ -40,6 +44,7 @@ impl Failed {
         match self {
             Failed::Retryable { why, .. }
             | Failed::Quota(why)
+            | Failed::Empty(why)
             | Failed::ContextTooLarge(why)
             | Failed::Refused(why)
             | Failed::Fatal(why) => why,

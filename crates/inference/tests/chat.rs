@@ -17,8 +17,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 use thread_flow_inference::{
-    Adapters, Api, Ending, Failed, Message, Model, Part, Preferences, Profile, Providers, Quirks,
-    Reasoning, Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Turn, Wire,
+    Adapters, Api, EffortField, Ending, Failed, Message, Model, Part, Preferences, Profile,
+    Providers, Quirks, Reasoning, Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Turn,
+    Wire,
 };
 
 const ANSWER: &str = include_str!("recordings/openrouter-answer.json");
@@ -32,6 +33,7 @@ fn quirks() -> Quirks {
         temperature: true,
         json_schema: true,
         preferences: true,
+        ..Quirks::default()
     }
 }
 
@@ -290,14 +292,10 @@ fn json_turn(body: &str) -> Turn {
 
 /// The host answered and bills it, so the turn comes back with what it used
 /// (`INF-usage`).
-#[rstest]
-#[case::words("\"Yes, it is.\"")]
-#[case::nothing("null")]
-fn an_answer_that_is_not_the_json_asked_for_still_says_what_it_used(#[case] content: &str) {
-    let body = format!(
-        r#"{{"choices":[{{"finish_reason":"stop","message":{{"content":{content}}}}}],"usage":{{"prompt_tokens":4,"cost":0.5}}}}"#
-    );
-    let got = json_turn(&body);
+#[test]
+fn an_answer_that_is_not_the_json_asked_for_still_says_what_it_used() {
+    let body = r#"{"choices":[{"finish_reason":"stop","message":{"content":"Yes, it is."}}],"usage":{"prompt_tokens":4,"cost":0.5}}"#;
+    let got = json_turn(body);
     assert_eq!((got.json, got.usage.cost), (None, Some(0.5)));
 }
 
@@ -384,4 +382,171 @@ fn a_host_names_its_cached_input_its_own_way(#[case] usage: &str, #[case] cached
     let (_wire, chat) = answering(200, &body);
     let got = futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
     assert_eq!(got.usage.cached_input, cached);
+}
+
+/// A reply of `gpt-oss:20b`, recorded from Ollama 0.35 on 2026-12-18: its
+/// reasoning in `message.reasoning`, its answer in `message.content`.
+const OLLAMA_REASONING: &str = include_str!("recordings/ollama-reasoning.json");
+
+/// A reply as llama.cpp's server writes it with `--reasoning-format deepseek`:
+/// the reasoning in `message.reasoning_content` (its `tools/server/README.md`).
+const LLAMACPP_REASONING: &str = r#"{"choices":[{"finish_reason":"stop","index":0,"message":{"role":"assistant","content":"Hello there, friend.","reasoning_content":"Three words, a greeting."}}],"created":1797614901,"model":"qwen3-4b","system_fingerprint":"b7000-llama","object":"chat.completion","usage":{"completion_tokens":14,"prompt_tokens":20,"total_tokens":34},"id":"chatcmpl-llama"}"#;
+
+/// A reply's reasoning is read into the turn's thought, apart from its
+/// answer, and never as the answer (`INF-thought`).
+#[rstest]
+#[case::ollama(
+    OLLAMA_REASONING,
+    "Hey there, buddy!",
+    "Need three words greeting. \"Hey there buddy\"."
+)]
+#[case::llamacpp(LLAMACPP_REASONING, "Hello there, friend.", "Three words, a greeting.")]
+fn a_replys_reasoning_is_its_thought_and_not_its_answer(
+    #[case] body: &str,
+    #[case] answer: &str,
+    #[case] thought: &str,
+) {
+    let (_wire, chat) = answering(200, body);
+
+    let got = futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
+
+    assert_eq!(
+        (got.text.as_deref(), got.thought.as_deref()),
+        (Some(answer), Some(thought))
+    );
+}
+
+/// A reply of `gpt-oss:20b`, recorded from Ollama 0.35 on 2026-12-18 with
+/// `max_tokens` 16: it reasoned through its whole cap and wrote no answer.
+const OLLAMA_REASONING_ONLY: &str = include_str!("recordings/ollama-reasoning-only.json");
+
+/// A reply with no answer text and no tool call is a failure that says so,
+/// never an empty turn (`INF-empty`).
+#[rstest]
+#[case::reasoned_to_the_cap(OLLAMA_REASONING_ONLY, "token limit")]
+#[case::said_nothing(
+    r#"{"choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":null}}],"usage":{"prompt_tokens":4,"completion_tokens":0}}"#,
+    "no answer text"
+)]
+fn a_reply_with_no_answer_text_is_an_empty_failure_that_says_why(
+    #[case] body: &str,
+    #[case] says: &str,
+) {
+    let (_wire, chat) = answering(200, body);
+
+    let got = futures::executor::block_on(chat.call(call(), Stop::new()));
+
+    let why = got.expect_err("a failure");
+    assert_eq!(
+        (matches!(why, Failed::Empty(_)), why.why().contains(says)),
+        (true, true),
+        "{why:?}"
+    );
+}
+
+/// A reply of `gpt-oss:20b`, recorded from Ollama 0.35 on 2026-12-18 with
+/// `max_tokens` 60 and low effort: its story stops at the cap.
+const OLLAMA_CUT_OFF: &str = include_str!("recordings/ollama-cut-off.json");
+
+/// A reply that ended at its token limit comes back with its text, and the
+/// turn says it was cut off; a `finish_reason` the OpenAPI document does not
+/// name is an ending of its own and no failure (`INF-finish`).
+#[rstest]
+#[case::cut_off(OLLAMA_CUT_OFF, Ending::Length)]
+#[case::deprecated_function_call(
+    r#"{"choices":[{"index":0,"finish_reason":"function_call","message":{"role":"assistant","content":"Reading it."}}]}"#,
+    Ending::Tool
+)]
+#[case::unknown(
+    r#"{"id":"gen-1","provider":"Example","choices":[{"index":0,"finish_reason":"end_turn","native_finish_reason":"end_turn","message":{"role":"assistant","content":"Done."}}]}"#,
+    Ending::Other
+)]
+fn a_finish_reason_says_how_the_turn_ended(#[case] body: &str, #[case] ended: Ending) {
+    let (_wire, chat) = answering(200, body);
+
+    let got = futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
+
+    assert_eq!((got.ended, got.text.is_some()), (ended, true));
+}
+
+/// A refusal, a content filter, and a fault the host met while answering each
+/// end without a turn, as the kind a caller can act on (`INF-finish`).
+#[rstest]
+#[case::refusal(
+    r#"{"id":"chatcmpl-1","object":"chat.completion","created":1797614901,"model":"gpt-4o-2024-08-06","choices":[{"index":0,"message":{"role":"assistant","content":null,"refusal":"I'm sorry, I can't help with that.","annotations":[]},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":20,"completion_tokens":9,"total_tokens":29},"service_tier":"default"}"#,
+    Failed::Refused(String::new()),
+    "I'm sorry"
+)]
+#[case::content_filter(
+    r#"{"id":"chatcmpl-2","object":"chat.completion","created":1797614901,"model":"gpt-4o-2024-08-06","choices":[{"index":0,"message":{"role":"assistant","content":null,"refusal":null},"logprobs":null,"finish_reason":"content_filter"}],"usage":{"prompt_tokens":20,"completion_tokens":0,"total_tokens":20}}"#,
+    Failed::Refused(String::new()),
+    "content filter"
+)]
+#[case::error(
+    r#"{"id":"gen-2","provider":"Example","model":"example/model","choices":[{"index":0,"finish_reason":"error","native_finish_reason":"error","message":{"role":"assistant","content":"Half an ans"}}]}"#,
+    Failed::passing(""),
+    "fault"
+)]
+fn a_refusal_a_filter_or_a_fault_ends_without_a_turn(
+    #[case] body: &str,
+    #[case] want: Failed,
+    #[case] says: &str,
+) {
+    let (_wire, chat) = answering(200, body);
+
+    let got = futures::executor::block_on(chat.call(call(), Stop::new()));
+
+    let why = got.expect_err("a failure");
+    assert_eq!(
+        (std::mem::discriminant(&why), why.why().contains(says)),
+        (std::mem::discriminant(&want), true),
+        "{why:?}"
+    );
+}
+
+/// A profile's reasoning effort goes in the field the profile names, for a
+/// call that states none; the call's own effort wins, and a profile that
+/// states none sends what the call says (`INF-effort`).
+#[rstest]
+#[case::profiles_effort_in_reasoning_effort(
+    Some(Reasoning::Low),
+    EffortField::ReasoningEffort,
+    None,
+    json!({"reasoning_effort": "low"})
+)]
+#[case::calls_effort_wins(
+    Some(Reasoning::Low),
+    EffortField::ReasoningEffort,
+    Some(Reasoning::None),
+    json!({"reasoning_effort": "none"})
+)]
+#[case::openrouters_object(
+    Some(Reasoning::Low),
+    EffortField::Reasoning,
+    None,
+    json!({"reasoning": {"effort": "low"}})
+)]
+#[case::unset_sends_nothing(None, EffortField::Reasoning, None, json!({}))]
+fn a_profiles_effort_goes_in_the_field_its_host_takes(
+    #[case] effort: Option<Reasoning>,
+    #[case] field: EffortField,
+    #[case] asked: Option<Reasoning>,
+    #[case] sent: Value,
+) {
+    let mut reasoning = profile();
+    reasoning.quirks.effort = effort;
+    reasoning.quirks.effort_field = field;
+    let wire = Arc::new(Recorded::answering(200, ANSWER));
+    let chat = Adapters::new(wire.clone(), vec![reasoning], keys());
+    let mut asking = call();
+    asking.sampling.reasoning = asked;
+
+    futures::executor::block_on(chat.call(asking, Stop::new())).expect("a turn");
+
+    let body: Value = serde_json::from_str(&wire.sent()[0].body).expect("json");
+    let effort: serde_json::Map<String, Value> = ["reasoning", "reasoning_effort"]
+        .iter()
+        .filter_map(|key| Some(((*key).to_owned(), body.get(*key)?.clone())))
+        .collect();
+    assert_eq!(Value::Object(effort), sent);
 }

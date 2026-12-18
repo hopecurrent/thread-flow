@@ -7,7 +7,9 @@
     "streams": true,
     "temperature": true,
     "json_schema": true,
-    "preferences": false
+    "preferences": false,
+    "effort": "low",
+    "effort_field": "reasoning-effort"
   },
   "key_env": [],
   "base_env": [

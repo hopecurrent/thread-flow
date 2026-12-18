@@ -3,7 +3,21 @@
 //! holds what every host has; a quirk lives in the host's own profile and
 //! nowhere else.
 
+use crate::call::Reasoning;
 use serde::{Deserialize, Serialize};
+
+/// The field a host's wire takes a reasoning effort in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EffortField {
+    /// `reasoning: {"effort": ...}`, the object of OpenRouter's reasoning
+    /// tokens guide; Ollama's OpenAI compatibility page takes it too.
+    #[default]
+    Reasoning,
+    /// `reasoning_effort`, the field of `CreateChatCompletionRequest` in the
+    /// OpenAI OpenAPI document; Ollama's and llama.cpp's servers take it.
+    ReasoningEffort,
+}
 
 /// The wire a host speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +54,12 @@ pub struct Quirks {
     pub json_schema: bool,
     /// Whether the host takes the serving preferences, as OpenRouter does.
     pub preferences: bool,
+    /// The reasoning effort sent for a call that states none; none sends
+    /// nothing, and the host's own default holds (`INF-effort`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<Reasoning>,
+    /// The field the host takes a reasoning effort in.
+    pub effort_field: EffortField,
 }
 
 /// One host: where it is, which wire it speaks, and what it states about
