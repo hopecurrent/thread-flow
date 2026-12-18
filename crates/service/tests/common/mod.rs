@@ -94,6 +94,10 @@ impl Clock for SharedClock {
     fn now(&self) -> SystemTime {
         self.0.now()
     }
+
+    fn offset(&self, at: SystemTime) -> i32 {
+        self.0.offset(at)
+    }
 }
 
 /// The fake store behind a handle, which can be told to fail its reads, or

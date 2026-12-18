@@ -8,7 +8,7 @@ use crate::cards;
 use crate::first::Offer;
 use crate::roles::Role;
 use serde_json::{Value, json};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use thread_flow_domain::commitment::State;
 use thread_flow_domain::derived::level;
 use thread_flow_domain::graph::{Graph, TaskId};
@@ -89,15 +89,23 @@ pub fn about_itself(name: Option<&str>, role: Role, at: Option<&Where>) -> Strin
     format!("{who} {part}{runs} {NOT_ITS_MAKER}")
 }
 
-/// The date `now` falls on, in UTC, as RFC 3339 writes a date, and nothing
-/// else from the clock (`RUN-today`).
+/// The date `now` falls on where the device is, its local time `offset`
+/// seconds ahead of UTC, as RFC 3339 writes a date, and nothing else from
+/// the clock: no time, no zone, no place (`RUN-today`).
 #[must_use]
-pub fn today(now: SystemTime) -> String {
-    let stamp = humantime::format_rfc3339_seconds(now).to_string();
+pub fn today(now: SystemTime, offset: i32) -> String {
+    let by = Duration::from_secs(u64::from(offset.unsigned_abs()));
+    let local = if offset >= 0 {
+        now.checked_add(by)
+    } else {
+        now.checked_sub(by)
+    }
+    .unwrap_or(now);
+    let stamp = humantime::format_rfc3339_seconds(local).to_string();
     let date = stamp
         .split_once('T')
         .map_or(stamp.as_str(), |(date, _)| date);
-    format!("Today's date is {date} (UTC).")
+    format!("Today's date is {date}.")
 }
 
 /// What Thread Flow is, in a few plain sentences, which every run is told
@@ -160,7 +168,7 @@ impl Told {
 /// once when it has tools (`RUN-limits`), today's date (`RUN-today`), and what is off on this
 /// device (`RUN-told-off`).
 #[must_use]
-pub fn told(run: &Told, now: SystemTime) -> String {
+pub fn told(run: &Told, now: SystemTime, offset: i32) -> String {
     let mut lines = vec![
         about_itself(run.name.as_deref(), run.role, run.at.as_ref()),
         THREAD_FLOW.to_owned(),
@@ -169,7 +177,7 @@ pub fn told(run: &Told, now: SystemTime) -> String {
     if run.tools {
         lines.push(limits());
     }
-    lines.push(today(now));
+    lines.push(today(now, offset));
     lines.extend(run.off.iter().map(|one| one.line().to_owned()));
     lines.join("\n")
 }

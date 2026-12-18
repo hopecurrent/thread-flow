@@ -342,7 +342,7 @@ answer comes or the run ends. They MUST NOT be written to the session, the store
 
 **`RUN-limits`.** The instructions of a run handed any tool MUST tell the model, after `RUN-not-known`, how much it reads at once, so it reads a long file in parts: that a tool result keeps its first `TOOL_RESULT_LINES` lines, 400, and that old results drop out as the work grows (`RUN-context`). They MUST NOT carry a number the run cannot know when it starts, such as the room its model has. The instructions of a run with no tools MUST say nothing of it.
 
-**`RUN-today`.** Every run's instructions, whatever its role, MUST tell the model today's date, read from the service's clock when the run starts, in UTC and written as RFC 3339 writes a date, after `RUN-not-known`. They MUST NOT carry the time of day or anything else from the clock.
+**`RUN-today`.** Every run's instructions, whatever its role, MUST tell the model today's date, read from the service's clock when the run starts, on the device's own calendar, its offset from UTC read through the clock port from the system part, and written as RFC 3339 writes a date, after `RUN-not-known`. They MUST NOT carry the time of day, a time zone, a place, or anything else from the clock.
 
 **`RUN-not-known`.** Every run's instructions, whatever its role, MUST tell the model, after what `RUN-about-itself` tells it, that it states as fact only what the request or its tools show it, and that for anything else it says it does not know. The text MUST have one home, and a role's own rules MUST NOT repeat it.
 

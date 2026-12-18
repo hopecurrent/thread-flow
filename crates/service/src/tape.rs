@@ -556,6 +556,11 @@ impl Clock for TapedClock {
         self.tape
             .plain("clock.now", Value::Null, real, SystemTime::UNIX_EPOCH)
     }
+
+    fn offset(&self, at: SystemTime) -> i32 {
+        let real = self.real.as_ref().map(|real| move || real.offset(at));
+        self.tape.plain("clock.offset", Value::Null, real, 0)
+    }
 }
 
 /// The device's files, taped.

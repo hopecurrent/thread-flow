@@ -993,7 +993,8 @@ impl Core {
                 })
             };
             about.at = at;
-            *system = format!("{}\n\n{system}", context::told(&about, now));
+            let offset = self.clock.offset(now);
+            *system = format!("{}\n\n{system}", context::told(&about, now, offset));
         }
         self.tell_host(Some(card), &told)
     }

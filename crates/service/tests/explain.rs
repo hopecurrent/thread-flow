@@ -111,7 +111,11 @@ fn explaining_starts_a_run_with_no_tools_named_for_the_card() {
         run.2,
         format!(
             "{}\n\n{}",
-            told(&Told::of(thread_flow_service::roles::Role::Explainer), at()),
+            told(
+                &Told::of(thread_flow_service::roles::Role::Explainer),
+                at(),
+                0
+            ),
             explain_system()
         )
     );

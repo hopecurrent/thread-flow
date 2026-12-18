@@ -181,7 +181,7 @@ fn a_name_is_told_on_one_line() {
 #[test]
 fn a_run_is_told_todays_date_after_what_it_is() {
     let system = first_system(vec![local_provider()], "local");
-    let date = "Today's date is 2026-11-21 (UTC).";
+    let date = "Today's date is 2026-11-21.";
     let about = system.find("You are a character").expect("about itself");
     let today = system.find(date).expect("the date");
     assert!(about < today, "{system}");
@@ -196,7 +196,7 @@ fn a_run_whose_provider_the_registry_does_not_hold_is_told_the_date_still() {
         "{system}"
     );
     assert!(
-        system.contains("\nToday's date is 2026-11-21 (UTC).\n"),
+        system.contains("\nToday's date is 2026-11-21.\n"),
         "{system}"
     );
 }
@@ -207,18 +207,32 @@ fn an_explanation_is_told_the_date_too() {
     let card = kit.new_card("Plan the gathering", DoerChoice::Person, &[]);
     kit.intent(Intent::Explain { card });
     let system = kit.system_of(&explain_id(card));
-    assert!(
-        system.contains("Today's date is 2026-11-21 (UTC)."),
-        "{system}"
+    assert!(system.contains("Today's date is 2026-11-21."), "{system}");
+}
+
+/// `RUN-today`: the date is the person's day where the device is, not
+/// UTC's, which near midnight is another day; it names no zone.
+#[test]
+fn the_date_is_the_day_where_the_device_is() {
+    let late = UNIX_EPOCH + Duration::from_secs(1_795_262_400 + 11 * 3600 + 59 * 60);
+    assert_eq!(context::today(late, 0), "Today's date is 2026-11-21.");
+    let next = late + Duration::from_secs(60);
+    assert_eq!(context::today(next, 0), "Today's date is 2026-11-22.");
+    assert_eq!(context::today(next, -3600), "Today's date is 2026-11-21.");
+    assert_eq!(
+        context::today(late, 9 * 3600),
+        "Today's date is 2026-11-22."
     );
 }
 
 #[test]
-fn the_date_is_the_utc_day_the_clock_reads() {
-    let late = UNIX_EPOCH + Duration::from_secs(1_795_262_400 + 11 * 3600 + 59 * 60);
-    assert_eq!(context::today(late), "Today's date is 2026-11-21 (UTC).");
-    let next = late + Duration::from_secs(60);
-    assert_eq!(context::today(next), "Today's date is 2026-11-22 (UTC).");
+fn a_run_is_told_the_day_the_clock_reads_where_the_device_is() {
+    let mut kit = common::kit_up();
+    kit.clock.set_offset(13 * 3600);
+    let card = kit.new_card("book the hall", DoerChoice::Character, &[]);
+    let system = kit.system_of(&run_id(card));
+    assert!(system.contains("Today's date is 2026-11-22.\n"), "{system}");
+    assert!(!system.contains("UTC"), "{system}");
 }
 
 /// `RUN-not-known`: a small model asked what it was not shown guesses,

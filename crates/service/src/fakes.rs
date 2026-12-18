@@ -18,6 +18,7 @@ use thread_flow_ports::{
 #[derive(Debug)]
 pub struct FixedClock {
     now: Mutex<SystemTime>,
+    offset: Mutex<i32>,
 }
 
 impl FixedClock {
@@ -26,6 +27,7 @@ impl FixedClock {
     pub fn new(now: SystemTime) -> FixedClock {
         FixedClock {
             now: Mutex::new(now),
+            offset: Mutex::new(0),
         }
     }
 
@@ -37,6 +39,11 @@ impl FixedClock {
     )]
     pub fn at_the_first_build() -> FixedClock {
         FixedClock::new(SystemTime::UNIX_EPOCH + Duration::from_secs(1_795_262_400))
+    }
+
+    /// Sets how many seconds the device's local time stands ahead of UTC.
+    pub fn set_offset(&self, seconds: i32) {
+        *self.offset.lock().unwrap_or_else(PoisonError::into_inner) = seconds;
     }
 
     /// Moves the clock on.
@@ -51,6 +58,10 @@ impl FixedClock {
 impl Clock for FixedClock {
     fn now(&self) -> SystemTime {
         *self.now.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn offset(&self, _at: SystemTime) -> i32 {
+        *self.offset.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

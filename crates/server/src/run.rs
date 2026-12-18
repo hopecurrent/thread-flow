@@ -93,6 +93,10 @@ impl Clock for SystemClock {
     fn now(&self) -> SystemTime {
         SystemTime::now()
     }
+
+    fn offset(&self, at: SystemTime) -> i32 {
+        thread_flow_system::local_offset(at)
+    }
 }
 
 /// Where the protocol's token comes from.
