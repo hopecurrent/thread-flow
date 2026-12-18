@@ -6,9 +6,10 @@
 //! asks for, and the most a small job may cost.
 //!
 //! Two kinds of call come through it. A [`Job`] is one small question with
-//! one answer in a shape, and the door chooses its model. A run's turn
+//! one answer in a shape, asked of a character's model. A run's turn
 //! ([`ModelDoor::turn`]) carries the conversation and the tools of a
-//! character, whose model the person chose.
+//! character, whose model the person chose. Either way the model is a
+//! character's, never the door's own (`DOOR-job`).
 
 use crate::env_file::no_key;
 use crate::registry::{Env, wire_profile};
@@ -25,12 +26,6 @@ use thread_flow_inference::{
 use thread_flow_service::resources::Registry;
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
-
-/// The provider a small job goes to, as its profile is named.
-pub const JOB_PROVIDER: &str = "openrouter";
-
-/// The model a small job goes to: the cheapest that does the small jobs.
-pub const JOB_MODEL: &str = "deepseek/deepseek-v4-flash";
 
 /// The most a provider may charge for a small job, in dollars for a million
 /// tokens.
@@ -103,8 +98,8 @@ impl fmt::Display for Refusal {
     }
 }
 
-/// One small job: the same instructions every time, one input, and the shape
-/// of the answer.
+/// One small job: the same instructions every time, one input, the shape of
+/// the answer, and the model of the character it is asked of.
 #[derive(Clone, Debug)]
 pub struct Job {
     call: Call,
@@ -112,9 +107,10 @@ pub struct Job {
 }
 
 impl Job {
-    /// The job that sends `instructions` first and `input` last, so a
-    /// provider can reuse the repeated start, and asks for JSON that fits
-    /// `schema`. It sends at most `most_in` tokens, counted as a token for
+    /// The job that asks `model`, a character's model (the run's own
+    /// character, unless the job names another), sends `instructions` first
+    /// and `input` last, so a provider can reuse the repeated start, and asks
+    /// for JSON that fits `schema`. It sends at most `most_in` tokens, counted as a token for
     /// every four bytes, and is answered with at most `most_out`.
     ///
     /// # Errors
@@ -123,6 +119,7 @@ impl Job {
     /// [`Refusal::Refused`] for a cap over the door's own or a schema that
     /// is not one.
     pub fn new(
+        model: &thread_flow_ports::host::Model,
         instructions: &str,
         input: &str,
         schema: serde_json::Value,
@@ -146,8 +143,8 @@ impl Job {
         Ok(Job {
             call: Call {
                 model: Model {
-                    profile: String::from(JOB_PROVIDER),
-                    model: String::from(JOB_MODEL),
+                    profile: model.provider.clone(),
+                    model: model.model.clone(),
                 },
                 messages: vec![
                     Message::text(Role::System, instructions),

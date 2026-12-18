@@ -12,8 +12,9 @@ the answer, or one named refusal.
 ## The words
 
 - **call.** One request to a provider and its one answer ([`05-inference.md`](05-inference.md)).
-- **small job.** One question with one answer: the fixed instructions, the input, the JSON schema
-  of the answer, and the two caps, on the tokens sent and the tokens answered.
+- **small job.** One question with one answer, asked of a character's model: the fixed
+  instructions, the input, the JSON schema of the answer, and the two caps, on the tokens sent and
+  the tokens answered.
 - **run's turn.** One call of a character's run: the conversation, the tools, and the model the
   character has ([`06-resources.md`](06-resources.md)).
 - **provider's wait.** The time in a provider's `Retry-After` header.
@@ -32,8 +33,10 @@ the answer, or one named refusal.
 **`DOOR-one`.** Every call to a model provider MUST go through the door. A caller MUST NOT see a
 key or an address.
 
-**`DOOR-job`.** The door MUST choose the provider and the model of a small job, in one place. It
-MUST ask for no reasoning, temperature 0, and a provider that keeps nothing.
+**`DOOR-job`.** A small job MUST go to the provider and the model of a character: the run's own
+character, unless the job names another. The door MUST NOT hold a provider or a model of its own
+for a job, so a job of a character on a model on the device sends nothing off the device. It MUST
+ask for no reasoning, temperature 0, and a provider that keeps nothing.
 
 **`DOOR-order`.** A small job's request MUST hold the instructions first and the input last.
 
