@@ -160,6 +160,40 @@ pub struct ProviderQuirks {
     pub json_schema: bool,
     /// Whether the host takes the serving preferences.
     pub preferences: bool,
+    /// The reasoning effort sent for a call that states none; none sends
+    /// nothing, and the host's own default holds (`INF-effort`). A profile
+    /// kept before this field reads as none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<ProviderEffort>,
+    /// The field the host takes a reasoning effort in.
+    pub effort_field: ProviderEffortField,
+}
+
+/// How much a model reasons before it answers, as a profile states it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProviderEffort {
+    /// No reasoning.
+    None,
+    /// The least reasoning.
+    Minimal,
+    /// A little reasoning.
+    Low,
+    /// Some reasoning.
+    Medium,
+    /// Much reasoning.
+    High,
+}
+
+/// The field a host takes a reasoning effort in (`INF-effort`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProviderEffortField {
+    /// OpenRouter's `reasoning` object.
+    #[default]
+    Reasoning,
+    /// The `reasoning_effort` field of the OpenAI OpenAPI document.
+    ReasoningEffort,
 }
 
 /// What one provider test found.

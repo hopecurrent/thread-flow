@@ -9,6 +9,7 @@
 
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use thread_flow_inference::{EffortField, Reasoning};
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::{Model, Tool};
@@ -16,7 +17,8 @@ use thread_flow_protocol::{ActionKind, Permission};
 use thread_flow_server::registry::{builtin_providers, id_for, seed, templates};
 use thread_flow_service::model_table::Preferences;
 use thread_flow_service::resources::{
-    BOOTSTRAP, CharacterTemplate, ProviderProfile, ProviderQuirks, Registry,
+    BOOTSTRAP, CharacterTemplate, ProviderEffort, ProviderEffortField, ProviderProfile,
+    ProviderQuirks, Registry,
 };
 use thread_flow_service::roles::Role;
 
@@ -54,6 +56,45 @@ fn the_builtin_ollama_profile_keeps_its_model_loaded_on_the_wire() {
         .expect("the ollama profile");
     let wired = thread_flow_server::registry::wire_profile(&ollama, &|_| None);
     assert_eq!(wired.keep_alive.as_deref(), Some("30m"));
+}
+
+/// The Ollama profile of a registry loaded from a store sends the reasoning
+/// effort the built-in profile states, in the field it names (`PROV-fields`,
+/// `INF-effort`).
+#[test]
+fn the_loaded_ollama_profile_sends_its_effort_on_the_wire() {
+    let store = MemoryStore::new();
+    let registry = thread_flow_server::registry::load(&store).expect("a registry");
+    let ollama = registry.provider("ollama").expect("the ollama profile");
+    let wired = thread_flow_server::registry::wire_profile(ollama, &|_| None);
+    assert_eq!(wired.quirks.effort, Some(Reasoning::Low));
+    assert_eq!(wired.quirks.effort_field, EffortField::ReasoningEffort);
+}
+
+/// A person's profile keeps its effort and field through the store, and one
+/// kept before the profile had them reads as stating none in `reasoning`,
+/// as a profile that states none does (`PROV-fields`, `INF-effort`).
+#[test]
+fn a_kept_profile_keeps_its_effort_and_an_older_one_states_none() {
+    let older = ProviderProfile::from_json(
+        r#"{"id":"mine","label":"Mine","base_url":"http://127.0.0.1:11434/v1","hosted":false,
+            "quirks":{"streams":true,"temperature":true,"json_schema":true,"preferences":false}}"#,
+    )
+    .expect("an older profile");
+    assert_eq!(older.quirks.effort, None);
+    assert_eq!(older.quirks.effort_field, ProviderEffortField::Reasoning);
+    let wired = thread_flow_server::registry::wire_profile(&older, &|_| None);
+    assert_eq!(wired.quirks.effort, None);
+    assert!(wired.quirks.streams);
+
+    let mut stated = older;
+    stated.quirks.effort = Some(ProviderEffort::Medium);
+    stated.quirks.effort_field = ProviderEffortField::ReasoningEffort;
+    let kept = ProviderProfile::from_json(&stated.to_json().expect("json")).expect("a profile");
+    assert_eq!(kept, stated);
+    let wired = thread_flow_server::registry::wire_profile(&kept, &|_| None);
+    assert_eq!(wired.quirks.effort, Some(Reasoning::Medium));
+    assert_eq!(wired.quirks.effort_field, EffortField::ReasoningEffort);
 }
 
 /// The program ships `assistant`, `auditor`, `coder`, and `weaver` at version 1

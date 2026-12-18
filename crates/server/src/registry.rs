@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use thread_flow_inference::profile::{Api, Profile, Quirks};
+use thread_flow_inference::Reasoning;
+use thread_flow_inference::profile::{Api, EffortField, Profile, Quirks};
 use thread_flow_persistence::knowledge_index::{Coverage, CoveredFolder};
 
 /// Where the program reads a provider's key or address variable.
@@ -17,7 +18,8 @@ use thread_flow_domain::resource::Source;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
 use thread_flow_service::resources::{
-    BOOTSTRAP, CharacterTemplate, Knowledge, ProviderProfile, ProviderTest, Registry,
+    BOOTSTRAP, CharacterTemplate, Knowledge, ProviderEffort, ProviderEffortField, ProviderProfile,
+    ProviderTest, Registry,
 };
 use thread_flow_service::roles::Role;
 
@@ -74,6 +76,11 @@ pub fn builtin_providers() -> Result<Vec<ProviderProfile>, String> {
                 temperature: profile.quirks.temperature,
                 json_schema: profile.quirks.json_schema,
                 preferences: profile.quirks.preferences,
+                effort: profile.quirks.effort.map(provider_effort),
+                effort_field: match profile.quirks.effort_field {
+                    EffortField::Reasoning => ProviderEffortField::Reasoning,
+                    EffortField::ReasoningEffort => ProviderEffortField::ReasoningEffort,
+                },
             },
             keep_alive: profile.keep_alive,
             context_from: profile.context_from.map(|from| match from {
@@ -316,7 +323,11 @@ pub fn wire_profile(profile: &ProviderProfile, env: &dyn Fn(&str) -> Option<Stri
             temperature: profile.quirks.temperature,
             json_schema: profile.quirks.json_schema,
             preferences: profile.quirks.preferences,
-            ..Quirks::default()
+            effort: profile.quirks.effort.map(wire_effort),
+            effort_field: match profile.quirks.effort_field {
+                ProviderEffortField::Reasoning => EffortField::Reasoning,
+                ProviderEffortField::ReasoningEffort => EffortField::ReasoningEffort,
+            },
         },
         keep_alive: profile.keep_alive.clone(),
         context_from: profile.context_from.map(|from| match from {
@@ -324,6 +335,28 @@ pub fn wire_profile(profile: &ProviderProfile, env: &dyn Fn(&str) -> Option<Stri
                 thread_flow_inference::ContextFrom::OllamaLoaded
             }
         }),
+    }
+}
+
+/// A wire profile's reasoning effort as the service keeps it (`INF-effort`).
+fn provider_effort(effort: Reasoning) -> ProviderEffort {
+    match effort {
+        Reasoning::None => ProviderEffort::None,
+        Reasoning::Minimal => ProviderEffort::Minimal,
+        Reasoning::Low => ProviderEffort::Low,
+        Reasoning::Medium => ProviderEffort::Medium,
+        Reasoning::High => ProviderEffort::High,
+    }
+}
+
+/// A kept profile's reasoning effort as the wire sends it (`INF-effort`).
+fn wire_effort(effort: ProviderEffort) -> Reasoning {
+    match effort {
+        ProviderEffort::None => Reasoning::None,
+        ProviderEffort::Minimal => Reasoning::Minimal,
+        ProviderEffort::Low => Reasoning::Low,
+        ProviderEffort::Medium => Reasoning::Medium,
+        ProviderEffort::High => Reasoning::High,
     }
 }
 
