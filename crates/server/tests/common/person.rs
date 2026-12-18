@@ -352,7 +352,7 @@ impl Desk {
         let mut last = Value::Null;
         while Instant::now() < until {
             self.intent(&json!({ "kind": "show", "view": wanted }));
-            last = self.next_view();
+            last = self.answer();
             if last["kind"] == wanted["kind"] && is(&last) {
                 return last;
             }
@@ -372,6 +372,22 @@ impl Desk {
     /// Card 0 as its screen shows it, once `is` holds of it.
     pub fn card_once(&mut self, is: impl Fn(&Value) -> bool) -> Value {
         self.view_once(&json!({ "kind": "card", "number": 0 }), &is)
+    }
+
+    /// The answer to the intent just sent: the next view on the stream that
+    /// is not the word that something changed, which goes to every screen
+    /// and answers no intent. Taking that word for the answer would send the
+    /// next ask while this one still waits, and on a system where a view
+    /// takes long to make, such as Windows, where each git a card's view
+    /// runs is a new process, the asks would pile up on the card's strand
+    /// ahead of the card's own work.
+    fn answer(&mut self) -> Value {
+        loop {
+            let view = self.next_view();
+            if view["kind"] != "changed" {
+                return view;
+            }
+        }
     }
 
     /// The next view on the stream, of any kind. An intent on a card may be
