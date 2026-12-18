@@ -19,10 +19,11 @@ use rstest::rstest;
 use std::sync::{Arc, Mutex, PoisonError};
 use thread_flow_domain::resource::{Kind, Source};
 use thread_flow_ports::Store;
+use thread_flow_ports::host::{Outcome, Question};
 use thread_flow_ports::weave::Running;
 use thread_flow_protocol::{
-    ErrorKind, Failed, Intent, SettingsOp, View, ViewRef, WeaveInput, WeaveRow, WeaveRuns,
-    WeaveView,
+    DoerChoice, ErrorKind, Failed, Intent, SettingsOp, View, ViewRef, WeaveInput, WeaveRow,
+    WeaveRuns, WeaveView,
 };
 use thread_flow_service::resources::{Registry, WEAVE_FILE_BYTES, WeaveBody};
 use thread_flow_testkit::weave::{Asked, Call, FakeWeave};
@@ -521,4 +522,57 @@ fn weave_runs_fault_removing_a_weave_lets_its_fault_go() {
     add(&mut kit, input("", runs(&shore(), PORT)));
 
     assert_eq!(fault_of(&registry, "shore"), None);
+}
+
+/// `WEAVE-list-tool`: a character's `weaves` tool reads the weave from the same row, with
+/// its file's name alone outside the working folder, and the fault the person sees.
+#[rstest]
+#[case(None, "started".to_owned())]
+#[case(Some(FAULT), format!("faulted: {FAULT}"))]
+fn weave_list_tool_tells_the_state_the_settings_row_shows(
+    #[case] kept: Option<&str>,
+    #[case] state: String,
+) {
+    let (mut kit, _fake, registry) = added();
+    fault(&registry, "shore", kept);
+    kit.ready();
+    let card = kit.new_card("do the work", DoerChoice::Character, &[]);
+    let _ = kit.permit(card, "weaves", serde_json::json!({}));
+
+    assert_eq!(
+        kit.ask(card, Question::Weaves),
+        Outcome::Lines {
+            lines: vec![format!(
+                "shore: The shore; at {DERIVED}; run by Thread Flow from shore.stol.json; {state}"
+            )],
+            more: false,
+        }
+    );
+}
+
+/// `WEAVE-list-tool`: a weave's file in the working folder is its path from there.
+#[test]
+fn weave_list_tool_gives_a_file_in_the_folder_by_its_path_from_there() {
+    let (mut kit, _fake, _registry) = desk();
+    let place = std::path::Path::new(common::FOLDER);
+    // The folder of the tests is a path from the root, which Windows does not take as absolute.
+    if !place.is_absolute() {
+        return;
+    }
+    let file = place.join("weaves/shore.stol.json").display().to_string();
+    kit.files.put(&file, WRITTEN);
+    add(&mut kit, input("", runs(&file, PORT)));
+    kit.ready();
+    let card = kit.new_card("do the work", DoerChoice::Character, &[]);
+    let _ = kit.permit(card, "weaves", serde_json::json!({}));
+
+    let Outcome::Lines { lines, .. } = kit.ask(card, Question::Weaves) else {
+        panic!("the list");
+    };
+
+    assert_eq!(lines.len(), 1);
+    assert!(
+        lines[0].ends_with("run by Thread Flow from weaves/shore.stol.json; started"),
+        "{lines:?}"
+    );
 }

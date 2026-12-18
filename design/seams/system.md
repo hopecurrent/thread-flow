@@ -1,20 +1,20 @@
 # The system seam
 
 **Question.** How does Thread Flow do what differs between operating systems without any part
-but one knowing which system it is on?
+but one knowing which system runs it?
 
 **Answer.** One part, `system` (`crates/system`, `thread-flow-system`), names an operating
 system, and nothing else does. It offers what its callers need, in their words: a command
-started as a tree that ends together, the wait until this program is asked to stop, a file only
+started as a tree that ends together, the wait until something asks this program to stop, a file only
 this account reads, a process known again after a restart, a program found on the `PATH` and the
-name of a program's file, and the folder where a person's data of apps is kept.
-What is the same on every system is written once, in `src/lib.rs` and the modules beside it.
+name of a program's file, and the folder where a system keeps a person's data of apps.
+The part writes what is the same on every system once, in `src/lib.rs` and the modules beside it.
 What differs is in the system's own file, `src/unix.rs` or `src/windows.rs`, which have the same
 functions with the same signatures; a system with neither file does not compile. What a library
 already does on both systems comes from the library. On Windows the part calls Windows' own
 interfaces through Microsoft's bindings, `windows-sys`, with no other crate between; those calls
-are `unsafe` in Rust, and all of them are in one module, `src/windows/calls.rs`, the one place of
-the workspace where `unsafe` is allowed (decision 0026, and "The one `unsafe` module" below).
+are `unsafe` in Rust, and they all sit in one module, `src/windows/calls.rs`, the one place of
+the workspace that allows `unsafe` (decision 0026, and "The one `unsafe` module" below).
 
 Decision 0025 makes the part, from the plan in
 [`notes/2026-12-17-every-system.md`](../notes/2026-12-17-every-system.md). The requirements it
@@ -26,17 +26,18 @@ in [`specs/04-server.md`](../../specs/04-server.md).
 
 | the caller needs | the part's item | Unix does it with | Windows does it with | who asks |
 |---|---|---|---|---|
-| a command started so that all it starts ends with it; ended at once, the program itself too; left alone once it ended by itself; no window, and no console shared with this program | `Tree::start`, `Tree::end`, `Tree::try_wait`, `Tree::wait` | a process group the program leads, killed as one, then the program itself (`process-wrap`) | a job object, named for the program's id and start, that the program and all it starts join and none may leave, ended as one (`CreateJobObjectW`, `AssignProcessToJobObject`, `TerminateJobObject`); the program made suspended with `CREATE_NO_WINDOW` through `process-wrap`'s `CreationFlags`, put in the job, given a handle to it (`DuplicateHandle`), then let run (`process-wrap`'s `resume_process`) | server: scripts (`runner.rs`), weaves (`supervisor.rs`) |
+| a command started so that all it starts ends with it; ended at once, the program itself too; left alone once it ended by itself; no window, and no console shared with this program | `Tree::start`, `Tree::end`, `Tree::try_wait`, `Tree::wait` | a process group the program leads, forced to shut down as one, then the program itself (`process-wrap`) | a job object, named for the program's id and start, that the program and all it starts join and none may leave, ended as one (`CreateJobObjectW`, `AssignProcessToJobObject`, `TerminateJobObject`); the program made suspended with `CREATE_NO_WINDOW` through `process-wrap`'s `CreationFlags`, put in the job, given a handle to it (`DuplicateHandle`), then let run (`process-wrap`'s `resume_process`) | server: scripts (`runner.rs`), weaves (`supervisor.rs`) |
 | a running program asked to stop cleanly | `Tree::ask_to_stop` | its standard input closed | the same | server: weaves |
-| each request this program gets to stop, and whether requests can still be heard | `asked_to_stop`, `StopRequests::next`, `Heard` | the interrupt, SIGTERM, SIGHUP (tokio) | Ctrl-C, Ctrl-Break, the console closing; a log-off and a shut-down where Windows passes them (tokio) | server (`run.rs`); the shell |
-| a file or folder only this account reads: made so, opened only when it is so, and whether one is, with why not | `make_private_file`, `make_private_folder`, `make_new_private_folder`, `open_private_file`, `is_private`, `NotPrivate` | mode 0600, folders 0700 as they are made, `chmod 600` | a protected access list with one entry, this account's full control, set in the call that makes the file or folder (`CreateFileW`, `CreateDirectoryW`), set on one that is there through its handle (`SetSecurityInfo`), and read through the open handle (`GetSecurityInfo`); this account is its own token's user (`GetTokenInformation`); `icacls` with the account's SID | server: the data folder, the token, the env file, the log, dumps, tapes |
-| a process known again: whether it runs, when it started, its command line; ended with what it started when it is still that process | `known`, `Known::started`, `Known::command_line`, `Known::end` | the process table (`sysinfo`); its process group and itself killed (`nix`) | the process table (`sysinfo`); it held open (`OpenProcess`), its making time compared (`GetProcessTimes`), and its tree's job opened by name and ended (`OpenJobObjectW`, `TerminateJobObject`) | server: what an earlier run left (`leftover.rs`) |
+| each request this program gets to stop, and whether the program can still hear requests | `asked_to_stop`, `StopRequests::next`, `Heard` | the interrupt, SIGTERM, SIGHUP (tokio) | Ctrl-C, Ctrl-Break, the console closing; a log-off and a shut-down where Windows passes them (tokio) | server (`run.rs`); the shell |
+| a file or folder only this account reads: made so, opened only when private, and whether one is, with why not | `make_private_file`, `make_private_folder`, `make_new_private_folder`, `open_private_file`, `is_private`, `NotPrivate` | mode 0600, folders 0700 as the part makes them, `chmod 600` | a protected access list with one entry, this account's full control, set in the call that makes the file or folder (`CreateFileW`, `CreateDirectoryW`), set on one that is there through its handle (`SetSecurityInfo`), and read through the open handle (`GetSecurityInfo`); this account is its own token's user (`GetTokenInformation`); `icacls` with the account's SID | server: the data folder, the token, the env file, the log, dumps, tapes |
+| a process known again: whether it runs, when it started, its command line; ended with what it started when the id is still that process | `known`, `Known::started`, `Known::command_line`, `Known::end` | the process table (`sysinfo`); a forced shutdown of its process group and itself (`nix`) | the process table (`sysinfo`); it held open (`OpenProcess`), its making time compared (`GetProcessTimes`), and its tree's job opened by name and ended (`OpenJobObjectW`, `TerminateJobObject`) | server: what an earlier run left (`leftover.rs`) |
 | a `PATH` taken apart and a program found on it | `find_program` | the standard library's `split_paths`; the name as given | the same; a name that ends in `.com`, `.exe`, `.bat` or `.cmd` as given, any other with each of those endings `PATHEXT` names | server: the sandbox's Node and shell |
 | whether a file's name can hold a mark | `name_holds` | every mark but `/` and the zero | none of `<`, `>`, `:`, `"`, `/`, `\`, `\|`, `?`, `*`, and no control character; the same list says which names the ordinary form of a path reads as written | channels: a Maildir's flags after `:` |
 | the name of a program's file | `program_file_name` | the program's name | the name and `.exe` | server: where `stol` is kept (`stol.rs`), which xtask reads too |
 | a path made real: absolute, links followed, in the form the programs it is handed to read | `real_path` | the standard library's `canonicalize`; Unix has one form | the standard library's `canonicalize`, then the ordinary form (`C:\…`, `\\server\share\…`) whenever the path fits it, the long form (`\\?\C:\…`) only when it must | server: the files port's `resolve` (`disk.rs`), a folder's place and place root (`folder.rs`); service: a place root's check (`resources.rs`) |
 | this machine: the system this program was built for, as the part's own `System`, and its processor | `this_machine`, `Machine`, `System` | the standard library's names (`std::env::consts`) | the same | xtask: `stol`'s release, the package manager, the run's record (decision 0027) |
 | what a program started here needs of the environment to run, and nothing more | `kept_names`, `kept_environment` | `PATH`, `HOME`, `LANG`, `TMPDIR` | `PATH`, `PATHEXT`, `SystemRoot` (a program opens no socket without it), `ComSpec`, `TEMP`, `TMP`, `USERPROFILE` | server: weaves (`supervisor.rs`, `WEAVE-start-env`) |
+| how far this device's local time stands from UTC at a moment | `local_offset` | `chrono`'s `Local`, from the zone database | `chrono`'s `Local`, from the system's own call | server: the clock, for the date a run is told (`run.rs`, `RUN-today`) |
 | where a person's data of apps is kept | `app_data_folder` | `~/Library/Application Support` on a Mac; `$XDG_DATA_HOME` or `~/.local/share` elsewhere | `%APPDATA%` | server: the default data folder (`args.rs`); xtask |
 
 A program a test can run, made from a script's text, is the next row: the test kit asks for it,
@@ -80,7 +81,7 @@ Each of these is what the system does, not a gap; a caller that must not depend 
   program is elevated or not, because the part sets the owner in the call that makes it; a file
   another elevated program writes into a private folder is owned by Administrators, which counts
   as private, as above.
-- **A file opened only when it is private.** On Unix the open file's own mode is read. On Windows
+- **A file opened only when it is private.** On Unix the part reads the open file's own mode. On Windows
   the file is opened first and its owner and access list are read through that open handle, so
   the file checked is the file read, whatever is put at its path meanwhile.
 - **A link at the end of the path.** On Unix the file a link at the end of the path leads to is
@@ -96,10 +97,10 @@ Each of these is what the system does, not a gap; a caller that must not depend 
   seconds later, whatever it is doing, which is less than the ten seconds a stop may take
   (`WEAVE-stop`); each weave then stops because its standard input closed. On Unix the listening
   can end; on Windows tokio's never does.
-- **A process an earlier run left.** On Unix its process group is killed, then the process itself.
+- **A process an earlier run left.** On Unix the server forces a shutdown of its process group, then of the process itself.
   On Windows the tree's program was made suspended, and put in a job named for it,
   `Local\thread-flow-tree-ID-START` (its id, and its start in whole seconds, as the note of
-  `WEAVE-left` holds them), before it ran; the program is given a handle of its own to that job,
+  `WEAVE-left` holds them), before it ran; the program gets a handle of its own to that job,
   which it does not pass on, so the name lasts while the program runs, though the run that started
   it has ended. A later run holds the process open first, which keeps its id from being given to
   another, compares its making time with the known one, then opens the job by its name and ends
@@ -160,8 +161,8 @@ Each of these is what the system does, not a gap; a caller that must not depend 
 |---|---|
 | a system with no file | `compile_error!` in `src/lib.rs` |
 | a caller that says signal, group, mode or handle | the part's items are named for the need; none takes a signal or a mode |
-| a kill sent to an id the system gave to another process | `Tree::end` checks the program has not ended; `Known::end` reads the process again and compares its start time |
-| a tree's program that left its group escapes `Tree::end` | on Unix the program itself is killed after its group; on Windows the job lets no process leave |
+| a forced shutdown aimed at an id the system gave to another process | `Tree::end` checks the program has not ended; `Known::end` reads the process again and compares its start time |
+| a tree's program that left its group escapes `Tree::end` | on Unix the server forces a shutdown of the program itself after its group; on Windows the job lets no process leave |
 | a private file that was open for a moment | made with its rights in the one call that makes it (`open` with a mode on Unix, `CreateFileW` with a security descriptor on Windows), and on Windows read back through its handle before it is handed out |
 | a file checked, and another read | on Windows the check reads the open handle the read uses; on Unix the open file's mode |
 | a reason told apart by its words | `NotPrivate::cause`, a value |
@@ -197,33 +198,33 @@ Cargo takes no mix of `workspace = true` and a lint of the crate's own; `src/lib
 
 - each `unsafe` block does one thing, and its `// SAFETY:` comment says why that is sound;
 - each sits in a small safe function; a handle Windows gives becomes an `OwnedHandle` or a `File`
-  in the next statement, and memory Windows allocates (`GetSecurityInfo`'s descriptor) is held by
-  an owning type that frees it with `LocalFree`;
+  in the next statement, and an owning type holds memory Windows allocates (`GetSecurityInfo`'s
+  descriptor) and frees it with `LocalFree`;
 - no raw handle or pointer leaves the function that made it, except inside one of those types;
-- what safe Rust can do is done outside it: `src/windows/access.rs` builds the security
-  descriptor Windows is given and reads the one it gives back, as bytes, with every bound checked;
-  this account's SID is read out of the token's answer as bytes, by its offset, without following
+- safe Rust does what it can outside it: `src/windows/access.rs` builds the security
+  descriptor the part gives Windows and reads the one Windows gives back, as bytes, with every
+  bound checked; it reads this account's SID out of the token's answer as bytes, by its offset, without following
   a pointer.
 
-A path given to those calls is made whole and put in the verbatim form `\\?\`, so a path longer
-than 260 characters works, and a path already in that form, as `real_path` gives a long one,
-stays as it is.
+The part makes a path given to those calls whole and puts it in the verbatim form `\\?\`, so a
+path longer than 260 characters works, and a path already in that form, as `real_path` gives a
+long one, stays unchanged.
 
 ## Dependencies
 
-Each library was checked on 2026-12-17 against crates.io and OSV (`decided-library-acceptance-criteria`).
+The check of each library against crates.io and OSV ran on 2026-12-17 (`decided-library-acceptance-criteria`).
 
 | library | what it does here | version | license | last release | use | warning |
 |---|---|---|---|---|---|---|
 | `process-wrap` | the tree: a process group on Unix; on Windows the program made with its flags, and let run once in its job | 11.1.0 | Apache-2.0 OR MIT | 2026-12-09 | 35.6 million downloads | none |
 | `sysinfo` | the process table: whether a process runs, its start, its command line, its parent | 0.40.5 | MIT | 2026-11-30 | 277 million downloads | a version that starts at 0 |
-| `nix` | Unix: the kill of a process group known again | 0.32.0 | MIT | 2026-11-17 | 1.1 billion downloads | a version that starts at 0 |
+| `nix` | on Unix, `killpg` and `kill` for a process known again and its group | 0.32.0 | MIT | 2026-11-17 | 1.1 billion downloads | a version that starts at 0 |
 | `windows-sys` | Windows: Microsoft's own declarations of Windows' functions, which `src/windows/calls.rs` calls | 0.101 | MIT OR Apache-2.0 | 2026-11-30 | 2.19 billion downloads | none |
 | `tokio` | the requests to stop, on both systems | as the workspace | MIT | as the workspace | as the workspace | none |
 
-`process-wrap` is taken with its `creation-flags` feature on Windows; the job is the part's own, since `process-wrap`'s job has no name and a later run could not open it again.
+The part takes `process-wrap` with its `creation-flags` feature on Windows; the job is the part's own, since `process-wrap`'s job has no name and a later run could not open it again.
 `windows-sys` is Microsoft's (the `microsoft/windows-rs` repository), declares the functions and
-adds no code of its own; it is taken with the features its calls need (`Win32_Foundation`,
+adds no code of its own; the part takes it with the features its calls need (`Win32_Foundation`,
 `Win32_Security`, `Win32_Security_Authorization`, `Win32_Storage_FileSystem`,
 `Win32_System_JobObjects`, `Win32_System_Threading`), and its version is a range, not
 a pin.
@@ -231,7 +232,7 @@ a pin.
 None has a known vulnerability in OSV for its version, and none sends anything anywhere.
 `windows-acl` and `windows-permissions`, the most used libraries for access lists, have had no
 release since 2021, and fail the check of a release in the last year; `clack-private-fs`, which
-the part used before, was refused on review (decision 0026). `kill_tree` (0.2.4, MIT), which ends
+the part used before, did not pass its review (decision 0026). `kill_tree` (0.2.4, MIT), which ends
 a process by its handle, has had no release since 2024-02-12. `sysinfo` stays for the process
 table, which the part reads on both systems; it no longer ends a process.
 
@@ -240,7 +241,7 @@ table, which the part reads on both systems; it no longer ends a process.
 | check | what it holds |
 |---|---|
 | `cargo check -p thread-flow-system -p thread-flow-server` | each system's file has every function the part calls, with its signature |
-| `cargo clippy -p thread-flow-system -p thread-flow-server -- -D warnings` | the workspace's lints, `unsafe_code` forbidden among them; in this part `unsafe` only in `src/windows/calls.rs`, each block documented and doing one thing |
+| `cargo clippy -p thread-flow-system -p thread-flow-server -- -D warnings` | the workspace's lints, `unsafe_code` forbidden among them; in this part `unsafe` only in `src/windows/calls.rs`, where each block has its `// SAFETY:` comment and does one thing |
 
 The part's own tests, and the test that no source outside it names a system, come with the tests
-lane. A Unix build is proven by the pipeline, not on a Windows desk.
+lane. The pipeline proves a Unix build, not a Windows desk.

@@ -6,7 +6,9 @@
 
 use crate::cards;
 use crate::first::Offer;
+use crate::roles::Role;
 use serde_json::{Value, json};
+use std::time::{Duration, SystemTime};
 use thread_flow_domain::commitment::State;
 use thread_flow_domain::derived::level;
 use thread_flow_domain::graph::{Graph, TaskId};
@@ -54,25 +56,149 @@ pub enum Where {
     Hosted(String),
 }
 
+/// What a run is told of its model's maker, so a small model does not
+/// answer to the name its training gave it (`RUN-about-itself`).
+pub const NOT_ITS_MAKER: &str = "Your model's maker and product name are not your name.";
+
 /// What a run is told about itself, which the model cannot know and would
-/// otherwise guess from its training: what it is, and where its model runs
-/// (`RUN-about-itself`). It names no character, person or device.
+/// otherwise guess from its training: who it is, the character's `name` when
+/// it is a character's run, its `role`'s one-line work, and where its model
+/// runs when the registry holds its provider (`RUN-about-itself`). It names
+/// no person and no device (`C-ai-unlinkable`).
 #[must_use]
-pub fn about_itself(at: &Where) -> String {
-    let runs = match at {
-        Where::ThisDevice => String::from(
-            "Your model runs on this device, not on a company's servers: \
-             what you read and write is not sent anywhere to be answered.",
-        ),
-        Where::Hosted(label) => format!(
-            "Your model runs at the hosted provider {label}: what you read and write is \
-             sent there to be answered."
-        ),
+pub fn about_itself(name: Option<&str>, role: Role, at: Option<&Where>) -> String {
+    let name = name
+        .map(|name| name.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|name| !name.is_empty());
+    let who = match name {
+        Some(name) => {
+            format!("You are {name}, a character in Thread Flow, working for one person.")
+        }
+        None => String::from("You are a character in Thread Flow, working for one person."),
     };
+    let part = format!("Your part is the {}, which {}.", role.name(), role.work());
+    let runs = match at {
+        Some(Where::ThisDevice) => {
+            String::from(" Your model runs on this device, not on a company's servers.")
+        }
+        Some(Where::Hosted(label)) => format!(
+            " Your model runs at the hosted provider {label}: what you read and write is sent there."
+        ),
+        None => String::new(),
+    };
+    format!("{who} {part}{runs} {NOT_ITS_MAKER}")
+}
+
+/// The date `now` falls on where the device is, its local time `offset`
+/// seconds ahead of UTC, as RFC 3339 writes a date, and nothing else from
+/// the clock: no time, no zone, no place (`RUN-today`).
+#[must_use]
+pub fn today(now: SystemTime, offset: i32) -> String {
+    let by = Duration::from_secs(u64::from(offset.unsigned_abs()));
+    let local = if offset >= 0 {
+        now.checked_add(by)
+    } else {
+        now.checked_sub(by)
+    }
+    .unwrap_or(now);
+    let stamp = humantime::format_rfc3339_seconds(local).to_string();
+    let date = stamp
+        .split_once('T')
+        .map_or(stamp.as_str(), |(date, _)| date);
+    format!("Today's date is {date}.")
+}
+
+/// What Thread Flow is, in a few plain sentences, which every run is told
+/// after what it is. Each word it uses keeps the meaning `design/glossary.md`
+/// gives it, which a test holds (`RUN-thread-flow`).
+pub const THREAD_FLOW: &str = "Thread Flow helps one person with their work. Each piece of work is a card, and a character does it. A weave is a shared recipe for a kind of work. The person decides; a character proposes.";
+
+/// What every run is told, whatever its role, so a model does not fill
+/// what it was not shown with a guess. Its one home: no role's rules say it
+/// again (`RUN-not-known`).
+pub const NOT_KNOWN: &str = "State as fact only what this request or your tools show you; for anything else, say you do not know.";
+
+/// What a run handed tools is told of how much it reads at once: the cap
+/// on one tool result, which is a fact, and that old results are left out,
+/// with no number for the model's room, which the run does not know when it
+/// starts (`RUN-limits`).
+#[must_use]
+pub fn limits() -> String {
     format!(
-        "You are a character in Thread Flow, working for one person. {runs} \
-         When asked what you are or where you run, say this, and nothing your training suggests instead."
+        "A tool result keeps its first {TOOL_RESULT_LINES} lines, and old results are left out as the work grows, so read a long file in parts."
     )
+}
+
+/// What the program knows of one run and tells it before its role's rules,
+/// whatever its role (`RUN-told-order`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Told {
+    /// The character's name, when the run is a character's.
+    pub name: Option<String>,
+    /// The role the run plays.
+    pub role: Role,
+    /// Where its model runs, when the registry holds its provider.
+    pub at: Option<Where>,
+    /// What its character's tools hold that cannot work on this device.
+    pub off: Vec<Off>,
+    /// Whether the run is handed any tool.
+    pub tools: bool,
+}
+
+impl Told {
+    /// A run of `role` that is no character's, on a provider the registry
+    /// does not hold, with no tool and nothing off.
+    #[must_use]
+    pub fn of(role: Role) -> Told {
+        Told {
+            name: None,
+            role,
+            at: None,
+            off: Vec::new(),
+            tools: false,
+        }
+    }
+}
+
+/// What a run is told before its role's rules, one line each, what never
+/// changes first and what changes last, so a prompt's cache holds the
+/// longest start (`RUN-told-order`): what it is and where its model runs
+/// (`RUN-about-itself`), what Thread Flow is (`RUN-thread-flow`), that it does
+/// not assert what it was not shown (`RUN-not-known`), how much it reads at
+/// once when it has tools (`RUN-limits`), today's date (`RUN-today`), and what is off on this
+/// device (`RUN-told-off`).
+#[must_use]
+pub fn told(run: &Told, now: SystemTime, offset: i32) -> String {
+    let mut lines = vec![
+        about_itself(run.name.as_deref(), run.role, run.at.as_ref()),
+        THREAD_FLOW.to_owned(),
+    ];
+    lines.push(NOT_KNOWN.to_owned());
+    if run.tools {
+        lines.push(limits());
+    }
+    lines.push(today(now, offset));
+    lines.extend(run.off.iter().map(|one| one.line().to_owned()));
+    lines.join("\n")
+}
+
+/// What a doer's run would expect to do from its character's tools and
+/// cannot on this device, as the program found it when it started
+/// (`RUN-told-off`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Off {
+    /// No sandbox is set up, so a card's scripts cannot run.
+    Scripts,
+}
+
+impl Off {
+    /// The one line a run is told of it, with the reason.
+    #[must_use]
+    pub fn line(self) -> &'static str {
+        match self {
+            Off::Scripts => "You cannot run scripts on this device: no sandbox is set up.",
+        }
+    }
 }
 
 /// The system prompt for a run. It names no place on the device: a path
@@ -149,8 +275,7 @@ pub const EXPLAIN_LOG_LINES: usize = 20;
 pub const EXPLAIN_RULES: &str = "\
 You explain one card to the person who owns it, and nothing else.
 You have no tools and change nothing. Answer in a few plain sentences, in this order:
-what the card holds, why it exists, where it stands, and what happens next.
-Use only what the request says. When it does not say, say you do not know.";
+what the card holds, why it exists, where it stands, and what happens next.";
 
 /// The system prompt for an explanation. It names no place on the device.
 #[must_use]
@@ -261,8 +386,7 @@ You put one piece of advice into words for the person who owns the board, and no
 You have no tools and change nothing. The order, the legal moves, the rules, and the waits in the
 request are the ledger's; you may not reorder, add, or remove a card, and you may not name a move
 that is not there. Write one short, plain sentence about the card first in the advice: what to do
-now, or what it waits on. Use only what the request says. When it does not say, say you do not
-know.";
+now, or what it waits on.";
 
 /// The system prompt for the dealer's sentence. It names no place on the
 /// device.

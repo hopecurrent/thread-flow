@@ -11,6 +11,13 @@ use std::time::SystemTime;
 pub trait Clock {
     /// The time now.
     fn now(&self) -> SystemTime;
+
+    /// How many seconds the device's local time is ahead of UTC at `at`,
+    /// behind when negative, so a run is told the person's day and not
+    /// UTC's (`RUN-today`). A clock that keeps no place reads UTC.
+    fn offset(&self, _at: SystemTime) -> i32 {
+        0
+    }
 }
 
 /// The device's files: the part of the platform port the core uses.

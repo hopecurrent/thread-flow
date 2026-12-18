@@ -154,14 +154,97 @@ pub struct Checked {
 /// through whatever the permissions say (`CORE-ask`).
 const ASK: &str = "ask";
 
+/// The tool by which a character proposes that a weave be added. Its call
+/// is never *alone*: whatever the permissions say, it waits for the
+/// person's yes (`WEAVE-propose-yes`).
+pub const ADD_WEAVE: &str = "add-weave";
+
+/// The key of an `add-weave` call's arguments, written by the host alone,
+/// that names the `stol` release that checked the weave's file; with none,
+/// nothing checked it (`WEAVE-propose-check`).
+pub const CHECKED_BY: &str = "checked_by";
+
+/// The tool that lists the weaves Thread Flow knows. The check takes it as it
+/// takes `ls` of the working folder (`WEAVE-list-tool`).
+pub const WEAVES: &str = "weaves";
+
+/// The most needs one proposed weave may state (`WEAVE-propose-tool`).
+pub const NEEDS_MOST: usize = 32;
+
+/// What an `add-weave` call would do, in the one line the person reads:
+/// the weave, its file, its port, and each thing it needs to reach with
+/// where that is stated (`WEAVE-propose-permit`).
+///
+/// # Errors
+///
+/// A line saying why the call cannot be shown whole.
+pub fn weave_summary(args: &Value) -> Result<String, String> {
+    let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or("");
+    showable(text("name"), NAME_BYTES, Lines::One)?;
+    showable(text("file"), LIMITS.text_bytes, Lines::One)?;
+    let port = match args.get("port") {
+        None | Some(Value::Null) => String::from("any free port"),
+        Some(port) => match port.as_u64().filter(|port| (1..=65535).contains(port)) {
+            Some(port) => format!("port {port}"),
+            None => return Err(String::from("the port is a whole number from 1 to 65535")),
+        },
+    };
+    let Some(list) = args.get("needs").and_then(Value::as_array) else {
+        return Err(String::from("the needs are not a list"));
+    };
+    if list.len() > NEEDS_MOST {
+        return Err(format!("a weave states at most {NEEDS_MOST} needs"));
+    }
+    let checked = match args.get(CHECKED_BY) {
+        None | Some(Value::Null) => String::from("not checked: no stol is kept on this device"),
+        Some(version) => {
+            let version = version.as_str().unwrap_or("");
+            showable(version, NAME_BYTES, Lines::One)?;
+            format!("checked by stol {version}")
+        }
+    };
+    let mut needs = Vec::with_capacity(list.len());
+    for one in list {
+        let what = one.get("what").and_then(Value::as_str).unwrap_or("");
+        showable(what, NAME_BYTES, Lines::One)?;
+        // A weave's file states nothing of what it reaches, and Thread Flow
+        // reads no threading for it, so no place a need names is confirmed:
+        // each reads as the character's claim (`WEAVE-propose-check`).
+        match one.get("said_in").and_then(Value::as_str) {
+            Some("weave" | "threading" | "character") => {}
+            _ => return Err(String::from("a need does not say where it is stated")),
+        }
+        needs.push(format!("{what} (only the character says)"));
+    }
+    let needs = if needs.is_empty() {
+        String::from("nothing stated")
+    } else {
+        needs.join("; ")
+    };
+    let summary = format!(
+        "add the weave {} from {}, at {port}; {checked}; it may reach: {needs}",
+        text("name"),
+        text("file")
+    );
+    if summary.len() > SUMMARY_BYTES {
+        return Err(String::from(
+            "a name, a text or a path is too long to show whole",
+        ));
+    }
+    Ok(summary)
+}
+
 /// The kind of action a tool is. A tool the check does not know has no
 /// kind, and never runs.
 #[must_use]
 pub fn kind_of(tool: &str) -> Option<ActionKind> {
     match tool {
-        "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" => Some(ActionKind::ChangeFile),
+        "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" | WEAVES => {
+            Some(ActionKind::ChangeFile)
+        }
         "email" => Some(ActionKind::Send),
         "propose" => Some(ActionKind::WriteEntry),
+        ADD_WEAVE => Some(ActionKind::ChangeDefinition),
         _ => None,
     }
 }
@@ -225,13 +308,15 @@ pub fn check(
     // A read-only file tool is a source read when the character may never
     // change a file but may read the source it was given. That is how the
     // auditor reads a folder without a tool that could write (`AUD-template`).
-    let source_read = matches!(tool, "read" | "ls" | "find" | "grep")
+    let source_read = matches!(tool, "read" | "ls" | "find" | "grep" | WEAVES)
         && permissions.get(action) == Permission::Never
         && permissions.get(ActionKind::ReadSource) != Permission::Never;
     if source_read {
         action = ActionKind::ReadSource;
     }
     let text = |key: &str| match (key, args.get(key).and_then(Value::as_str)) {
+        // The tool takes no argument, so a path given to it names nothing.
+        ("path", _) if tool == WEAVES => ".",
         ("path", None | Some("")) if looks_in_a_folder(tool) => ".",
         (_, found) => found.unwrap_or(""),
     };
@@ -244,11 +329,15 @@ pub fn check(
             .join(", "),
         _ => text("to").to_owned(),
     };
+    if tool == ADD_WEAVE {
+        return weave_checked(permissions, files, folder, args);
+    }
     let summary = match action {
         ActionKind::WriteEntry if tool == "propose" => String::from("propose cards"),
         ActionKind::Send => {
             format!("{tool} {}: {}", recipients(), text("subject"))
         }
+        _ if tool == WEAVES => String::from(WEAVES),
         _ => format!("{tool} {}", text("path")),
     };
     // The person's yes covers the whole call, so the whole call must fit
@@ -289,5 +378,42 @@ pub fn check(
         action: Some(action),
         summary,
         reason,
+    }
+}
+
+/// The check of one `add-weave` call: the call must be shown whole and its
+/// file must be inside the working folder, or it is *never*; the
+/// permissions then say *never* or let it be proposed, and *alone* is
+/// proposed too, so no weave is added without the person's yes
+/// (`WEAVE-propose-permit`, `WEAVE-propose-yes`).
+fn weave_checked(
+    permissions: &Permissions,
+    files: &dyn Files,
+    folder: &Path,
+    args: &Value,
+) -> Checked {
+    let action = ActionKind::ChangeDefinition;
+    let never = |summary: String, reason: String| Checked {
+        permission: Permission::Never,
+        action: Some(action),
+        summary,
+        reason,
+    };
+    let summary = match weave_summary(args) {
+        Ok(summary) => summary,
+        Err(reason) => return never(String::from(ADD_WEAVE), reason),
+    };
+    let file = args.get("file").and_then(Value::as_str).unwrap_or("");
+    if let Err(reason) = inside(files, folder, file) {
+        return never(summary, reason);
+    }
+    match permissions.get(action) {
+        Permission::Never => never(summary, String::from("the permissions never allow this")),
+        Permission::Alone | Permission::Propose => Checked {
+            permission: Permission::Propose,
+            action: Some(action),
+            summary,
+            reason: String::new(),
+        },
     }
 }

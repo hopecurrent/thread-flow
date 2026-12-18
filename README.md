@@ -64,8 +64,8 @@ dependencies.
 
 - `cargo xtask check` is the full run: lint, every test, coverage, and the mutation check.
 - `cargo xtask test [PART...]` runs the parts' tests.
-- On GitHub, every pull request is checked on macOS, Linux and Windows
-  (`.github/workflows/check.yml`), and the shell's library is built for Android and iOS once a
+- On GitHub, the pipeline checks every pull request on macOS, Linux, and Windows
+  (`.github/workflows/check.yml`), and builds the shell's library for Android and iOS once a
   week and when the shell changes (`.github/workflows/mobile.yml`).
 - `cargo xtask lint` runs the standards checks.
 - `cargo xtask migrate` brings every data folder on the desk forward to the current store shape.

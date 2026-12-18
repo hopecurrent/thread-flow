@@ -24,7 +24,7 @@ use thread_flow_ports::weave::{
     Running, STATE_BYTES, Weave, WeaveError,
 };
 use thread_flow_server::registry::Env;
-use thread_flow_server::weave::{HttpWeave, client};
+use thread_flow_server::weave::{HttpWeave, client, free_port};
 use thread_flow_testkit::weave_contract::{Bench, WRITTEN, reason, words};
 
 /// A variable that is set and empty, and one that is not set.
@@ -561,4 +561,13 @@ fn weave_error_an_error_holds_no_token(#[case] trouble: Reason) {
         (error.reason(), error.to_string().contains(TOKEN)),
         (trouble, false)
     );
+}
+
+/// The server finds a port free on loopback for an approved weave the call
+/// gave no port, and lets it go (`WEAVE-propose-apply`).
+#[test]
+fn a_free_port_is_one_the_program_may_bind() {
+    let port = free_port().expect("a free port");
+    assert_ne!(port, 0);
+    drop(std::net::TcpListener::bind(("127.0.0.1", port)).expect("the port is free"));
 }
