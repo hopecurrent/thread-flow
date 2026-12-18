@@ -63,7 +63,7 @@ model. A new fact adds its row there first.
   tests to replay.
 - `cargo xtask stol [--name N] [--data DIR]` fetches the `stol` binary that runs weaves, from the
   one release in `stol.pin`, checks its SHA-256 against the pin, and keeps it as
-  `DATA/stol/TAG/stol` (`stol.exe` on Windows, once `stol.pin` holds a Windows asset); `--plan`
+  `DATA/stol/TAG/stol` (`stol.exe` on Windows); `--plan`
   prints its steps.
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
 - `cargo xtask setup` installs what lint and check need and would otherwise skip; `--check` only

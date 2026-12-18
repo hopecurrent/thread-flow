@@ -78,7 +78,7 @@ const LIVE_LINES: [&[&str]; 4] = [
 const STOL_LINES: [&[&str]; 3] = [
     &["stol", "--plan"],
     &["stol", "--plan", "--name", "demo"],
-    &["stol", "--plan", "--data", "/d/one"],
+    &["stol", "--plan", "--data", DATA],
 ];
 
 /// The sandbox runtime's entry file under the repo's root, which the live
@@ -87,6 +87,9 @@ const SANDBOX: &str = "app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.j
 
 /// The home the tooling is run with.
 const HOME: &str = "/home/p";
+
+/// The data folder a plan of `stol` is given, shown as given on every system.
+const DATA: &str = "/d/one";
 
 /// The programs a plan runs, named without their files' ending.
 const PROGRAMS: &[&str] = &["thread-flow-hub", "thread-flow-shell", "stol"];
@@ -122,7 +125,11 @@ fn said_by(lines: &[&[&str]]) -> String {
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
             ),
-            &[(root(), "<repo>"), (Path::new(HOME), HOME)],
+            &[
+                (root(), "<repo>"),
+                (Path::new(HOME), HOME),
+                (Path::new(DATA), DATA),
+            ],
             PROGRAMS,
         );
         for (sum, asset) in &assets {

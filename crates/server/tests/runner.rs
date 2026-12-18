@@ -23,7 +23,7 @@ use std::time::Duration;
 use thread_flow_ports::Runner;
 use thread_flow_ports::host::Outcome;
 use thread_flow_server::runner::{self, KEPT, NoRunner, OUTPUT_BYTES, ScriptRunner, tail};
-use thread_flow_server::stol;
+use thread_flow_server::{sandbox, stol};
 use thread_flow_system::find_program;
 use thread_flow_testkit::program::program;
 
@@ -64,7 +64,8 @@ fn run_with(
     let (sent, got) = mpsc::channel();
     let sent = Mutex::new(sent);
     let node = node();
-    let mut reads = vec![runtime().parent().expect("a folder").to_path_buf()];
+    // What the server lets a script read for the runtime (`src/run.rs`).
+    let mut reads = vec![sandbox::package_of(&runtime()).expect("a folder")];
     reads.extend(node.parent().and_then(Path::parent).map(Path::to_path_buf));
     let mut runner = ScriptRunner::new(
         node,
@@ -163,9 +164,39 @@ fn a_script_reads_nothing_of_the_home_folder_it_was_not_given() {
     let scratch = Scratch::new("runner-home");
     let home = std::env::home_dir().expect("a home");
     let home = home.display().to_string();
-    let (_, _, outcome) = run_in(&scratch, &["ls", &home], runner::TIME_LIMIT);
+    let (_, _, outcome) = run_in(&scratch, &["ls", "-A", &home], runner::TIME_LIMIT);
     let (code, output) = ran(outcome);
-    assert_ne!(code, Some(0), "{output}");
+    // Where the folders a script is given are under the home, as a
+    // checkout under the home is, the sandbox on Linux shows the folders on
+    // the way to them, and no other name of the home; on macOS it refuses
+    // the home whole.
+    let on_the_way = given_under(Path::new(&home), &scratch);
+    assert!(
+        code != Some(0)
+            || output
+                .lines()
+                .all(|name| on_the_way.iter().any(|way| way == name)),
+        "{output}"
+    );
+}
+
+/// The first names under `home` of the folders a script of [`run_in`] is
+/// given: its own folders, in `scratch`, and Node's and the runtime's.
+fn given_under(home: &Path, scratch: &Scratch) -> Vec<String> {
+    let node = node();
+    let given = [
+        scratch.join("card"),
+        sandbox::package_of(&runtime()).expect("a folder"),
+        node.parent()
+            .and_then(Path::parent)
+            .map_or_else(PathBuf::new, Path::to_path_buf),
+    ];
+    given
+        .iter()
+        .filter_map(|folder| folder.strip_prefix(home).ok())
+        .filter_map(|rest| rest.components().next())
+        .map(|first| first.as_os_str().to_string_lossy().into_owned())
+        .collect()
 }
 
 #[test]

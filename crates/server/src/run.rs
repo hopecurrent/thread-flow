@@ -634,7 +634,7 @@ fn compose(
                 .map_err(|err| made("the sandbox runtime", err))?;
             script_reads
                 .extend(sandbox::prefix_of(&node).filter(|prefix| prefix.parent().is_some()));
-            script_reads.extend(runtime.parent().map(std::path::Path::to_path_buf));
+            script_reads.extend(sandbox::package_of(&runtime));
             // The runtime starts a shell by name from PATH. A shell on PATH
             // may be a symlink into another prefix, so the sandbox reads
             // both the name's folder and the program's.

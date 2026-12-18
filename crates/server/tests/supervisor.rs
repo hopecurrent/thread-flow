@@ -46,13 +46,16 @@ use thread_flow_testkit::weave::FakeWeave;
 // behind for long.
 
 /// Says what it was handed, says it is ready, and then waits to be ended:
-/// it never reads its standard input, so closing it asks nothing.
+/// it never reads its standard input, so closing it asks nothing. It waits
+/// as itself, as `stol` does: a `sh` that gave its process over to `sleep`
+/// by `exec` would leave a command line that names no threading, and the
+/// system would not know it again as the weave's process (`WEAVE-left`).
 const WAITS: &str = r#"here=$(dirname "$3")
 printf '%s\n' "$*" > "$here/args"
 printf '%s\n' "${STAND_IN_TOKEN-unset}" > "$here/token"
 printf 'a record\n' >> "$here/records.journal"
 : > "$here/ready"
-exec sleep 600
+sleep 600
 "#;
 
 /// Ends by itself when asked to stop, as `stol --stop-with-stdin` does

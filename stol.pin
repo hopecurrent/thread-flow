@@ -2,11 +2,13 @@
 # (`WEAVE-pin`, specs/11-weaves.md). The first line is the release's tag:
 # never a branch or a bare commit. Each line after it is the SHA-256 of one
 # of the release's assets and that asset's name, as the release's own
-# SHA256SUMS writes them. `cargo xtask stol` fetches the asset for this
-# machine and keeps it only when its SHA-256 is the one written here. To
-# move the pin, change the tag and put that release's SHA256SUMS under it,
-# then run `cargo xtask stol` again.
-v0.1.0-rc.2
-6e865441105d0519ac2aec3ad3e679a606d0130026b0b04714b84cd20f20c0c2  stol-v0.1.0-rc.2-aarch64-apple-darwin.tar.gz
-79ebccd42c4f942da87cc5b2a87a22d8e8c69bbbf77700386121156f6bf7bc18  stol-v0.1.0-rc.2-aarch64-unknown-linux-musl.tar.gz
-1436359827de9403578d511415e230edc452c99d7b90298441e13797ef5a62ff  stol-v0.1.0-rc.2-x86_64-unknown-linux-musl.tar.gz
+# SHA256SUMS writes them: a tar.gz for macOS and each Linux, a zip for
+# Windows. `cargo xtask stol` fetches the asset for this machine and keeps
+# it only when its SHA-256 is the one written here. To move the pin, change
+# the tag and put that release's SHA256SUMS under it, then run
+# `cargo xtask stol` again.
+v0.1.0-rc.3
+16d0e8d310b0cbf41acb27a9cca3059d07dc1a2657471187810c4bebd423a568  stol-v0.1.0-rc.3-aarch64-apple-darwin.tar.gz
+b6d195c3cfdf269df7af15bb54854c6e9d60cb93e18412d16a7d13a8fc92441d  stol-v0.1.0-rc.3-aarch64-unknown-linux-musl.tar.gz
+b062fc31a47abdb9d1fd855a32849cd9bec453a282ae4e2a5c550b70bbf94920  stol-v0.1.0-rc.3-x86_64-pc-windows-msvc.zip
+5cee05d23cf74f78e1f56e83ed13a1df148c3d2d5ce33cc156dfec93a7db98cc  stol-v0.1.0-rc.3-x86_64-unknown-linux-musl.tar.gz

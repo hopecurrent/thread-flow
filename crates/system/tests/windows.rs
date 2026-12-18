@@ -316,15 +316,20 @@ fn a_path_longer_than_260_characters_works() {
     );
 }
 
-/// The id Windows gives its own kernel's process, which this account may
-/// not open, so the process table says 0 for its start.
+/// The id Windows gives its own kernel's process, which an account that is
+/// not elevated may not open, so the process table says 0 for its start.
+/// An elevated account opens it, and reads its start; Windows has no
+/// process that an elevated account cannot open and that a test can name
+/// or make without a call of its own, so this test holds only on an
+/// account that is not elevated. The pipeline's Windows runner is elevated,
+/// and leaves it out (`.config/nextest.toml`, profile `ci-windows`).
 const THE_SYSTEMS_OWN: u32 = 4;
 
 /// `design/seams/system.md`, "A start time the system does not say": a
 /// process this account may not open is known, with no start time, and is
 /// never ended in its name: `Known::end` says `NotFound`.
 #[test]
-fn a_process_whose_start_is_not_said_has_none_and_is_never_ended() {
+fn on_an_account_not_elevated_a_process_whose_start_is_not_said_has_none_and_is_never_ended() {
     let process = thread_flow_system::known(THE_SYSTEMS_OWN).expect("the system's process runs");
 
     let ended = process.end().map_err(|err| err.kind());

@@ -106,13 +106,39 @@ macOS, Linux and Windows, and its required status `check` passes only when all t
 header says what each runs and why. `.github/workflows/mobile.yml` builds the shell's library
 for Android and iOS and blocks nothing. What waits: stol's release with a Windows asset and
 `--stop-with-stdin`, then `stol.pin` moved to it. Until then the weave's tests fail on every
-system and Windows cannot fetch `stol`, so `check` is red; and on Windows the tests that run a
-script in the sandbox fail, since a runner has no machine-wide sandbox install and no test says
-it did not run. None of it is proven until a branch is pushed.
+system and Windows cannot fetch `stol`, so `check` is red. On Windows the tests that run a
+script in the sandbox are left out by name (the nextest profile `ci-windows`), since a runner has
+no machine-wide sandbox install.
+
+**The pin moved, Dec 17.** `stol.pin` names `v0.1.0-rc.3`, stol's first release with a Windows
+program and `--stop-with-stdin`, so the wait above is over: `cargo xtask stol` fetches and keeps
+`stol.exe` on Windows. On this desk, with the real `stol`, the weave's tests of `walk` and the
+card that needs no weave pass. The card that goes through the weave passes the weave, and its
+doer then runs out of the test's sixty seconds, each step taking seconds; the sandboxed tests of
+`runner` fail where node starts inside the sandbox, which this desk has not set up (step 9).
 
 Steps 1 to 3 come first because Thread Flow runs no weave on Windows until stol does. The model
 tests in [`2026-12-17-local-model.md`](2026-12-17-local-model.md) need none of this and run
 beside it.
+
+## Step 9, the script sandbox on Windows: what the first pipeline run showed, Dec 17
+
+Where step 9 starts. On this desk, which has the runtime's machine-wide install, a script runs
+in the sandbox only once three things are fixed in how the server starts it:
+
+- **The environment.** The server clears a script's environment and keeps the names in
+  `runner::KEPT`. Without `SystemRoot`, Node ends at once (status 134, `ncrypto::CSPRNG`), and
+  without `LOCALAPPDATA` the runtime's `srt-win` refuses to start. With both, a script runs.
+- **The home denied.** The settings deny read of the whole home. On Windows the runtime writes
+  that as a deny entry inherited by every file of the profile, which took over 150 seconds and
+  was cut off. The sandbox's account reads nothing of the profile unless granted, so the deny may
+  not be needed there.
+- **Node's folder.** `sandbox::prefix_of` takes two folders above `node`, as in
+  `PREFIX/bin/node`; on Windows that is `C:\Program Files`, and the grant to read it is refused
+  (error 5). Node's own folder is its prefix there.
+
+Fixing the environment alone would let a server on Windows walk the profile's permissions for
+each script, so none of it is changed yet.
 
 ## What runs side by side
 

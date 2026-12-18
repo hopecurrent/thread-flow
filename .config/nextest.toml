@@ -28,3 +28,40 @@ not (
   or (package(xtask) and test(/^each_plan_reads_as_kept$/))
 )
 """
+
+# The pipeline's (`.github/workflows/check.yml`, which selects it with
+# `NEXTEST_PROFILE`): every test to the end, whatever fails, so one run
+# names every failure. Each leg runs with it, and on macOS it is the one way
+# in: `cargo xtask check --fast` runs `cargo nextest run` with no option to
+# go on past a failure, and on Dec 17 macOS stopped at its first, with 2,999
+# of its 5,573 tests not run.
+[profile.ci]
+fail-fast = false
+
+# The pipeline's Windows leg: `ci`, less the tests that cannot run on its
+# runner. nextest counts each one left out as skipped, in its summary and
+# its record, so a run says how many did not run; a test that returned early
+# would say it passed. Why each is left out, in the filter's order:
+#
+# - the server's `accept`, its `runner` tests that start a script, and the
+#   `one_card` test whose card passes a folder's gate: they run a script in
+#   the sandbox runtime, which on Windows needs a setup of the whole machine
+#   that a runner does not have (a gate's Node ends at start, status 134,
+#   `ncrypto::CSPRNG`: `design/notes/2026-12-17-every-system.md`, step 9);
+#   the lane `sandbox-windows` (LANES.md) makes it run there, and they then
+#   return;
+# - the system's test whose name starts `on_an_account_not_elevated_`: the
+#   runner's account is elevated, and opens the process the test needs
+#   closed to it.
+[profile.ci-windows]
+inherits = "ci"
+default-filter = """
+not (
+  (package(thread-flow-server) and (
+    binary(accept)
+    or (binary(runner) and test(/^(a_script_|a_failing_script_|gate_run_|prog_script_git_|prog_script_stol_(a_script_|the_real_stol_))/))
+    or (binary(one_card) and test(/^weave_first_one_card_goes_from_the_first_sentence_/))
+  ))
+  or (package(thread-flow-system) and binary(windows) and test(/^on_an_account_not_elevated_/))
+)
+"""
