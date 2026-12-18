@@ -75,6 +75,37 @@ pub fn about_itself(at: &Where) -> String {
     )
 }
 
+/// What a doer's run would expect to do from its character's tools and
+/// cannot on this device, as the program found it when it started
+/// (`RUN-told-off`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Off {
+    /// No sandbox is set up, so a card's scripts cannot run.
+    Scripts,
+}
+
+impl Off {
+    /// The one line a run is told of it, with the reason.
+    #[must_use]
+    pub fn line(self) -> &'static str {
+        match self {
+            Off::Scripts => "You cannot run scripts on this device: no sandbox is set up.",
+        }
+    }
+}
+
+/// A doer's instructions with a line for each thing that is off on this
+/// device put first, after what the run is told about itself; the
+/// instructions as they are when nothing is off (`RUN-told-off`).
+#[must_use]
+pub fn with_off(off: &[Off], system: String) -> String {
+    if off.is_empty() {
+        return system;
+    }
+    let lines: Vec<&str> = off.iter().map(|one| one.line()).collect();
+    format!("{}\n\n{system}", lines.join("\n"))
+}
+
 /// The system prompt for a run. It names no place on the device: a path
 /// there can hold the person's name (`C-ai-unlinkable`).
 #[must_use]

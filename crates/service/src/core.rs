@@ -524,13 +524,20 @@ fn refused(error: HostError, text: &str) -> Outcome {
 /// auditor, the question tool. A card from a thread also gets the email reply,
 /// unless the run is the auditor's, whose kit is exactly the five read-and-
 /// propose tools (`AUD-template`). A tool that cannot work on this device is
-/// not handed out: `run`, where no script can run (`RUN-tools-here`).
-fn doer_tools(mut tools: Vec<Tool>, from_a_thread: bool, scripts: bool) -> Vec<Tool> {
-    if !scripts {
+/// not handed out: `run`, where no script can run (`RUN-tools-here`); what
+/// was left out is said, so the run is told why (`RUN-told-off`).
+fn doer_tools(
+    mut tools: Vec<Tool>,
+    from_a_thread: bool,
+    scripts: bool,
+) -> (Vec<Tool>, Vec<context::Off>) {
+    let mut off = Vec::new();
+    if !scripts && tools.contains(&Tool::Run) {
         tools.retain(|tool| *tool != Tool::Run);
+        off.push(context::Off::Scripts);
     }
     if tools.contains(&Tool::Propose) {
-        return tools;
+        return (tools, off);
     }
     if !tools.contains(&Tool::Ask) {
         tools.push(Tool::Ask);
@@ -538,7 +545,7 @@ fn doer_tools(mut tools: Vec<Tool>, from_a_thread: bool, scripts: bool) -> Vec<T
     if from_a_thread && !tools.contains(&Tool::Email) {
         tools.push(Tool::Email);
     }
-    tools
+    (tools, off)
 }
 
 impl Core {
@@ -3766,7 +3773,7 @@ impl Core {
         let from_a_thread = self
             .card(id.number())
             .is_some_and(|state| state.notes.thread.is_some());
-        let (model, system, tools, permissions) = match character {
+        let (model, system, (tools, off), permissions) = match character {
             Some(one) if one.enabled => (
                 Model {
                     provider: one.provider,
@@ -3841,7 +3848,7 @@ impl Core {
         let run = ToHost::Run {
             run: runs::run_id(card),
             cwd: cwd.display().to_string(),
-            system,
+            system: context::with_off(&off, system),
             prompt: prompt.to_owned(),
             model,
             tools,

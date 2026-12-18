@@ -340,6 +340,8 @@ answer comes or the run ends. They MUST NOT be written to the session, the store
 
 **`RUN-tools-here`.** A run MUST NOT be handed a tool that cannot work on this device, as the program found it when it started: where no sandbox is set up for a card's local scripts, a doer's run MUST NOT be handed `run`, whatever its character's tools say.
 
+**`RUN-told-off`.** A doer's run MUST be told, after what `RUN-about-itself` tells it and before its role's rules, one short line for each tool its character's tools hold that `RUN-tools-here` left out, with the reason: for `run`, "You cannot run scripts on this device: no sandbox is set up." A run with nothing left out MUST be told nothing of it. A run with no tools, the explainer's and the dealer's, MUST be told nothing of tools.
+
 **`GATE-run`.** The folder's gate words MUST run in the card's place, through the service's `Runner`, on the head sha the run pushed. The outcome MUST be one entry, `Gate { card, folder, sha, outcome, log_tail }`, whose outcome is green or red, and whose log is the end of the gate's output bounded by `GATE_LOG_BYTES` and kept outside the folder. A gate that cannot start MUST be recorded red with the reason. A card whose gate is red MUST show the end of its output. The card MUST NOT be reported done by its run; a green gate MAY report it done, with the branch, the sha, and the gate as its result.
 
 **`GATE-fresh`.** An accept of a code card MUST read the last gate entry for its folder. It MUST refuse with the sha named when that entry is absent, red, or for a sha that is not the place's head. A green entry for another sha MUST NOT be evidence, and the refusal MUST name the sha the entry read. A refused accept MUST change nothing in the folder.
