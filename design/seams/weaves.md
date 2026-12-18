@@ -207,8 +207,8 @@ holds: the SHA-256 of its health is the file's, or another process answers at th
 is stopped, and that is the fault (`WEAVE-runs-same-weave`). A session that keeps a tape starts no
 weave. At its stop the root stops the runner, which stops every process before the server ends; a
 start that still waits gives up at once. The health it asks goes through the weave port, so the
-root hands in the HTTP adapter and a test hands in a double. A process is asked to stop first and
-killed five seconds later, with everything it started and the process itself, so none remains
+root hands in the HTTP adapter and a test hands in a double. The server asks a process to stop first, and five
+seconds later forces a shutdown of everything it started and the process itself, so none remains
 after ten. The server asks it by closing its standard input, which it holds as a pipe from its start
 with `--stop-with-stdin`, the same on every system. Each request the system sends a program to
 stop begins that stop: on Unix the interrupt, SIGTERM and SIGHUP; on Windows Ctrl-C, Ctrl-Break,
@@ -219,7 +219,7 @@ device sleeps, and by a count of looks, and a process the system will not stop i
 and said. The supervisor waits through `Pause`, tells the time of a start through the clock
 port, and asks and ends each process through `Stops`, so a test stands in each.
 
-Thread Flow is an app on a person's device, and an app is force-quit and crashes. A killed app
+Thread Flow is an app on a person's device, and an app is force-quit and crashes. An app forced to shut down
 cannot stop its weaves itself: its end closes each weave's standard input, and a `stol` started
 with `--stop-with-stdin` stops then. What still runs, as a `stol` an earlier build started without
 that option, the next start stops, so the server notes each process it starts, as `weaves/ID/process.json`: its id and the time
