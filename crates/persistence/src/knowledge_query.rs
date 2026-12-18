@@ -23,15 +23,17 @@ pub const WORDS_MOST: usize = 32;
 const OPERATORS: [&str; 4] = ["AND", "OR", "NOT", "NEAR"];
 
 /// English function words: question words, articles, auxiliaries, pronouns
-/// and common prepositions. They match nearly every passage, so with `OR`
+/// and common prepositions, and the words that ask what a word means ("what
+/// does rests mean"): a stemmed "mean" matches a glossary's "meaning"
+/// column in every header. They match nearly every passage, so with `OR`
 /// they rank filler over the passage the question is about. Compared without
 /// regard to case. English only: the documents the index holds today are
 /// Thread Flow's own, which are English; another language's words pass
 /// through untouched.
-pub const FUNCTION_WORDS: [&str; 36] = [
+pub const FUNCTION_WORDS: [&str; 39] = [
     "what", "which", "who", "how", "why", "where", "when", "is", "are", "be", "do", "does", "can",
     "a", "an", "the", "i", "my", "me", "it", "this", "that", "to", "of", "in", "on", "for", "and",
-    "or", "with", "from", "by", "at", "as", "about", "into",
+    "or", "with", "from", "by", "at", "as", "about", "into", "mean", "means", "meaning",
 ];
 
 /// Whether `word` is one of the [`FUNCTION_WORDS`].

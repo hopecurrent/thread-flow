@@ -110,6 +110,8 @@ fn a_question_is_asked_by_its_content_words() {
         ("How do I share a weave?", &["share", "weave"]),
         ("how do I add a mail account", &["add", "mail", "account"]),
         ("What does THE card maker do", &["card", "maker"]),
+        ("what does rests mean", &["rests"]),
+        ("what is the meaning of a card", &["card"]),
     ] {
         let expression = match_expression(question).expect("there are words");
         assert_eq!(words_of(&expression), words, "{question:?}");

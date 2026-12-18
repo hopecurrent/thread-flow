@@ -29,6 +29,13 @@ use crate::knowledge_passages::passages;
 /// passage is about: its headings, or the term its table row defines), and
 /// the text. Only `title` and `text` are searched, the title weighing
 /// [`TITLE_WEIGHT`] to the text's [`TEXT_WEIGHT`].
+///
+/// The table reads words with `porter unicode61`: `unicode61` splits words
+/// the way [`crate::knowledge_query`] does and folds case and accents, and
+/// `porter` over it reduces each English word to its stem, so "rests" finds
+/// "rest" and "cards" finds "card". A word that is not English, as CJK or
+/// another script than Latin, is not stemmed and is found as written. A query's
+/// quoted word goes through the same tokenizer, so it is stemmed too.
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS indexed_folders (
     knowledge TEXT NOT NULL,
@@ -43,7 +50,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5(
     start_line UNINDEXED,
     end_line UNINDEXED,
     title,
-    text
+    text,
+    tokenize = 'porter unicode61'
 );
 ";
 
@@ -51,7 +59,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5(
 /// another version (0 for one made before the version was kept) has its
 /// tables dropped and made again at open: the index is derived and rebuilt
 /// by the next index run (`KB-derived`), so it opens empty and stale.
-pub const SCHEMA_VERSION: i64 = 2;
+///
+/// Version 3 stems words (`porter`); version 2 matched only the
+/// form written.
+pub const SCHEMA_VERSION: i64 = 3;
 
 /// How much a word in a passage's title counts, against [`TEXT_WEIGHT`]:
 /// what a passage is about weighs more than what it mentions.
