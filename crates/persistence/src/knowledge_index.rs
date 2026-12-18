@@ -48,13 +48,6 @@ fn other(e: rusqlite::Error) -> io::Error {
     io::Error::other(e)
 }
 
-fn not_built(call: &str) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::Unsupported,
-        format!("the SQLite knowledge index's {call} is not built yet"),
-    )
-}
-
 /// A lexical knowledge index in one SQLite file.
 ///
 /// No SQL text is built from a caller's values; each value goes in as a
