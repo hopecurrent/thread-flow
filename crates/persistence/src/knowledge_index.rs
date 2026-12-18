@@ -101,10 +101,74 @@ impl SqliteKnowledgeIndex {
     }
 
     // K3: the search.
+    /// The best `most` passages of `knowledge` for `query` (`KB-calls`),
+    /// each a pointer at its folder's indexed revision (`KB-hit`,
+    /// `KB-stale`).
+    ///
+    /// The score is FTS5's `bm25` negated: `bm25` is lower-is-better and
+    /// below zero for a match, so its negation is above zero and higher
+    /// comes first, as a [`Hit`]'s score reads. Equal scores fall back to
+    /// the path, then the first line, then the folder, so one index answers
+    /// one order. A query with no word asks nothing and answers no hit.
     fn run_search(&self, knowledge: &str, query: &str, most: usize) -> io::Result<Vec<Hit>> {
-        let _ = (&self.db, knowledge, query, most);
-        Err(not_built("search"))
+        let Some(expression) = crate::knowledge_query::match_expression(query) else {
+            return Ok(Vec::new());
+        };
+        if most == 0 {
+            return Ok(Vec::new());
+        }
+        let limit = i64::try_from(most).unwrap_or(i64::MAX);
+        let mut statement = self
+            .db
+            .prepare(
+                "SELECT p.folder, f.rev, p.path, p.start_line, p.end_line, bm25(passages)
+                 FROM passages AS p
+                 JOIN indexed_folders AS f
+                   ON f.knowledge = p.knowledge AND f.folder = p.folder
+                 WHERE passages MATCH ?1 AND p.knowledge = ?2
+                 ORDER BY bm25(passages), p.path, p.start_line, p.folder
+                 LIMIT ?3",
+            )
+            .map_err(other)?;
+        let rows = statement
+            .query_map(params![expression, knowledge, limit], |row| {
+                let folder = FolderRev {
+                    folder: row.get(0)?,
+                    rev: row.get(1)?,
+                };
+                let path: String = row.get(2)?;
+                let start: i64 = row.get(3)?;
+                let end: i64 = row.get(4)?;
+                let rank: f64 = row.get(5)?;
+                Ok((folder, path, start, end, rank))
+            })
+            .map_err(other)?;
+        let mut hits = Vec::new();
+        for row in rows {
+            let (folder, path, start, end, rank) = row.map_err(other)?;
+            hits.push(Hit::at(
+                &folder,
+                &path,
+                line_number(start)?,
+                line_number(end)?,
+                -rank,
+            ));
+        }
+        Ok(hits)
     }
+}
+
+/// A stored line number as a line, refused when it is below 1.
+fn line_number(stored: i64) -> io::Result<usize> {
+    usize::try_from(stored)
+        .ok()
+        .filter(|line| *line >= 1)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("the knowledge index holds the line number {stored}, below 1"),
+            )
+        })
 }
 
 impl Knowledge for SqliteKnowledgeIndex {
