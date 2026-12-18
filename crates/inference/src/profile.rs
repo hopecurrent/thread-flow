@@ -16,6 +16,17 @@ pub enum Api {
     Decisions,
 }
 
+/// Where a host on the device says how many tokens a model reads as it runs
+/// now, which can differ from what the model was trained to read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ContextFrom {
+    /// Ollama's `/api/ps`, which names the context of each model while it is
+    /// loaded: the one the server was started with, which its
+    /// OpenAI-compatible wire cannot change for one request.
+    OllamaLoaded,
+}
+
 /// The differences a host states. Every field names one thing, and a host
 /// that departs from the wire states it here.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -59,6 +70,10 @@ pub struct Profile {
     /// the host's own default, and the request carries no field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_alive: Option<String>,
+    /// Where the host says how many tokens its model reads as it runs, when
+    /// it says; none for a host whose model reads more than a run sends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_from: Option<ContextFrom>,
 }
 
 /// Why a profile was refused.

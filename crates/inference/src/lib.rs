@@ -39,7 +39,7 @@ pub use catalog::{Catalog, Price};
 pub use failed::Failed;
 pub use fake::FakeProviders;
 pub use port::{Providers, Stop};
-pub use profile::{Api, BadProfile, Profile, Quirks};
+pub use profile::{Api, BadProfile, ContextFrom, Profile, Quirks};
 pub use wire::Adapters;
 pub use wire::recorded::Recorded;
 pub use wire::{Reply, Request, Wire};

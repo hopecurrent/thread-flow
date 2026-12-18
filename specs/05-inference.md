@@ -22,7 +22,8 @@ The reader. A session that builds the crate or changes an adapter.
 - **reason.** Why a call ended without a turn: retryable, quota, too large a context, refused, or
   fatal.
 - **profile.** What one host states about itself: its name, its base URL, its wire, its models, its
-  quirks, and, for a host on the device, how long it keeps a model loaded after a call.
+  quirks, and, for a host on the device, how long it keeps a model loaded after a call and where
+  it says how many tokens the model reads as it runs.
 - **quirk.** One difference a host states, named on its own.
 
 ## The requirements

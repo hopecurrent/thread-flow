@@ -267,6 +267,11 @@ pub enum Question {
     Context {
         /// The messages the loop holds.
         messages: Vec<Value>,
+        /// The tokens the model reads beside what the loop sends with every
+        /// request, its instructions and its tools, when the host knows how
+        /// many the model reads; none when it does not.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        room: Option<u64>,
     },
     /// Is this file there, and readable?
     Access {

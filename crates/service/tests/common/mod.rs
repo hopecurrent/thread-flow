@@ -477,6 +477,7 @@ pub fn local_provider() -> ProviderProfile {
         preferences: Default::default(),
         quirks: Default::default(),
         keep_alive: None,
+        context_from: None,
         last_test: None,
     }
 }

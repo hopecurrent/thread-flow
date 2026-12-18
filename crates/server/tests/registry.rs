@@ -263,6 +263,7 @@ fn prov_test_a_provider_test_asks_for_the_model_list_and_reads_a_2xx() {
         preferences: Preferences::default(),
         quirks: ProviderQuirks::default(),
         keep_alive: None,
+        context_from: None,
         last_test: None,
     };
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");

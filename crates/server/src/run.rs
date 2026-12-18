@@ -559,7 +559,11 @@ fn compose(
             Arc::clone(&env),
             env_file.path().to_path_buf(),
         );
-        ModelDoor::new(reach, Arc::new(SystemTime::now))
+        ModelDoor::new(reach, Arc::new(SystemTime::now)).reading(crate::model_door::loaded_context(
+            Arc::clone(&registry),
+            client.clone(),
+            Arc::clone(&env),
+        ))
     };
     // A model on the device loads before the person's first request, not
     // inside it; the window does not wait for it (`DOOR-warm`).

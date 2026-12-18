@@ -1571,6 +1571,7 @@ fn the_card_maker_may_ask_for_its_context_within_a_bound() {
             card,
             Question::Context {
                 messages: vec![json!({"role": "user"})],
+                room: None,
             },
         );
         assert!(matches!(out, Outcome::Context { .. }));
@@ -1579,6 +1580,7 @@ fn the_card_maker_may_ask_for_its_context_within_a_bound() {
         card,
         Question::Context {
             messages: Vec::new(),
+            room: None,
         },
     );
     assert!(matches!(

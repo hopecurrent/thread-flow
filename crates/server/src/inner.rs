@@ -61,12 +61,40 @@ pub struct LoopRequest {
     pub entries: Vec<Value>,
 }
 
+/// What the core grants one model request: the context to send.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Granted {
+    /// The context, in the session's format.
+    pub messages: Vec<Value>,
+}
+
+impl Granted {
+    /// A grant of `messages`, as the core answered them.
+    #[must_use]
+    pub fn context(messages: Vec<Value>) -> Granted {
+        Granted { messages }
+    }
+}
+
 /// Everything a loop asks of the model host. Each answer comes from the
 /// core; an `Err` is words for what went wrong on the way.
 pub trait Edges: Send + Sync {
     /// The context for the next model request, from the loop's messages in
     /// the session's format.
     fn context(&self, messages: Vec<Value>) -> BoxFuture<'_, Result<Vec<Value>, String>>;
+
+    /// What the core grants the next model request, when the model has `room`
+    /// tokens beside what the loop sends with every request: the context of
+    /// [`Edges::context`], which the core cuts to fit the room or refuses in
+    /// words (`RUN-context`).
+    fn request(
+        &self,
+        messages: Vec<Value>,
+        _room: Option<u64>,
+    ) -> BoxFuture<'_, Result<Granted, String>> {
+        Box::pin(async move { self.context(messages).await.map(Granted::context) })
+    }
 
     /// Whether a tool call may happen: `None` when it may, else why not.
     fn permit(&self, tool: &str, args: &Value) -> BoxFuture<'_, Result<Option<String>, String>>;

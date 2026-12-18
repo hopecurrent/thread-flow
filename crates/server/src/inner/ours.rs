@@ -111,12 +111,24 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
         return Ran::failed(why, 0);
     }
     let mut spent = 0_u64;
+    let tools = steps::defs(&request.tools);
+    // What goes with every request beside the context, counted as the core
+    // counts it, a token for every four bytes.
+    let fixed = u64::try_from(
+        (request.system.len() + serde_json::to_string(&tools).map_or(0, |text| text.len()))
+            .div_ceil(thread_flow_service::context::BYTES_PER_TOKEN),
+    )
+    .unwrap_or(u64::MAX);
     for _ in 0..TURNS_MOST {
         if stop.is_stopped() {
             return Ran::stopped(spent);
         }
-        let context = match edges.context(session.kept()).await {
-            Ok(messages) => messages,
+        let room = door
+            .reads(&request.model)
+            .await
+            .map(|most| most.saturating_sub(fixed));
+        let context = match edges.request(session.kept(), room).await {
+            Ok(granted) => granted.messages,
             Err(why) => return Ran::failed(why, spent),
         };
         // The instructions go first in every request, and the session keeps
@@ -129,7 +141,7 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
                 model: request.model.model.clone(),
             },
             messages,
-            tools: steps::defs(&request.tools),
+            tools: tools.clone(),
             shape: Shape::Text,
             sampling: Sampling::default(),
             preferences: Preferences::default(),

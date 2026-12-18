@@ -195,6 +195,7 @@ pub fn ours_and_wire(steps: &[Step], reply: fn(usize, &Step) -> String) -> (Ours
             preferences: true,
         },
         keep_alive: None,
+        context_from: None,
     };
     let wire = Arc::new(Replied {
         bodies: Mutex::new(bodies),

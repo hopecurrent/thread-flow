@@ -8,7 +8,7 @@
 //! A run's task owns nothing: every question it asks waits for the core's
 //! reply, and a panic inside it ends that run alone, failed.
 
-use crate::inner::{Edges, Loop, LoopRequest, Ran, Stop, refusal};
+use crate::inner::{Edges, Granted, Loop, LoopRequest, Ran, Stop, refusal};
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
 use serde_json::Value;
@@ -217,8 +217,20 @@ impl HostEdges {
 impl Edges for HostEdges {
     fn context(&self, messages: Vec<Value>) -> BoxFuture<'_, Result<Vec<Value>, String>> {
         Box::pin(async move {
-            match self.asked(Question::Context { messages }).await? {
-                Outcome::Context { messages } => Ok(messages),
+            self.request(messages, None)
+                .await
+                .map(|granted| granted.messages)
+        })
+    }
+
+    fn request(
+        &self,
+        messages: Vec<Value>,
+        room: Option<u64>,
+    ) -> BoxFuture<'_, Result<Granted, String>> {
+        Box::pin(async move {
+            match self.asked(Question::Context { messages, room }).await? {
+                Outcome::Context { messages } => Ok(Granted::context(messages)),
                 other => Err(refusal(&other)),
             }
         })

@@ -467,6 +467,19 @@ fn explain_failed(why: &str) -> View {
     View::Failed(failed(ErrorKind::ExplainFailed, why))
 }
 
+/// The context the core answers for one request: as the host built it when
+/// it is longer than [`CONTEXT_MESSAGES`], else cut to fit the model's room,
+/// or refused in words when it cannot fit (`RUN-context`).
+fn fitted(messages: Vec<serde_json::Value>, room: Option<u64>) -> Outcome {
+    if messages.len() > CONTEXT_MESSAGES {
+        return Outcome::Context { messages };
+    }
+    match context::fitted(messages, room) {
+        Ok(messages) => Outcome::Context { messages },
+        Err(reason) => Outcome::Refused { reason },
+    }
+}
+
 fn refused(error: HostError, text: &str) -> Outcome {
     Outcome::Failed {
         error,
@@ -3987,7 +4000,7 @@ impl Core {
             return refused(HostError::NoSuchRun, &runs::explain_id(card));
         }
         match question {
-            Question::Context { messages } => {
+            Question::Context { messages, room } => {
                 let count = self
                     .card_mut(card)
                     .explaining
@@ -4006,13 +4019,7 @@ impl Core {
                         "the explanation reached its bound and was stopped",
                     );
                 }
-                Outcome::Context {
-                    messages: if messages.len() > CONTEXT_MESSAGES {
-                        messages
-                    } else {
-                        context::before_request_tokens(messages, context::CONTEXT_TOKENS)
-                    },
-                }
+                fitted(messages, room)
             }
             _ => refused(HostError::Never, "an explanation has no tools"),
         }
@@ -4032,7 +4039,7 @@ impl Core {
             return refused(HostError::NoSuchRun, &runs::draft_id(card));
         }
         match question {
-            Question::Context { messages } => {
+            Question::Context { messages, room } => {
                 let requests = self
                     .card(card)
                     .and_then(|state| state.drafting.as_ref())
@@ -4053,13 +4060,7 @@ impl Core {
                         "the card maker reached its bound and was stopped",
                     );
                 }
-                Outcome::Context {
-                    messages: if messages.len() > CONTEXT_MESSAGES {
-                        messages
-                    } else {
-                        context::before_request_tokens(messages, context::CONTEXT_TOKENS)
-                    },
-                }
+                fitted(messages, room)
             }
             q @ (Question::Access { .. }
             | Question::ReadFile { .. }
@@ -4918,13 +4919,7 @@ impl Core {
                     "the run reached its bound and was stopped",
                 ))
             }
-            Question::Context { messages } => Some(Outcome::Context {
-                messages: if messages.len() > CONTEXT_MESSAGES {
-                    messages
-                } else {
-                    context::before_request_tokens(messages, context::CONTEXT_TOKENS)
-                },
-            }),
+            Question::Context { messages, room } => Some(fitted(messages, room)),
             Question::WriteFile { path, content } => {
                 if content.len() > FILE_BYTES {
                     return Some(refused(

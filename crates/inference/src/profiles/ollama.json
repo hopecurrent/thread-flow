@@ -13,5 +13,6 @@
   "base_env": [
     "OLLAMA_HOST"
   ],
-  "keep_alive": "30m"
+  "keep_alive": "30m",
+  "context_from": "ollama-loaded"
 }

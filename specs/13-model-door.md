@@ -63,6 +63,12 @@ word in and one token back, with no tools. The start MUST NOT wait for it. The w
 a run, MUST keep nothing, and MUST tell no use; a warm-up that fails MUST be logged and change
 nothing else.
 
+**`DOOR-reads`.** When a provider's profile says where its host states the context a model
+runs with, the door MUST read it there before each request of a run, and the run MUST tell the
+core the room it leaves beside the instructions and tools. Ollama's comes from `/api/ps`, which
+names the context of a loaded model. The door MUST NOT guess one: a model not loaded, or a host
+that does not answer within two seconds, reads none.
+
 **`DOOR-key`.** The door MUST send nothing to a provider that needs a key when there is none.
 
 **`DOOR-refusal`.** A call with no answer MUST name one refusal of the table.

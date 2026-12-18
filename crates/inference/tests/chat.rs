@@ -45,6 +45,7 @@ fn profile() -> Profile {
         base_env: Vec::new(),
         quirks: quirks(),
         keep_alive: None,
+        context_from: None,
     }
 }
 
