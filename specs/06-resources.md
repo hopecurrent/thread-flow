@@ -140,6 +140,14 @@ weavecode reference, MUST name the card's `check` and `test` scripts as what say
 and MUST tell the character never to run the gate. Every built-in template MUST hold the tool
 `look-up`, by which a character learns Thread Flow from its own words (`RUN-look-up`).
 
+**`CHAR-job`.** The server MUST ship one job character's template, `keeper` at version 1, apart
+from the four in `CHAR-builtin`. Its prompt MUST give it one purpose, a card's memory: the running
+summary (`RUN-summary`) and the search queries. It MUST hold no tool and MUST NOT send, change a
+file, or write an entry. Its model MUST be the model of the first enabled character, in name order,
+with an enabled provider on this device, at low reasoning effort. With no such character there MUST
+be no job character, so no job goes to a hosted model (`DOOR-job`). The settings MUST NOT list it as
+a template or a character, and a person MUST NOT give it work. Its name is the owner's to change.
+
 **`CHAR-spec`.** A character spec MUST hold an id, a name, its source, the template id and version
 it came from, a provider profile id, a model, a system prompt, capabilities, a tool kit,
 permissions, and enabled or disabled. The provider profile MUST exist and be enabled. The model
