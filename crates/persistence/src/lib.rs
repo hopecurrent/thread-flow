@@ -13,6 +13,7 @@ use thread_flow_domain::practice::Practice;
 use thread_flow_domain::resource::{Kind, Resource};
 
 pub mod knowledge_index;
+pub mod knowledge_query;
 pub mod shape;
 pub mod sqlite;
 
