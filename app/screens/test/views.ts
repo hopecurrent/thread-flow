@@ -421,6 +421,10 @@ const weaveTest = shape<WeaveTestView>({ ok: flag, text, at: text });
 const weaveRuns = shape<WeaveRuns>({ file: text, port: number });
 const weaveSetting: Check<WeaveSettingRow> = (value, at) => {
   const kind = (value as { kind?: unknown } | null)?.kind;
+  if (kind === "model_address")
+    return shape<WeaveSettingRow>({ kind: oneOf({ model_address: true }), name: text })(value, at);
+  if (kind === "model_name")
+    return shape<WeaveSettingRow>({ kind: oneOf({ model_name: true }), name: text })(value, at);
   if (kind === "secret")
     return shape<WeaveSettingRow>({ kind: oneOf({ secret: true }), name: text, variable: text })(
       value,

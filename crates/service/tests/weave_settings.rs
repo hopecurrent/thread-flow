@@ -28,7 +28,7 @@ use thread_flow_protocol::{
 use thread_flow_service::core::Settings;
 use thread_flow_service::core::{Core, Event};
 use thread_flow_service::fakes::{FakeMail, FakeProbe};
-use thread_flow_service::resources::{Registry, WeaveBody, WeaveSetting, WeaveTest};
+use thread_flow_service::resources::{Registry, SettingValue, WeaveBody, WeaveSetting, WeaveTest};
 use thread_flow_service::weaves::NotWired;
 use thread_flow_testkit::weave::{Asked, Call, FakeWeave};
 
@@ -777,4 +777,55 @@ fn weave_env_a_weave_row_crosses_with_its_settings_each_by_its_kind() {
             ],
         }),
     );
+}
+
+/// The two settings the program fills from the app's model, as the person
+/// adds them: each a name and no value.
+fn the_model_settings() -> Vec<WeaveSettingRow> {
+    vec![
+        WeaveSettingRow::ModelAddress {
+            name: String::from("BASE_URL"),
+        },
+        WeaveSettingRow::ModelName {
+            name: String::from("MODEL"),
+        },
+    ]
+}
+
+#[test]
+fn weave_start_env_model_an_added_weave_keeps_the_model_kinds_with_no_value() {
+    let mut desk = Desk::empty();
+    let with = WeaveInput {
+        settings: the_model_settings(),
+        ..input("loop", "Design loop")
+    };
+
+    desk.apply(&answering(), add(with)).expect("add");
+
+    assert_eq!(
+        desk.weaves()[0].settings,
+        [
+            WeaveSetting {
+                name: String::from("BASE_URL"),
+                value: SettingValue::ModelAddress,
+            },
+            WeaveSetting {
+                name: String::from("MODEL"),
+                value: SettingValue::ModelName,
+            },
+        ]
+    );
+}
+
+#[test]
+fn weave_start_env_model_the_settings_view_holds_the_model_kinds_by_their_word() {
+    let (mut core, _registry) = core_over(Box::new(answering()));
+    let with = WeaveInput {
+        settings: the_model_settings(),
+        ..input("loop", "Design loop")
+    };
+
+    let views = core.handle(Event::Intent(Intent::Settings { op: add(with) }));
+
+    assert_eq!(weave_rows_of(views)[0].settings, the_model_settings());
 }

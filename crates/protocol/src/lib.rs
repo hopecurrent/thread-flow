@@ -499,6 +499,22 @@ pub enum WeaveSettingRow {
         /// The name of the variable that holds the secret in the store.
         variable: String,
     },
+    /// The address of the model this app uses, which the program fills in
+    /// when it starts the weave, for a model on this device only
+    /// (`WEAVE-start-env-model`). It carries no value.
+    #[serde(rename = "model_address")]
+    ModelAddress {
+        /// The variable's name in the process's environment.
+        name: String,
+    },
+    /// The name of the model this app uses, which the program fills in when
+    /// it starts the weave, for a model on this device only
+    /// (`WEAVE-start-env-model`). It carries no value.
+    #[serde(rename = "model_name")]
+    ModelName {
+        /// The variable's name in the process's environment.
+        name: String,
+    },
 }
 
 /// One weave as the person adds it (`specs/11-weaves.md`, `WEAVE-settings`).

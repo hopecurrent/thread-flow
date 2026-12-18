@@ -23,4 +23,12 @@ name: string,
 /**
  * The name of the variable that holds the secret in the store.
  */
-variable: string, };
+variable: string, } | { "kind": "model_address", 
+/**
+ * The variable's name in the process's environment.
+ */
+name: string, } | { "kind": "model_name", 
+/**
+ * The variable's name in the process's environment.
+ */
+name: string, };

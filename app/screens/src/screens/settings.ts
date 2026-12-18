@@ -319,6 +319,12 @@ const portOf = (text: string): number | undefined => {
 // place; the service says what a setting may be (`WEAVE-validate`).
 const WEAVE_SETTING_ROWS = 3;
 
+// The kinds the program fills in from the model this app uses, which carry
+// no value of their own (`WEAVE-start-env-model`).
+type ModelKind = "model_address" | "model_name";
+const isModelKind = (kind: string | undefined): kind is ModelKind =>
+  kind === "model_address" || kind === "model_name";
+
 // The settings the form's rows hold, in their order. A row with a name or a
 // value is sent as it is, so the service, not the screen, says what is wrong
 // with it; an empty row adds nothing.
@@ -329,18 +335,29 @@ function settingsOf(form: Fields): WeaveSettingRow[] {
   return names.flatMap((field, at): WeaveSettingRow[] => {
     const name = field.value.trim();
     const value = values[at]?.value.trim() ?? "";
+    const kind = kinds[at]?.value;
+    if (isModelKind(kind)) return name === "" ? [] : [{ kind, name }];
     if (name === "" && value === "") return [];
-    return kinds[at]?.value === "secret"
+    return kind === "secret"
       ? [{ kind: "secret", name, variable: value }]
       : [{ kind: "typed", name, value }];
   });
 }
 
 // One row of the form: a setting's name, its kind, and its value or, for a
-// secret, the variable that holds it, never the secret (`WEAVE-env`).
+// secret, the variable that holds it, never the secret (`WEAVE-env`). A kind
+// the program fills in from the app's model hides the value field, since it
+// takes no value.
 function settingRow(at: number): VNode {
   const n = at + 1;
   const kinds = S.settings.weaveSettingKinds;
+  const valueField = `weave-setting-value-field-${n}`;
+  const chosen: Handler = (event) => {
+    const kind = event.currentTarget as { value: string; ownerDocument: Document };
+    kind.ownerDocument
+      .getElementById(valueField)
+      ?.toggleAttribute("hidden", isModelKind(kind.value));
+  };
   return h(
     "p",
     { class: "setting-row" },
@@ -351,12 +368,18 @@ function settingRow(at: number): VNode {
       h("label", { for: `weave-setting-kind-${n}` }, fill(S.settings.weaveSettingKind, { n })),
       h(
         "select",
-        { id: `weave-setting-kind-${n}`, name: "setting_kind" },
+        { id: `weave-setting-kind-${n}`, name: "setting_kind", on: { change: chosen } },
         h("option", { value: "typed" }, kinds.typed),
         h("option", { value: "secret" }, kinds.secret),
+        h("option", { value: "model_address" }, kinds.model_address),
+        h("option", { value: "model_name" }, kinds.model_name),
       ),
     ),
-    field(`weave-setting-value-${n}`, "setting_value", fill(S.settings.weaveSettingValue, { n })),
+    h(
+      "span",
+      { id: valueField },
+      field(`weave-setting-value-${n}`, "setting_value", fill(S.settings.weaveSettingValue, { n })),
+    ),
   );
 }
 
@@ -437,6 +460,9 @@ function settingShown(setting: WeaveSettingRow): VNode[] {
       return [name, h("span", {}, setting.value)];
     case "secret":
       return [name, h("span", {}, fill(S.settings.weaveSecret, { variable: setting.variable }))];
+    case "model_address":
+    case "model_name":
+      return [name, h("span", {}, S.settings.weaveFromTheModel[setting.kind])];
     default:
       return [name];
   }

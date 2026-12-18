@@ -356,6 +356,12 @@ fn setting_row(setting: &WeaveSetting) -> WeaveSettingRow {
             name: setting.name.clone(),
             variable: variable.clone(),
         },
+        SettingValue::ModelAddress => WeaveSettingRow::ModelAddress {
+            name: setting.name.clone(),
+        },
+        SettingValue::ModelName => WeaveSettingRow::ModelName {
+            name: setting.name.clone(),
+        },
     }
 }
 
@@ -369,6 +375,14 @@ fn weave_setting(row: WeaveSettingRow) -> WeaveSetting {
         WeaveSettingRow::Secret { name, variable } => WeaveSetting {
             name,
             value: SettingValue::Secret(variable),
+        },
+        WeaveSettingRow::ModelAddress { name } => WeaveSetting {
+            name,
+            value: SettingValue::ModelAddress,
+        },
+        WeaveSettingRow::ModelName { name } => WeaveSetting {
+            name,
+            value: SettingValue::ModelName,
         },
     }
 }

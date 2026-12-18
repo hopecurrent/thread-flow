@@ -79,3 +79,30 @@ fn weave_env_a_secret_carries_no_value() {
 
     assert!(refused.is_err(), "{refused:?}");
 }
+
+#[test]
+fn weave_env_the_model_kinds_cross_as_their_word_and_a_name_with_no_value() {
+    let json = json!({
+        "kind": "add-weave",
+        "weave": {
+            "id": "loop",
+            "name": "Design loop",
+            "address": "http://127.0.0.1:7711",
+            "settings": [
+                {"kind": "model_address", "name": "BASE_URL"},
+                {"kind": "model_name", "name": "MODEL"},
+            ],
+        },
+    });
+    let added = the_loop(vec![
+        WeaveSettingRow::ModelAddress {
+            name: String::from("BASE_URL"),
+        },
+        WeaveSettingRow::ModelName {
+            name: String::from("MODEL"),
+        },
+    ]);
+
+    assert_eq!(op(&json), added);
+    assert_eq!(serde_json::to_value(&added).expect("json"), json);
+}
