@@ -130,3 +130,20 @@ fn res_source_is_builtin_or_user() {
     assert_eq!(Source::User.word(), "user");
     assert!(Source::named("mine").is_err());
 }
+
+/// A weave a run adds takes the id its name makes (`WEAVE-propose-apply`).
+#[rstest]
+#[case("The Loop", "the-loop")]
+#[case("  2 shore weave!", "shore-weave")]
+#[case("Café crème", "caf-cr-me")]
+#[case("日本", "")]
+fn an_id_is_made_from_a_name(#[case] name: &str, #[case] id: &str) {
+    assert_eq!(thread_flow_domain::resource::id_from_name(name), id);
+}
+
+#[test]
+fn an_id_made_from_a_long_name_is_at_most_the_longest_id() {
+    let id = thread_flow_domain::resource::id_from_name(&"ab ".repeat(40));
+    assert!(id.len() <= thread_flow_domain::resource::ID_BYTES);
+    assert!(thread_flow_domain::resource::check_id(&id).is_ok());
+}

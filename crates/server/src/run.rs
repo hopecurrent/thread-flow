@@ -904,12 +904,7 @@ fn compose(
                     let views = views.clone();
                     let tracer = tracer.clone();
                     let taping = taping.clone();
-                    // A Settings operation may add or remove a weave Thread
-                    // Flow runs, so the runner looks again after each
-                    // (`WEAVE-runs-start`).
-                    let weaves = weaves
-                        .clone()
-                        .filter(|_| matches!(event, Event::Intent(Intent::Settings { .. })));
+                    let weaves = weaves.clone();
                     strands.submit(key, move || {
                         let handling = tracer.taken(&event);
                         let _inside = handling.enter();
@@ -927,8 +922,13 @@ fn compose(
                                 (shown, core.take_faults(), core.take_alarms())
                             }
                         };
+                        // A Settings operation may add or remove a weave
+                        // Thread Flow runs, the person's own or a run's
+                        // approved `add-weave`, so the runner looks again
+                        // after each (`WEAVE-runs-start`, `WEAVE-propose-apply`).
+                        let look = core.take_weaves_look();
                         drop(core);
-                        if let Some(weaves) = weaves {
+                        if let Some(weaves) = weaves.filter(|_| look) {
                             weaves.look();
                         }
                         for view in shown {
