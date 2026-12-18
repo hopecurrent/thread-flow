@@ -6,6 +6,7 @@ the code gets a different word.
 | word | meaning |
 |---|---|
 | task | one piece of work with a requester, a doer, and a commitment. The existing task ledger owns it. |
+| card | one piece of work as the person sees it: a task, with its doer, and where it stands. |
 | commitment | the promise between a task's requester and its doer: requested, promised, reported done, accepted, or one of the ways off. |
 | thread | a conversation, independent of the channel it came from. It may produce tasks, answer a task, or wait on an external reply. |
 | message | one turn in a thread: sender, recipients, body, attachments, time, and external ids. |
@@ -49,7 +50,7 @@ the code gets a different word.
 | user | a resource's source when a person created or cloned it. Not a person; see *person*. |
 | folder | a resource kind: a working folder, repository, or document set. Renamed from *workspace* to free the word. |
 | knowledge base | a resource kind: an indexed, rebuildable view over one or more folders. The folders are authoritative; every hit is a pointer with a revision, never a snippet. |
-| weave | one file of weavecode, and, as a resource kind, that weave running: one process of the `stol` binary, one address, one token, its own records. Its requirements are `WEAVE-*` in `specs/11-weaves.md`. |
+| weave | a shared recipe for a kind of work, written as one file of weavecode; and, as a resource kind, that weave running: one process of the `stol` binary, one address, one token, its own records. Its requirements are `WEAVE-*` in `specs/11-weaves.md`. |
 | weave's record | the thing a running weave holds, in one of the weave's states. It lives in the weave, never in Thread Flow; a card keeps only its id. Not a resource, which is also stored as a record. |
 | rest | how a weave's record held in a state has come to rest, as the weave's `rests` says: `finished`, `failed`, `returned`, or `forwarded`. |
 | external | a resource reached through a contract outside Thread Flow's runtime. |

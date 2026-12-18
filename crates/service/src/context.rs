@@ -100,6 +100,11 @@ pub fn today(now: SystemTime) -> String {
     format!("Today's date is {date} (UTC).")
 }
 
+/// What Thread Flow is, in a few plain sentences, which every run is told
+/// after what it is. Each word it uses keeps the meaning `design/glossary.md`
+/// gives it, which a test holds (`RUN-thread-flow`).
+pub const THREAD_FLOW: &str = "Thread Flow helps one person with their work. Each piece of work is a card, and a character does it. A weave is a shared recipe for a kind of work. The person decides; a character proposes.";
+
 /// What every run is told, whatever its role, so a model does not fill
 /// what it was not shown with a guess. Its one home: no role's rules say it
 /// again (`RUN-not-known`).
@@ -136,12 +141,15 @@ impl Told {
 /// What a run is told before its role's rules, one line each, what never
 /// changes first and what changes last, so a prompt's cache holds the
 /// longest start (`RUN-told-order`): what it is and where its model runs
-/// (`RUN-about-itself`), that it does not assert what it was not shown
+/// (`RUN-about-itself`), what Thread Flow is (`RUN-thread-flow`), that it does not assert what it was not shown
 /// (`RUN-not-known`), today's date (`RUN-today`), and what is off on this
 /// device (`RUN-told-off`).
 #[must_use]
 pub fn told(run: &Told, now: SystemTime) -> String {
-    let mut lines = vec![about_itself(run.name.as_deref(), run.role, run.at.as_ref())];
+    let mut lines = vec![
+        about_itself(run.name.as_deref(), run.role, run.at.as_ref()),
+        THREAD_FLOW.to_owned(),
+    ];
     lines.push(NOT_KNOWN.to_owned());
     lines.push(today(now));
     lines.extend(run.off.iter().map(|one| one.line().to_owned()));

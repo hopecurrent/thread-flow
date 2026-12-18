@@ -287,6 +287,7 @@ fn what_a_run_is_told_keeps_what_never_changes_first() {
     assert!(rules.starts_with(context::RULES), "{system}");
     let order = [
         "You are a character in Thread Flow",
+        context::THREAD_FLOW,
         context::NOT_KNOWN,
         "Today's date is",
         "You cannot run scripts on this device",
