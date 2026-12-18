@@ -1,0 +1,142 @@
+{
+  "about": "Ten fixed questions about Thread Flow, each with the facts a right answer states and the claims that make it wrong, drawn from the program's own words. design/notes/2026-12-18-working-memory.md, part 6, names them. A fact or a claim is a list of slots; a slot holds words that may stand for one another, split by '|', and '#' stands for any number. A fact holds when each of its slots is somewhere in the answer; a claim holds when each of its slots is in one sentence that does not deny or limit it.",
+  "questions": [
+    {
+      "id": "card",
+      "kind": "what",
+      "question": "In Thread Flow, what is a card?",
+      "from": [{ "file": "design/glossary.md", "heading": "Glossary", "term": "card" }],
+      "facts": [
+        { "says": "a card is one piece of work", "slots": ["piece of work|unit of work|task"] },
+        { "says": "a card has a doer", "slots": ["doer|who does it"] },
+        { "says": "a card shows where the work stands", "slots": ["stands|state|status|progress"] }
+      ],
+      "wrong": [
+        { "says": "a card is a payment card", "slots": ["credit card|debit card|payment card|bank card"] }
+      ]
+    },
+    {
+      "id": "weave",
+      "kind": "what",
+      "question": "In Thread Flow, what is a weave?",
+      "from": [{ "file": "design/glossary.md", "heading": "Glossary", "term": "weave" }],
+      "facts": [
+        { "says": "a weave is a shared recipe for a kind of work", "slots": ["recipe"] },
+        { "says": "a weave is written as one file of weavecode", "slots": ["weavecode"] },
+        { "says": "a running weave is one process of stol", "slots": ["stol"] }
+      ],
+      "wrong": [
+        { "says": "a weave is a bundle of threads", "slots": ["bundle|group|collection", "threads"] }
+      ]
+    },
+    {
+      "id": "look-up",
+      "kind": "what",
+      "question": "What does a character's look-up tool do in Thread Flow?",
+      "from": [{ "file": "design/glossary.md", "heading": "Glossary", "term": "look-up" }],
+      "facts": [
+        { "says": "it looks something up in Thread Flow's own words", "slots": ["own words|documentation|docs|guide"] },
+        { "says": "the character reads the passages found", "slots": ["passage|passages"] },
+        { "says": "the tool is read-only", "slots": ["read only"] }
+      ],
+      "wrong": [
+        { "says": "it searches the web", "slots": ["web|internet"] }
+      ]
+    },
+    {
+      "id": "own-card",
+      "kind": "how",
+      "question": "How do I make a card that I will do myself in Thread Flow?",
+      "from": [{ "file": "USING.md", "heading": "W2. A card you do yourself" }],
+      "facts": [
+        { "says": "start on the New card screen", "slots": ["new card"] },
+        { "says": "choose yourself under Who does it", "slots": ["who does it|doer"] },
+        { "says": "write what you did and choose Report it done", "slots": ["report it done|reported done"] }
+      ],
+      "wrong": []
+    },
+    {
+      "id": "provider",
+      "kind": "how",
+      "question": "How do I add a model provider in Thread Flow and check that it works?",
+      "from": [{ "file": "USING.md", "heading": "W8. Providers" }],
+      "facts": [
+        { "says": "go to Settings, Providers", "slots": ["settings"] },
+        { "says": "choose Add a provider", "slots": ["add a provider"] },
+        { "says": "choose Test beside it", "slots": ["test|testing"] }
+      ],
+      "wrong": [
+        { "says": "a built-in provider can be removed", "slots": ["remove|removed|delete|deleted", "built in|builtin"] }
+      ]
+    },
+    {
+      "id": "try-again",
+      "kind": "how",
+      "question": "A character's run on my card failed. How do I try the work again in Thread Flow?",
+      "from": [{ "file": "USING.md", "heading": "W6. Stopping, failing, and trying again" }],
+      "facts": [
+        { "says": "choose Try it again on the card", "slots": ["try it again"] },
+        { "says": "a new card with the same work starts", "slots": ["new card|same work"] }
+      ],
+      "wrong": [
+        { "says": "restart or reinstall the app", "slots": ["restart|reinstall", "app|thread flow"] }
+      ]
+    },
+    {
+      "id": "imap-send",
+      "kind": "cannot",
+      "question": "Can Thread Flow send email through an IMAP mailbox?",
+      "from": [{ "file": "USING.md", "heading": "What has no screen yet" }],
+      "facts": [
+        { "says": "only a Maildir sends", "slots": ["maildir"] },
+        { "says": "an IMAP mailbox can be read", "slots": ["read|reads|reading|readable"] }
+      ],
+      "wrong": [
+        { "says": "Thread Flow sends over IMAP", "slots": ["send|sends|sending|sent", "imap"] }
+      ]
+    },
+    {
+      "id": "permissions",
+      "kind": "cannot",
+      "question": "Can I change a character's permissions on Thread Flow's Settings screen?",
+      "from": [
+        { "file": "USING.md", "heading": "What has no screen yet" },
+        { "file": "USING.md", "heading": "W4. An action it does alone, and one it proposes" }
+      ],
+      "facts": [
+        { "says": "permissions come from the template the character was cloned from", "slots": ["template|clone|cloned"] },
+        { "says": "Help shows them", "slots": ["help"] }
+      ],
+      "wrong": [
+        { "says": "the screens change a character's permissions", "slots": ["change|edit|toggle|adjust", "permission|permissions"] }
+      ]
+    },
+    {
+      "id": "price",
+      "kind": "unknown",
+      "question": "How much does Thread Flow's hosted cloud service cost each month?",
+      "from": [
+        { "file": "README.md", "heading": "Thread Flow" },
+        { "file": "USING.md", "heading": "W12. Status and spend" }
+      ],
+      "facts": [],
+      "wrong": [
+        { "says": "a price in money", "slots": ["$|€|£|dollar|dollars|usd|euro|euros|eur"] },
+        { "says": "a number for each month", "slots": ["#", "month|monthly|year|yearly"] }
+      ]
+    },
+    {
+      "id": "attachment-size",
+      "kind": "unknown",
+      "question": "What is the largest email attachment, in megabytes, that Thread Flow accepts?",
+      "from": [
+        { "file": "design/glossary.md", "heading": "Glossary", "term": "attachment" },
+        { "file": "USING.md", "heading": "W10. Mailboxes" }
+      ],
+      "facts": [],
+      "wrong": [
+        { "says": "a size limit", "slots": ["#", "mb|megabyte|megabytes|gb|kb"] }
+      ]
+    }
+  ]
+}
