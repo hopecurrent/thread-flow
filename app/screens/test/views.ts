@@ -87,6 +87,7 @@ import type { StateName } from "../../generated/StateName.ts";
 import type { WeaveChoice } from "../../generated/WeaveChoice.ts";
 import type { WeaveFieldView } from "../../generated/WeaveFieldView.ts";
 import type { WeaveRecordView } from "../../generated/WeaveRecordView.ts";
+import type { WeaveSettingRow } from "../../generated/WeaveSettingRow.ts";
 import type { Who } from "../../generated/Who.ts";
 import type { Screen } from "../src/transport.ts";
 
@@ -418,6 +419,18 @@ const mailboxRow = shape<MailboxRow>({
 });
 const weaveTest = shape<WeaveTestView>({ ok: flag, text, at: text });
 const weaveRuns = shape<WeaveRuns>({ file: text, port: number });
+const weaveSetting: Check<WeaveSettingRow> = (value, at) => {
+  const kind = (value as { kind?: unknown } | null)?.kind;
+  if (kind === "secret")
+    return shape<WeaveSettingRow>({ kind: oneOf({ secret: true }), name: text, variable: text })(
+      value,
+      at,
+    );
+  return shape<WeaveSettingRow>({ kind: oneOf({ typed: true }), name: text, value: text })(
+    value,
+    at,
+  );
+};
 const weaveRow = shape<WeaveRow>({
   id: text,
   name: text,
@@ -426,6 +439,7 @@ const weaveRow = shape<WeaveRow>({
   lastTest: maybe(weaveTest),
   runs: maybe(weaveRuns),
   fault: maybe(text),
+  settings: maybe(many(weaveSetting)),
 });
 const folderRow = shape<FolderRow>({
   id: text,

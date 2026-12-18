@@ -269,6 +269,99 @@ test("WEAVE-settings: a weave that was not tested shows no last test", () => {
   );
 });
 
+test("WEAVE-env: the weave form sends its filled setting rows in order, a secret by its variable", () => {
+  const sent = sentByTheWeaveForm((fields) => {
+    field(fields, "weave-id").value = "loop";
+    field(fields, "weave-name").value = "Design loop";
+    field(fields, "weave-address").value = "http://127.0.0.1:7711";
+    field(fields, "weave-setting-name-1").value = "MODEL";
+    field(fields, "weave-setting-value-1").value = "small";
+    field(fields, "weave-setting-name-3").value = "SERVICE_KEY";
+    field(fields, "weave-setting-kind-3").value = "secret";
+    field(fields, "weave-setting-value-3").value = "SERVICE_API_KEY";
+  });
+  assert.deepEqual(sent, [
+    {
+      kind: "settings",
+      op: {
+        kind: "add-weave",
+        weave: {
+          id: "loop",
+          name: "Design loop",
+          address: "http://127.0.0.1:7711",
+          settings: [
+            { kind: "typed", name: "MODEL", value: "small" },
+            { kind: "secret", name: "SERVICE_KEY", variable: "SERVICE_API_KEY" },
+          ],
+        },
+      },
+    },
+  ]);
+});
+
+test("WEAVE-validate: a setting row the service would refuse is sent as typed, for the service to say why", () => {
+  const sent = sentByTheWeaveForm((fields) => {
+    field(fields, "weave-id").value = "loop";
+    field(fields, "weave-name").value = "Design loop";
+    field(fields, "weave-address").value = "http://127.0.0.1:7711";
+    field(fields, "weave-setting-value-2").value = "no name";
+  });
+  assert.deepEqual(sent, [
+    {
+      kind: "settings",
+      op: {
+        kind: "add-weave",
+        weave: {
+          id: "loop",
+          name: "Design loop",
+          address: "http://127.0.0.1:7711",
+          settings: [{ kind: "typed", name: "", value: "no name" }],
+        },
+      },
+    },
+  ]);
+});
+
+test("WEAVE-env: each setting row's fields are labelled, and its value field says a secret is named, never given", () => {
+  const root = draw(settingsViewFixture);
+  const label = (id: string) => {
+    const found = byTag(root, "label").find((one) => one.attrs.for === id);
+    assert.ok(found, id);
+    return textOf(found);
+  };
+  assert.equal(label("weave-setting-name-2"), "Setting 2: name of the variable its process gets");
+  assert.equal(label("weave-setting-kind-2"), "Setting 2: where its value comes from");
+  assert.match(label("weave-setting-value-2"), /never the secret itself/);
+});
+
+test("WEAVE-token: a weave's row lists its settings, a secret as its variable and never a value", () => {
+  assert.deepEqual(texts(weaveItem("weave-press")).slice(5, 11), [
+    "Settings its process is given",
+    "MODEL",
+    "small",
+    "SERVICE_KEY",
+    "secret: SERVICE_API_KEY",
+    "Open the weave The press",
+  ]);
+});
+
+test("WEAVE-env: a setting of a kind the screen does not know shows its name alone", () => {
+  const press = settingsViewFixture.weaves.find((one) => one.id === "press");
+  assert.ok(press);
+  const later = { kind: "local-model-name", name: "MODEL_NAME" } as unknown as NonNullable<
+    typeof press.settings
+  >[number];
+  const root = draw({
+    ...settingsViewFixture,
+    weaves: [{ ...press, settings: [later] }],
+  });
+  const list = byTag(root, "ul").find(
+    (one) => one.attrs["aria-label"] === "Settings its process is given",
+  );
+  assert.ok(list);
+  assert.deepEqual(texts(list).slice(1), ["MODEL_NAME"]);
+});
+
 const folderItem = (id: string) => {
   const found = byTag(draw(settingsViewFixture), "li").find((one) => one.attrs.id === id);
   assert.ok(found, id);
@@ -527,10 +620,13 @@ test("WEAVE-runs: the weave form says in plain words that filling the file and t
   const root = draw(settingsViewFixture);
   const add = byTag(root, "form").find((one) => one.attrs.id === "weave-add")!;
   const labels = byTag(add, "label").map((one) => [one.attrs.for, textOf(one)]);
-  assert.deepEqual(labels.slice(-2), [
-    ["weave-file", "The weave's file on this device"],
-    ["weave-port", "Port"],
-  ]);
+  assert.deepEqual(
+    labels.filter(([id]) => id === "weave-file" || id === "weave-port"),
+    [
+      ["weave-file", "The weave's file on this device"],
+      ["weave-port", "Port"],
+    ],
+  );
   assert.ok(
     texts(add).includes(
       "Fill in the file and the port and Thread Flow runs the weave itself, at that port on this device. The address is then not needed.",
