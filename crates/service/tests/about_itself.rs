@@ -12,11 +12,11 @@
 
 mod common;
 
-use common::{Kit, local_provider};
+use common::{Kit, local_provider, settings};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 use thread_flow_persistence::MemoryStore;
-use thread_flow_ports::host::{Model, ToHost};
+use thread_flow_ports::host::{Model, ToHost, Tool};
 use thread_flow_protocol::{DoerChoice, Intent};
 use thread_flow_service::context;
 use thread_flow_service::core::Settings;
@@ -104,8 +104,9 @@ fn a_run_is_told_todays_date_after_what_it_is() {
 #[test]
 fn a_run_whose_provider_the_registry_does_not_hold_is_told_the_date_still() {
     let system = first_system(vec![local_provider()], "gone");
+    assert!(system.starts_with(context::NOT_KNOWN), "{system}");
     assert!(
-        system.starts_with("Today's date is 2026-11-21 (UTC).\n"),
+        system.contains("\nToday's date is 2026-11-21 (UTC).\n"),
         "{system}"
     );
 }
@@ -133,11 +134,11 @@ fn the_date_is_the_utc_day_the_clock_reads() {
 /// `RUN-not-known`: a small model asked what it was not shown guesses,
 /// unless it is told that not knowing is an answer.
 #[test]
-fn the_card_maker_is_told_not_to_assert_what_it_was_not_shown_after_the_date() {
+fn the_card_maker_is_told_not_to_assert_what_it_was_not_shown_before_the_date() {
     let system = first_system(vec![local_provider()], "local");
     let today = system.find("Today's date is").expect("the date");
     let rule = system.find(context::NOT_KNOWN).expect("the rule");
-    assert!(today < rule, "{system}");
+    assert!(rule < today, "{system}");
     assert_eq!(system.matches(context::NOT_KNOWN).count(), 1, "{system}");
 }
 
@@ -169,4 +170,42 @@ fn no_role_s_rules_say_it_again() {
     ] {
         assert!(!rules.contains("do not know"), "{rules}");
     }
+}
+
+/// A doer's run on a local provider, whose character holds `run` on a device
+/// where no script can run: a run told every line there is.
+fn doer_system() -> String {
+    let mut kit: Kit = common::kit_with(common::on_a_local_provider(Settings {
+        tools: vec![Tool::Read, Tool::Run],
+        scripts: false,
+        ..settings()
+    }));
+    kit.ready();
+    let card = kit.new_card("book the hall", DoerChoice::Character, &[]);
+    kit.system_of(&run_id(card))
+}
+
+/// `RUN-told-order`: what never changes comes first and what changes last,
+/// so a prompt's cache holds the longest start, and all of it is small enough
+/// for a model that reads 16k tokens.
+#[test]
+fn what_a_run_is_told_keeps_what_never_changes_first() {
+    let system = doer_system();
+    let (told, rules) = system
+        .split_once("\n\n")
+        .expect("what it is told, then its rules");
+    assert!(rules.starts_with(context::RULES), "{system}");
+    let order = [
+        "You are a character in Thread Flow",
+        context::NOT_KNOWN,
+        "Today's date is",
+        "You cannot run scripts on this device",
+    ];
+    let lines: Vec<&str> = told.lines().collect();
+    assert_eq!(lines.len(), order.len(), "{told}");
+    for (line, start) in lines.iter().zip(order) {
+        assert!(line.starts_with(start), "{start} in {told}");
+    }
+    let words = told.split_whitespace().count();
+    assert!(words < 200, "{words} words: {told}");
 }

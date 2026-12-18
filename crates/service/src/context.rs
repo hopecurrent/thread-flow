@@ -92,17 +92,32 @@ pub fn today(now: SystemTime) -> String {
 /// again (`RUN-not-known`).
 pub const NOT_KNOWN: &str = "State as fact only what this request or your tools show you; for anything else, say you do not know.";
 
-/// What every run is told before its instructions, whatever its role: what
-/// it is and where its model runs, when the registry holds its provider
-/// (`RUN-about-itself`), today's date (`RUN-today`), and that it does not
-/// assert what it was not shown (`RUN-not-known`).
+/// What the program knows of one run and tells it before its role's rules,
+/// whatever its role (`RUN-told-order`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Told {
+    /// Where its model runs, when the registry holds its provider.
+    pub at: Option<Where>,
+    /// What its character's tools hold that cannot work on this device.
+    pub off: Vec<Off>,
+}
+
+/// What a run is told before its role's rules, one line each, what never
+/// changes first and what changes last, so a prompt's cache holds the
+/// longest start (`RUN-told-order`): what it is and where its model runs
+/// (`RUN-about-itself`), that it does not assert what it was not shown
+/// (`RUN-not-known`), today's date (`RUN-today`), and what is off on this
+/// device (`RUN-told-off`).
 #[must_use]
-pub fn told(at: Option<&Where>, now: SystemTime) -> String {
-    let date = today(now);
-    match at {
-        Some(at) => format!("{}\n{date}\n{NOT_KNOWN}", about_itself(at)),
-        None => format!("{date}\n{NOT_KNOWN}"),
+pub fn told(run: &Told, now: SystemTime) -> String {
+    let mut lines = Vec::new();
+    if let Some(at) = &run.at {
+        lines.push(about_itself(at));
     }
+    lines.push(NOT_KNOWN.to_owned());
+    lines.push(today(now));
+    lines.extend(run.off.iter().map(|one| one.line().to_owned()));
+    lines.join("\n")
 }
 
 /// What a doer's run would expect to do from its character's tools and
@@ -122,18 +137,6 @@ impl Off {
             Off::Scripts => "You cannot run scripts on this device: no sandbox is set up.",
         }
     }
-}
-
-/// A doer's instructions with a line for each thing that is off on this
-/// device put first, after what the run is told about itself; the
-/// instructions as they are when nothing is off (`RUN-told-off`).
-#[must_use]
-pub fn with_off(off: &[Off], system: String) -> String {
-    if off.is_empty() {
-        return system;
-    }
-    let lines: Vec<&str> = off.iter().map(|one| one.line()).collect();
-    format!("{}\n\n{system}", lines.join("\n"))
 }
 
 /// The system prompt for a run. It names no place on the device: a path

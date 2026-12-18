@@ -21,7 +21,7 @@ use thread_flow_domain::task::Needs;
 use thread_flow_ports::Clock;
 use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost};
 use thread_flow_protocol::{DoerChoice, ErrorKind, Intent, LIMITS, LineWriter, View};
-use thread_flow_service::context::{explain_prompt, explain_system, told};
+use thread_flow_service::context::{Told, explain_prompt, explain_system, told};
 use thread_flow_service::core::{EXPLAIN_REQUESTS_MOST, EXPLAINS_MOST};
 use thread_flow_service::runs::{RunName, card_of, explain_id, explain_of, parse_run, run_id};
 use thread_flow_service::sessions::{self, EXPLANATION};
@@ -109,7 +109,7 @@ fn explaining_starts_a_run_with_no_tools_named_for_the_card() {
     assert!(run.1.is_empty());
     assert_eq!(
         run.2,
-        format!("{}\n\n{}", told(None, at()), explain_system())
+        format!("{}\n\n{}", told(&Told::default(), at()), explain_system())
     );
     assert!(run.3.contains("Plan the gathering"));
     assert!(

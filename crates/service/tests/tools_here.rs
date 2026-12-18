@@ -11,14 +11,11 @@
 
 mod common;
 
-use common::{Kit, local_provider, settings};
-use std::sync::{Arc, Mutex};
-use thread_flow_persistence::MemoryStore;
-use thread_flow_ports::host::{Model, ToHost, Tool};
+use common::{Kit, settings};
+use thread_flow_ports::host::{ToHost, Tool};
 use thread_flow_protocol::{DoerChoice, Intent};
 use thread_flow_service::context;
 use thread_flow_service::core::Settings;
-use thread_flow_service::resources::Registry;
 use thread_flow_service::runs::explain_id;
 
 /// The first doer run's record, on a device where scripts can run or not,
@@ -111,18 +108,11 @@ fn an_explanation_is_told_nothing_of_tools_where_scripts_cannot_run() {
 
 #[test]
 fn what_is_off_comes_after_what_a_run_is_told_about_itself() {
-    let registry = Registry::load(&MemoryStore::new(), vec![local_provider()], Vec::new())
-        .expect("a registry");
-    let mut kit: Kit = common::kit_with(Settings {
-        model: Some(Model {
-            provider: String::from("local"),
-            model: String::from("model"),
-        }),
-        registry: Arc::new(Mutex::new(registry)),
+    let mut kit: Kit = common::kit_with(common::on_a_local_provider(Settings {
         tools: vec![Tool::Read, Tool::Run],
         scripts: false,
         ..settings()
-    });
+    }));
     kit.ready();
     let card = kit.new_card("run the tests", DoerChoice::Character, &[]);
     let system = system_of(kit.run_record(card));

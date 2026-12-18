@@ -102,7 +102,7 @@ expression: turns
           },
           "prompt": "The task: Tidy the shopping notes",
           "run": "card-0",
-          "system": "Today's date is 2026-11-21 (UTC).\nState as fact only what this request or your tools show you; for anything else, say you do not know.\n\nYou do one task for one person, and nothing else.\nRules, which the program checks before every step you take:\n- Work only on files in the working folder.\n- A step the program refuses stays refused. Do not try it another way.\n- When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.\n- When you are done, answer with the result in a few plain sentences.\nName every file by its path from the working folder.",
+          "system": "State as fact only what this request or your tools show you; for anything else, say you do not know.\nToday's date is 2026-11-21 (UTC).\n\nYou do one task for one person, and nothing else.\nRules, which the program checks before every step you take:\n- Work only on files in the working folder.\n- A step the program refuses stays refused. Do not try it another way.\n- When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.\n- When you are done, answer with the result in a few plain sentences.\nName every file by its path from the working folder.",
           "t": "run",
           "tools": [
             "read",

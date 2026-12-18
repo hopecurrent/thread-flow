@@ -121,7 +121,7 @@ expression: turns
           },
           "prompt": "Explain this card.\nThe card: Book the hall\nState: requested\nDone by: the person",
           "run": "explain-0",
-          "system": "Today's date is 2026-11-21 (UTC).\nState as fact only what this request or your tools show you; for anything else, say you do not know.\n\nYou explain one card to the person who owns it, and nothing else.\nYou have no tools and change nothing. Answer in a few plain sentences, in this order:\nwhat the card holds, why it exists, where it stands, and what happens next.",
+          "system": "State as fact only what this request or your tools show you; for anything else, say you do not know.\nToday's date is 2026-11-21 (UTC).\n\nYou explain one card to the person who owns it, and nothing else.\nYou have no tools and change nothing. Answer in a few plain sentences, in this order:\nwhat the card holds, why it exists, where it stands, and what happens next.",
           "t": "run",
           "tools": []
         },

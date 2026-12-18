@@ -483,6 +483,21 @@ pub fn local_provider() -> ProviderProfile {
     }
 }
 
+/// `settings` with the model on [`local_provider`], which the registry holds.
+#[must_use]
+pub fn on_a_local_provider(settings: Settings) -> Settings {
+    let registry = Registry::load(&MemoryStore::new(), vec![local_provider()], Vec::new())
+        .expect("a registry");
+    Settings {
+        model: Some(Model {
+            provider: String::from("local"),
+            model: String::from("model"),
+        }),
+        registry: Arc::new(Mutex::new(registry)),
+        ..settings
+    }
+}
+
 /// The settings intent that adds a weave answering at `address`, under `id`,
 /// with its token in `token_env` when it asks one.
 pub fn add_weave(id: &str, address: &str, token_env: Option<&str>) -> Intent {

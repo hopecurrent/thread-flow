@@ -791,7 +791,11 @@ fn when_the_host_says_ready_the_characters_requested_card_starts() {
         vec![ToHost::Run {
             run: String::from("card-0"),
             cwd: String::from("/work"),
-            system: format!("{}\n\n{}", context::told(None, at()), context::system()),
+            system: format!(
+                "{}\n\n{}",
+                context::told(&context::Told::default(), at()),
+                context::system()
+            ),
             prompt: String::from("The task: book the room"),
             model: a_model(),
             tools: vec![Tool::Read, Tool::Edit, Tool::Write, Tool::Ask],
@@ -824,7 +828,11 @@ fn c_ai_unlinkable_the_system_prompt_of_a_run_does_not_name_the_working_folder()
             });
             assert_eq!(
                 system,
-                format!("{}\n\n{}", context::told(None, at()), context::system())
+                format!(
+                    "{}\n\n{}",
+                    context::told(&context::Told::default(), at()),
+                    context::system()
+                )
             );
             assert_eq!(
                 cwd, "/Users/cwd-canary/site",

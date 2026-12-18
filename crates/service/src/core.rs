@@ -964,10 +964,17 @@ impl Core {
     }
 
     /// Sends the host a run's start, with what only the program knows put
-    /// before its instructions, whatever the run's role: where its model
-    /// runs, as its provider's profile states it (`RUN-about-itself`), and
-    /// the date `now` falls on (`RUN-today`). Says whether the record went.
-    fn tell_run(&mut self, card: u64, run: &ToHost, now: SystemTime) -> bool {
+    /// before its instructions, whatever the run's role (`RUN-told-order`):
+    /// where its model runs, as its provider's profile states it
+    /// (`RUN-about-itself`), the date `now` falls on (`RUN-today`), and what
+    /// is `off` on this device (`RUN-told-off`). Says whether the record went.
+    fn tell_run(
+        &mut self,
+        card: u64,
+        run: &ToHost,
+        now: SystemTime,
+        off: Vec<context::Off>,
+    ) -> bool {
         let mut told = run.clone();
         if let ToHost::Run { model, system, .. } = &mut told {
             let at = {
@@ -984,7 +991,8 @@ impl Core {
                     }
                 })
             };
-            *system = format!("{}\n\n{system}", context::told(at.as_ref(), now));
+            let run = context::Told { at, off };
+            *system = format!("{}\n\n{system}", context::told(&run, now));
         }
         self.tell_host(Some(card), &told)
     }
@@ -2073,7 +2081,7 @@ impl Core {
     /// Sends a run's start to the host. A host that takes no record is gone,
     /// and its runs with it.
     fn send_run(&mut self, card: u64, run: &ToHost, now: SystemTime) -> Result<(), Failed> {
-        if self.tell_run(card, run, now) {
+        if self.tell_run(card, run, now, Vec::new()) {
             Ok(())
         } else {
             Err(failed(ErrorKind::Refused, "the model host took no record"))
@@ -3188,7 +3196,7 @@ impl Core {
             tools: Vec::new(),
             entries: Vec::new(),
         };
-        if self.tell_run(card, &run, self.clock.now()) {
+        if self.tell_run(card, &run, self.clock.now(), Vec::new()) {
             self.card_mut(card).advising = Some(0);
             let key = self
                 .advice
@@ -3845,7 +3853,7 @@ impl Core {
         let run = ToHost::Run {
             run: runs::run_id(card),
             cwd: cwd.display().to_string(),
-            system: context::with_off(&off, system),
+            system,
             prompt: prompt.to_owned(),
             model,
             tools,
@@ -3854,7 +3862,7 @@ impl Core {
         // One reading of the clock for the run: the date it is told and the
         // time it starts.
         let now = self.clock.now();
-        if !self.tell_run(card, &run, now) {
+        if !self.tell_run(card, &run, now, off) {
             return Ok(());
         }
         // The slot was checked by the caller, so this records the run.
