@@ -6,7 +6,7 @@
 )]
 //! The shell is built for a phone and a tablet first: the owner's direction
 //! is that the app is phone and tablet first, and Tauri 2 builds the shell's
-//! one library for Android and iOS. This guard protects the three things
+//! one library for Android and iOS. This guard protects the four things
 //! that build needs from the shell's own files, so that removing one fails a
 //! test the day it is removed, and not on the day someone builds for a
 //! phone:
@@ -25,7 +25,11 @@
 //!   that file the shell's one place that names a system, and a system it
 //!   does not answer for refuses to compile, so a `compile_error!` that is
 //!   not excluded for `target_os = "android"` and `"ios"` stops the mobile
-//!   build.
+//!   build;
+//! - the workspace's lock holds no OpenSSL and no `native-tls`, for any
+//!   target: Android has no OpenSSL to build against, and TLS is rustls on
+//!   every system (decision 0028). The lock names every package of every
+//!   target, so one that comes back through a feature fails here.
 //!
 //! The manifest is read as TOML and the sources as Rust's syntax (`syn`),
 //! never as lines: a comment, a string, or a form spread over lines does not
@@ -66,6 +70,24 @@ fn crate_types(manifest: &str) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The packages of TLS in C that a phone cannot build, or that pull one in
+/// (decision 0028).
+const TLS_IN_C: [&str; 3] = ["openssl", "openssl-sys", "native-tls"];
+
+/// The names of the packages `lock` holds that are in [`TLS_IN_C`].
+fn tls_in_c(lock: &str) -> Vec<String> {
+    let table: toml::Table = lock.parse().expect("the lock is TOML");
+    table
+        .get("package")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|package| package.get("name").and_then(toml::Value::as_str))
+        .filter(|name| TLS_IN_C.contains(name))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Whether every kind of `wanted` is among `kinds`.
@@ -404,6 +426,38 @@ fn one_system_compiles_for_a_phone(#[case] phone: Phone) {
         "app/src-tauri/src/one_system.rs refuses to compile for {}: {refusals:?}",
         phone.target_os
     );
+}
+
+#[test]
+fn the_workspace_locks_no_openssl_and_no_native_tls() {
+    let found = tls_in_c(&read("../../Cargo.lock"));
+    assert!(
+        found.is_empty(),
+        "Cargo.lock holds {found:?}; Android has no OpenSSL to build against, and TLS is rustls \
+         on every system (design/decisions/0028-one-tls-in-rust-on-every-system.md): find the \
+         crate that pulls it with `cargo tree -i NAME --target all -e features` and turn its \
+         rustls feature on instead"
+    );
+}
+
+#[rstest::rstest]
+#[case::openssl_sys(
+    "version = 4\n[[package]]\nname = \"openssl-sys\"\nversion = \"0.9.118\"\n",
+    &["openssl-sys"]
+)]
+#[case::native_tls_and_openssl(
+    "[[package]]\nname = \"native-tls\"\n[[package]]\nname = \"openssl\"\n",
+    &["native-tls", "openssl"]
+)]
+#[case::a_name_that_starts_alike("[[package]]\nname = \"openssl-probe\"\n", &[])]
+#[case::named_as_a_dependency_alone(
+    "[[package]]\nname = \"imap\"\ndependencies = [\"native-tls\"]\n",
+    &[]
+)]
+#[case::in_a_comment("# name = \"openssl-sys\"\n[[package]]\nname = \"rustls\"\n", &[])]
+#[case::no_packages("version = 4\n", &[])]
+fn the_lock_reader_finds_tls_in_c_only_as_a_package(#[case] lock: &str, #[case] found: &[&str]) {
+    assert_eq!(tls_in_c(lock), found);
 }
 
 #[rstest::rstest]
