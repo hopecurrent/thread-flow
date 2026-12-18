@@ -159,6 +159,11 @@ const ASK: &str = "ask";
 /// person's yes (`WEAVE-propose-yes`).
 pub const ADD_WEAVE: &str = "add-weave";
 
+/// The key of an `add-weave` call's arguments, written by the host alone,
+/// that names the `stol` release that checked the weave's file; with none,
+/// nothing checked it (`WEAVE-propose-check`).
+pub const CHECKED_BY: &str = "checked_by";
+
 /// The most needs one proposed weave may state (`WEAVE-propose-tool`).
 pub const NEEDS_MOST: usize = 32;
 
@@ -186,17 +191,26 @@ pub fn weave_summary(args: &Value) -> Result<String, String> {
     if list.len() > NEEDS_MOST {
         return Err(format!("a weave states at most {NEEDS_MOST} needs"));
     }
+    let checked = match args.get(CHECKED_BY) {
+        None | Some(Value::Null) => String::from("not checked: no stol is kept on this device"),
+        Some(version) => {
+            let version = version.as_str().unwrap_or("");
+            showable(version, NAME_BYTES, Lines::One)?;
+            format!("checked by stol {version}")
+        }
+    };
     let mut needs = Vec::with_capacity(list.len());
     for one in list {
         let what = one.get("what").and_then(Value::as_str).unwrap_or("");
         showable(what, NAME_BYTES, Lines::One)?;
-        let said = match one.get("said_in").and_then(Value::as_str) {
-            Some("weave") => "the weave says",
-            Some("threading") => "its threading says",
-            Some("character") => "only the character says",
+        // A weave's file states nothing of what it reaches, and Thread Flow
+        // reads no threading for it, so no place a need names is confirmed:
+        // each reads as the character's claim (`WEAVE-propose-check`).
+        match one.get("said_in").and_then(Value::as_str) {
+            Some("weave" | "threading" | "character") => {}
             _ => return Err(String::from("a need does not say where it is stated")),
-        };
-        needs.push(format!("{what} ({said})"));
+        }
+        needs.push(format!("{what} (only the character says)"));
     }
     let needs = if needs.is_empty() {
         String::from("nothing stated")
@@ -204,7 +218,7 @@ pub fn weave_summary(args: &Value) -> Result<String, String> {
         needs.join("; ")
     };
     let summary = format!(
-        "add the weave {} from {}, at {port}; it may reach: {needs}",
+        "add the weave {} from {}, at {port}; {checked}; it may reach: {needs}",
         text("name"),
         text("file")
     );

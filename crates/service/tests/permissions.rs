@@ -21,8 +21,8 @@ use std::path::{Path, PathBuf};
 use thread_flow_protocol::{ActionKind, LIMITS, Permission, PermissionRow};
 use thread_flow_service::fakes::{FileRequest, MemoryFiles};
 use thread_flow_service::permissions::{
-    ADD_WEAVE, Checked, Lines, NAME_BYTES, NEEDS_MOST, Permissions, SUMMARY_BYTES, check, inside,
-    kind_of, showable,
+    ADD_WEAVE, CHECKED_BY, Checked, Lines, NAME_BYTES, NEEDS_MOST, Permissions, SUMMARY_BYTES,
+    check, inside, kind_of, showable,
 };
 
 const KINDS: [ActionKind; 11] = [
@@ -904,8 +904,9 @@ fn add_weave_is_proposed_when_every_kind_is_alone() {
     assert_eq!(got.permission, Permission::Propose);
 }
 
-/// The person reads the weave, its file, its port, and each thing it may reach with where
-/// that is stated (`WEAVE-propose-permit`).
+/// The person reads the weave, its file, its port, that nothing checked it, and each thing
+/// it may reach as the character's claim, since nothing confirms where a need is stated
+/// (`WEAVE-propose-permit`, `WEAVE-propose-unchecked`, `WEAVE-propose-claim`).
 #[test]
 fn add_weave_summary_lists_what_the_weave_may_reach() {
     let files = MemoryFiles::new();
@@ -922,9 +923,28 @@ fn add_weave_summary_lists_what_the_weave_may_reach() {
     );
     assert_eq!(
         got.summary,
-        "add the weave Loop from weaves/loop.stol.json, at port 8123; it may reach: git (the \
-         weave says); api.example.com:443 (its threading says); LOOP_TOKEN (only the character \
-         says)"
+        "add the weave Loop from weaves/loop.stol.json, at port 8123; not checked: no stol is \
+         kept on this device; it may reach: git (only the character says); api.example.com:443 \
+         (only the character says); LOOP_TOKEN (only the character says)"
+    );
+}
+
+/// A weave the host's `stol` checked reads so, with the release (`WEAVE-propose-check`).
+#[test]
+fn add_weave_summary_says_which_stol_checked_the_weave() {
+    let files = MemoryFiles::new();
+    let mut args = weave_args("loop.stol.json", json!([]));
+    args[CHECKED_BY] = json!("v0.1.0-rc.3");
+    let got = checked(
+        &change_definition(Permission::Propose),
+        &files,
+        ADD_WEAVE,
+        &args,
+    );
+    assert_eq!(
+        got.summary,
+        "add the weave Loop from loop.stol.json, at port 8123; checked by stol v0.1.0-rc.3; it \
+         may reach: nothing stated"
     );
 }
 
@@ -940,7 +960,8 @@ fn add_weave_summary_says_any_free_port_and_nothing_stated() {
     );
     assert_eq!(
         got.summary,
-        "add the weave Loop from loop.stol.json, at any free port; it may reach: nothing stated"
+        "add the weave Loop from loop.stol.json, at any free port; not checked: no stol is kept \
+         on this device; it may reach: nothing stated"
     );
 }
 

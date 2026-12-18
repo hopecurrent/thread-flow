@@ -7,7 +7,8 @@
 //! The card maker's three tools, `draft`, `ask` and `ready`, on rig: each
 //! one is a question to the core, and the card maker's turn ends when it
 //! asks the person something. Also the weaver's `add-weave`, whose call is a
-//! question to the core in the same way (`WEAVE-propose-tool`). Ported from the model host's TypeScript tests
+//! question to the core in the same way (`WEAVE-propose-tool`), after the program checks the
+//! weave with a stand-in for `stol` (`WEAVE-propose-check`). Ported from the model host's TypeScript tests
 //! of Nov 22, 2026; a recorded run calls the tools, and no test reaches the
 //! network.
 
@@ -26,14 +27,20 @@ use thread_flow_ports::host::{Ending, HostError, Outcome, Question, SaidIn, Tool
 use thread_flow_server::inner::fake::Step;
 use thread_flow_server::inner::steps::place;
 use thread_flow_server::inner::{Edges, Loop, LoopRequest, Stop};
+use thread_flow_server::weave_check::{self, KeptStol, StolSaid};
+use thread_flow_service::permissions::{CHECKED_BY, weave_summary};
+use thread_flow_testkit::program::program;
 
 /// Edges that answer each question with `answer`, allow every tool call
 /// unless `permit` says why not, and record what the run asked and kept.
 struct Core {
     answer: Outcome,
     permit: Option<String>,
+    /// The `stol` the program checks a proposed weave with, when one is kept.
+    stol: Option<KeptStol>,
     asked: Mutex<Vec<Question>>,
     permits: Mutex<Vec<String>>,
+    permitted: Mutex<Vec<Value>>,
     entries: Mutex<Vec<Value>>,
 }
 
@@ -42,8 +49,10 @@ impl Core {
         Core {
             answer,
             permit: None,
+            stol: None,
             asked: Mutex::new(Vec::new()),
             permits: Mutex::new(Vec::new()),
+            permitted: Mutex::new(Vec::new()),
             entries: Mutex::new(Vec::new()),
         }
     }
@@ -73,10 +82,16 @@ impl Edges for Core {
         Box::pin(async move { Ok(messages) })
     }
 
-    fn permit(&self, tool: &str, _args: &Value) -> BoxFuture<'_, Result<Option<String>, String>> {
+    fn permit(&self, tool: &str, args: &Value) -> BoxFuture<'_, Result<Option<String>, String>> {
         self.permits.lock().expect("the lock").push(tool.to_owned());
+        self.permitted.lock().expect("the lock").push(args.clone());
         let refused = self.permit.clone();
         Box::pin(async move { Ok(refused) })
+    }
+
+    fn check_weave(&self, folder: &Path, file: &Path) -> BoxFuture<'_, StolSaid> {
+        let said = weave_check::check(self.stol.as_ref(), folder, file);
+        Box::pin(async move { said })
     }
 
     fn ask(&self, question: Question) -> BoxFuture<'_, Result<Outcome, String>> {
@@ -97,9 +112,14 @@ impl Edges for Core {
 
 /// Runs the recorded `steps` with the card maker's tools against `core`.
 fn run(core: &Arc<Core>, steps: Vec<Step>, tools: Vec<Tool>) -> Ending {
+    run_in(core, steps, tools, Path::new("/work"))
+}
+
+/// The same, in the working folder `cwd`.
+fn run_in(core: &Arc<Core>, steps: Vec<Step>, tools: Vec<Tool>, cwd: &Path) -> Ending {
     let request = LoopRequest {
         run: String::from("draft-0"),
-        cwd: PathBuf::from("/work"),
+        cwd: cwd.to_path_buf(),
         system: String::from("You make cards."),
         prompt: String::from("ask everyone to come"),
         model: replay::model(),
@@ -431,4 +451,137 @@ fn add_weave_refuses_arguments_that_do_not_fit_and_asks_nothing(#[case] args: Va
             .iter()
             .all(|(text, failed)| *failed && text.starts_with("error:"))
     );
+}
+
+// The stand-ins for `stol check FILE`: one finds a fault and says so on its standard error,
+// one finds none.
+
+/// Ends 1 with a fault on its standard error, as `stol check` does.
+const FINDS_A_FAULT: &str = r#"echo "loop.stol.json: state 'gone' is not defined" >&2
+exit 1
+"#;
+
+/// Ends 0 and says nothing.
+const FINDS_NONE: &str = "exit 0\n";
+
+/// A working folder of a test's own that holds `loop.stol.json`, and a `stol` stand-in
+/// beside it that runs `body`, kept as the release `v9.9.9`.
+fn folder_and_stol(test: &str, body: &str) -> (PathBuf, KeptStol) {
+    let root = std::env::temp_dir().join(format!(
+        "thread-flow-add-weave-{test}-{}",
+        std::process::id()
+    ));
+    drop(std::fs::remove_dir_all(&root));
+    let work = root.join("work");
+    std::fs::create_dir_all(&work).expect("the working folder");
+    std::fs::write(work.join("loop.stol.json"), "{}").expect("the weave's file");
+    let path = program(root.join("stol").join("stol"), body);
+    let version = String::from("v9.9.9");
+    (work, KeptStol { path, version })
+}
+
+/// `add-weave` in `work`, with `stol` kept or none; what the core was asked, and the line
+/// the person would read of the permit's arguments, when the core was asked to permit it.
+fn add_weave_checked(work: &Path, stol: Option<KeptStol>) -> (Arc<Core>, Option<String>) {
+    let core = Arc::new(Core {
+        stol,
+        ..Core::answering(Outcome::Done)
+    });
+    let args = json!({ "name": "Loop", "file": "loop.stol.json", "needs": [
+        { "what": "git", "said_in": "weave" }
+    ] });
+    run_in(
+        &core,
+        vec![tool("add-weave", args), text("ok")],
+        vec![Tool::AddWeave],
+        work,
+    );
+    let line = core
+        .permitted
+        .lock()
+        .expect("the lock")
+        .first()
+        .map(|args| weave_summary(args).expect("a line the person reads"));
+    (core, line)
+}
+
+/// A `stol` that finds a fault stops the call: nothing is proposed or asked, and the run
+/// reads `stol`'s own words (`WEAVE-propose-check`).
+#[test]
+fn add_weave_that_stol_refuses_proposes_nothing_and_the_run_reads_its_words() {
+    let (work, stol) = folder_and_stol("refused", FINDS_A_FAULT);
+    let (core, line) = add_weave_checked(&work, Some(stol));
+    assert_eq!(line, None);
+    assert!(core.asked().is_empty());
+    let results = core.results();
+    assert!(results[0].1);
+    assert!(
+        results[0]
+            .0
+            .contains("loop.stol.json: state 'gone' is not defined"),
+        "{results:?}"
+    );
+}
+
+/// A `stol` that finds no fault lets the call be proposed, and the person's line says
+/// which release checked it (`WEAVE-propose-check`).
+#[test]
+fn add_weave_that_stol_passes_is_proposed_as_checked() {
+    let (work, stol) = folder_and_stol("passed", FINDS_NONE);
+    let (core, line) = add_weave_checked(&work, Some(stol));
+    let line = line.expect("the call was put to the core");
+    assert!(line.contains("; checked by stol v9.9.9;"), "{line}");
+    assert!(
+        line.ends_with("it may reach: git (only the character says)"),
+        "{line}"
+    );
+    assert_eq!(core.asked().len(), 1);
+}
+
+/// With no `stol` kept, the call is proposed, and the person's line says nothing checked
+/// it (`WEAVE-propose-unchecked`, `WEAVE-propose-claim`).
+#[test]
+fn add_weave_with_no_stol_kept_is_proposed_as_not_checked() {
+    let (work, _) = folder_and_stol("none", FINDS_NONE);
+    let (core, line) = add_weave_checked(&work, None);
+    let line = line.expect("the call was put to the core");
+    assert!(
+        line.contains("; not checked: no stol is kept on this device;"),
+        "{line}"
+    );
+    assert_eq!(core.asked().len(), 1);
+}
+
+/// A model that says the weave was checked is not believed: only the host writes it
+/// (`WEAVE-propose-check`).
+#[test]
+fn add_weave_drops_a_check_the_model_claims() {
+    let core = done();
+    let args = json!({ "name": "Loop", "file": "loop.stol.json", "needs": [], CHECKED_BY: "v1" });
+    add_weave(&core, args);
+    let permitted = core.permitted.lock().expect("the lock").clone();
+    assert_eq!(permitted[0].get(CHECKED_BY), None);
+}
+
+/// The kept `stol` of the pinned release passes the walk-through weave, and the line says
+/// it checked it (`WEAVE-propose-check`).
+#[test]
+#[ignore = "needs the binary cargo xtask stol fetches, in the data folder THREAD_FLOW_STOL_DATA names"]
+fn add_weave_is_checked_by_the_kept_stol() {
+    let data = std::env::var_os("THREAD_FLOW_STOL_DATA").expect("THREAD_FLOW_STOL_DATA");
+    let kept = KeptStol::of(Path::new(&data)).expect("the pin reads");
+    let weaves = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/walk-through");
+    let core = Arc::new(Core {
+        stol: Some(kept.clone()),
+        ..Core::answering(Outcome::Done)
+    });
+    let args = json!({ "name": "Walk", "file": "walk-through.stol.json", "needs": [] });
+    run_in(
+        &core,
+        vec![tool("add-weave", args), text("ok")],
+        vec![Tool::AddWeave],
+        &weaves.canonicalize().expect("the weave's folder"),
+    );
+    let permitted = core.permitted.lock().expect("the lock").clone();
+    assert_eq!(permitted[0][CHECKED_BY], json!(kept.version));
 }

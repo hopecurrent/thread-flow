@@ -5,10 +5,12 @@
 //! `run`, in thread-flow's runner.
 
 use super::{Edges, refusal};
+use crate::weave_check::StolSaid;
 use serde_json::{Value, json};
 use std::path::{Component, Path, PathBuf};
 use thread_flow_inference::ToolDef;
 use thread_flow_ports::host::{Outcome, Question, Tool};
+use thread_flow_service::permissions::CHECKED_BY;
 
 /// The name the model and the core's check know a tool by.
 #[must_use]
@@ -470,6 +472,40 @@ fn needs(args: &Value) -> Result<Option<Vec<String>>, String> {
             .ok_or_else(|| String::from("error: needs must be a list of strings")),
         Some(_) => Err(String::from("error: needs must be a list of strings")),
     }
+}
+
+/// An `add-weave` call's arguments as the core is asked them: the program's
+/// own check of the weave's file, by the `stol` kept on this device, is
+/// written into them, never the model's (`WEAVE-propose-check`).
+///
+/// # Errors
+///
+/// Words for the model when the arguments do not fit, or when `stol check`
+/// fails, in `stol`'s own words: nothing is then proposed.
+pub async fn weave_checked(edges: &dyn Edges, cwd: &Path, args: &Value) -> Result<Value, String> {
+    add_weave(args)?;
+    let file = args.get("file").and_then(Value::as_str).unwrap_or_default();
+    let said = edges.check_weave(cwd, &place(cwd, Path::new(file))).await;
+    let mut args = args.clone();
+    let Some(all) = args.as_object_mut() else {
+        return Err(String::from(
+            "error: give the call's arguments as an object",
+        ));
+    };
+    all.remove(CHECKED_BY);
+    match said {
+        StolSaid::Passed { version } => {
+            all.insert(CHECKED_BY.to_owned(), Value::String(version));
+        }
+        StolSaid::NotKept => {}
+        StolSaid::Failed { words } => {
+            return Err(format!(
+                "error: stol check refused the weave, and nothing was proposed:
+{words}"
+            ));
+        }
+    }
+    Ok(args)
 }
 
 /// The port and the needs an `add-weave` call states (`WEAVE-propose-tool`).

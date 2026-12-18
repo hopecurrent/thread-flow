@@ -604,7 +604,10 @@ fn compose(
             }
             sent
         }),
-    );
+    )
+    // A weave a character proposes is checked by the same `stol` the
+    // supervisor runs (`WEAVE-propose-check`).
+    .with_stol(crate::weave_check::KeptStol::of(&data));
     let link = host.clone();
     let mut script_reads = Vec::new();
     for read in &options.script_reads {

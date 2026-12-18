@@ -9,12 +9,14 @@
 //! reply, and a panic inside it ends that run alone, failed.
 
 use crate::inner::{Edges, Granted, Loop, LoopRequest, Ran, Stop, refusal};
+use crate::weave_check::{self, KeptStol, StolSaid};
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io;
 use std::panic::AssertUnwindSafe;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use thread_flow_domain::usage::ModelUse;
@@ -50,6 +52,9 @@ struct Shared {
     tell: Tell,
     runtime: tokio::runtime::Handle,
     inner: Arc<dyn Loop>,
+    /// The `stol` that checks a weave a character proposes, when one is
+    /// kept (`WEAVE-propose-check`).
+    stol: Mutex<Option<KeptStol>>,
 }
 
 impl Shared {
@@ -80,12 +85,25 @@ impl InProcessHost {
                 tell,
                 runtime,
                 inner,
+                stol: Mutex::new(None),
             }),
         };
         (host.shared.tell)(FromHost::Ready {
             versions: String::from(VERSIONS),
         });
         host
+    }
+
+    /// The host, checking each weave a character proposes with `kept`, the
+    /// `stol` of the pinned release, when one is kept (`WEAVE-propose-check`).
+    #[must_use]
+    pub fn with_stol(self, kept: Option<KeptStol>) -> InProcessHost {
+        *self
+            .shared
+            .stol
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = kept;
+        self
     }
 
     /// Stops every run, as when the program closes.
@@ -249,6 +267,23 @@ impl Edges for HostEdges {
                 Outcome::Refused { reason } => Ok(Some(reason)),
                 other => Err(refusal(&other)),
             }
+        })
+    }
+
+    fn check_weave(&self, folder: &Path, file: &Path) -> BoxFuture<'_, StolSaid> {
+        let kept = self
+            .shared
+            .stol
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let (folder, file) = (folder.to_path_buf(), file.to_path_buf());
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || weave_check::check(kept.as_ref(), &folder, &file))
+                .await
+                .unwrap_or_else(|_| StolSaid::Failed {
+                    words: String::from("the check of the weave's file panicked"),
+                })
         })
     }
 

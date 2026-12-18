@@ -568,8 +568,8 @@ nothing and MUST tell the model why. A character MUST have the tool only by its 
 permissions check. A call MUST be *never* when the character's permissions never allow a change
 of a definition, which is the default for a character; when its file is not inside the working
 folder; and when the person could not read the whole call in one line of at most 1,216 bytes:
-its name, its file, its port or "any free port", and each need with the place that states it,
-where a need only the character states reads as its claim. A call MUST state at most 32 needs.
+its name, its file, its port or "any free port", what checked it, and each need, which reads as
+the character's claim (`WEAVE-propose-claim`). A call MUST state at most 32 needs.
 The built-in `weaver` template MUST have the tool and MUST propose a change of a definition; no
 other built-in template has either.
 
@@ -585,6 +585,21 @@ person read them, and only once. Any other call MUST fail as `Never` and MUST ad
 the person says no, the run MUST hear it, and for the rest of the run the core MUST refuse, with
 words that say so and with nothing proposed, a new call that names the same weave or the same
 file.
+
+**`WEAVE-propose-check`.** The host MUST check the weave's file with `stol check` before it asks
+the core about an `add-weave` call, when the `stol` of the pinned release is on this device. It
+MUST find that `stol` as the supervisor finds it, MUST give it a clean environment and at most 10
+seconds, and MUST NOT hand it a file whose real place is outside the working folder. When the
+check fails, the host MUST answer the call with the words `stol` wrote and MUST ask the core
+nothing. When it passes, the person's line MUST say "checked by stol" and the release. The host
+MUST drop any release the model wrote in the call.
+
+**`WEAVE-propose-unchecked`.** When this device keeps no `stol`, the host MUST still ask the core,
+and the person's line MUST say that nothing checked the weave.
+
+**`WEAVE-propose-claim`.** The person's line MUST read each need as the character's claim,
+whatever place the call names. A weave's file names nothing it reaches today, and Thread Flow
+reads no threading for a weave a character proposes, so nothing confirms the place.
 
 ## 3. What is not protected
 
