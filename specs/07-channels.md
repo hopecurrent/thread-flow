@@ -88,19 +88,21 @@ drop leading `Re:`, `Fw:`, and `Fwd:` words, whatever their case.
 
 **`MAIL-maildir`.** The Maildir adapter MUST read regular files in `new` and `cur`, MUST treat a
 file in `new`, or one in `cur` without the `S` flag, as unread, and MUST skip a file it cannot
-parse as a message. A file's flags MUST be read after `:2,` in its name, and from no other mark. A
-path that is a file, or that goes through one, MUST fail with words that say it is not a folder,
-on every system.
+parse as a message. The adapter MUST read a file's flags after `:2,` in its name, and from no
+other mark. A path that is a file, or that goes through one, MUST fail with words that say the
+path is not a folder, on every system.
 
 **`MAIL-maildir-names`.** On a device whose file names cannot hold `:`, the Maildir adapter MUST
 refuse each operation at its start, before it reads or writes anything, with words that say the
-device's names cannot hold `:` and that the mailbox can be read over IMAP. It MUST NOT read a
-message's flags after another mark, and MUST NOT keep a name in which `:` is replaced.
+device's names cannot hold `:` and that Thread Flow can read the mailbox over IMAP. It MUST NOT
+read a message's flags after another mark, and MUST NOT keep a name in which another mark
+replaces `:`.
 
-*Informative.* The Maildir standard keeps a message's flags after `:` in its file's name, and can
-only be kept where names hold `:`. Some programs use `;`, `!` or `-` instead where they cannot, but
-they agree on none of them, so a Maildir another program wrote there cannot be read without a
-guess, and the flags are read from the name, not guessed. Windows is such a system.
+*Informative.* The Maildir standard keeps a message's flags after `:` in its file's name, so only
+a system whose names hold `:` can keep a Maildir. Some programs use `;`, `!`, or `-` instead where
+names cannot hold it, but they agree on none of them, so nothing can read a Maildir another
+program wrote there without a guess, and the adapter reads the flags from the name and never
+guesses them. Windows is such a system.
 
 **`MAIL-imap`.** The IMAP adapter MUST connect over TLS 1.2 or later and MUST refuse a server whose
 certificate the system's own verifier refuses (decision 0028). It MUST open the account's folder

@@ -60,8 +60,8 @@ time to come back. At most eight small jobs are asked at once.
 **`DOOR-warm`.** When the model a card's run takes is on the device, the program MUST ask the
 door to load it once as it starts, before any request: the smallest call the provider takes, one
 word in and one token back, with no tools. The start MUST NOT wait for it. The warm-up MUST NOT be
-a run, MUST keep nothing, and MUST tell no use; a warm-up that fails MUST be logged and change
-nothing else.
+a run, MUST keep nothing, and MUST tell no use; the program MUST log a warm-up that fails, and
+that warm-up MUST change nothing else.
 
 **`DOOR-reads`.** When a provider's profile says where its host states the context a model
 runs with, the door MUST read it there before each request of a run, and the run MUST tell the
@@ -71,7 +71,7 @@ that does not answer within two seconds, reads none.
 
 **`DOOR-stream`.** A run's turn MAY ask to hear the answer's words as the provider writes them; the
 door MUST then tell each piece as it comes, when the provider's profile says it streams, and MUST
-still give back the whole turn. A small job MUST NOT ask: its answer is checked whole against its
+still give back the whole turn. A small job MUST NOT ask: the job checks its answer whole against its
 schema.
 
 **`DOOR-key`.** The door MUST send nothing to a provider that needs a key when there is none.
