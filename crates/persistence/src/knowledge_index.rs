@@ -7,13 +7,18 @@
 //! gives the file's path, under the data folder and never inside a covered
 //! folder (`KB-location`).
 
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, params};
 
-use thread_flow_ports::knowledge::{FolderRev, Hit, IndexRun, IndexState, Knowledge};
+use thread_flow_ports::knowledge::{
+    FolderRev, Hit, IndexKind, IndexRun, IndexState, Knowledge, Rev,
+};
+
+use crate::knowledge_passages::passages;
 
 /// The schema, made idempotently on every open.
 ///
@@ -56,6 +61,7 @@ fn not_built(call: &str) -> io::Error {
 /// parameter.
 pub struct SqliteKnowledgeIndex {
     db: Connection,
+    coverage: Option<Box<dyn Coverage>>,
 }
 
 impl SqliteKnowledgeIndex {
@@ -74,7 +80,7 @@ impl SqliteKnowledgeIndex {
         }
         let db = Connection::open(path).map_err(other)?;
         db.execute_batch(SCHEMA).map_err(other)?;
-        Ok(SqliteKnowledgeIndex { db })
+        Ok(SqliteKnowledgeIndex { db, coverage: None })
     }
 
     /// The folders `knowledge` was indexed at, by folder.
@@ -96,8 +102,40 @@ impl SqliteKnowledgeIndex {
 
     // K2: the index run.
     fn run_index(&mut self, knowledge: &str) -> io::Result<IndexRun> {
-        let _ = (&mut self.db, knowledge);
-        Err(not_built("index"))
+        let Some(coverage) = self.coverage.as_ref() else {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!(
+                    "the SQLite knowledge index has no coverage, so an index run of {knowledge:?} \
+                     is not built yet; hand it one with `with_coverage`"
+                ),
+            ));
+        };
+        let mut covered = coverage.covered(knowledge)?;
+        covered.sort_by(|a, b| a.folder.cmp(&b.folder));
+        let held = self.indexed(knowledge)?;
+        for gone in held
+            .iter()
+            .filter(|was| !covered.iter().any(|one| one.folder == was.folder))
+        {
+            forget_folder(&mut self.db, knowledge, &gone.folder)?;
+        }
+        for one in &covered {
+            let current = held
+                .iter()
+                .any(|was| was.folder == one.folder && was.rev == one.rev);
+            if !current {
+                index_folder(&mut self.db, knowledge, one)?;
+            }
+        }
+        let folders = covered
+            .into_iter()
+            .map(|one| FolderRev {
+                folder: one.folder,
+                rev: one.rev,
+            })
+            .collect();
+        Ok(IndexRun::fresh(knowledge, IndexKind::Lexical, folders))
     }
 
     // K3: the search.
@@ -124,4 +162,185 @@ impl Knowledge for SqliteKnowledgeIndex {
     fn search(&self, knowledge: &str, query: &str, most: usize) -> io::Result<Vec<Hit>> {
         self.run_search(knowledge, query, most)
     }
+}
+
+/// A file larger than this many bytes is left out of the index: it is
+/// unlikely to be prose a person wrote, and it would crowd every answer.
+pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
+
+/// How many bytes from a file's start are read for a NUL byte; a file with
+/// one there is binary and is left out (`KB-ignore`). A file that is not
+/// UTF-8 is left out as well.
+pub const BINARY_PROBE_BYTES: usize = 8000;
+
+/// Folders the tree ignores wherever they are (`KB-ignore`).
+pub const IGNORED_FOLDERS: &[&str] = &[".git", "node_modules"];
+
+/// File names the index always leaves out, whatever a base's denial list
+/// holds (`KB-deny`).
+pub const ALWAYS_DENIED_NAMES: &[&str] = &[".env"];
+
+/// File extensions the index always leaves out: keys (`KB-deny`).
+pub const ALWAYS_DENIED_EXTENSIONS: &[&str] = &["pem", "key"];
+
+/// One folder a knowledge base covers, as the index run reads it: its
+/// resource id, its root on this device, and the revision it stands on now
+/// (its git head, or the digest of a document set's file tree).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoveredFolder {
+    /// The folder resource's id.
+    pub folder: String,
+    /// The folder's root on this device.
+    pub root: PathBuf,
+    /// The revision the folder stands on now.
+    pub rev: Rev,
+}
+
+/// Where the index learns a base's covered folders and their current
+/// revisions. The knowledge base and the folder resources are the
+/// service's to read; the index only reads the files.
+pub trait Coverage {
+    /// The folders `knowledge` covers, each at its current revision.
+    ///
+    /// # Errors
+    ///
+    /// When the base or one of its folders cannot be read.
+    fn covered(&self, knowledge: &str) -> io::Result<Vec<CoveredFolder>>;
+}
+
+impl<F> Coverage for F
+where
+    F: Fn(&str) -> io::Result<Vec<CoveredFolder>>,
+{
+    fn covered(&self, knowledge: &str) -> io::Result<Vec<CoveredFolder>> {
+        self(knowledge)
+    }
+}
+
+impl SqliteKnowledgeIndex {
+    /// The index, reading each base's folders from `coverage` on an index
+    /// run. Without one, an index run answers [`io::ErrorKind::Unsupported`].
+    #[must_use]
+    pub fn with_coverage(mut self, coverage: impl Coverage + 'static) -> SqliteKnowledgeIndex {
+        self.coverage = Some(Box::new(coverage));
+        self
+    }
+}
+
+/// Drops a folder the base no longer covers: its passages and its revision,
+/// in one transaction.
+fn forget_folder(db: &mut Connection, knowledge: &str, folder: &str) -> io::Result<()> {
+    let tx = db.transaction().map_err(other)?;
+    tx.execute(
+        "DELETE FROM passages WHERE knowledge = ?1 AND folder = ?2",
+        params![knowledge, folder],
+    )
+    .map_err(other)?;
+    tx.execute(
+        "DELETE FROM indexed_folders WHERE knowledge = ?1 AND folder = ?2",
+        params![knowledge, folder],
+    )
+    .map_err(other)?;
+    tx.commit().map_err(other)
+}
+
+/// Rebuilds one folder's passages at its current revision, in one
+/// transaction (`KB-rebuild`): a failure leaves the previous passages and
+/// revision as they were.
+fn index_folder(db: &mut Connection, knowledge: &str, one: &CoveredFolder) -> io::Result<()> {
+    let mut files = Vec::new();
+    walk(&one.root, "", &mut files)?;
+    let tx = db.transaction().map_err(other)?;
+    tx.execute(
+        "DELETE FROM passages WHERE knowledge = ?1 AND folder = ?2",
+        params![knowledge, one.folder],
+    )
+    .map_err(other)?;
+    {
+        let mut insert = tx
+            .prepare(
+                "INSERT INTO passages (knowledge, folder, path, start_line, end_line, text) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )
+            .map_err(other)?;
+        for (relative, path) in &files {
+            let Some(content) = text_of(path)? else {
+                continue;
+            };
+            let extension = path.extension().and_then(OsStr::to_str).unwrap_or("");
+            for passage in passages(&content, extension) {
+                let start = i64::try_from(passage.lines.start).map_err(io::Error::other)?;
+                let end = i64::try_from(passage.lines.end).map_err(io::Error::other)?;
+                insert
+                    .execute(params![
+                        knowledge,
+                        one.folder,
+                        relative,
+                        start,
+                        end,
+                        passage.text,
+                    ])
+                    .map_err(other)?;
+            }
+        }
+    }
+    tx.execute(
+        "INSERT INTO indexed_folders (knowledge, folder, rev) VALUES (?1, ?2, ?3) \
+         ON CONFLICT (knowledge, folder) DO UPDATE SET rev = excluded.rev",
+        params![knowledge, one.folder, one.rev],
+    )
+    .map_err(other)?;
+    tx.commit().map_err(other)
+}
+
+/// Collects the files under `dir`, each as its path relative to the folder's
+/// root (with `/` between parts) and its path on this device, in name order.
+/// A link is not followed; an ignored folder and an always-denied file are
+/// left out.
+fn walk(dir: &Path, prefix: &str, files: &mut Vec<(String, PathBuf)>) -> io::Result<()> {
+    let mut entries = fs::read_dir(dir)?.collect::<io::Result<Vec<_>>>()?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    for entry in entries {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let relative = if prefix.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            if !IGNORED_FOLDERS.contains(&name) {
+                walk(&entry.path(), &relative, files)?;
+            }
+        } else if kind.is_file() && !always_denied(name) {
+            files.push((relative, entry.path()));
+        }
+    }
+    Ok(())
+}
+
+fn always_denied(name: &str) -> bool {
+    let extension = Path::new(name).extension().and_then(OsStr::to_str);
+    ALWAYS_DENIED_NAMES.contains(&name)
+        || extension.is_some_and(|ext| {
+            ALWAYS_DENIED_EXTENSIONS
+                .iter()
+                .any(|denied| ext.eq_ignore_ascii_case(denied))
+        })
+}
+
+/// A file's text, or nothing for a file too large, binary, or not UTF-8.
+fn text_of(path: &Path) -> io::Result<Option<String>> {
+    if fs::metadata(path)?.len() > MAX_FILE_BYTES {
+        return Ok(None);
+    }
+    let bytes = fs::read(path)?;
+    let probe = bytes.get(..BINARY_PROBE_BYTES).unwrap_or(&bytes);
+    if probe.contains(&0) {
+        return Ok(None);
+    }
+    Ok(String::from_utf8(bytes).ok())
 }
