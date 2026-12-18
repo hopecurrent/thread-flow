@@ -4949,6 +4949,7 @@ dependencies = [
 name = "thread-flow-system"
 version = "0.0.3"
 dependencies = [
+ "chrono",
  "nix",
  "process-wrap",
  "sysinfo",

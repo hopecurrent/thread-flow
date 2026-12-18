@@ -20,6 +20,7 @@
 //! - [`name_holds`]: whether a file's name can hold a mark;
 //! - [`this_machine`]: the system this program was built for, as a
 //!   [`System`], and its processor;
+//! - [`local_offset`]: how far this device's local time stands from UTC;
 //! - [`app_data_folder`]: where this system keeps a person's data of apps;
 //! - [`real_path`]: a path made real, in the form this system's programs
 //!   read.
@@ -56,6 +57,7 @@ compile_error!(
 
 mod data;
 mod known;
+mod local;
 mod machine;
 mod path;
 mod private;
@@ -65,6 +67,7 @@ mod tree;
 
 pub use data::app_data_folder;
 pub use known::{Known, known};
+pub use local::local_offset;
 pub use machine::{Machine, System, this_machine};
 pub use path::{find_program, name_holds, program_file_name};
 pub use private::{

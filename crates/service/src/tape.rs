@@ -118,6 +118,10 @@ pub struct TapedSettings {
     pub model: Option<Model>,
     /// The tools a run is given.
     pub tools: Vec<Tool>,
+    /// Whether a card's local scripts could run. Written only when they
+    /// could not, so a tape kept before it was taped reads as it was made.
+    #[serde(default = "could", skip_serializing_if = "Clone::clone")]
+    pub scripts: bool,
     /// The working folder, in its written form ([`Written`]).
     #[serde(with = "written")]
     pub folder: PathBuf,
@@ -136,6 +140,7 @@ impl From<&Settings> for TapedSettings {
             character: settings.character.clone(),
             model: settings.model.clone(),
             tools: settings.tools.clone(),
+            scripts: settings.scripts,
             folder: settings.folder.clone(),
             data: settings.data.clone(),
             permissions: settings.permissions.rows(),
@@ -151,6 +156,7 @@ impl From<&TapedSettings> for Settings {
             character: taped.character.clone(),
             model: taped.model.clone(),
             tools: taped.tools.clone(),
+            scripts: taped.scripts,
             folder: taped.folder.clone(),
             data: taped.data.clone(),
             permissions: taped
@@ -165,6 +171,12 @@ impl From<&TapedSettings> for Settings {
             version: taped.version.clone(),
         }
     }
+}
+
+/// What a tape that does not say whether scripts could run means: they
+/// could, as every tape kept before it was taped was made.
+fn could() -> bool {
+    true
 }
 
 /// The first line of a tape: what the core started with.
@@ -543,6 +555,11 @@ impl Clock for TapedClock {
         let real = self.real.as_ref().map(|real| move || real.now());
         self.tape
             .plain("clock.now", Value::Null, real, SystemTime::UNIX_EPOCH)
+    }
+
+    fn offset(&self, at: SystemTime) -> i32 {
+        let real = self.real.as_ref().map(|real| move || real.offset(at));
+        self.tape.plain("clock.offset", Value::Null, real, 0)
     }
 }
 

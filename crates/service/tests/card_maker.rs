@@ -356,7 +356,11 @@ fn saying_starts_the_card_maker_on_the_cards_session_with_its_eight_tools() {
         ]
     );
     assert!(entries.is_empty());
-    assert!(system.starts_with(context::DRAFT_RULES));
+    // What every run is told comes first (`RUN-today`), then the rules.
+    assert!(
+        system.contains(&format!("\n\n{}", context::DRAFT_RULES)),
+        "{system}"
+    );
     assert!(m.card(card).draft.expect("a draft").thinking);
 }
 
