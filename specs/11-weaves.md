@@ -601,6 +601,18 @@ and the person's line MUST say that nothing checked the weave.
 whatever place the call names. A weave's file names nothing it reaches today, and Thread Flow
 reads no threading for a weave a character proposes, so nothing confirms the place.
 
+**`WEAVE-propose-apply`.** On the call the person's yes covers, the core MUST add the weave
+through the person's own Settings add (`WEAVE-add`), as one Thread Flow runs, and MUST keep no
+second way to add one. The weave's id MUST be the one its name makes: its ASCII letters and
+digits in lowercase, each other run of characters one `-`, from its first letter on, at most 64
+bytes, with no `-` at its end. Its file MUST be the absolute real place the core resolves the
+call's path to inside the card's place, as for a file tool, and a path that leaves the place
+MUST add nothing. With no port in the call, the program MUST bind port 0 on loopback at that
+moment, take the port the system gives, and let it go. When the add holds, the run MUST hear the
+weave's id and its address; when the registry refuses it, the run MUST hear the registry's own
+words, and the core MUST add nothing. The server MUST look for the weaves to start after the add, as
+after the person's own, so the weave starts with no restart (`WEAVE-runs-start`).
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.

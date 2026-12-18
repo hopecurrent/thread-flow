@@ -6,19 +6,24 @@
 )]
 //! A character proposes a weave (`specs/11-weaves.md`, section 2.10): the
 //! core holds the proposal for the person, adds nothing without the person's
-//! yes to that very call, and remembers a no for the rest of the run.
+//! yes to that very call, adds the weave on that yes, and remembers a no for
+//! the rest of the run.
 
 mod common;
 
 use common::{Kit, kit_with, settings};
 use rstest::rstest;
 use serde_json::{Value, json};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use thread_flow_ports::host::{HostError, Outcome, Question, SaidIn, WeaveNeed};
-use thread_flow_protocol::{ActionKind, Decision, DoerChoice, Permission};
+use thread_flow_protocol::{
+    ActionKind, Decision, DoerChoice, Intent, Permission, SettingsOp, WeaveInput,
+    WeaveRuns as ProtocolRuns,
+};
 use thread_flow_service::core::Settings;
 use thread_flow_service::permissions::Permissions;
-use thread_flow_service::resources::Registry;
+use thread_flow_service::resources::{Registry, WeaveRuns};
 
 /// A card at work under `permission` for changing a definition, with the
 /// registry the core shares with the test.
@@ -197,4 +202,161 @@ fn another_weave_may_be_proposed_after_a_no() {
     let _ = kit.decide(card, ask, Decision::Refuse);
     let _ = kit.propose(card, "add-weave", args("Other", "other.stol.json"));
     assert_eq!(kit.card(card).proposals.len(), 1);
+}
+
+/// `rest` under the root of this device's disk, where a path written from
+/// `/` is absolute on Unix and is not on Windows (`WEAVE-validate`).
+fn on_this_device(rest: &str) -> PathBuf {
+    let here = std::env::current_dir().expect("a current folder");
+    here.ancestors().last().expect("a root").join(rest)
+}
+
+/// A weave of two made-up states, as written.
+const WRITTEN: &[u8] =
+    br#"{"weavecode":0.1,"start":"plover","state":{"plover":{"move":[{"completed":"dunlin"}]},"dunlin":{"rests":"finished"}}}"#;
+
+/// A card at work in a folder absolute on this device that holds the weave
+/// files `loop.stol.json` and `first.stol.json`, where a character may
+/// propose a change of a definition.
+fn placed() -> (Kit, u64, Arc<Mutex<Registry>>, PathBuf) {
+    let registry = Arc::new(Mutex::new(Registry::default()));
+    let folder = on_this_device("work");
+    let mut kit = kit_with(Settings {
+        permissions: Permissions::for_a_new_character()
+            .with(ActionKind::ChangeDefinition, Permission::Propose),
+        registry: Arc::clone(&registry),
+        folder: folder.clone(),
+        ..settings()
+    });
+    for file in ["loop.stol.json", "first.stol.json"] {
+        kit.files
+            .put(&folder.join(file).display().to_string(), WRITTEN);
+    }
+    kit.ready();
+    let card = kit.new_card("do the work", DoerChoice::Character, &[]);
+    (kit, card, registry, folder)
+}
+
+fn placed_call(name: &str, port: Option<u16>) -> Question {
+    Question::AddWeave {
+        name: name.to_owned(),
+        file: String::from("loop.stol.json"),
+        port,
+        needs: Vec::new(),
+    }
+}
+
+fn placed_args(name: &str, port: Option<u16>) -> Value {
+    let mut args = json!({ "name": name, "file": "loop.stol.json", "needs": [] });
+    if let Some(port) = port {
+        args["port"] = json!(port);
+    }
+    args
+}
+
+/// The person's yes, then the call it covers.
+fn approved(kit: &mut Kit, card: u64, name: &str, port: Option<u16>) -> Outcome {
+    let (ask, _) = kit.propose(card, "add-weave", placed_args(name, port));
+    let _ = kit.decide(card, ask, Decision::Allow);
+    kit.ask(card, placed_call(name, port))
+}
+
+fn runs_of(registry: &Arc<Mutex<Registry>>, id: &str) -> Option<WeaveRuns> {
+    registry
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .weave(id)
+        .and_then(|weave| weave.runs.clone())
+}
+
+/// On the person's yes the weave is added as one Thread Flow runs, under the
+/// id its name makes, from its file's absolute place, at the port the call
+/// named, and the run hears its id and address (`WEAVE-propose-apply`).
+#[test]
+fn a_yes_adds_the_weave_and_the_run_hears_its_id_and_address() {
+    let (mut kit, card, registry, folder) = placed();
+    assert_eq!(
+        approved(&mut kit, card, "The Loop", Some(8123)),
+        Outcome::Lines {
+            lines: vec![String::from(
+                "the weave the-loop is added and answers at http://127.0.0.1:8123"
+            )],
+            more: false,
+        }
+    );
+    let runs = runs_of(&registry, "the-loop").expect("the weave is added");
+    assert_eq!(
+        runs.file,
+        folder.join("loop.stol.json").display().to_string()
+    );
+    assert_eq!(runs.port, 8123);
+}
+
+/// A call with no port gets a port the program found free at that moment
+/// (`WEAVE-propose-apply`).
+#[test]
+fn a_yes_with_no_port_adds_the_weave_at_a_free_port() {
+    let (mut kit, card, registry, _folder) = placed();
+    let Outcome::Lines { lines, .. } = approved(&mut kit, card, "Loop", None) else {
+        panic!("the weave is added");
+    };
+    let runs = runs_of(&registry, "loop").expect("the weave is added");
+    assert_ne!(runs.port, 0);
+    assert_eq!(
+        lines,
+        vec![format!(
+            "the weave loop is added and answers at http://127.0.0.1:{}",
+            runs.port
+        )]
+    );
+}
+
+/// The registry's refusal reaches the run in the registry's words, and
+/// nothing is added (`WEAVE-propose-apply`).
+#[test]
+fn the_registrys_refusal_reaches_the_run_and_nothing_is_added() {
+    let (mut kit, card, registry, folder) = placed();
+    let _ = kit.intent(Intent::Settings {
+        op: SettingsOp::AddWeave {
+            weave: WeaveInput {
+                id: String::from("first"),
+                name: String::from("Loop"),
+                address: String::new(),
+                token_env: None,
+                runs: Some(ProtocolRuns {
+                    file: folder.join("first.stol.json").display().to_string(),
+                    port: 9001,
+                }),
+            },
+        },
+    });
+    assert_eq!(
+        approved(&mut kit, card, "Loop", Some(8123)),
+        Outcome::Failed {
+            error: HostError::Device,
+            text: String::from("the weave name \"Loop\" is already taken"),
+        }
+    );
+    assert!(runs_of(&registry, "loop").is_none());
+    assert_eq!(
+        registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .weaves()
+            .len(),
+        1
+    );
+}
+
+/// An approved add asks the program around the core to look again for the
+/// weaves to start, as the person's own add does (`WEAVE-propose-apply`).
+#[test]
+fn an_approved_add_asks_for_a_look_at_the_weaves() {
+    let (mut kit, card, _registry, _folder) = placed();
+    let _ = kit.core.take_weaves_look();
+    let (ask, _) = kit.propose(card, "add-weave", placed_args("Loop", Some(8123)));
+    let _ = kit.decide(card, ask, Decision::Allow);
+    assert!(!kit.core.take_weaves_look(), "a yes alone adds nothing");
+    let _ = kit.ask(card, placed_call("Loop", Some(8123)));
+    assert!(kit.core.take_weaves_look());
 }
