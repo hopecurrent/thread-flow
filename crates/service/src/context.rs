@@ -110,6 +110,17 @@ pub const THREAD_FLOW: &str = "Thread Flow helps one person with their work. Eac
 /// again (`RUN-not-known`).
 pub const NOT_KNOWN: &str = "State as fact only what this request or your tools show you; for anything else, say you do not know.";
 
+/// What a run handed tools is told of how much it reads at once: the cap
+/// on one tool result, which is a fact, and that old results are left out,
+/// with no number for the model's room, which the run does not know when it
+/// starts (`RUN-limits`).
+#[must_use]
+pub fn limits() -> String {
+    format!(
+        "A tool result keeps its first {TOOL_RESULT_LINES} lines, and old results are left out as the work grows, so read a long file in parts."
+    )
+}
+
 /// What the program knows of one run and tells it before its role's rules,
 /// whatever its role (`RUN-told-order`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,11 +133,13 @@ pub struct Told {
     pub at: Option<Where>,
     /// What its character's tools hold that cannot work on this device.
     pub off: Vec<Off>,
+    /// Whether the run is handed any tool.
+    pub tools: bool,
 }
 
 impl Told {
     /// A run of `role` that is no character's, on a provider the registry
-    /// does not hold, with nothing off.
+    /// does not hold, with no tool and nothing off.
     #[must_use]
     pub fn of(role: Role) -> Told {
         Told {
@@ -134,6 +147,7 @@ impl Told {
             role,
             at: None,
             off: Vec::new(),
+            tools: false,
         }
     }
 }
@@ -141,8 +155,9 @@ impl Told {
 /// What a run is told before its role's rules, one line each, what never
 /// changes first and what changes last, so a prompt's cache holds the
 /// longest start (`RUN-told-order`): what it is and where its model runs
-/// (`RUN-about-itself`), what Thread Flow is (`RUN-thread-flow`), that it does not assert what it was not shown
-/// (`RUN-not-known`), today's date (`RUN-today`), and what is off on this
+/// (`RUN-about-itself`), what Thread Flow is (`RUN-thread-flow`), that it does
+/// not assert what it was not shown (`RUN-not-known`), how much it reads at
+/// once when it has tools (`RUN-limits`), today's date (`RUN-today`), and what is off on this
 /// device (`RUN-told-off`).
 #[must_use]
 pub fn told(run: &Told, now: SystemTime) -> String {
@@ -151,6 +166,9 @@ pub fn told(run: &Told, now: SystemTime) -> String {
         THREAD_FLOW.to_owned(),
     ];
     lines.push(NOT_KNOWN.to_owned());
+    if run.tools {
+        lines.push(limits());
+    }
     lines.push(today(now));
     lines.extend(run.off.iter().map(|one| one.line().to_owned()));
     lines.join("\n")

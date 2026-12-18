@@ -2522,6 +2522,7 @@ impl Core {
         };
         let about = context::Told {
             name: maker.map(|one| one.name),
+            tools: true,
             ..context::Told::of(Role::CardMaker)
         };
         self.send_run(card, &run, self.clock.now(), about)?;
@@ -3876,6 +3877,7 @@ impl Core {
             .and_then(runs::At::root)
             .unwrap_or_else(|| self.settings.folder.clone());
         let proposing = tools.contains(&Tool::Propose);
+        let handed = !tools.is_empty();
         let run = ToHost::Run {
             run: runs::run_id(card),
             cwd: cwd.display().to_string(),
@@ -3891,6 +3893,7 @@ impl Core {
         let about = context::Told {
             name: named,
             off,
+            tools: handed,
             ..context::Told::of(Role::Doer)
         };
         if !self.tell_run(card, &run, now, about) {

@@ -289,6 +289,7 @@ fn what_a_run_is_told_keeps_what_never_changes_first() {
         "You are a character in Thread Flow",
         context::THREAD_FLOW,
         context::NOT_KNOWN,
+        "A tool result keeps its first 400 lines",
         "Today's date is",
         "You cannot run scripts on this device",
     ];
@@ -299,4 +300,26 @@ fn what_a_run_is_told_keeps_what_never_changes_first() {
     }
     let words = told.split_whitespace().count();
     assert!(words < 200, "{words} words: {told}");
+}
+
+/// `RUN-limits`: a run handed tools is told how much it reads at once, from
+/// the cap the context keeps, so it reads a long file in parts.
+#[test]
+fn a_run_with_tools_is_told_a_long_result_is_cut() {
+    let system = first_system(vec![local_provider()], "local");
+    assert!(system.contains(&context::limits()), "{system}");
+    assert!(
+        context::limits().contains(&context::TOOL_RESULT_LINES.to_string()),
+        "{}",
+        context::limits()
+    );
+}
+
+#[test]
+fn a_run_with_no_tools_is_told_nothing_of_it() {
+    let mut kit = common::kit_up();
+    let card = kit.new_card("Plan the gathering", DoerChoice::Person, &[]);
+    kit.intent(Intent::Explain { card });
+    let system = kit.system_of(&explain_id(card));
+    assert!(!system.contains("tool result"), "{system}");
 }

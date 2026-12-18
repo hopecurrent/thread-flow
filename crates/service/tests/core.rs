@@ -794,7 +794,10 @@ fn when_the_host_says_ready_the_characters_requested_card_starts() {
             system: format!(
                 "{}\n\n{}",
                 context::told(
-                    &context::Told::of(thread_flow_service::roles::Role::Doer),
+                    &context::Told {
+                        tools: true,
+                        ..context::Told::of(thread_flow_service::roles::Role::Doer)
+                    },
                     at()
                 ),
                 context::system()
@@ -834,7 +837,10 @@ fn c_ai_unlinkable_the_system_prompt_of_a_run_does_not_name_the_working_folder()
                 format!(
                     "{}\n\n{}",
                     context::told(
-                        &context::Told::of(thread_flow_service::roles::Role::Doer),
+                        &context::Told {
+                            tools: true,
+                            ..context::Told::of(thread_flow_service::roles::Role::Doer)
+                        },
                         at()
                     ),
                     context::system()
