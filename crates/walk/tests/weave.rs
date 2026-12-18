@@ -12,7 +12,7 @@
 
 mod common;
 
-use common::{Host, Scratch, host_says, request, weave_folder};
+use common::{Host, Scratch, host_says, request, tilde, weave_folder};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::net::TcpListener;
@@ -135,23 +135,36 @@ fn walk_threading_the_kept_threading_names_the_weave_and_a_port_and_nothing_else
     );
 }
 
+/// The kept leaf `walk`, a `sh` script. A test runs it by `sh`, as a
+/// `stol` runs a leaf file on a system that starts no script by its name
+/// (Windows), and as its first line asks on every other.
+fn leaf() -> PathBuf {
+    weave_folder().join("leaves").join("walk")
+}
+
 /// `WALK-threading`: the leaf hands the command the kept folder of jobs, or
 /// the folder the variable names. A record with only a statement shows it:
-/// with the kept jobs the command goes on to need the model.
+/// with the kept jobs the command goes on to need the model. A folder that
+/// is not there is under a scratch folder, so it is a path of this system
+/// that no `sh` writes again (Git's `sh` on Windows writes `/nowhere` as a
+/// place under its own folder).
 #[rstest::rstest]
 #[case::the_kept_jobs(
     None,
     "walk: no key for the model: OPENROUTER_API_KEY is not set, and reading an answer needs the model\n"
 )]
 #[case::the_folder_the_variable_names(
-    Some("/nowhere/jobs"),
-    "walk: the jobs' folder /nowhere/jobs: "
+    Some("HERE/nowhere/jobs"),
+    "walk: the jobs' folder HERE/nowhere/jobs: "
 )]
 fn walk_threading_the_leaf_beside_the_weave_runs_the_command_with_the_jobs(
     #[case] jobs: Option<&str>,
     #[case] says: &str,
 ) {
-    let mut leaf = Command::new(weave_folder().join("leaves/walk"))
+    let scratch = Scratch::new("leaf-jobs");
+    let jobs = jobs.map(|jobs| scratch.here(jobs));
+    let mut leaf = Command::new("sh")
+        .arg(leaf())
         .env("THREAD_FLOW_WALK", env!("CARGO_BIN_EXE_thread-flow-walk"))
         .env_remove("THREAD_FLOW_WALK_JOBS")
         .env_remove("OPENROUTER_API_KEY")
@@ -169,12 +182,13 @@ fn walk_threading_the_leaf_beside_the_weave_runs_the_command_with_the_jobs(
     let output = leaf.wait_with_output().expect("the leaf ends");
     let said = String::from_utf8_lossy(&output.stderr).into_owned();
     assert_eq!(output.status.code(), Some(1));
-    assert!(said.starts_with(says), "{said}");
+    assert!(said.starts_with(&scratch.here(says)), "{said}");
 }
 
 #[test]
 fn walk_threading_the_leaf_says_what_to_run_when_the_command_is_not_built() {
-    let output = Command::new(weave_folder().join("leaves/walk"))
+    let output = Command::new("sh")
+        .arg(leaf())
         .env("THREAD_FLOW_WALK", "/nowhere/thread-flow-walk")
         .stdin(Stdio::null())
         .output()
@@ -376,8 +390,8 @@ fn walk_tests_stol_the_real_stol_walks_a_statement_to_finished() {
                 false,
                 2
             ]),
-            json!(["returned", "What do you want to call the weave at ~/Desktop/loop.stol.json?", null, {"file": other}, false, 3]),
-            json!(["returned", "What do you want to call the weave at ~/Desktop/tiny.stol.json?", null, {"file": tiny}, false, 4]),
+            json!(["returned", format!("What do you want to call the weave at {}?", tilde("Desktop/loop.stol.json")), null, {"file": other}, false, 3]),
+            json!(["returned", format!("What do you want to call the weave at {}?", tilde("Desktop/tiny.stol.json")), null, {"file": tiny}, false, 4]),
             json!(["finished", null, null, {"file": tiny, "name": "Tiny"}, true, 5]),
         ]
     );

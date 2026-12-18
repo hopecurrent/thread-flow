@@ -10,7 +10,7 @@
 
 mod common;
 
-use common::Scratch;
+use common::{Scratch, tilde};
 use rstest::rstest;
 use thread_flow_walk::find::{Bounds, Found, Place, Places, candidates};
 use thread_flow_walk::form::Form;
@@ -138,19 +138,19 @@ fn walk_places_no_more_than_twenty_folders_are_offered_by_name() {
 /// `WALK-places`: a place is known by its offered name, letter case aside,
 /// or by a folder's path, and by nothing else.
 #[rstest]
-#[case::the_desktop("desktop", Some(("desktop", "on your desktop", "HERE/person/Desktop")))]
-#[case::in_any_case(" Documents ", Some(("documents", "in your documents", "HERE/person/Documents")))]
-#[case::downloads_that_are_not_there("downloads", Some(("downloads", "in your downloads", "HERE/person/Downloads")))]
-#[case::a_folder_by_name("work", Some(("work", "in the folder work", "HERE/work")))]
-#[case::a_folder_by_its_path("HERE/person/Desktop/a", Some(("HERE/person/Desktop/a", "in ~/Desktop/a", "HERE/person/Desktop/a")))]
-#[case::a_folder_under_the_home("~/Desktop/a", Some(("HERE/person/Desktop/a", "in ~/Desktop/a", "HERE/person/Desktop/a")))]
+#[case::the_desktop("desktop", Some(("desktop", "on your desktop".into(), "HERE/person/Desktop")))]
+#[case::in_any_case(" Documents ", Some(("documents", "in your documents".into(), "HERE/person/Documents")))]
+#[case::downloads_that_are_not_there("downloads", Some(("downloads", "in your downloads".into(), "HERE/person/Downloads")))]
+#[case::a_folder_by_name("work", Some(("work", "in the folder work".into(), "HERE/work")))]
+#[case::a_folder_by_its_path("HERE/person/Desktop/a", Some(("HERE/person/Desktop/a", format!("in {}", tilde("Desktop/a")), "HERE/person/Desktop/a")))]
+#[case::a_folder_under_the_home("~/Desktop/a", Some(("HERE/person/Desktop/a", format!("in {}", tilde("Desktop/a")), "HERE/person/Desktop/a")))]
 #[case::a_file("~/Desktop/notes.txt", None)]
 #[case::a_path_that_is_not_there("/nowhere", None)]
 #[case::a_path_that_is_not_absolute("src", None)]
 #[case::a_word("attic", None)]
 fn walk_places_a_place_is_known_by_its_name_or_by_a_folders_path(
     #[case] named: &str,
-    #[case] known: Option<(&str, &str, &str)>,
+    #[case] known: Option<(&str, String, &str)>,
 ) {
     let home = home();
     let got = places(&home, &["work"]).named(&home.here(named));
@@ -158,7 +158,7 @@ fn walk_places_a_place_is_known_by_its_name_or_by_a_folders_path(
         got,
         known.map(|(name, label, root)| Place {
             name: home.here(name),
-            label: label.to_owned(),
+            label,
             roots: vec![home.here(root).into()],
         })
     );

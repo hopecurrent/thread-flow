@@ -36,35 +36,64 @@ impl Scratch {
         ));
         std::fs::create_dir_all(&root).expect("the scratch folder can be made");
         Scratch {
-            root: std::fs::canonicalize(&root).expect("the scratch folder has a real place"),
+            root: thread_flow_testkit::place::real_place(&root)
+                .expect("the scratch folder has a real place"),
         }
     }
 
-    /// The folder itself.
+    /// The folder itself, in the plain form a person types.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// `text` with each `HERE` replaced by the folder's full path.
+    /// `text` with each `HERE` replaced by the folder joined with the
+    /// rest of the path that starts there: `HERE/a/b` is the folder joined
+    /// with `a` and `b`, as `Path::join` joins them on this system. A test
+    /// writes a path once, with `/`, and it is the path this system writes.
     pub fn here(&self, text: &str) -> String {
-        text.replace("HERE", &self.root.to_string_lossy())
+        let mut parts = text.split("HERE");
+        let mut written = parts.next().unwrap_or_default().to_owned();
+        for after in parts {
+            let end = after
+                .find(|here: char| here.is_whitespace() || "\"'`,;:()[]{}<>".contains(here))
+                .unwrap_or(after.len());
+            let (rest, beyond) = after.split_at(end);
+            written.push_str(&joined(&self.root, rest).to_string_lossy());
+            written.push_str(beyond);
+        }
+        written
     }
 
-    /// Writes `text` to the file `name`, making the folders above it, and
-    /// answers its full path.
+    /// Writes `text` to the file `name`, a path under the folder written
+    /// with `/`, making the folders above it, and answers its full path.
     pub fn file(&self, name: &str, text: &str) -> String {
-        let path = self.root.join(name);
+        let path = joined(&self.root, name);
         std::fs::create_dir_all(path.parent().expect("a folder above")).expect("the folders");
         std::fs::write(&path, text).expect("the file can be written");
         path.to_string_lossy().into_owned()
     }
 
-    /// Makes the folder `name`, and answers its full path.
+    /// Makes the folder `name`, a path under the folder written with `/`,
+    /// and answers its full path.
     pub fn folder(&self, name: &str) -> String {
-        let path = self.root.join(name);
+        let path = joined(&self.root, name);
         std::fs::create_dir_all(&path).expect("the folder can be made");
         path.to_string_lossy().into_owned()
     }
+}
+
+/// `start` joined with each part of `rest`, a path written with `/`.
+pub fn joined(start: &Path, rest: &str) -> PathBuf {
+    rest.split('/')
+        .filter(|part| !part.is_empty())
+        .fold(start.to_path_buf(), |path, part| path.join(part))
+}
+
+/// `rest`, a path under the home written with `/`, as a person is shown
+/// it: `~` joined with each part, as this system joins a path (`~/a/b` on
+/// Unix, `~\a\b` on Windows; `WALK-questions`).
+pub fn tilde(rest: &str) -> String {
+    joined(Path::new("~"), rest).display().to_string()
 }
 
 impl Drop for Scratch {
@@ -269,6 +298,8 @@ pub fn request(port: u16, method: &str, path: &str, body: Option<&Value>) -> (u1
 
 /// The folder of the kept weave.
 pub fn weave_folder() -> PathBuf {
-    std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/walk-through"))
-        .expect("the weave's folder")
+    thread_flow_testkit::place::real_place(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/walk-through"),
+    )
+    .expect("the weave's folder")
 }

@@ -10,8 +10,8 @@
 
 mod common;
 
-use common::Scratch;
 use common::walked::fact;
+use common::{Scratch, joined, tilde};
 use rstest::rstest;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -112,7 +112,6 @@ fn walk_forms_a_value_without_the_form_is_refused_with_the_form_in_one_sentence(
 #[rstest]
 #[case::no_such_file(file(), "HERE/missing.stol.json", "file")]
 #[case::a_folder_where_a_file_is_wanted(any_file(), "HERE/work", "file")]
-#[case::a_file_path_at_its_most(any_file(), &format!("/{}", "x".repeat(4095)), "file")]
 #[case::no_such_folder(Form::Folder, "HERE/missing", "folder")]
 #[case::a_file_where_a_folder_is_wanted(Form::Folder, "HERE/notes.txt", "folder")]
 fn walk_forms_a_path_that_is_not_on_this_device_is_refused_and_says_so(
@@ -125,10 +124,27 @@ fn walk_forms_a_path_that_is_not_on_this_device_is_refused_and_says_so(
     assert_eq!(taken, Err(format!("No {what} is at that path.")));
 }
 
+/// `WALK-forms`: a path of 4,096 bytes, the most a path may be, is a path,
+/// and one that is not there is refused as not there. The path is under
+/// the device's folder, so it is absolute on every system.
+#[test]
+fn walk_forms_a_file_path_at_its_most_that_is_not_there_is_refused_and_says_so() {
+    let device = device();
+    let root = device.root().to_string_lossy().len();
+    let path = joined(device.root(), &"x".repeat(4096 - root - 1));
+
+    let taken = any_file().take(&json!(path.to_string_lossy()), Some(device.root()));
+
+    assert_eq!(
+        (path.to_string_lossy().len(), taken),
+        (4096, Err(String::from("No file is at that path.")))
+    );
+}
+
 /// `WALK-forms`: a leading `~` stands for the home, and nothing else does.
 #[rstest]
 #[case::the_home("~", Some("/people/a"), "/people/a")]
-#[case::under_the_home("~/Desktop/x", Some("/people/a"), "/people/a/Desktop/x")]
+#[case::under_the_home("~/Desktop/x", Some("/people/a"), &joined(Path::new("/people/a"), "Desktop/x").display().to_string())]
 #[case::a_home_that_ends_in_a_slash("~/x", Some("/people/a/"), "/people/a/x")]
 #[case::another_persons_home("~b/x", Some("/people/a"), "~b/x")]
 #[case::a_tilde_inside("/x/~/y", Some("/people/a"), "/x/~/y")]
@@ -140,6 +156,22 @@ fn walk_forms_a_leading_tilde_is_written_out_as_the_home(
     #[case] written: &str,
 ) {
     assert_eq!(expanded(path, home.map(Path::new)), written);
+}
+
+/// `WALK-forms`: on a system whose separator is `\`, a leading `~\`
+/// stands for the home as `~/` does; elsewhere `\` is part of a name, and
+/// `~\Desktop\x` is one name, not under the home.
+#[test]
+fn walk_forms_a_tilde_and_this_systems_separator_is_written_out_as_the_home() {
+    let under = joined(Path::new("/people/a"), "Desktop/x")
+        .display()
+        .to_string();
+    let as_written = [String::from(r"~\Desktop\x"), under];
+    let this = usize::from(std::path::MAIN_SEPARATOR == '\\');
+
+    let written = expanded(r"~\Desktop\x", Some(Path::new("/people/a")));
+
+    assert_eq!(written, as_written[this]);
 }
 
 #[rstest]
@@ -160,7 +192,7 @@ fn walk_forms_each_form_has_one_sentence_and_says_whether_its_value_is_a_path(
 /// `WALK-forms`: a path under the home is shown as the person says it.
 #[rstest]
 #[case::the_home("/people/a", Some("/people/a"), "~")]
-#[case::under_the_home("/people/a/x/y", Some("/people/a"), "~/x/y")]
+#[case::under_the_home("/people/a/x/y", Some("/people/a"), &tilde("x/y"))]
 #[case::beside_the_home("/people/ab/x", Some("/people/a"), "/people/ab/x")]
 #[case::no_home_known("/people/a/x", None, "/people/a/x")]
 #[case::no_path("Tiny", Some("/people/a"), "Tiny")]
