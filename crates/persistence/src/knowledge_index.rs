@@ -93,6 +93,25 @@ impl SqliteKnowledgeIndex {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(other)
     }
 
+    /// How many passages the index holds for `knowledge`, over all its
+    /// folders.
+    ///
+    /// # Errors
+    ///
+    /// When SQLite refuses the count, as an error of kind
+    /// [`io::ErrorKind::Other`].
+    pub fn passages(&self, knowledge: &str) -> io::Result<u64> {
+        let count: i64 = self
+            .db
+            .query_row(
+                "SELECT count(*) FROM passages WHERE knowledge = ?1",
+                params![knowledge],
+                |row| row.get(0),
+            )
+            .map_err(other)?;
+        u64::try_from(count).map_err(io::Error::other)
+    }
+
     // K2: the index run.
     fn run_index(&mut self, knowledge: &str) -> io::Result<IndexRun> {
         let Some(coverage) = self.coverage.as_ref() else {
@@ -280,8 +299,9 @@ pub struct CoveredFolder {
 
 /// Where the index learns a base's covered folders and their current
 /// revisions. The knowledge base and the folder resources are the
-/// service's to read; the index only reads the files.
-pub trait Coverage {
+/// service's to read; the index only reads the files. A coverage moves with
+/// its index, so it may go to another thread.
+pub trait Coverage: Send {
     /// The folders `knowledge` covers, each at its current revision.
     ///
     /// # Errors
@@ -292,7 +312,7 @@ pub trait Coverage {
 
 impl<F> Coverage for F
 where
-    F: Fn(&str) -> io::Result<Vec<CoveredFolder>>,
+    F: Fn(&str) -> io::Result<Vec<CoveredFolder>> + Send,
 {
     fn covered(&self, knowledge: &str) -> io::Result<Vec<CoveredFolder>> {
         self(knowledge)

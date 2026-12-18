@@ -178,10 +178,14 @@ is not a folder resource, and `KB-cover` holds for it through the registry inste
 **`KB-start`.** At each start, the server MUST lay out the program's own words (`KB-own-words`),
 ship the base `KB-builtin` names, and open the index at `knowledge/index.sqlite` in the data
 folder, outside every covered folder. An index that does not open MUST stop the start, with its
-reason. Once the start ends, the server MUST ask the index to index the built-in base on a
-task of its own; the start MUST NOT wait for that run. A run that ends MUST log `knowledge.indexed`
-at info, and one that fails MUST log `knowledge.index.failed` at warn with its reason in `why`.
-Neither MUST stop the program.
+reason. The server MUST hand the index a coverage read from the registry: a built-in base covers
+its document set's folder, at a revision the server derives from the shipped documents' names and
+bytes, so one build gives one revision and a second start rebuilds no passage. A base over the
+person's folders covers no folder yet. Once the start ends, the server MUST ask the index to index
+the built-in base on a task of its own; the start MUST NOT wait for that run. A run that ends MUST
+log `knowledge.indexed` at info with the base's id and the counts of its folders, of the folders
+it rebuilt, and of its passages. A run that fails MUST log `knowledge.index.failed` at warn with
+its reason in `why`. Neither MUST stop the program.
 
 ## 3. What is not protected
 

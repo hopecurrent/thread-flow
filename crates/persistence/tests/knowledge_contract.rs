@@ -16,11 +16,10 @@
 //! types, not a `Knowledge`, so there is no shared contract suite to run here
 //! yet; this file checks the adapter by itself.
 
-use std::cell::RefCell;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use thread_flow_persistence::knowledge_index::{CoveredFolder, SqliteKnowledgeIndex};
 use thread_flow_ports::knowledge::{Hit, IndexCondition, Knowledge};
@@ -56,16 +55,16 @@ impl Scratch {
 
     /// Opens the index with a coverage of the one folder at the revision
     /// `rev` holds when the run asks.
-    fn open(&self, rev: &Rc<RefCell<String>>) -> SqliteKnowledgeIndex {
+    fn open(&self, rev: &Arc<Mutex<String>>) -> SqliteKnowledgeIndex {
         let root = self.folder();
-        let rev = Rc::clone(rev);
+        let rev = Arc::clone(rev);
         SqliteKnowledgeIndex::open(&self.0.join("data").join("knowledge").join("index.db"))
             .expect("open the index")
             .with_coverage(move |_: &str| -> io::Result<Vec<CoveredFolder>> {
                 Ok(vec![CoveredFolder {
                     folder: String::from(FOLDER),
                     root: root.clone(),
-                    rev: rev.borrow().clone(),
+                    rev: rev.lock().expect("the revisions").clone(),
                 }])
             })
     }
@@ -148,7 +147,7 @@ fn pointers(hits: &[Hit]) -> Vec<(String, String, String, (usize, usize))> {
 fn kb_contract_the_sqlite_index_answers_pointers_that_resolve_at_their_revision() {
     let dir = Scratch::new("contract");
     dir.fill();
-    let rev = Rc::new(RefCell::new(String::from("rev-one")));
+    let rev = Arc::new(Mutex::new(String::from("rev-one")));
     let mut index = dir.open(&rev);
 
     // KB-state: a base never indexed is stale with no revision.
@@ -196,7 +195,7 @@ fn kb_contract_the_sqlite_index_answers_pointers_that_resolve_at_their_revision(
 
     // The file changes and the folder's revision moves.
     dir.write("notes.txt", "The beaver keeps the river notes now.\n");
-    *rev.borrow_mut() = String::from("rev-two");
+    *rev.lock().expect("the revisions") = String::from("rev-two");
 
     // KB-stale: before a run the base still answers, at the old revision, and
     // its state names that revision.
@@ -224,7 +223,7 @@ fn kb_contract_the_sqlite_index_answers_pointers_that_resolve_at_their_revision(
 fn kb_state_an_index_at_the_current_revision_is_fresh() {
     let dir = Scratch::new("fresh");
     dir.fill();
-    let rev = Rc::new(RefCell::new(String::from("rev-one")));
+    let rev = Arc::new(Mutex::new(String::from("rev-one")));
     let mut index = dir.open(&rev);
     index.index(BASE).expect("index");
     let state = index.state(BASE).expect("state");
