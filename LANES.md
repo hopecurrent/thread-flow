@@ -22,4 +22,5 @@ yet are the ones the repo's notes decide and write down.
 | `weave-tells` | `stol` tells Thread Flow, with no timer; the screen of one weave goes; a weave that dies is noticed | session | open | | | design/notes/2026-12-15-mvp.md |
 | `lock-off-network` | The core's lock is not held during a network call | session | open | | | design/notes/2026-12-15-mvp.md |
 | `walk-through-door` | The walk-through goes through the model door, applies what it gathered, and is cut down | session | open | | | design/notes/2026-12-15-mvp.md |
+| `working-memory` | A character's working memory, and under it the first knowledge index: SQLite's full-text search behind the `Knowledge` port, kept by persistence, over the product's own words first; retrieved passages go late in a request so the prompt cache holds | session | in progress | | `know/k12-docs` | design/decisions/0029-the-first-knowledge-index-is-sql-full-text-search.md |
 | `secrets-scrubbed` | Real secrets are removed from any input before it is kept in memory or on disk | session | open | | | design/notes/2026-12-15-mvp.md |
