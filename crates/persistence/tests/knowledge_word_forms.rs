@@ -207,3 +207,72 @@ fn a_terms_glossary_row_is_the_top_hit() {
         );
     }
 }
+
+/// A glossary shaped like `design/glossary.md`, with a term whose row is long
+/// and a longer term that holds another.
+const TERMS: &str = "# Glossary
+
+The words the design depends on.
+
+| word | meaning |
+|---|---|
+| card | one piece of work as the person sees it: a task, with its doer, and where it stands. |
+| passage | the lines a knowledge base's hit points at, read from its folder at the hit's revision. |
+| working memory | what a run has found in knowledge bases and holds for its character's next requests. |
+| session | a character's state and memory across runs. |
+| weave | a shared recipe for a kind of work, written as one file of weavecode; and that weave running. |
+| weave's record | the thing a running weave holds, in one of the weave's states; a card keeps only its id. |
+";
+
+/// A guide shaped like `USING.md`: short rows that name a card, and steps that
+/// use the glossary's words, so "card" is common and weighs little.
+const SCREENS: &str = "# Using Thread Flow
+
+## The screens
+
+| Screen   | What it is for |
+| -------- | -------------- |
+| Home     | The one card that wants the person, and why |
+| Cards    | Every card that is not ended, what needs the person first |
+| New card | Start a card by saying the work |
+| A card   | One piece of work, its draft, its moves |
+
+## A card you do yourself
+
+**Start:** New card. Say the work; the card shows on Cards.
+
+## A weave holds a card's record
+
+A card in a weave shows where the weave's record stands.
+
+## Memory
+
+A character's working memory holds the passages a run found.
+";
+
+/// `KB-term-first`: a question asking what a word is finds that word's
+/// glossary row first, even when the word is so common that a short row
+/// naming it twice scores higher; a how-to question still finds the guide.
+#[test]
+fn a_what_is_question_finds_the_terms_row_first() {
+    let dir = TempDir::new("term_first");
+    dir.write("glossary.md", TERMS);
+    dir.write("using.md", SCREENS);
+    let index = dir.indexed();
+
+    for (question, path, line) in [
+        ("what is a card", "glossary.md", 7),
+        ("what is a passage", "glossary.md", 8),
+        ("what is working memory", "glossary.md", 9),
+        ("What is a Weave?", "glossary.md", 11),
+        ("how do I start a new card", "using.md", 9),
+    ] {
+        let hits = index.search("kb", question, 3).expect("search");
+        let top = hits.first().expect("a hit");
+        assert_eq!(
+            (top.path.as_str(), top.start(), top.end()),
+            (path, line, line),
+            "{question:?}: {hits:?}"
+        );
+    }
+}

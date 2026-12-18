@@ -16,7 +16,8 @@ knowledge base as a resource (section 2.1), and no screen offers one yet. The pr
 of its own, over its own words (section 2.4). At each start the server opens the SQLite index under
 the data folder and, in the background, indexes that base: passages cut at headings and at a
 glossary's rows, each passage's title weighing more than its text. A question's filler words stay out
-of the search. Sections 2.2 and 2.3 say what the index owes. `cargo xtask knowledge` asks it one
+of the search, and a passage whose title is exactly the question's words, as a glossary's row for a
+term, comes first. Sections 2.2 and 2.3 say what the index owes. `cargo xtask knowledge` asks it one
 question and prints the hits. A character asks it with the tool `look-up` (`RUN-look-up` in
 [`specs/03-service.md`](03-service.md)); no screen searches it yet.
 
@@ -138,9 +139,14 @@ its usage like any other model request.
 |---|---|
 | `index(knowledge) -> IndexRun` | rebuild or refresh, per folder; idempotent at a revision |
 | `state(knowledge) -> IndexState` | the condition, with the revision each folder was indexed at |
-| `search(knowledge, query, most) -> Vec<Hit>` | at most `most` pointers, best score first |
+| `search(knowledge, query, most) -> Vec<Hit>` | at most `most` pointers, best first (`KB-term-first`) |
 
 There MUST NOT be a call that answers a file's content without a folder and a revision.
+
+**`KB-term-first`.** A lexical index's search MUST answer every passage whose whole title is the
+query's searched words, in order and with ASCII case folded, before every other passage, and MUST
+order each of those two groups by score, best first. "what is a card" MUST find the glossary's row
+for `card` before a row titled `New card`, even when the word "card" is in most passages.
 
 **`KB-hit`.** A hit MUST hold its folder, its path relative to that folder, its revision, its line
 range, and its score, and nothing else. It MUST NOT hold a snippet, a body, or any other content
@@ -212,7 +218,7 @@ Until the index answers, `KB-tests` holds for sections 2.1 and 2.4 and for the f
 
 **`KB-tests`.** The knowledge tests MUST cover `KB-kind`, `KB-body`, `KB-validate`, `KB-cover`,
 `KB-derived`, `KB-location`, `KB-rebuild`, `KB-state`, `KB-stale`, `KB-ignore`, `KB-deny`,
-`KB-calls`, `KB-hit`, `KB-resolve`, `KB-own-words`, `KB-builtin`, and `KB-start`. One contract suite MUST run over the
+`KB-calls`, `KB-term-first`, `KB-hit`, `KB-resolve`, `KB-own-words`, `KB-builtin`, and `KB-start`. One contract suite MUST run over the
 lexical index and its fake.
 
 **`KB-property`.** A property test MUST generate a folder and a query, index it, and show that
