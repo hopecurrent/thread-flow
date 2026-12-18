@@ -24,6 +24,8 @@ home.
 | Code and documents | the folder's git repository | whoever commits | git's own rules |
 | Thread Flow's own words: its readme, guide, glossary, and weavecode reference | the program, which lays a copy out in a folder under the data folder | the release | the program changes |
 | The knowledge base over Thread Flow's own words | the program's registry, never the store | the release | the program changes |
+| A card's running summary: what the person wants, what they decided, what the character did, what stays open, the facts the turns established, and the last message it covers (`RUN-summary`) | the card's session file, one entry each time a job makes it | the core, from the answer of the small job that makes it | the person removes the card; a person who forgets the card's memory hides it, and the next turn makes it again from the session |
+| A card's memory: one entry for each passage its runs found, with its layer, pointer, what found it, the query, and the turn, never the passage's text (`RUN-memory-card`) | the card's session file | the core | the person removes the card; at most 50 a card, the oldest out first; a person who forgets it hides it from every later request |
 | The knowledge index, which holds the passages of each covered folder and the revision it stands on for each | `knowledge/index.sqlite` in the data folder, derived from the folders | the index run, in the background after a start | deleted; a rebuild makes it again |
 
 A fact has one written form too. A tape writes an entry in the form the domain gives it
