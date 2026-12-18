@@ -150,6 +150,19 @@ that holds the path. A reader MUST be able to check a hit from its pointer alone
 answer MUST be a pointer. When a reader needs the content, it MUST read the folder at the hit's
 revision, not the index.
 
+### 2.4 The program's own words
+
+**`KB-own-words`.** The program MUST carry inside itself the documents that teach how Thread Flow
+works: its readme, its guide to the screens, its glossary, and the weavecode reference. Internal
+design notes, decisions, policies, and specs MUST NOT be among them. The program MUST write them as
+files into a folder under the data folder that its caller names, so a knowledge base can cover them
+with no repository beside the program. Laying them out:
+
+- MUST leave a file whose content already matches untouched
+- MUST rewrite a file whose content differs
+- MUST remove a file there that the program no longer ships
+- MUST answer the folder's path
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.
@@ -167,13 +180,13 @@ This spec makes no security claim, so it names no attacker.
 
 Each test's name or its doc comment holds the id it covers.
 
-Until an index is built, `KB-tests` holds for section 2.1 and for the fake alone, and
+Until an index exists, `KB-tests` holds for sections 2.1 and 2.4 and for the fake alone, and
 `KB-property` and `KB-rebuild-test` wait for the index.
 
 **`KB-tests`.** The knowledge tests MUST cover `KB-kind`, `KB-body`, `KB-validate`, `KB-cover`,
 `KB-derived`, `KB-location`, `KB-rebuild`, `KB-state`, `KB-stale`, `KB-ignore`, `KB-deny`,
-`KB-calls`, `KB-hit`, and `KB-resolve`. One contract suite MUST run over the lexical index and its
-fake.
+`KB-calls`, `KB-hit`, `KB-resolve`, and `KB-own-words`. One contract suite MUST run over the
+lexical index and its fake.
 
 **`KB-property`.** A property test MUST generate a folder and a query, index it, and show that
 every hit resolves at its revision and that its lines match the file at that revision.

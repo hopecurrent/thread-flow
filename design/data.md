@@ -21,6 +21,7 @@ home.
 | What each model call cost: when, for whom, the model, tokens in and out, dollars, how it ended | Thread Flow's store, one row a call | the model door | 90 days, then one total a day |
 | The key for a model provider | the device's keychain | the person, through the app's own field | the person removes it |
 | Code and documents | the folder's git repository | whoever commits | git's own rules |
+| Thread Flow's own words: its readme, guide, glossary, and weavecode reference | the program, which lays a copy out in a folder under the data folder | the release | the program changes |
 
 A fact has one written form too. An entry is written, on a tape, in the form the domain gives
 it (`seams/domain.md`, invariant 10), the same on every system; the store keeps it in its own
