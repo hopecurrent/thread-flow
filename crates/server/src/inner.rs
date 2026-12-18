@@ -133,6 +133,16 @@ pub trait Edges: Send + Sync {
     /// Words for why the entry could not be kept.
     fn entry(&self, entry: Value) -> Result<(), String>;
 
+    /// The words the current model request has written so far, from its
+    /// first. A loop that cannot hear them never calls this.
+    ///
+    /// # Errors
+    ///
+    /// Words for why the core could not be told.
+    fn partial(&self, _text: &str) -> Result<(), String> {
+        Ok(())
+    }
+
     /// What one model request used, as its reply came back
     ///
     /// # Errors

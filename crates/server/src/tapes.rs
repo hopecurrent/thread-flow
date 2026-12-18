@@ -14,6 +14,8 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use thread_flow_ports::host::FromHost;
+use thread_flow_service::core::Event;
 use thread_flow_service::tape::{Start, Turn};
 use thread_flow_system::{make_new_private_folder, make_private_folder};
 
@@ -25,6 +27,14 @@ pub const START_STORE: &str = "start.sqlite";
 
 /// The tape's lines, in its folder.
 pub const TAPE_FILE: &str = "tape.jsonl";
+
+/// Whether a tape keeps `turn`: every turn but the words a request has
+/// written so far, which come as often as the provider writes and never alike
+/// twice (`RUN-partial`).
+#[must_use]
+pub fn kept(turn: &Turn) -> bool {
+    !matches!(turn.event, Event::Host(FromHost::Partial { .. }))
+}
 
 /// One tape being kept.
 #[derive(Debug)]
@@ -82,6 +92,9 @@ impl Recorder {
     ///
     /// When the device refuses the write.
     pub fn keep(&self, turn: &Turn) -> io::Result<()> {
+        if !kept(turn) {
+            return Ok(());
+        }
         let line = serde_json::to_string(turn).map_err(io::Error::other)?;
         let mut file = self.file.lock().unwrap_or_else(PoisonError::into_inner);
         writeln!(file, "{line}")

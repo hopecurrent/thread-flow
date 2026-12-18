@@ -1697,6 +1697,30 @@ fn a_card_maker_that_drafts_last_and_meets_its_bound_ends_with_no_failure() {
     assert_eq!(views, vec![View::Changed]);
 }
 
+/// The card maker's words so far change what the screens show, and are
+/// written nowhere: not the store, not the session (`RUN-partial`). Words of
+/// a run that is not running change nothing.
+#[test]
+fn the_card_makers_words_so_far_change_the_screens_and_are_written_nowhere() {
+    let mut m = maker();
+    let card = m.begin("x");
+    let (changes, session) = (m.changes().len(), m.session(card).len());
+
+    let views = m.host_says(FromHost::Partial {
+        run: draft_id(card),
+        text: String::from("Let me look"),
+    });
+    let stray = m.host_says(FromHost::Partial {
+        run: draft_id(card + 1),
+        text: String::from("Hi"),
+    });
+
+    assert_eq!(
+        (views, stray, m.changes().len(), m.session(card).len()),
+        (vec![View::Changed], Vec::new(), changes, session)
+    );
+}
+
 // --------------------------------------------------- the run's records
 
 #[test]

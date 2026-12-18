@@ -420,6 +420,15 @@ pub enum FromHost {
         /// The entry.
         entry: Value,
     },
+    /// The words a run's model request has written so far, as the provider
+    /// writes them. The core keeps them in memory alone, until the request's
+    /// whole answer comes; never in the session, the store, or a tape.
+    Partial {
+        /// The run.
+        run: String,
+        /// The words so far, from the request's first.
+        text: String,
+    },
     /// What one model request of a run used, told as the reply comes.
     Used {
         /// The run.

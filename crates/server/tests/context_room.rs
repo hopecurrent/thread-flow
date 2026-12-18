@@ -8,92 +8,37 @@
 //! as it runs (`DOOR-reads`), and the room the loop tells the core with each
 //! context question, so the core cuts the context to fit (`RUN-context`).
 
+#[path = "common/edges.rs"]
+mod edges;
 #[path = "common/replay.rs"]
 mod replay;
 
-use futures::future::BoxFuture;
+use edges::{Kept, request};
 use replay::text;
 use rstest::rstest;
-use serde_json::Value;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use thread_flow_domain::usage::ModelUse;
 use thread_flow_persistence::MemoryStore;
-use thread_flow_ports::host::{Outcome, Question, Tool};
 use thread_flow_server::inner::ours::Ours;
 use thread_flow_server::inner::scripted::Scripted;
-use thread_flow_server::inner::{Edges, Granted, Loop, LoopRequest, Stop};
+use thread_flow_server::inner::{Loop, Stop};
 use thread_flow_server::model_door::{loaded_context, ollama_loaded};
 use thread_flow_server::registry;
 
 /// What `/api/ps` says while `gpt-oss:20b` is loaded with a 16k context.
 const LOADED: &str = r#"{"models":[{"name":"gpt-oss:20b","model":"gpt-oss:20b","size_vram":12748796722,"context_length":16384}]}"#;
 
-/// Edges that allow everything and keep the room each context question
-/// carried.
-#[derive(Default)]
-struct Rooms {
-    rooms: Mutex<Vec<Option<u64>>>,
-}
-
-impl Rooms {
-    fn rooms(&self) -> Vec<Option<u64>> {
-        self.rooms.lock().expect("the lock").clone()
-    }
-}
-
-impl Edges for Rooms {
-    fn context(&self, messages: Vec<Value>) -> BoxFuture<'_, Result<Vec<Value>, String>> {
-        Box::pin(async move { Ok(messages) })
-    }
-
-    fn request(
-        &self,
-        messages: Vec<Value>,
-        room: Option<u64>,
-    ) -> BoxFuture<'_, Result<Granted, String>> {
-        self.rooms.lock().expect("the lock").push(room);
-        Box::pin(async move { Ok(Granted::context(messages)) })
-    }
-
-    fn permit(&self, _tool: &str, _args: &Value) -> BoxFuture<'_, Result<Option<String>, String>> {
-        Box::pin(async { Ok(None) })
-    }
-
-    fn ask(&self, _question: Question) -> BoxFuture<'_, Result<Outcome, String>> {
-        Box::pin(async { Ok(Outcome::Done) })
-    }
-
-    fn entry(&self, _entry: Value) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn used(&self, _used: ModelUse) -> Result<(), String> {
-        Ok(())
-    }
-}
-
-/// One run's request: short instructions, one tool.
-fn request() -> LoopRequest {
-    LoopRequest {
-        run: String::from("card-0"),
-        cwd: PathBuf::from("/work"),
-        system: String::from("You are a test."),
-        prompt: String::from("hi"),
-        model: replay::model(),
-        tools: vec![Tool::Read],
-        entries: Vec::new(),
-    }
-}
-
 /// The rooms one run of one text answer told the core, over a door whose
 /// host says its model reads `reads`.
 async fn rooms_told(reads: Option<u64>) -> Vec<Option<u64>> {
     let door = replay::door(Arc::new(Scripted::new(vec![text("done")])))
         .reading(Arc::new(move |_, _| Box::pin(async move { reads })));
-    let edges = Arc::new(Rooms::default());
+    let edges = Arc::new(Kept::default());
     Ours::new(door)
-        .run(request(), Arc::clone(&edges) as _, Stop::new())
+        .run(
+            request(replay::model()),
+            Arc::clone(&edges) as _,
+            Stop::new(),
+        )
         .await;
     edges.rooms()
 }

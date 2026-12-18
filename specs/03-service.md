@@ -332,6 +332,10 @@ four bytes. Old tool results MUST be left out first, oldest first. A context tha
 fit within a stated room MUST be refused in words that say so, so the provider never cuts it
 without a word.
 
+**`RUN-partial`.** The words a run's model request has written so far, which the model host tells
+as the provider writes them, MUST be kept in memory alone, cut to 64 KiB, until the request's whole
+answer comes or the run ends. They MUST NOT be written to the session, the store, or a tape.
+
 **`RUN-about-itself`.** Every run's instructions MUST start by telling the model that it is a character in Thread Flow, working for one person, and where its model runs, from its provider's profile: on this device for a local provider, and at the provider by the name a person reads for a hosted one. They MUST NOT name the character, the person, or the device. A run whose provider the registry does not hold MUST be told nothing of where.
 
 **`GATE-run`.** The folder's gate words MUST run in the card's place, through the service's `Runner`, on the head sha the run pushed. The outcome MUST be one entry, `Gate { card, folder, sha, outcome, log_tail }`, whose outcome is green or red, and whose log is the end of the gate's output bounded by `GATE_LOG_BYTES` and kept outside the folder. A gate that cannot start MUST be recorded red with the reason. A card whose gate is red MUST show the end of its output. The card MUST NOT be reported done by its run; a green gate MAY report it done, with the branch, the sha, and the gate as its result.

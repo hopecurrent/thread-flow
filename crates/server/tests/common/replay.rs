@@ -214,8 +214,9 @@ pub fn ours_and_wire(steps: &[Step], reply: fn(usize, &Step) -> String) -> (Ours
         models: Vec::new(),
         key_env: Vec::new(),
         base_env: Vec::new(),
+        // The recorded replies are whole answers, not streams.
         quirks: Quirks {
-            streams: true,
+            streams: false,
             temperature: true,
             json_schema: true,
             preferences: true,

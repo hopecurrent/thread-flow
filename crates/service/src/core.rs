@@ -90,6 +90,10 @@ pub const DRAFT_LAST_TOOLS: [Tool; 3] = [Tool::Ask, Tool::Draft, Tool::Ready];
 pub const DRAFT_UNFINISHED: &str =
     "the card maker's last request ended with neither a question nor a draft";
 
+/// The most bytes of a run's words so far that the core keeps and a view
+/// carries (`RUN-partial`).
+pub const PARTIAL_BYTES: usize = 64 * 1024;
+
 /// The most idempotency keys the core remembers.
 pub const REQUESTS_KEPT: usize = 256;
 
@@ -190,6 +194,7 @@ impl Event {
                 let run = match record {
                     FromHost::Ask { run, .. }
                     | FromHost::Entry { run, .. }
+                    | FromHost::Partial { run, .. }
                     | FromHost::Used { run, .. }
                     | FromHost::Settled { run, .. } => Some(run.as_str()),
                     FromHost::Fault { run, .. } => run.as_deref(),
@@ -342,6 +347,9 @@ struct CardState {
     /// The question the card's character stopped on, until the person
     /// answers it. A restart loses it, as it loses a draft's notes.
     asked: Option<String>,
+    /// The words a run's model request on this card has written so far,
+    /// until its whole answer comes (`RUN-partial`). Memory only.
+    partial: Option<String>,
     /// The gate this core started for the card's place, until the runner
     /// answers with its end.
     gate: Option<GateRun>,
@@ -1281,7 +1289,10 @@ impl Core {
                 FromHost::Ask { .. } | FromHost::Settled { .. } | FromHost::Fault { .. },
             ) => true,
             Event::Host(
-                FromHost::Entry { .. } | FromHost::Used { .. } | FromHost::Ready { .. },
+                FromHost::Entry { .. }
+                | FromHost::Partial { .. }
+                | FromHost::Used { .. }
+                | FromHost::Ready { .. },
             ) => false,
             Event::Due { .. } => false,
             Event::Ran { .. } => true,
@@ -3868,6 +3879,16 @@ impl Core {
     }
 
     fn host_record(&mut self, record: FromHost) -> Vec<View> {
+        // The whole answer has come, or the run is over: the words so far
+        // are in the session now, or nowhere (`RUN-partial`).
+        if let FromHost::Entry { run, .. }
+        | FromHost::Used { run, .. }
+        | FromHost::Settled { run, .. } = &record
+            && let Some(card) = runs::parse_run(run).map(runs::RunName::card)
+            && let Some(state) = self.cards.get_mut(&card)
+        {
+            state.partial = None;
+        }
         match record {
             FromHost::Ready { .. } => {
                 self.end_every_run();
@@ -4003,6 +4024,7 @@ impl Core {
                     }
                 }
             }
+            FromHost::Partial { run, text } => self.partial(&run, text),
             FromHost::Used { run, used } => self.record_use(&run, used),
             FromHost::Fault { run, text } => {
                 let card = run
@@ -4024,6 +4046,31 @@ impl Core {
             None,
             &format!("the model host sent {what} of the run {run:?}, which is not running"),
         );
+    }
+
+    /// Keeps the words a running run's request has written so far, in
+    /// memory alone, cut to what a view carries (`RUN-partial`). Words of a
+    /// run that is not running are dropped: the run ended meanwhile.
+    fn partial(&mut self, run: &str, text: String) -> Vec<View> {
+        let running = match runs::parse_run(run) {
+            Some(runs::RunName::Card(card)) => self.run(card).is_some().then_some(card),
+            Some(runs::RunName::Draft(card)) => self
+                .card(card)
+                .is_some_and(|state| state.drafting.is_some())
+                .then_some(card),
+            Some(runs::RunName::Explain(card)) => self
+                .card(card)
+                .is_some_and(|state| state.explaining.is_some() || state.advising.is_some())
+                .then_some(card),
+            None => None,
+        };
+        let Some(card) = running else {
+            return Vec::new();
+        };
+        if let Some(state) = self.cards.get_mut(&card) {
+            state.partial = Some(cut(&text, PARTIAL_BYTES));
+        }
+        vec![View::Changed]
     }
 
     fn reply(&mut self, id: u64, outcome: Outcome) {

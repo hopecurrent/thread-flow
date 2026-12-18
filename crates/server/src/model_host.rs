@@ -263,6 +263,13 @@ impl Edges for HostEdges {
         })
     }
 
+    fn partial(&self, text: &str) -> Result<(), String> {
+        self.tell(FromHost::Partial {
+            run: self.run.clone(),
+            text: text.to_owned(),
+        })
+    }
+
     fn used(&self, used: ModelUse) -> Result<(), String> {
         self.tell(FromHost::Used {
             run: self.run.clone(),
