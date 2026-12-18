@@ -7,6 +7,7 @@
 use crate::cards;
 use crate::first::Offer;
 use serde_json::{Value, json};
+use std::time::SystemTime;
 use thread_flow_domain::commitment::State;
 use thread_flow_domain::derived::level;
 use thread_flow_domain::graph::{Graph, TaskId};
@@ -73,6 +74,29 @@ pub fn about_itself(at: &Where) -> String {
         "You are a character in Thread Flow, working for one person. {runs} \
          When asked what you are or where you run, say this, and nothing your training suggests instead."
     )
+}
+
+/// The date `now` falls on, in UTC, as RFC 3339 writes a date, and nothing
+/// else from the clock (`RUN-today`).
+#[must_use]
+pub fn today(now: SystemTime) -> String {
+    let stamp = humantime::format_rfc3339_seconds(now).to_string();
+    let date = stamp
+        .split_once('T')
+        .map_or(stamp.as_str(), |(date, _)| date);
+    format!("Today's date is {date} (UTC).")
+}
+
+/// What every run is told before its instructions, whatever its role: what
+/// it is and where its model runs, when the registry holds its provider
+/// (`RUN-about-itself`), and today's date (`RUN-today`).
+#[must_use]
+pub fn told(at: Option<&Where>, now: SystemTime) -> String {
+    let date = today(now);
+    match at {
+        Some(at) => format!("{}\n{date}", about_itself(at)),
+        None => date,
+    }
 }
 
 /// What a doer's run would expect to do from its character's tools and

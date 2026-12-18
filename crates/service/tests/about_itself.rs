@@ -7,17 +7,20 @@
 //! `RUN-about-itself`: a run is told where its model runs, as its provider's
 //! profile states it, because a model guesses otherwise from its training,
 //! and a person who asks must not be told their words went to a company's
-//! servers when they did not, or the reverse.
+//! servers when they did not, or the reverse. `RUN-today`: and the date.
 
 mod common;
 
 use common::{Kit, local_provider};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, UNIX_EPOCH};
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::host::{Model, ToHost};
-use thread_flow_protocol::Intent;
+use thread_flow_protocol::{DoerChoice, Intent};
+use thread_flow_service::context;
 use thread_flow_service::core::Settings;
 use thread_flow_service::resources::{ProviderProfile, Registry};
+use thread_flow_service::runs::explain_id;
 
 /// A hosted provider, by the name a person reads.
 fn hosted_provider() -> ProviderProfile {
@@ -83,4 +86,45 @@ fn a_run_on_a_hosted_provider_is_told_the_providers_name() {
 fn a_run_on_a_provider_the_registry_does_not_hold_is_told_nothing_of_where() {
     let system = first_system(vec![local_provider()], "gone");
     assert!(!system.contains("Your model runs"), "{system}");
+}
+
+/// `RUN-today`: a run is told the date from the service's clock, since a
+/// model knows only the dates of its training.
+#[test]
+fn a_run_is_told_todays_date_after_what_it_is() {
+    let system = first_system(vec![local_provider()], "local");
+    let date = "Today's date is 2026-11-21 (UTC).";
+    let about = system.find("You are a character").expect("about itself");
+    let today = system.find(date).expect("the date");
+    assert!(about < today, "{system}");
+    assert!(!system.contains("12:00"), "only the date: {system}");
+}
+
+#[test]
+fn a_run_whose_provider_the_registry_does_not_hold_is_told_the_date_still() {
+    let system = first_system(vec![local_provider()], "gone");
+    assert!(
+        system.starts_with("Today's date is 2026-11-21 (UTC).\n\n"),
+        "{system}"
+    );
+}
+
+#[test]
+fn an_explanation_is_told_the_date_too() {
+    let mut kit = common::kit_up();
+    let card = kit.new_card("Plan the gathering", DoerChoice::Person, &[]);
+    kit.intent(Intent::Explain { card });
+    let system = kit.system_of(&explain_id(card));
+    assert!(
+        system.contains("Today's date is 2026-11-21 (UTC)."),
+        "{system}"
+    );
+}
+
+#[test]
+fn the_date_is_the_utc_day_the_clock_reads() {
+    let late = UNIX_EPOCH + Duration::from_secs(1_795_262_400 + 11 * 3600 + 59 * 60);
+    assert_eq!(context::today(late), "Today's date is 2026-11-21 (UTC).");
+    let next = late + Duration::from_secs(60);
+    assert_eq!(context::today(next), "Today's date is 2026-11-22 (UTC).");
 }

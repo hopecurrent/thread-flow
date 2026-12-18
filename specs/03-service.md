@@ -338,6 +338,8 @@ answer comes or the run ends. They MUST NOT be written to the session, the store
 
 **`RUN-about-itself`.** Every run's instructions MUST start by telling the model that it is a character in Thread Flow, working for one person, and where its model runs, from its provider's profile: on this device for a local provider, and at the provider by the name a person reads for a hosted one. They MUST NOT name the character, the person, or the device. A run whose provider the registry does not hold MUST be told nothing of where.
 
+**`RUN-today`.** Every run's instructions, whatever its role, MUST tell the model today's date, read from the service's clock when the run starts, in UTC and written as RFC 3339 writes a date, after what `RUN-about-itself` tells it. They MUST NOT carry the time of day or anything else from the clock.
+
 **`RUN-tools-here`.** A run MUST NOT be handed a tool that cannot work on this device, as the program found it when it started: where no sandbox is set up for a card's local scripts, a doer's run MUST NOT be handed `run`, whatever its character's tools say.
 
 **`RUN-told-off`.** A doer's run MUST be told, after what `RUN-about-itself` tells it and before its role's rules, one short line for each tool its character's tools hold that `RUN-tools-here` left out, with the reason: for `run`, "You cannot run scripts on this device: no sandbox is set up." A run with nothing left out MUST be told nothing of it. A run with no tools, the explainer's and the dealer's, MUST be told nothing of tools.

@@ -901,6 +901,21 @@ impl Kit {
             .expect("the host was told to start a run on the card")
     }
 
+    /// The instructions of the first run the host was told to start under
+    /// the id `run`.
+    pub fn system_of(&self, run: &str) -> String {
+        self.host
+            .records()
+            .into_iter()
+            .find_map(|record| match record {
+                ToHost::Run {
+                    run: id, system, ..
+                } if id == run => Some(system),
+                _ => None,
+            })
+            .expect("the host was told to start the run")
+    }
+
     /// The prompt of the last run started on `card`.
     pub fn prompt(&self, card: u64) -> String {
         match self.run_record(card) {

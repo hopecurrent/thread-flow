@@ -10,7 +10,7 @@
 mod common;
 
 use common::{
-    DATA, Kit, added, by, character, finished, kit_over, kit_up, kit_with, part_of, settings,
+    DATA, Kit, added, at, by, character, finished, kit_over, kit_up, kit_with, part_of, settings,
     settings_with_no_model, waits,
 };
 use serde_json::{Value, json};
@@ -21,7 +21,7 @@ use thread_flow_domain::task::Needs;
 use thread_flow_ports::Clock;
 use thread_flow_ports::host::{Ending, FromHost, HostError, Outcome, Question, ToHost};
 use thread_flow_protocol::{DoerChoice, ErrorKind, Intent, LIMITS, LineWriter, View};
-use thread_flow_service::context::{explain_prompt, explain_system};
+use thread_flow_service::context::{explain_prompt, explain_system, told};
 use thread_flow_service::core::{EXPLAIN_REQUESTS_MOST, EXPLAINS_MOST};
 use thread_flow_service::runs::{RunName, card_of, explain_id, explain_of, parse_run, run_id};
 use thread_flow_service::sessions::{self, EXPLANATION};
@@ -107,7 +107,10 @@ fn explaining_starts_a_run_with_no_tools_named_for_the_card() {
         .expect("an explain run was started");
     assert!(run.0.is_empty());
     assert!(run.1.is_empty());
-    assert_eq!(run.2, explain_system());
+    assert_eq!(
+        run.2,
+        format!("{}\n\n{}", told(None, at()), explain_system())
+    );
     assert!(run.3.contains("Plan the gathering"));
     assert!(
         !kit.card(card)

@@ -948,8 +948,7 @@ impl Core {
     /// Sends the host one record. A host that takes none is gone, and its
     /// runs with it: that is a fault. Says whether the record went.
     fn tell_host(&mut self, card: Option<u64>, record: &ToHost) -> bool {
-        let told = self.told_about_itself(record);
-        match self.host.send(told.as_ref().unwrap_or(record)) {
+        match self.host.send(record) {
             Ok(()) => true,
             Err(err) => {
                 self.host_state = HostState::Down;
@@ -964,32 +963,30 @@ impl Core {
         }
     }
 
-    /// A run with what only the program knows about its model put before
-    /// its instructions: where the model runs, as its provider's profile
-    /// states it (`RUN-about-itself`). `None` for a record that starts no
-    /// run, or a run whose provider is not in the registry.
-    fn told_about_itself(&self, record: &ToHost) -> Option<ToHost> {
-        let ToHost::Run { model, system, .. } = record else {
-            return None;
-        };
-        let at = {
-            let registry = self
-                .settings
-                .registry
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let provider = registry.provider(&model.provider)?;
-            if provider.hosted {
-                context::Where::Hosted(provider.label.clone())
-            } else {
-                context::Where::ThisDevice
-            }
-        };
-        let mut told = record.clone();
-        if let ToHost::Run { system: kept, .. } = &mut told {
-            *kept = format!("{}\n\n{system}", context::about_itself(&at));
+    /// Sends the host a run's start, with what only the program knows put
+    /// before its instructions, whatever the run's role: where its model
+    /// runs, as its provider's profile states it (`RUN-about-itself`), and
+    /// the date `now` falls on (`RUN-today`). Says whether the record went.
+    fn tell_run(&mut self, card: u64, run: &ToHost, now: SystemTime) -> bool {
+        let mut told = run.clone();
+        if let ToHost::Run { model, system, .. } = &mut told {
+            let at = {
+                let registry = self
+                    .settings
+                    .registry
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                registry.provider(&model.provider).map(|provider| {
+                    if provider.hosted {
+                        context::Where::Hosted(provider.label.clone())
+                    } else {
+                        context::Where::ThisDevice
+                    }
+                })
+            };
+            *system = format!("{}\n\n{system}", context::told(at.as_ref(), now));
         }
-        Some(told)
+        self.tell_host(Some(card), &told)
     }
 
     /// The strategy dispatch works to.
@@ -2075,8 +2072,8 @@ impl Core {
 
     /// Sends a run's start to the host. A host that takes no record is gone,
     /// and its runs with it.
-    fn send_run(&mut self, card: u64, run: &ToHost) -> Result<(), Failed> {
-        if self.tell_host(Some(card), run) {
+    fn send_run(&mut self, card: u64, run: &ToHost, now: SystemTime) -> Result<(), Failed> {
+        if self.tell_run(card, run, now) {
             Ok(())
         } else {
             Err(failed(ErrorKind::Refused, "the model host took no record"))
@@ -2507,7 +2504,7 @@ impl Core {
             ],
             entries,
         };
-        self.send_run(card, &run)?;
+        self.send_run(card, &run, self.clock.now())?;
         let state = self.card_mut(card);
         state.drafting = Some(Drafting {
             said: said.to_owned(),
@@ -2731,7 +2728,7 @@ impl Core {
             tools: Vec::new(),
             entries: Vec::new(),
         };
-        self.send_run(card, &run)?;
+        self.send_run(card, &run, self.clock.now())?;
         self.card_mut(card).explaining = Some(0);
         Ok(())
     }
@@ -3191,7 +3188,7 @@ impl Core {
             tools: Vec::new(),
             entries: Vec::new(),
         };
-        if self.tell_host(Some(card), &run) {
+        if self.tell_run(card, &run, self.clock.now()) {
             self.card_mut(card).advising = Some(0);
             let key = self
                 .advice
@@ -3854,11 +3851,14 @@ impl Core {
             tools,
             entries,
         };
-        if !self.tell_host(Some(card), &run) {
+        // One reading of the clock for the run: the date it is told and the
+        // time it starts.
+        let now = self.clock.now();
+        if !self.tell_run(card, &run, now) {
             return Ok(());
         }
         // The slot was checked by the caller, so this records the run.
-        if self.start_run(card, self.clock.now(), permissions) {
+        if self.start_run(card, now, permissions) {
             if let Some(at) = at
                 && let Some(run) = self.run_mut(card)
             {

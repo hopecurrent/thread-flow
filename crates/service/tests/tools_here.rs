@@ -68,7 +68,7 @@ fn a_run_without_run_is_told_why_before_its_rules() {
     let system = system_of(first_run(false));
     let line = "You cannot run scripts on this device: no sandbox is set up.";
     assert!(
-        system.starts_with(&format!("{line}\n\n{}", context::RULES)),
+        system.contains(&format!("{line}\n\n{}", context::RULES)),
         "{system}"
     );
     assert_eq!(system.matches(line).count(), 1, "{system}");
@@ -104,15 +104,7 @@ fn an_explanation_is_told_nothing_of_tools_where_scripts_cannot_run() {
     kit.ready();
     let card = kit.new_card("Plan the gathering", DoerChoice::Person, &[]);
     kit.intent(Intent::Explain { card });
-    let system = kit
-        .host
-        .records()
-        .into_iter()
-        .find_map(|record| match record {
-            ToHost::Run { run, system, .. } if run == explain_id(card) => Some(system),
-            _ => None,
-        })
-        .expect("an explain run");
+    let system = kit.system_of(&explain_id(card));
     assert!(!system.contains("scripts"), "{system}");
     assert!(!system.contains("sandbox"), "{system}");
 }
