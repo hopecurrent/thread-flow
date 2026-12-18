@@ -271,6 +271,9 @@ pub struct Core {
     probe: Box<dyn ProviderProbe + Send>,
     mail: Box<dyn Mail + Send>,
     weave: Box<dyn Weave + Send>,
+    /// Finds a port free on loopback for an approved weave the call gave no
+    /// port. The server finds it, since the service holds no socket.
+    free_port: FreePort,
     notify: Box<dyn Notify + Send>,
     settings: Settings,
     /// What wanted the person at the last wake, and every notice already
@@ -513,12 +516,13 @@ fn fitted(messages: Vec<serde_json::Value>, room: Option<u64>) -> Outcome {
     }
 }
 
-/// A port free on loopback at this moment, for a weave proposed with none:
-/// the system picks it for a listener the program lets go at once
-/// (`WEAVE-propose-apply`).
-fn any_free_port() -> std::io::Result<u16> {
-    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
-    Ok(listener.local_addr()?.port())
+/// Finds a port free on loopback at this moment, for an approved weave the
+/// call gave no port, or says why it found none (`WEAVE-propose-apply`).
+pub type FreePort = Box<dyn Fn() -> Result<u16, String> + Send>;
+
+/// What the core finds until the server hands it a [`FreePort`]: no port.
+fn no_free_port() -> Result<u16, String> {
+    Err(String::from("this program finds no free port"))
 }
 
 fn refused(error: HostError, text: &str) -> Outcome {
@@ -596,6 +600,7 @@ impl Core {
             probe,
             mail,
             weave: Box::new(crate::weaves::NotWired),
+            free_port: Box::new(no_free_port),
             weave_waits: None,
             notify,
             settings,
@@ -835,6 +840,14 @@ impl Core {
     /// of `design/notes/2026-12-14-weaves.md` wires the HTTP adapter here.
     pub fn set_weave(&mut self, weave: Box<dyn Weave + Send>) {
         self.weave = weave;
+    }
+
+    /// Puts `free_port` in place of the way to find a port free on loopback
+    /// for an approved weave the call gave no port (`WEAVE-propose-apply`).
+    /// The service holds no socket, so the server finds the port. Until the
+    /// server calls this, the core finds none, and such a weave is not added.
+    pub fn set_free_port(&mut self, free_port: FreePort) {
+        self.free_port = free_port;
     }
 
     /// Lets the dealer put its advice into words, or stops it. The setting is
@@ -5187,7 +5200,7 @@ impl Core {
         // and the port asked for or one free now (`WEAVE-propose-apply`).
         let port = match port {
             Some(port) => port,
-            None => match any_free_port() {
+            None => match (self.free_port)() {
                 Ok(port) => port,
                 Err(err) => {
                     return refused(

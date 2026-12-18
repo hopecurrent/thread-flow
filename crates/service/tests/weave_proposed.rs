@@ -292,16 +292,17 @@ fn a_yes_adds_the_weave_and_the_run_hears_its_id_and_address() {
     assert_eq!(runs.port, 8123);
 }
 
-/// A call with no port gets a port the program found free at that moment
+/// A call with no port gets the port the server found free at that moment
 /// (`WEAVE-propose-apply`).
 #[test]
 fn a_yes_with_no_port_adds_the_weave_at_a_free_port() {
     let (mut kit, card, registry, _folder) = placed();
+    kit.core.set_free_port(Box::new(|| Ok(7911)));
     let Outcome::Lines { lines, .. } = approved(&mut kit, card, "Loop", None) else {
         panic!("the weave is added");
     };
     let runs = runs_of(&registry, "loop").expect("the weave is added");
-    assert_ne!(runs.port, 0);
+    assert_eq!(runs.port, 7911);
     assert_eq!(
         lines,
         vec![format!(
@@ -309,6 +310,22 @@ fn a_yes_with_no_port_adds_the_weave_at_a_free_port() {
             runs.port
         )]
     );
+}
+
+/// When no free port is found, the run hears why, and nothing is added
+/// (`WEAVE-propose-apply`).
+#[test]
+fn a_yes_with_no_port_and_no_free_port_adds_nothing() {
+    let (mut kit, card, registry, _folder) = placed();
+    kit.core
+        .set_free_port(Box::new(|| Err(String::from("every port is taken"))));
+    let outcome = approved(&mut kit, card, "Loop", None);
+    let Outcome::Failed { error, text } = outcome else {
+        panic!("the weave is not added: {outcome:?}");
+    };
+    assert_eq!(error, HostError::Device);
+    assert!(text.contains("every port is taken"), "{text}");
+    assert_eq!(runs_of(&registry, "loop"), None);
 }
 
 /// The registry's refusal reaches the run in the registry's words, and
