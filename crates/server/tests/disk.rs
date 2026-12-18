@@ -99,25 +99,45 @@ fn resolve_of_a_link_that_loops_is_an_error() {
     assert!(DiskFiles.resolve(&scratch.join("a/x.txt")).is_err());
 }
 
-/// The port says every `..` and every link is followed. The disk follows
-/// `..` as the system does: the folder above the link's target, not the
-/// folder that holds the link.
+/// The port says every `..` and every link is followed: a `..` after a link
+/// leaves the link's target, so the place is the file beside the target,
+/// not the one beside the link, on every system.
+///
+/// What the system itself opens for the raw path differs by system, and is
+/// measured here, not assumed: Unix follows the link first and opens the
+/// file beside the target; Windows reads `..` by name first and opens the
+/// file beside the link. The test holds that the system opened one of the
+/// two, and that `resolve` names the file beside the target either way: on
+/// Unix the two answers agree, and on Windows they differ, so there the
+/// test shows that `resolve` keeps the port's rule against the system's own
+/// reading.
 #[test]
 fn resolve_takes_dot_dot_after_a_link_from_the_links_target() {
     let scratch = Scratch::new("disk-resolve-link-dotdot");
     fs::create_dir(scratch.join("in")).expect("the folder can be made");
     fs::create_dir_all(scratch.join("out/deep")).expect("the folders can be made");
-    fs::write(scratch.join("out/secret.txt"), b"s").expect("the file can be written");
+    let beside_the_target = b"beside the link's target".to_vec();
+    let beside_the_link = b"beside the link".to_vec();
+    fs::write(scratch.join("out/secret.txt"), &beside_the_target).expect("the file can be written");
+    fs::write(scratch.join("in/secret.txt"), &beside_the_link).expect("the file can be written");
     link(scratch.join("out/deep"), scratch.join("in/link")).expect("the link can be made");
     let asked = scratch.join("in/link/../secret.txt");
-    // The system opens out/secret.txt for this path.
-    assert_eq!(
-        fs::read(&asked).expect("the system follows the path"),
-        b"s",
-        "the test's own premise"
-    );
+    let opened = fs::read(&asked).expect("the system opens the raw path");
+
     let real = DiskFiles.resolve(&asked).expect("the path resolves");
-    assert_eq!(real, real_place(&scratch).join("out/secret.txt"));
+
+    assert_eq!(
+        (
+            [beside_the_target.clone(), beside_the_link].contains(&opened),
+            fs::read(&real).ok(),
+            real,
+        ),
+        (
+            true,
+            Some(beside_the_target),
+            real_place(&scratch).join("out/secret.txt"),
+        )
+    );
 }
 
 /// The port's resolve is "for a path that may not exist yet"; a relative
