@@ -11,10 +11,13 @@ marked *Informative* is informative too, and so is every example.
 
 ## Summary
 
-**No index is built.** The service keeps a knowledge base as a resource (section 2.1), and no screen
-or command offers one yet. Sections 2.2 and 2.3 say what an index owes once one is written: its port
-and a fake for tests are in the tree, no adapter is, and nothing in Thread Flow builds or searches
-an index.
+**The server builds one index, and only a developer's command searches it.** The service keeps a
+knowledge base as a resource (section 2.1), and no screen offers one yet. The program ships one base
+of its own, over its own words (section 2.4). At each start the server opens the SQLite index under
+the data folder and, in the background, indexes that base: passages cut at headings and at a
+glossary's rows, each passage's title weighing more than its text. A question's filler words stay out
+of the search. Sections 2.2 and 2.3 say what the index owes. `cargo xtask knowledge` asks it one
+question and prints the hits; no screen or character searches it yet.
 
 A knowledge base is an indexed, rebuildable view over one or more folders: a codebase, a reference
 document set, or both together. The folders are the authority. The index is not a second truth and
@@ -150,6 +153,42 @@ that holds the path. A reader MUST be able to check a hit from its pointer alone
 answer MUST be a pointer. When a reader needs the content, it MUST read the folder at the hit's
 revision, not the index.
 
+### 2.4 The program's own words
+
+**`KB-own-words`.** The program MUST carry inside itself the documents that teach how Thread Flow
+works: its readme, its guide to the screens, its glossary, and the weavecode reference. Internal
+design notes, decisions, policies, and specs MUST NOT be among them. The program MUST write them as
+files into a folder under the data folder that its caller names, so a knowledge base can cover them
+with no repository beside the program. Laying them out:
+
+- MUST leave a file whose content already matches untouched
+- MUST rewrite a file whose content differs
+- MUST remove a file there that the program no longer ships
+- MUST answer the folder's path
+
+**`KB-builtin`.** The program MUST ship one knowledge base over its own words, with the id
+`own-words`, whose source is `builtin`, and which covers one document set, also with the id
+`own-words`: the folder `own-words` in the data folder, where the start lays the documents out.
+The registry MUST hold that base and the document set's folder beside the person's resources,
+and MUST NOT write either to the store. A person's base MUST NOT take a built-in base's id or name.
+A built-in base MUST cover exactly one document set, in a folder that exists.
+
+*Informative.* A folder resource is a repository with a branch, places, and a gate, and the
+service picks one as a card's working folder. The own words are none of those, so the document set
+is not a folder resource, and `KB-cover` holds for it through the registry instead of the store.
+
+**`KB-start`.** At each start, the server MUST lay out the program's own words (`KB-own-words`),
+ship the base `KB-builtin` names, and open the index at `knowledge/index.sqlite` in the data
+folder, outside every covered folder. An index that does not open MUST stop the start, with its
+reason. The server MUST hand the index a coverage read from the registry: a built-in base covers
+its document set's folder, at a revision the server derives from the shipped documents' names and
+bytes, so one build gives one revision and a second start rebuilds no passage. A base over the
+person's folders covers no folder yet. Once the start ends, the server MUST ask the index to index
+the built-in base on a task of its own; the start MUST NOT wait for that run. A run that ends MUST
+log `knowledge.indexed` at info with the base's id and the counts of its folders, of the folders
+it rebuilt, and of its passages. A run that fails MUST log `knowledge.index.failed` at warn with
+its reason in `why`. Neither MUST stop the program.
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.
@@ -167,13 +206,13 @@ This spec makes no security claim, so it names no attacker.
 
 Each test's name or its doc comment holds the id it covers.
 
-Until an index is built, `KB-tests` holds for section 2.1 and for the fake alone, and
+Until the index answers, `KB-tests` holds for sections 2.1 and 2.4 and for the fake alone, and
 `KB-property` and `KB-rebuild-test` wait for the index.
 
 **`KB-tests`.** The knowledge tests MUST cover `KB-kind`, `KB-body`, `KB-validate`, `KB-cover`,
 `KB-derived`, `KB-location`, `KB-rebuild`, `KB-state`, `KB-stale`, `KB-ignore`, `KB-deny`,
-`KB-calls`, `KB-hit`, and `KB-resolve`. One contract suite MUST run over the lexical index and its
-fake.
+`KB-calls`, `KB-hit`, `KB-resolve`, `KB-own-words`, `KB-builtin`, and `KB-start`. One contract suite MUST run over the
+lexical index and its fake.
 
 **`KB-property`.** A property test MUST generate a folder and a query, index it, and show that
 every hit resolves at its revision and that its lines match the file at that revision.

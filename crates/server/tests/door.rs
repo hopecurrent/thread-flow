@@ -312,3 +312,148 @@ fn weave_adapter_a_session_that_keeps_a_tape_reaches_no_weave() {
     );
     door.close();
 }
+
+/// `KB-start`: after a start the program's own words are laid out under the
+/// data folder, and the knowledge index's file is there too, outside the
+/// covered folder.
+#[test]
+fn kb_start_lays_out_the_own_words_and_opens_the_index_under_the_data_folder() {
+    let (scratch, door) = door("door-kb-start");
+    let data = scratch.join("data");
+    let own_words = data.join(thread_flow_server::registry::OWN_WORDS_FOLDER);
+    let shipped: Vec<&str> = thread_flow_server::own_words::documents()
+        .expect("the documents read")
+        .iter()
+        .map(|document| document.name)
+        .collect();
+    let laid: Vec<bool> = shipped
+        .iter()
+        .map(|name| own_words.join(name).is_file())
+        .collect();
+    let index = data.join(run::KNOWLEDGE_INDEX);
+    assert_eq!(
+        (laid, index.is_file(), index.starts_with(&own_words)),
+        (vec![true; shipped.len()], true, false),
+        "{shipped:?}"
+    );
+    door.close();
+}
+
+/// `KB-builtin`: after a start the registry holds the base over the
+/// program's own words, built in, over the one document set laid out under
+/// the data folder, and not among the person's bases.
+#[test]
+fn kb_builtin_the_own_words_base_is_in_the_registry_after_a_start() {
+    use thread_flow_domain::resource::Source;
+    use thread_flow_server::registry::{OWN_WORDS, OWN_WORDS_FOLDER};
+    let (_scratch, door) = door("door-kb-builtin");
+    let registry = door.registry();
+    let registry = registry.lock().expect("the registry");
+    let base = registry.builtin_base(OWN_WORDS).expect("the built-in base");
+    let covered: Vec<&str> = base.folders.iter().map(|one| one.folder.as_str()).collect();
+    let set = registry
+        .document_set(OWN_WORDS)
+        .map(std::path::Path::to_path_buf);
+    assert_eq!(
+        (
+            base.source,
+            covered,
+            set.map(|path| path.is_dir() && path.ends_with(OWN_WORDS_FOLDER)),
+            registry.knowledge_base(OWN_WORDS).is_none(),
+        ),
+        (Source::Builtin, vec![OWN_WORDS], Some(true), true),
+    );
+    drop(registry);
+    door.close();
+}
+
+/// The core opened over the data folder in `scratch`, again each call.
+fn door_over(scratch: &Scratch) -> Door {
+    let mut options = Options::with_defaults(scratch.join("data"));
+    options.folder = Some(scratch.join("work"));
+    options.token = Some(String::from("a-door-test-token-0123456789abcdef"));
+    run::open(&options, &FileSlot::default()).expect("the core opens")
+}
+
+/// `KB-start`: once the start's index run ends, a word from the glossary
+/// finds a passage in the own-words folder, at the revision of the shipped
+/// documents.
+#[test]
+fn kb_start_indexes_the_own_words_so_a_glossary_word_is_found() {
+    use thread_flow_ports::knowledge::Knowledge as _;
+    use thread_flow_server::registry::OWN_WORDS;
+    let (_scratch, door) = door("door-kb-indexed");
+    let did = door.indexed().expect("the index run ends");
+    let knowledge = door.knowledge();
+    let index = knowledge.lock().expect("the index");
+    let hits = index.search(OWN_WORDS, "maildir", 20).expect("the search");
+    let revision = thread_flow_server::own_words::revision().expect("the revision");
+    let glossary = hits
+        .iter()
+        .find(|hit| hit.folder == OWN_WORDS && hit.path == "glossary.md");
+    assert_eq!(
+        (
+            did.folders,
+            did.rebuilt,
+            did.passages > 0,
+            glossary.map(|hit| hit.rev.as_str())
+        ),
+        (1, 1, true, Some(revision.as_str())),
+        "{hits:?}"
+    );
+    drop(index);
+    door.close();
+}
+
+/// `KB-start`: a second start at the same build indexes nothing again: the
+/// folder's revision stands, and the passages stay as they were.
+#[test]
+fn kb_start_a_second_start_at_the_same_build_rebuilds_nothing() {
+    use thread_flow_ports::knowledge::Knowledge as _;
+    use thread_flow_server::registry::OWN_WORDS;
+    let scratch = Scratch::new("door-kb-again");
+    let first = door_over(&scratch);
+    let once = first.indexed().expect("the first run ends");
+    first.close();
+    drop(first);
+    let second = door_over(&scratch);
+    let again = second.indexed().expect("the second run ends");
+    let knowledge = second.knowledge();
+    let state = knowledge
+        .lock()
+        .expect("the index")
+        .state(OWN_WORDS)
+        .expect("the state");
+    let revision = thread_flow_server::own_words::revision().expect("the revision");
+    assert_eq!(
+        (
+            once.rebuilt,
+            again.rebuilt,
+            again.passages,
+            state.rev_of(OWN_WORDS).cloned()
+        ),
+        (1, 0, once.passages, Some(revision)),
+    );
+    second.close();
+}
+
+/// `KB-builtin`: a built-in base ships once, and only over a folder that
+/// exists.
+#[test]
+fn kb_builtin_a_base_ships_once_and_only_over_a_folder_that_exists() {
+    use thread_flow_server::registry::own_words_base;
+    use thread_flow_service::resources::Registry;
+    let scratch = Scratch::new("door-kb-builtin-once");
+    let mut registry = Registry::new(Vec::new(), Vec::new());
+    let missing = registry.ship_knowledge(
+        own_words_base().expect("the base"),
+        &scratch.join("not-there"),
+    );
+    std::fs::create_dir_all(scratch.join("set")).expect("the folder can be made");
+    let first = registry.ship_knowledge(own_words_base().expect("the base"), &scratch.join("set"));
+    let second = registry.ship_knowledge(own_words_base().expect("the base"), &scratch.join("set"));
+    assert_eq!(
+        (missing.is_err(), first, second.is_err()),
+        (true, Ok(()), true)
+    );
+}
