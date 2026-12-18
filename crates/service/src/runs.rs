@@ -217,12 +217,15 @@ pub fn parse_run(run: &str) -> Option<RunName> {
 /// A class of step on the device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// Looking at a file or reading it.
+    /// Looking at a file or reading it, or at the weaves Thread Flow knows
+    /// (`WEAVE-list-tool`).
     Read,
     /// Writing a file.
     Write,
     /// Sending an email reply in the card's thread.
     Email,
+    /// Adding a weave, only ever on the person's yes (`WEAVE-propose-yes`).
+    AddWeave,
 }
 
 /// How long a grant lasts.
@@ -239,9 +242,10 @@ pub enum Lasting {
 #[must_use]
 pub fn steps_of(tool: &str) -> &'static [Step] {
     match tool {
-        "read" | "ls" | "find" | "grep" => &[Step::Read],
+        "read" | "ls" | "find" | "grep" | "weaves" => &[Step::Read],
         "edit" | "write" | "run" => &[Step::Read, Step::Write],
         "email" => &[Step::Email],
+        "add-weave" => &[Step::AddWeave],
         _ => &[],
     }
 }
@@ -290,6 +294,9 @@ pub struct Run {
     pub at: Option<At>,
     /// The cards this run has proposed so far.
     pub proposed: usize,
+    /// What each weave the person declined in this run was bound to, so the
+    /// character does not propose it again (`WEAVE-propose-held`).
+    pub declined: Vec<String>,
     standing: Vec<Step>,
     once: Vec<(Step, String)>,
     started: Option<SystemTime>,
@@ -307,6 +314,7 @@ impl Run {
             pin: None,
             at: None,
             proposed: 0,
+            declined: Vec::new(),
             standing: Vec::new(),
             once: Vec::new(),
             started: None,

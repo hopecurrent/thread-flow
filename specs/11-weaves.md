@@ -551,6 +551,79 @@ person can do.
 person who wants it, and is how a stopped card goes on. A card tried again goes through its first
 weave again. A card sent by hand with no first weave set is as section 2.6 says.
 
+### 2.10 A character proposes a weave
+
+Thread Flow serves no one weave alone, so a character may propose one: the person says yes or
+no, and only a yes adds it. The weave says what it may reach, and the person approves.
+
+**`WEAVE-propose-tool`.** A run's tool kit MAY hold the tool `add-weave`, by which a character
+proposes that Thread Flow add a weave. Its call MUST take the weave's name, its file as a path in
+the working folder, a port of 1 to 65535 or none for any free port, and a list of what the weave
+needs to reach: each a program, a network address, or a setting's name as plain text, with the
+place that states it, the weave's file, its threading, or the character alone. A call whose port
+is not one, whose needs are not such a list, or whose need names no such place MUST ask the core
+nothing and MUST tell the model why. A character MUST have the tool only by its own tool kit.
+
+**`WEAVE-propose-permit`.** An `add-weave` call MUST be a change of a definition for the
+permissions check. A call MUST be *never* when the character's permissions never allow a change
+of a definition, which is the default for a character; when its file is not inside the working
+folder; and when the person could not read the whole call in one line of at most 1,216 bytes:
+its name, its file, its port or "any free port", what checked it, and each need, which reads as
+the character's claim (`WEAVE-propose-claim`). A call MUST state at most 32 needs.
+The built-in `weaver` template MUST have the tool and MUST propose a change of a definition; no
+other built-in template has either.
+
+**`WEAVE-propose-yes`.** A character MUST NOT add a weave without the person's yes, whatever its
+permissions say: the check MUST propose an `add-weave` call that the permissions allow alone,
+and the core MUST add no weave, write nothing to the registry, and start nothing for a run's call
+before the person's yes to that call.
+
+**`WEAVE-propose-held`.** The core MUST hold an `add-weave` call the check proposes among the
+card's proposals, where the person reads its whole line and says yes or no. The person's yes MUST
+cover that one call alone: its name, its file's real place, its port or any, and its needs as the
+person read them, and only once. Any other call MUST fail as `Never` and MUST add nothing. When
+the person says no, the run MUST hear it, and for the rest of the run the core MUST refuse, with
+words that say so and with nothing proposed, a new call that names the same weave or the same
+file.
+
+**`WEAVE-propose-check`.** The host MUST check the weave's file with `stol check` before it asks
+the core about an `add-weave` call, when the `stol` of the pinned release is on this device. It
+MUST find that `stol` as the supervisor finds it, MUST give it a clean environment and at most 10
+seconds, and MUST NOT hand it a file whose real place is outside the working folder. When the
+check fails, the host MUST answer the call with the words `stol` wrote and MUST ask the core
+nothing. When it passes, the person's line MUST say "checked by stol" and the release. The host
+MUST drop any release the model wrote in the call.
+
+**`WEAVE-propose-unchecked`.** When this device keeps no `stol`, the host MUST still ask the core,
+and the person's line MUST say that nothing checked the weave.
+
+**`WEAVE-propose-claim`.** The person's line MUST read each need as the character's claim,
+whatever place the call names. A weave's file names nothing it reaches today, and Thread Flow
+reads no threading for a weave a character proposes, so nothing confirms the place.
+
+**`WEAVE-propose-apply`.** On the call the person's yes covers, the core MUST add the weave
+through the person's own Settings add (`WEAVE-add`), as one Thread Flow runs, and MUST keep no
+second way to add one. The weave's id MUST be the one its name makes: its ASCII letters and
+digits in lowercase, each other run of characters one `-`, from its first letter on, at most 64
+bytes, with no `-` at its end. Its file MUST be the absolute real place the core resolves the
+call's path to inside the card's place, as for a file tool, and a path that leaves the place
+MUST add nothing. With no port in the call, the program MUST bind port 0 on loopback at that
+moment, take the port the system gives, and let it go. When the add holds, the run MUST hear the
+weave's id and its address; when the registry refuses it, the run MUST hear the registry's own
+words, and the core MUST add nothing. The server MUST look for the weaves to start after the add, as
+after the person's own, so the weave starts with no restart (`WEAVE-runs-start`).
+
+**`WEAVE-list-tool`.** A run's tool kit MAY hold the tool `weaves`, by which a character lists the
+weaves Thread Flow knows. Its call MUST take no argument and MUST change nothing. The answer MUST
+hold one line for each weave of the registry: its id, its name, its address, and either that
+Thread Flow does not run it, or its file and its state, started or faulted with the fault's words.
+The state MUST come from the weave's row of the `Settings` view. The answer MUST NOT hold a token,
+the name of a token's variable apart from a fault that names it, or an absolute path on the
+device: a file inside the working folder MUST be its path from that folder, any other file its
+name alone, and a fault's words MUST hold no such path. The permissions check MUST take the
+call as it takes `ls` of the working folder. A character MUST have the tool only by its own tool
+kit, and of the built-in templates only `weaver` MUST have it.
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.
