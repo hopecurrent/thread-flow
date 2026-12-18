@@ -124,8 +124,8 @@ fn resolve_takes_dot_dot_after_a_link_from_the_links_target() {
 /// one is such a path.
 #[test]
 fn resolve_of_a_relative_path_that_does_not_exist_is_under_the_current_folder() {
-    let here = thread_flow_testkit::place::real_place(".")
-        .expect("the current folder has a real place");
+    let here =
+        thread_flow_testkit::place::real_place(".").expect("the current folder has a real place");
     let real = DiskFiles
         .resolve(Path::new("no-such-folder-for-the-disk-tests/x.txt"))
         .expect("a relative path that does not exist yet resolves");
@@ -134,8 +134,8 @@ fn resolve_of_a_relative_path_that_does_not_exist_is_under_the_current_folder() 
 
 #[test]
 fn resolve_of_a_relative_path_that_exists_is_its_real_place() {
-    let here = thread_flow_testkit::place::real_place(".")
-        .expect("the current folder has a real place");
+    let here =
+        thread_flow_testkit::place::real_place(".").expect("the current folder has a real place");
     let real = DiskFiles
         .resolve(Path::new("Cargo.toml"))
         .expect("the package's own manifest resolves");
