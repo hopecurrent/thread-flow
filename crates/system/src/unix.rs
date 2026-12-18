@@ -9,9 +9,10 @@ use std::io;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use nix::sys::signal::{Signal, kill, killpg};
-use nix::unistd::Pid;
+use nix::unistd::{Pid, SysconfVar, sysconf};
 use process_wrap::std::{ChildWrapper, CommandWrap, ProcessGroup};
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -53,6 +54,43 @@ fn pid(id: u32) -> io::Result<Pid> {
 /// and waits only for its parent to ask how.
 pub(crate) fn ended(_id: u32, listed: &sysinfo::Process) -> bool {
     listed.status() == sysinfo::ProcessStatus::Zombie
+}
+
+/// When the process `id` started, in whole seconds since the Unix epoch. A
+/// Mac keeps that time itself. Linux keeps the time since the boot, and
+/// the table adds the boot's time on the wall clock (`btime`), which Linux
+/// works out again at each look and which moves when the clock is set: two
+/// looks at one process could then read starts a second or more apart, and
+/// a process would not be known again as the one a note names. So on Linux
+/// the boot's time is read once, at this program's first look, and every
+/// later look counts from it.
+pub(crate) fn started(id: u32, listed: &sysinfo::Process) -> Option<u64> {
+    if !cfg!(target_os = "linux") {
+        return crate::known::start_time(listed.start_time());
+    }
+    static BOOT: OnceLock<Option<u64>> = OnceLock::new();
+    let boot = (*BOOT.get_or_init(|| {
+        let stat = fs::read_to_string("/proc/stat").ok()?;
+        stat.lines()
+            .find_map(|line| line.strip_prefix("btime "))
+            .and_then(|seconds| seconds.trim().parse().ok())
+    }))?;
+    let ticks = u64::try_from(sysconf(SysconfVar::CLK_TCK).ok()??).ok()?;
+    let stat = fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
+    since_boot(&stat, ticks)
+        .and_then(|seconds| boot.checked_add(seconds))
+        .and_then(crate::known::start_time)
+}
+
+/// The whole seconds from the boot to a process's start, from its line in
+/// `/proc/ID/stat`, read as `proc_pid_stat(5)` says: the start is the 22nd
+/// field, in `ticks` a second, and the second field, the program's name in
+/// brackets, may hold spaces and brackets itself, so the fields are counted
+/// after its last closing bracket.
+pub(crate) fn since_boot(stat: &str, ticks: u64) -> Option<u64> {
+    let (_, after) = stat.rsplit_once(')')?;
+    let start: u64 = after.split_whitespace().nth(19)?.parse().ok()?;
+    start.checked_div(ticks)
 }
 
 /// Ends the process `id` that started at `started`, with all it started:
@@ -196,3 +234,26 @@ pub(crate) fn app_data_folder(
 /// The search path, the home, the language, and the folder for temporary
 /// files.
 pub(crate) const KEPT: &[&str] = &["PATH", "HOME", "LANG", "TMPDIR"];
+
+#[cfg(test)]
+mod tests {
+    use super::since_boot;
+
+    /// The start is the 22nd field, counted after the name's last closing
+    /// bracket, whatever the name holds, in whole seconds of `ticks`.
+    #[test]
+    fn a_start_is_read_after_the_name_in_whole_seconds() {
+        let fields = "S 1 7 7 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 123456 0 0";
+        let stat = format!("4321 (sh (a) b) {fields}");
+        let plain = format!("4321 (sh) {fields}");
+        assert_eq!(
+            (
+                since_boot(&stat, 100),
+                since_boot(&plain, 100),
+                since_boot(&stat, 0),
+                since_boot("4321 sh", 100),
+            ),
+            (Some(1234), Some(1234), None, None)
+        );
+    }
+}

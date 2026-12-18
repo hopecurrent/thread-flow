@@ -16,7 +16,8 @@
 mod common;
 
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::{Scratch, once_said};
 use thread_flow_system::{Tree, known};
@@ -91,6 +92,29 @@ fn a_process_known_twice_started_at_one_time() {
         (first == second, started + 1 >= before, started <= after),
         (true, true, true)
     );
+}
+
+/// Every look at one process over a second reads one start. On Linux the
+/// start is counted from the boot's time read once, since a boot time read
+/// again at each look moves when the clock is set (`design/seams/system.md`,
+/// "A start time counted from a boot that moves"); before that, this failed
+/// whenever the clock was set during it, as on a runner just booted.
+#[test]
+fn a_process_looked_at_over_a_second_keeps_one_start() {
+    let scratch = Scratch::new("known-steady");
+    let mut tree = waiting(&scratch, &[]);
+
+    let mut starts = Vec::new();
+    for _look in 0..20 {
+        starts.push(known(tree.id()).and_then(|process| process.started()));
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    tree.end().expect("ended");
+    tree.wait().expect("gone");
+    let first = starts.first().copied().flatten();
+    let others = starts.iter().filter(|start| **start != first).count();
+    assert_eq!((first.is_some(), others), (true, 0));
 }
 
 /// A process that has ended is not known.

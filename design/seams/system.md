@@ -116,6 +116,12 @@ Each of these is what the system does, not a gap; a caller that must not depend 
 - **A start time the system does not say.** The process table says 0 for a process this account
   cannot open. That is no time: `Known::started` is none, such a process is never taken for one
   that was noted, and it is never ended by `Known::end`.
+- **A start time counted from a boot that moves.** Linux keeps a start as the time since the
+  boot, and the table adds the boot's time on the wall clock, which Linux works out again at each
+  look and which moves when the clock is set. Two looks at one process then read starts a second or
+  more apart, and a process stopped being known as the one its note names (the supervisor's test of a
+  process the system does not stop failed so on the Linux pipeline). On Linux `Known::started`
+  reads the boot's time once, at a program's first look, and counts every later look from it.
 - **A process that has ended.** A process runs from its start until it ends, on both systems.
   Unix keeps one that has ended in its table, as a zombie, until its parent asks how it ended;
   Windows keeps one, openable, while anything holds a handle to it, with its exit code set. Either

@@ -189,6 +189,13 @@ pub(crate) fn ended(id: u32, _listed: &sysinfo::Process) -> bool {
     matches!(running(id), Ok(None))
 }
 
+/// When the process `id` started, in whole seconds since the Unix epoch:
+/// Windows keeps the time a process was made itself, so two looks at one
+/// process read the same.
+pub(crate) fn started(_id: u32, listed: &sysinfo::Process) -> Option<u64> {
+    start_time(listed.start_time())
+}
+
 /// Ends the process `id` that started at `started`, with all it started:
 /// it was started as a tree, so it and every process it started are in a
 /// job named for it ([`job_name`]), which it holds open while it runs, and
