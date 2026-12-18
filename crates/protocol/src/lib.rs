@@ -478,6 +478,45 @@ pub struct WeaveRuns {
     pub port: u16,
 }
 
+/// One setting of a weave: the name its process is given, and where the
+/// value comes from (`specs/11-weaves.md`, `WEAVE-env`). A secret is named by
+/// its variable, and its value is never here (`WEAVE-token`). A kind of value
+/// the program fills in by itself is one more variant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum WeaveSettingRow {
+    /// Text the person typed.
+    Typed {
+        /// The variable's name in the process's environment.
+        name: String,
+        /// What the person typed.
+        value: String,
+    },
+    /// A secret, read from the store a provider's key is read from.
+    Secret {
+        /// The variable's name in the process's environment.
+        name: String,
+        /// The name of the variable that holds the secret in the store.
+        variable: String,
+    },
+    /// The address of the model this app uses, which the program fills in
+    /// when it starts the weave, for a model on this device only
+    /// (`WEAVE-start-env-model`). It carries no value.
+    #[serde(rename = "model_address")]
+    ModelAddress {
+        /// The variable's name in the process's environment.
+        name: String,
+    },
+    /// The name of the model this app uses, which the program fills in when
+    /// it starts the weave, for a model on this device only
+    /// (`WEAVE-start-env-model`). It carries no value.
+    #[serde(rename = "model_name")]
+    ModelName {
+        /// The variable's name in the process's environment.
+        name: String,
+    },
+}
+
 /// One weave as the person adds it (`specs/11-weaves.md`, `WEAVE-settings`).
 /// It names the variable that holds the token and never the token
 /// (`WEAVE-token`).
@@ -502,6 +541,10 @@ pub struct WeaveInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub runs: Option<WeaveRuns>,
+    /// The settings its process is given, in the person's order; none from a
+    /// client older than settings (`WEAVE-env`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<WeaveSettingRow>,
 }
 
 /// One folder as the person adds it (`specs/06-resources.md`, `FOLD-body`).
@@ -779,6 +822,10 @@ pub struct WeaveRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub fault: Option<String>,
+    /// Its settings, in the person's order, a secret by its variable and
+    /// never its value (`WEAVE-env`); none for a weave with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<WeaveSettingRow>,
 }
 
 /// How a record held in a state has come to rest, in a weave's own word

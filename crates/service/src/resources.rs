@@ -73,6 +73,13 @@ pub const WEAVE_FILE_BYTES: usize = 4_096;
 /// How the name of a weave's file ends (`WEAVE-validate`).
 pub const WEAVE_FILE_END: &str = ".stol.json";
 
+/// The most settings one weave may hold (`WEAVE-validate`).
+pub const WEAVE_SETTINGS_MOST: usize = 64;
+
+/// The longest value a person may type for a weave's setting, in bytes
+/// (`WEAVE-validate`).
+pub const WEAVE_SETTING_BYTES: usize = 4_096;
+
 /// The host every weave Thread Flow runs answers at: loopback
 /// (`WEAVE-runs`).
 pub const WEAVE_LOOPBACK: &str = "127.0.0.1";
@@ -1197,10 +1204,102 @@ impl WeaveRuns {
     }
 }
 
+/// Where the value of a weave's setting comes from (`WEAVE-env`).
+///
+/// It is data, a kind of value, and names no weave: a kind the program
+/// fills in by itself is one more variant here, with no value in the body.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum SettingValue {
+    /// Text the person typed, kept in the body as it is.
+    Typed(String),
+    /// A secret: the name of the variable that holds it in the store a
+    /// provider's key is read from (`PROG-env-file`). The body holds the
+    /// name and never the value (`WEAVE-token`).
+    Secret(String),
+    /// The address of the model this app uses, which the program fills in
+    /// when it starts the weave, and only for a model on this device
+    /// (`WEAVE-start-env`). Kept as the word `model_address`.
+    ModelAddress,
+    /// The name of the model this app uses, which the program fills in
+    /// when it starts the weave, and only for a model on this device
+    /// (`WEAVE-start-env`). Kept as the word `model_name`.
+    ModelName,
+}
+
+/// One setting of a weave: a name in its process's environment, and where
+/// its value comes from (`WEAVE-env`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeaveSetting {
+    /// The variable's name in the process's environment.
+    pub name: String,
+    /// Where its value comes from.
+    pub value: SettingValue,
+}
+
+impl WeaveSetting {
+    /// A setting whose value the person typed.
+    #[must_use]
+    pub fn typed(name: &str, value: &str) -> WeaveSetting {
+        WeaveSetting {
+            name: name.to_owned(),
+            value: SettingValue::Typed(value.to_owned()),
+        }
+    }
+
+    /// A setting whose value is the secret under the variable `from`.
+    #[must_use]
+    pub fn secret(name: &str, from: &str) -> WeaveSetting {
+        WeaveSetting {
+            name: name.to_owned(),
+            value: SettingValue::Secret(from.to_owned()),
+        }
+    }
+
+    /// Whether the program fills the value with the model this app uses.
+    #[must_use]
+    pub fn takes_the_model(&self) -> bool {
+        matches!(
+            self.value,
+            SettingValue::ModelAddress | SettingValue::ModelName
+        )
+    }
+
+    /// Whether the setting fits `WEAVE-validate`.
+    fn check(&self) -> Result<(), String> {
+        if !env_name(&self.name) {
+            return Err(format!(
+                "the setting {:?} is not named by 1 to 128 uppercase letters, digits, and _",
+                self.name
+            ));
+        }
+        match &self.value {
+            SettingValue::Typed(value) if value.len() > WEAVE_SETTING_BYTES => Err(format!(
+                "the setting {} is over {WEAVE_SETTING_BYTES} bytes",
+                self.name
+            )),
+            SettingValue::Typed(value) if value.chars().any(char::is_control) => Err(format!(
+                "the setting {} holds a control character",
+                self.name
+            )),
+            SettingValue::Secret(from) if !env_name(from) => Err(format!(
+                "the setting {} names the secret {from:?}, which is not 1 to 128 \
+                 uppercase letters, digits, and _",
+                self.name
+            )),
+            SettingValue::Typed(_)
+            | SettingValue::Secret(_)
+            | SettingValue::ModelAddress
+            | SettingValue::ModelName => Ok(()),
+        }
+    }
+}
+
 /// One weave running, as the registry keeps it (`specs/11-weaves.md`,
 /// `WEAVE-body`): its id, its name, its address, its token variable, its
-/// source, and, when Thread Flow runs it, its file and its port, and nothing
-/// else.
+/// source, when Thread Flow runs it its file and its port, and its
+/// settings, and nothing else.
 ///
 /// The body names the environment variable that holds the token and never
 /// holds the token (`WEAVE-token`), as a mailbox names its key's variable.
@@ -1222,6 +1321,10 @@ pub struct WeaveBody {
     /// else started (`WEAVE-runs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runs: Option<WeaveRuns>,
+    /// The settings its process is given, in the person's order
+    /// (`WEAVE-env`); none for a body kept before there were settings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<WeaveSetting>,
 }
 
 /// The result of a weave's last test (`WEAVE-settings`). The registry holds
@@ -1290,6 +1393,33 @@ impl WeaveBody {
                     runs.address(),
                     self.address
                 ));
+            }
+        }
+        self.check_settings()
+    }
+
+    /// Whether the settings fit `WEAVE-validate`.
+    fn check_settings(&self) -> Result<(), String> {
+        if self.settings.len() > WEAVE_SETTINGS_MOST {
+            return Err(format!(
+                "a weave holds more than {WEAVE_SETTINGS_MOST} settings"
+            ));
+        }
+        for (at, setting) in self.settings.iter().enumerate() {
+            setting.check()?;
+            if self.token_env.as_deref() == Some(setting.name.as_str()) {
+                return Err(format!(
+                    "the setting {} is the weave's token variable",
+                    setting.name
+                ));
+            }
+            if self
+                .settings
+                .iter()
+                .take(at)
+                .any(|one| one.name == setting.name)
+            {
+                return Err(format!("two settings are named {}", setting.name));
             }
         }
         Ok(())

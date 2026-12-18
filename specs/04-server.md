@@ -170,8 +170,9 @@ MUST take an empty variable as not given.
 there is one, once. A line is `NAME=value`, a comment that starts with `#`, or empty; the space
 around the name and around the value is not part of them, and everything else of the value is
 taken as it is written, quotes too. A name in the file MUST win over the same name in the
-process's environment, wherever the server reads a provider's key or address or a weave's token,
-and each weave the server starts MUST have the file's names in its environment. A card's script
+process's environment, wherever the server reads a provider's key or address, a weave's token, or a
+weave's secret setting; a weave the server starts MUST have a name of the file in its environment
+only as its token variable or a setting of its own takes it (`WEAVE-start-env`). A card's script
 MUST NOT have them. The server MUST NOT start while an account other than the person's can read or
 write the file, and MUST then say so with the command that closes it; nor while a line is none of
 the three, and MUST then name the line by its number and not show it. No value of the file may be

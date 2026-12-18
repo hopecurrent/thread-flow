@@ -50,6 +50,7 @@ fn the_weave() -> WeaveBody {
         token_env: Some(String::from("TALLIER_TOKEN")),
         source: Source::User,
         runs: None,
+        settings: Vec::new(),
     }
 }
 

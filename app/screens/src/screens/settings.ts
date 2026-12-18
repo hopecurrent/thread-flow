@@ -11,6 +11,7 @@ import type { ProviderRow } from "../../../generated/ProviderRow.ts";
 import type { RoleName } from "../../../generated/RoleName.ts";
 import type { SettingsView } from "../../../generated/SettingsView.ts";
 import type { WeaveRow } from "../../../generated/WeaveRow.ts";
+import type { WeaveSettingRow } from "../../../generated/WeaveSettingRow.ts";
 import { named, type Fields } from "../form.ts";
 import { h, type Handler, type VNode } from "../h.ts";
 import { toFragment } from "../route.ts";
@@ -313,6 +314,75 @@ const portOf = (text: string): number | undefined => {
   return port >= 1 && port <= 65535 ? port : undefined;
 };
 
+// How many setting rows the weave form offers. A weave is added with its
+// settings, since there is no operation that changes a weave's settings in
+// place; the service says what a setting may be (`WEAVE-validate`).
+const WEAVE_SETTING_ROWS = 3;
+
+// The kinds the program fills in from the model this app uses, which carry
+// no value of their own (`WEAVE-start-env-model`).
+type ModelKind = "model_address" | "model_name";
+const isModelKind = (kind: string | undefined): kind is ModelKind =>
+  kind === "model_address" || kind === "model_name";
+
+// The settings the form's rows hold, in their order. A row with a name or a
+// value is sent as it is, so the service, not the screen, says what is wrong
+// with it; an empty row adds nothing.
+function settingsOf(form: Fields): WeaveSettingRow[] {
+  const names = named(form, "setting_name");
+  const kinds = named(form, "setting_kind");
+  const values = named(form, "setting_value");
+  return names.flatMap((field, at): WeaveSettingRow[] => {
+    const name = field.value.trim();
+    const value = values[at]?.value.trim() ?? "";
+    const kind = kinds[at]?.value;
+    if (isModelKind(kind)) return name === "" ? [] : [{ kind, name }];
+    if (name === "" && value === "") return [];
+    return kind === "secret"
+      ? [{ kind: "secret", name, variable: value }]
+      : [{ kind: "typed", name, value }];
+  });
+}
+
+// One row of the form: a setting's name, its kind, and its value or, for a
+// secret, the variable that holds it, never the secret (`WEAVE-env`). A kind
+// the program fills in from the app's model hides the value field, since it
+// takes no value.
+function settingRow(at: number): VNode {
+  const n = at + 1;
+  const kinds = S.settings.weaveSettingKinds;
+  const valueField = `weave-setting-value-field-${n}`;
+  const chosen: Handler = (event) => {
+    const kind = event.currentTarget as { value: string; ownerDocument: Document };
+    kind.ownerDocument
+      .getElementById(valueField)
+      ?.toggleAttribute("hidden", isModelKind(kind.value));
+  };
+  return h(
+    "p",
+    { class: "setting-row" },
+    field(`weave-setting-name-${n}`, "setting_name", fill(S.settings.weaveSettingName, { n })),
+    h(
+      "span",
+      { class: "field" },
+      h("label", { for: `weave-setting-kind-${n}` }, fill(S.settings.weaveSettingKind, { n })),
+      h(
+        "select",
+        { id: `weave-setting-kind-${n}`, name: "setting_kind", on: { change: chosen } },
+        h("option", { value: "typed" }, kinds.typed),
+        h("option", { value: "secret" }, kinds.secret),
+        h("option", { value: "model_address" }, kinds.model_address),
+        h("option", { value: "model_name" }, kinds.model_name),
+      ),
+    ),
+    h(
+      "span",
+      { id: valueField },
+      field(`weave-setting-value-${n}`, "setting_value", fill(S.settings.weaveSettingValue, { n })),
+    ),
+  );
+}
+
 // The form names the variable that holds a weave's token and never takes the
 // token itself (`WEAVE-token`); a weave that asks no token leaves it empty.
 // Filling in the file or the port means Thread Flow runs the weave: both are
@@ -334,6 +404,7 @@ function weaveForm(send: Send): VNode {
       return;
     }
     const tokenEnv = optional(line(form, "token_env"));
+    const settings = settingsOf(form);
     send({
       kind: "settings",
       op: {
@@ -344,6 +415,7 @@ function weaveForm(send: Send): VNode {
           address,
           ...(tokenEnv === undefined ? {} : { tokenEnv }),
           ...(at === undefined ? {} : { runs: { file, port: at } }),
+          ...(settings.length === 0 ? {} : { settings }),
         },
       },
     });
@@ -364,11 +436,36 @@ function weaveForm(send: Send): VNode {
     ),
     h("p", { class: "quiet" }, S.settings.weaveRunsRule),
     h(
+      "fieldset",
+      { id: "weave-settings" },
+      h("legend", {}, S.settings.weaveSettings),
+      Array.from({ length: WEAVE_SETTING_ROWS }, (_, at) => settingRow(at)),
+      h("p", { class: "quiet" }, S.settings.weaveSettingsRule),
+    ),
+    h(
       "p",
       { class: "buttons" },
       h("button", { type: "submit", id: "weave-add-send" }, S.settings.addWeave),
     ),
   );
+}
+
+// A setting as its row shows it: its name, then its value, or for a secret
+// the variable that holds it and never a value (`WEAVE-token`). A kind this
+// screen does not know shows its name alone.
+function settingShown(setting: WeaveSettingRow): VNode[] {
+  const name = h("span", {}, setting.name);
+  switch (setting.kind) {
+    case "typed":
+      return [name, h("span", {}, setting.value)];
+    case "secret":
+      return [name, h("span", {}, fill(S.settings.weaveSecret, { variable: setting.variable }))];
+    case "model_address":
+    case "model_name":
+      return [name, h("span", {}, S.settings.weaveFromTheModel[setting.kind])];
+    default:
+      return [name];
+  }
 }
 
 function weaveRow(weave: WeaveRow, send: Send): VNode {
@@ -394,6 +491,12 @@ function weaveRow(weave: WeaveRow, send: Send): VNode {
         fill(S.settings.weaveRuns, { file: weave.runs.file, port: weave.runs.port }),
       ),
     weave.fault !== undefined && h("p", { class: "why" }, weave.fault),
+    (weave.settings ?? []).length > 0 &&
+      h(
+        "ul",
+        { class: "quiet", "aria-label": S.settings.weaveSettings },
+        (weave.settings ?? []).map((one) => h("li", {}, ...settingShown(one))),
+      ),
     weave.lastTest &&
       h(
         "p",

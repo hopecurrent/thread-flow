@@ -16,6 +16,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use thread_flow_domain::resource::check_id;
 use thread_flow_ports::Files;
+use thread_flow_service::resources::WeaveSetting;
+
+use crate::supervisor::AppModel;
 
 /// The folder of the weaves Thread Flow runs, in the data folder: each has
 /// a folder of its own there, named by its id.
@@ -47,6 +50,13 @@ pub struct Run {
     /// The name of the environment variable that holds the token; none for
     /// a weave that asks no token. Never the token itself.
     pub token_env: Option<String>,
+    /// The weave's settings, which its process is given (`WEAVE-env`,
+    /// `WEAVE-start-env`). The threading says none of them.
+    pub settings: Vec<WeaveSetting>,
+    /// The model this app uses as it was when the weave was wanted, when
+    /// one of its settings takes it; none when none does. A change of it
+    /// starts the weave again, as a change of its settings does.
+    pub model: Option<AppModel>,
 }
 
 /// What one threading says.

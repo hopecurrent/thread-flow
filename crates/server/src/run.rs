@@ -892,8 +892,7 @@ fn compose(
                 Box::new(SystemClock),
                 Box::new(crate::supervisor::Sleep),
                 Arc::clone(&env),
-            )
-            .handing(env_file.names().clone());
+            );
             let views = views.clone();
             let again = events.clone();
             let runner = crate::weave_runs::Runner::new(
@@ -921,7 +920,8 @@ fn compose(
                         note(Level::Verbose, "a weave changed after the core stopped");
                     }
                 }),
-            );
+            )
+            .falling_back_to(run_model.clone());
             let started = crate::weave_runs::start(runner)
                 .map_err(|err| made("the thread that runs the weaves", err))?;
             Some(Arc::new(started))

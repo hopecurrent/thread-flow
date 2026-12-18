@@ -23,7 +23,9 @@
 //! - [`local_offset`]: how far this device's local time stands from UTC;
 //! - [`app_data_folder`]: where this system keeps a person's data of apps;
 //! - [`real_path`]: a path made real, in the form this system's programs
-//!   read.
+//!   read;
+//! - [`kept_names`], [`kept_environment`]: what a program started here needs
+//!   of the environment to run, and nothing more.
 //!
 //! What is the same on every system is written once, here and in the
 //! modules beside it. What differs is in the system's own file, which has one
@@ -56,6 +58,7 @@ compile_error!(
 );
 
 mod data;
+mod environment;
 mod known;
 mod local;
 mod machine;
@@ -66,6 +69,7 @@ mod stop;
 mod tree;
 
 pub use data::app_data_folder;
+pub use environment::{kept_environment, kept_names};
 pub use known::{Known, known};
 pub use local::local_offset;
 pub use machine::{Machine, System, this_machine};
