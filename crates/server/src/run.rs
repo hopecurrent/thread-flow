@@ -30,12 +30,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, SystemTime};
+use thread_flow_persistence::knowledge_index::SqliteKnowledgeIndex;
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::host::Tool;
+use thread_flow_ports::knowledge::Knowledge as _;
 use thread_flow_ports::{Clock, Files, Notify, Runner, Source};
 use thread_flow_protocol::{Fault, Intent, View};
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::permissions::Permissions;
+use thread_flow_service::resources::Registry;
 use thread_flow_service::tape::{Start, TapeDeck, TapedSettings};
 use thread_flow_system::{Heard, find_program, make_private_folder};
 use tokio::sync::broadcast;
@@ -44,6 +47,10 @@ use tracing_subscriber::fmt::MakeWriter;
 
 /// The store's file name, in the data folder.
 pub const STORE: &str = "thread-flow.sqlite";
+
+/// The knowledge index's file, in the data folder's `knowledge` folder
+/// (`KB-start`).
+pub const KNOWLEDGE_INDEX: &str = "knowledge/index.sqlite";
 
 /// The file that holds the protocol's token when the program made its own,
 /// in the data folder, readable by the person's account alone.
@@ -247,6 +254,7 @@ struct Running {
     /// The weaves Thread Flow runs, on their own thread (`WEAVE-runs-start`).
     weaves: Option<Arc<crate::weave_runs::Runs>>,
     token: String,
+    registry: Arc<Mutex<Registry>>,
 }
 
 /// The core, running in this process: its door, intents in and views out
@@ -267,6 +275,8 @@ pub struct Door {
     /// (`WEAVE-stop`).
     weaves: Option<Arc<crate::weave_runs::Runs>>,
     token: String,
+    /// The registry the core and the program share.
+    registry: Arc<Mutex<Registry>>,
     handle: tokio::runtime::Handle,
     runtime: Mutex<Option<tokio::runtime::Runtime>>,
 }
@@ -291,6 +301,13 @@ impl Door {
     #[must_use]
     pub fn runtime(&self) -> &tokio::runtime::Handle {
         &self.handle
+    }
+
+    /// The registry the core and the program share, built-ins with the
+    /// person's.
+    #[must_use]
+    pub fn registry(&self) -> Arc<Mutex<Registry>> {
+        Arc::clone(&self.registry)
     }
 
     /// The protocol's token, for a wrapper that puts a door on a listener.
@@ -386,6 +403,7 @@ pub fn open_with(
         asking: running.asking,
         weaves: running.weaves,
         token: running.token,
+        registry: running.registry,
         handle,
         runtime: Mutex::new(Some(runtime)),
     })
@@ -452,7 +470,12 @@ fn compose(
         &options.character,
         SystemTime::now(),
     )?;
+    crate::registry::ship_own_words(&mut registry, &data)?;
     let registry = Arc::new(Mutex::new(registry));
+    // The index is opened here, so one that cannot open stops the start, and
+    // filled once the start is done: it waits for no index run (`KB-start`).
+    let mut index = SqliteKnowledgeIndex::open(&data.join(KNOWLEDGE_INDEX))
+        .map_err(|err| made("the knowledge index", err))?;
     let offered = crate::models::offered(plan.model.as_ref(), &|name| std::env::var(name).ok())?;
     // The prices come from a catalog the store keeps, read again when it is
     // stale: a price is a list price, and the reply's own bill always wins. A
@@ -880,7 +903,7 @@ fn compose(
         None => None,
     };
     let door_weaves = weaves.clone();
-    let strands = Arc::new(Strands::new(runtime));
+    let strands = Arc::new(Strands::new(runtime.clone()));
     let timers = Arc::new(Mutex::new(timers));
     let dispatcher = {
         let core = Arc::clone(&core);
@@ -984,6 +1007,22 @@ fn compose(
             .map_err(|err| made("the outside's poller", err))?;
         Some((stop, handle))
     };
+    // The base over the program's own words is indexed in the background;
+    // a run that fails is logged and stops nothing (`KB-start`).
+    drop(runtime.spawn_blocking(move || {
+        let started = std::time::Instant::now();
+        let ran = index.index(crate::registry::OWN_WORDS);
+        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        match ran {
+            Ok(run) => {
+                wrote!(info, target: PROGRAM, event = "knowledge.indexed", knowledge = crate::registry::OWN_WORDS, state = run.state.condition().word(), ms = ms);
+            }
+            Err(why) => {
+                let why = why.to_string();
+                wrote!(warn, target: PROGRAM, event = "knowledge.index.failed", knowledge = crate::registry::OWN_WORDS, ms = ms, why = why.as_str());
+            }
+        }
+    }));
     Ok(Running {
         events,
         host,
@@ -992,6 +1031,7 @@ fn compose(
         asking,
         weaves: door_weaves,
         token,
+        registry,
     })
 }
 

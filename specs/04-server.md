@@ -247,6 +247,8 @@ folder when absent.
 | `weaves/ID/threading.json` | the threading of the weave ID that the server runs (`WEAVE-threading`) |
 | `weaves/ID/records.journal` | the records of that weave, which the running weave keeps (`WEAVE-stop`) |
 | `weaves/ID/process.json` | the note of the `stol` process the server started for that weave, while it runs (`WEAVE-left`) |
+| `own-words/` | the program's own words, laid out at each start (`KB-builtin`) |
+| `knowledge/index.sqlite` | the knowledge index, derived from the covered folders (`KB-start`) |
 
 **`PROG-one-writer`.** The server MUST take the data folder for its own start, and MUST
 refuse to start when it cannot open persistence or write the audit file.
@@ -343,6 +345,7 @@ whoever changes one MUST change this doc in the same commit.
 | `fault` | error | a fault the service made |
 | `screen.dumped` | info | a screen dumped the page it drew into the data folder's `dumps/`: the dump's number in `dump`, and `why`, such as `draw` or `alert`; the app writes it, with `THREAD_FLOW_DUMP=1` |
 | `model.warmed`, `model.warm.failed` | info; warn | the model a card's run takes is on the device, and the start loaded it before any request: the model and `ms`, and when it did not load, `why` |
+| `knowledge.indexed`, `knowledge.index.failed` | info; warn | the background run after the start indexed the built-in base in `knowledge`, with its `state` and `ms`, or did not, with `why` (`KB-start`) |
 | `model.unready` | warn | the model a card's run takes cannot run: thread-flow ships no profile by its provider's name, or the profile's key is not in the environment; the model, and `why` |
 | `store.migrated` | info | persistence held an older shape and came forward, at the start or with `--migrate`: `from` and `to`, and the copy of the older persistence, by its filename in `backup` |
 | `tape.started` | info | the service keeps a tape of its edge, with `--tape`: the tape's number in `tape`, its folder under the data folder's `tapes/` |
