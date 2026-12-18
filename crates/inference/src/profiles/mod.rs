@@ -14,6 +14,11 @@ pub const OPENROUTER: &str = include_str!("openrouter.json");
 pub const LLAMACPP: &str = include_str!("llamacpp.json");
 
 /// Ollama, which is local and takes a schema on its OpenAI-compatible wire.
+/// A call that states no reasoning effort is sent `low` in
+/// `reasoning_effort`, the field its OpenAI compatibility page names. Measured
+/// on 2026-12-18, `gpt-oss:20b` answered a summary job in about a second at
+/// low effort, and in a median of about ten at its default, once with no
+/// answer.
 pub const OLLAMA: &str = include_str!("ollama.json");
 
 /// OpenRouter's typed decisions, which answers questions with probabilities.

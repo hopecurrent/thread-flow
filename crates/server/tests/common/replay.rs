@@ -220,6 +220,7 @@ pub fn ours_and_wire(steps: &[Step], reply: fn(usize, &Step) -> String) -> (Ours
             temperature: true,
             json_schema: true,
             preferences: true,
+            ..Quirks::default()
         },
         keep_alive: None,
         context_from: None,

@@ -5,7 +5,7 @@
 
 use crate::call::{Call, Ending, Message, Part, Role, Shape, ToolCall, Turn, Usage};
 use crate::failed::Failed;
-use crate::profile::Profile;
+use crate::profile::{EffortField, Profile};
 use crate::wire::{Reply, Request};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -73,10 +73,17 @@ pub(crate) fn request(
     if !call.sampling.stop.is_empty() {
         object.insert(String::from("stop"), json!(call.sampling.stop));
     }
-    // OpenRouter's `reasoning` object; no profile states whether its host
-    // takes one, so a caller states it only for a host that does.
-    if let Some(effort) = call.sampling.reasoning {
-        object.insert(String::from("reasoning"), json!({"effort": effort}));
+    // The call's own effort, else the profile's, in the field the profile
+    // names (`INF-effort`).
+    if let Some(effort) = call.sampling.reasoning.or(profile.quirks.effort) {
+        match profile.quirks.effort_field {
+            EffortField::Reasoning => {
+                object.insert(String::from("reasoning"), json!({"effort": effort}));
+            }
+            EffortField::ReasoningEffort => {
+                object.insert(String::from("reasoning_effort"), json!(effort));
+            }
+        }
     }
     if profile.quirks.preferences
         && let Some(serving) = super::serving(call)

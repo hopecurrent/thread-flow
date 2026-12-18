@@ -40,6 +40,7 @@ fn profile(streams: bool) -> Profile {
             temperature: true,
             json_schema: true,
             preferences: false,
+            ..Quirks::default()
         },
         keep_alive: None,
         context_from: None,

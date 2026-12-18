@@ -70,6 +70,12 @@ OpenAI OpenAPI document names the values:
 A reply whose `refusal` holds words MUST end refused, with those words, whatever its
 `finish_reason`, as the Vercel AI SDK's `openai-compatible` provider reads it.
 
+**`INF-effort`.** A profile MAY state a reasoning effort, and the field its host takes one in:
+`reasoning`, OpenRouter's object, or `reasoning_effort`, the field of the OpenAI OpenAPI document.
+The crate MUST send a call's own effort when the call states one, and the profile's otherwise, in
+that field. A profile that states no field MUST use `reasoning`. With no effort from either, the
+request MUST carry no effort. The Ollama profile states `low` in `reasoning_effort`.
+
 **`INF-usage`.** A turn MUST carry the usage the host stated, and MUST NOT guess one.
 
 **`INF-profile`.** A host MUST be data. The crate MUST hold in its base only what every host has.
@@ -95,8 +101,8 @@ for code MUST arrive as fields of the call.
 
 Each test's name or its doc comment holds the id it covers.
 
-`INF-call`, `INF-typed`, `INF-reason`, `INF-empty`, `INF-finish`, `INF-thought`, `INF-stop`,
-`INF-usage`, and `INF-contract` have a test in `crates/inference/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
+`INF-call`, `INF-typed`, `INF-reason`, `INF-empty`, `INF-finish`, `INF-thought`, `INF-effort`,
+`INF-stop`, `INF-usage`, and `INF-contract` have a test in `crates/inference/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
 crate's dependencies and its imports, and `INF-nosocket` and `INF-nowire` against the tests, which
 pass no client of their own and read no network. `INF-usage` reads a recorded answer from each of
 three ways a host states its cached input.

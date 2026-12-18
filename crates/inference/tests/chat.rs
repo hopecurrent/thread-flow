@@ -17,8 +17,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 use thread_flow_inference::{
-    Adapters, Api, Ending, Failed, Message, Model, Part, Preferences, Profile, Providers, Quirks,
-    Reasoning, Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Turn, Wire,
+    Adapters, Api, EffortField, Ending, Failed, Message, Model, Part, Preferences, Profile,
+    Providers, Quirks, Reasoning, Recorded, Role, Sampling, Shape, Stop, ToolCall, ToolDef, Turn,
+    Wire,
 };
 
 const ANSWER: &str = include_str!("recordings/openrouter-answer.json");
@@ -32,6 +33,7 @@ fn quirks() -> Quirks {
         temperature: true,
         json_schema: true,
         preferences: true,
+        ..Quirks::default()
     }
 }
 
@@ -500,4 +502,51 @@ fn a_refusal_a_filter_or_a_fault_ends_without_a_turn(
         (std::mem::discriminant(&want), true),
         "{why:?}"
     );
+}
+
+/// A profile's reasoning effort goes in the field the profile names, for a
+/// call that states none; the call's own effort wins, and a profile that
+/// states none sends what the call says (`INF-effort`).
+#[rstest]
+#[case::profiles_effort_in_reasoning_effort(
+    Some(Reasoning::Low),
+    EffortField::ReasoningEffort,
+    None,
+    json!({"reasoning_effort": "low"})
+)]
+#[case::calls_effort_wins(
+    Some(Reasoning::Low),
+    EffortField::ReasoningEffort,
+    Some(Reasoning::None),
+    json!({"reasoning_effort": "none"})
+)]
+#[case::openrouters_object(
+    Some(Reasoning::Low),
+    EffortField::Reasoning,
+    None,
+    json!({"reasoning": {"effort": "low"}})
+)]
+#[case::unset_sends_nothing(None, EffortField::Reasoning, None, json!({}))]
+fn a_profiles_effort_goes_in_the_field_its_host_takes(
+    #[case] effort: Option<Reasoning>,
+    #[case] field: EffortField,
+    #[case] asked: Option<Reasoning>,
+    #[case] sent: Value,
+) {
+    let mut reasoning = profile();
+    reasoning.quirks.effort = effort;
+    reasoning.quirks.effort_field = field;
+    let wire = Arc::new(Recorded::answering(200, ANSWER));
+    let chat = Adapters::new(wire.clone(), vec![reasoning], keys());
+    let mut asking = call();
+    asking.sampling.reasoning = asked;
+
+    futures::executor::block_on(chat.call(asking, Stop::new())).expect("a turn");
+
+    let body: Value = serde_json::from_str(&wire.sent()[0].body).expect("json");
+    let effort: serde_json::Map<String, Value> = ["reasoning", "reasoning_effort"]
+        .iter()
+        .filter_map(|key| Some(((*key).to_owned(), body.get(*key)?.clone())))
+        .collect();
+    assert_eq!(Value::Object(effort), sent);
 }

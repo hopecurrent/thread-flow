@@ -316,6 +316,7 @@ pub fn wire_profile(profile: &ProviderProfile, env: &dyn Fn(&str) -> Option<Stri
             temperature: profile.quirks.temperature,
             json_schema: profile.quirks.json_schema,
             preferences: profile.quirks.preferences,
+            ..Quirks::default()
         },
         keep_alive: profile.keep_alive.clone(),
         context_from: profile.context_from.map(|from| match from {
