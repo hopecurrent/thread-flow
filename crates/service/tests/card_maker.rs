@@ -1721,6 +1721,59 @@ fn the_card_makers_words_so_far_change_the_screens_and_are_written_nowhere() {
     );
 }
 
+/// The card's view carries the card maker's words so far, until its whole
+/// answer comes as an entry of the session (`RUN-partial`).
+#[test]
+fn the_card_view_carries_the_words_so_far_until_the_answer_comes() {
+    let mut m = maker();
+    let card = m.begin("x");
+
+    m.host_says(FromHost::Partial {
+        run: draft_id(card),
+        text: String::from("Let me look"),
+    });
+    let writing = m.card(card).partial;
+    m.host_says(FromHost::Entry {
+        run: draft_id(card),
+        entry: assistant_entry("Let me look round the folder."),
+    });
+
+    assert_eq!(
+        (writing.as_deref(), m.card(card).partial),
+        (Some("Let me look"), None)
+    );
+}
+
+/// A tape compares a card's view with its words so far left out: they come as
+/// often as the provider writes, and never alike twice (`RUN-partial`).
+#[test]
+fn a_tape_compares_a_card_view_without_its_words_so_far() {
+    let mut m = maker();
+    let card = m.begin("x");
+    m.host_says(FromHost::Partial {
+        run: draft_id(card),
+        text: String::from("Let me look"),
+    });
+    let view = m.card(card);
+    let turn = thread_flow_service::tape::Turn {
+        event: Event::Poll,
+        calls: Vec::new(),
+        views: vec![View::Card(Box::new(view.clone()))],
+        faults: Vec::new(),
+        alarms: Vec::new(),
+    };
+
+    let compared = turn.outcome();
+
+    assert_eq!(
+        (
+            view.partial.is_some(),
+            compared["views"][0]["partial"].clone()
+        ),
+        (true, Value::Null)
+    );
+}
+
 // --------------------------------------------------- the run's records
 
 #[test]

@@ -89,10 +89,23 @@ impl Turn {
     pub fn outcome(&self) -> Value {
         json!({
             "changes": self.calls.iter().filter(|call| CHANGES.contains(&call.call.as_str())).collect::<Vec<_>>(),
-            "views": self.views,
+            "views": self.views.iter().map(compared).collect::<Vec<View>>(),
             "faults": self.faults,
             "alarms": self.alarms,
         })
+    }
+}
+
+/// A view as a replay compares it: a card's words so far left out, since
+/// they come as often as the provider writes and never alike twice
+/// (`RUN-partial`).
+fn compared(view: &View) -> View {
+    match view {
+        View::Card(card) => View::Card(Box::new(thread_flow_protocol::CardView {
+            partial: None,
+            ..(**card).clone()
+        })),
+        other => other.clone(),
     }
 }
 

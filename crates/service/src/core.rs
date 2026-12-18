@@ -2790,6 +2790,7 @@ impl Core {
                 let session = Session {
                     run: Some(self.run_state(&board, id)),
                     asked: self.card(*number).and_then(|state| state.asked.clone()),
+                    partial: self.card(*number).and_then(|state| state.partial.clone()),
                     proposals,
                     log,
                     log_more,
