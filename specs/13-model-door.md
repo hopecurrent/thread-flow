@@ -69,6 +69,11 @@ core the room it leaves beside the instructions and tools. Ollama's comes from `
 names the context of a loaded model. The door MUST NOT guess one: a model not loaded, or a host
 that does not answer within two seconds, reads none.
 
+**`DOOR-stream`.** A run's turn MAY ask to hear the answer's words as the provider writes them; the
+door MUST then tell each piece as it comes, when the provider's profile says it streams, and MUST
+still give back the whole turn. A small job MUST NOT ask: its answer is checked whole against its
+schema.
+
 **`DOOR-key`.** The door MUST send nothing to a provider that needs a key when there is none.
 
 **`DOOR-refusal`.** A call with no answer MUST name one refusal of the table.

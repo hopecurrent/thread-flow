@@ -7,7 +7,7 @@
 use crate::inner::network::Sent;
 use reqwest::Client;
 use std::sync::Arc;
-use thread_flow_inference::{Reply, Request as Asked, Wire};
+use thread_flow_inference::{Lines, Reply, Request as Asked, Wire};
 
 /// Hears each request as it ends, with the run it served.
 pub type Hear = Arc<dyn Fn(&str, Sent) + Send + Sync>;
@@ -50,6 +50,23 @@ pub fn serving(run: &str) {
 
 impl Wire for Over {
     fn post(&self, asked: Asked) -> futures::future::BoxFuture<'_, Result<Reply, String>> {
+        Box::pin(self.send(asked, None))
+    }
+
+    fn post_lines<'a>(
+        &'a self,
+        asked: Asked,
+        line: Lines<'a>,
+    ) -> futures::future::BoxFuture<'a, Result<Reply, String>> {
+        Box::pin(self.send(asked, Some(line)))
+    }
+}
+
+impl Over {
+    /// Sends `asked` over the client, and reads the body as it arrives,
+    /// telling `line` each line of it. The log hears of the request once it
+    /// ends, as for a body read whole.
+    async fn send(&self, asked: Asked, line: Option<Lines<'_>>) -> Result<Reply, String> {
         let hear = self.hear.clone();
         let started = std::time::Instant::now();
         let run = RUN
@@ -57,51 +74,73 @@ impl Wire for Over {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
             .unwrap_or_default();
-        let client = self.client.clone();
-        Box::pin(async move {
-            let mut request = client.post(&asked.url);
-            for (name, value) in &asked.headers {
-                request = request.header(name.as_str(), value.as_str());
+        let mut request = self.client.post(&asked.url);
+        for (name, value) in &asked.headers {
+            request = request.header(name.as_str(), value.as_str());
+        }
+        let told = |status| {
+            if let Some(hear) = hear.as_ref() {
+                hear(&run, sent(&asked.url, status, started));
             }
-            let answer = match request.body(asked.body).send().await {
-                Ok(answer) => answer,
-                Err(err) => {
-                    if let Some(hear) = hear.as_ref() {
-                        hear(&run, sent(&asked.url, None, started));
+        };
+        let mut answer = match request.body(asked.body.clone()).send().await {
+            Ok(answer) => answer,
+            Err(err) => {
+                told(None);
+                return Err(format!("the request to {}: {err}", asked.url));
+            }
+        };
+        let status = answer.status().as_u16();
+        let headers = answer
+            .headers()
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.as_str().to_lowercase(),
+                    value.to_str().unwrap_or_default().to_owned(),
+                )
+            })
+            .collect();
+        let mut bytes = Vec::new();
+        let mut told_up_to = 0;
+        loop {
+            match answer.chunk().await {
+                Ok(Some(chunk)) => {
+                    bytes.extend_from_slice(&chunk);
+                    if let Some(line) = line {
+                        told_up_to = tell_lines(&bytes, told_up_to, line);
                     }
-                    return Err(format!("the request to {}: {err}", asked.url));
                 }
-            };
-            let status = answer.status().as_u16();
-            let headers = answer
-                .headers()
-                .iter()
-                .map(|(name, value)| {
-                    (
-                        name.as_str().to_lowercase(),
-                        value.to_str().unwrap_or_default().to_owned(),
-                    )
-                })
-                .collect();
-            let body = match answer.text().await {
-                Ok(body) => body,
+                Ok(None) => break,
                 Err(err) => {
-                    if let Some(hear) = hear.as_ref() {
-                        hear(&run, sent(&asked.url, Some(status), started));
-                    }
+                    told(Some(status));
                     return Err(format!("the answer from {}: {err}", asked.url));
                 }
-            };
-            if let Some(hear) = hear {
-                hear(&run, sent(&asked.url, Some(status), started));
             }
-            Ok(Reply {
-                status,
-                headers,
-                body,
-            })
+        }
+        if let Some(line) = line
+            && told_up_to < bytes.len()
+        {
+            line(String::from_utf8_lossy(&bytes[told_up_to..]).trim_end_matches('\r'));
+        }
+        told(Some(status));
+        Ok(Reply {
+            status,
+            headers,
+            body: String::from_utf8_lossy(&bytes).into_owned(),
         })
     }
+}
+
+/// Tells `line` each whole line of `bytes` past `from`, and gives where the
+/// next line starts.
+fn tell_lines(bytes: &[u8], from: usize, line: Lines<'_>) -> usize {
+    let mut at = from;
+    while let Some(end) = bytes[at..].iter().position(|byte| *byte == b'\n') {
+        line(String::from_utf8_lossy(&bytes[at..at + end]).trim_end_matches('\r'));
+        at += end + 1;
+    }
+    at
 }
 
 /// What the log says of one request to `url` that ended in `status`, `at` its

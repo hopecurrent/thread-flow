@@ -19,8 +19,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 use thread_flow_inference::ContextFrom;
 use thread_flow_inference::{
-    Adapters, Call, Failed, MaxPrice, Message, Model, Preferences, Providers, Reasoning, Role,
-    Sampling, Shape, Stop, Turn, Wire, profiles,
+    Adapters, Call, Failed, Hear, MaxPrice, Message, Model, Preferences, Providers, Reasoning,
+    Role, Sampling, Shape, Stop, Turn, Wire, profiles,
 };
 use thread_flow_service::resources::Registry;
 use tokio::sync::Semaphore;
@@ -339,7 +339,7 @@ impl ModelDoor {
         let Ok(Ok(_place)) = place else {
             return Err(self.busy("too many small jobs are asked at once", COME_BACK));
         };
-        let turn = self.ask(&job.call, end, &Stop::new()).await?;
+        let turn = self.ask(&job.call, end, &Stop::new(), None).await?;
         job.answer(turn)
     }
 
@@ -350,7 +350,20 @@ impl ModelDoor {
     ///
     /// The [`Refusal`] that says why there is no turn.
     pub async fn turn(&self, call: Call, stop: &Stop) -> Result<Turn, Refusal> {
-        self.ask(&call, Instant::now() + TURN_TIME, stop).await
+        self.ask(&call, Instant::now() + TURN_TIME, stop, None)
+            .await
+    }
+
+    /// Makes one turn of a character's run as [`ModelDoor::turn`] does, and
+    /// tells `hear` each piece of the answer's words as the provider writes
+    /// them, when it streams (`DOOR-stream`).
+    ///
+    /// # Errors
+    ///
+    /// The [`Refusal`] that says why there is no turn.
+    pub async fn turn_heard(&self, call: Call, stop: &Stop, hear: Hear) -> Result<Turn, Refusal> {
+        self.ask(&call, Instant::now() + TURN_TIME, stop, Some(hear))
+            .await
     }
 
     /// Loads `model` at its provider before a person's first request, so the
@@ -377,19 +390,29 @@ impl ModelDoor {
             },
             preferences: Preferences::default(),
         };
-        self.ask(&call, Instant::now() + TURN_TIME, &Stop::new())
+        self.ask(&call, Instant::now() + TURN_TIME, &Stop::new(), None)
             .await
             .map(|_| ())
     }
 
     /// Asks the provider, and again after the wait it asks for, until it
     /// answers, refuses, has been tried [`TRIES`] times, or would go past
-    /// `end`.
-    async fn ask(&self, call: &Call, end: Instant, stop: &Stop) -> Result<Turn, Refusal> {
+    /// `end`. With `hear`, each piece of the answer's words is told as it
+    /// comes.
+    async fn ask(
+        &self,
+        call: &Call,
+        end: Instant,
+        stop: &Stop,
+        hear: Option<Hear>,
+    ) -> Result<Turn, Refusal> {
         let host = (self.reach)(&call.model.profile)?;
         let mut backoff = FIRST_WAIT;
         for tries_left in (0..TRIES).rev() {
-            let asked = host.call(call.clone(), stop.clone());
+            let asked = match &hear {
+                Some(hear) => host.call_heard(call.clone(), stop.clone(), Arc::clone(hear)),
+                None => host.call(call.clone(), stop.clone()),
+            };
             let Ok(answered) = tokio::time::timeout_at(end, asked).await else {
                 return Err(self.busy("the provider did not answer in time", COME_BACK));
             };
