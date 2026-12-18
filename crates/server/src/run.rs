@@ -547,22 +547,50 @@ fn compose(
     };
     let (events, inbox) = mpsc::channel::<Message>();
     let tell = events.clone();
+    let door = {
+        let tracer = tracer.clone();
+        let transport = crate::inference::Over::heard_by(
+            client.clone(),
+            Arc::new(move |run: &str, sent| tracer.sent(run, &sent)),
+        );
+        let reach = crate::model_door::registered(
+            Arc::clone(&registry),
+            Arc::new(transport),
+            Arc::clone(&env),
+            env_file.path().to_path_buf(),
+        );
+        ModelDoor::new(reach, Arc::new(SystemTime::now))
+    };
+    // A model on the device loads before the person's first request, not
+    // inside it; the window does not wait for it (`DOOR-warm`).
+    if let Some(model) = run_model.as_ref().filter(|model| {
+        registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .provider(&model.provider)
+            .is_some_and(|profile| !profile.hosted && profile.enabled)
+    }) {
+        let door = door.clone();
+        let model = model.clone();
+        runtime.spawn(async move {
+            let started = std::time::Instant::now();
+            let warmed = door.warm(&model).await;
+            let named = crate::trace::model_name(&model);
+            let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            match warmed {
+                Ok(()) => {
+                    wrote!(info, target: PROGRAM, event = "model.warmed", model = named.as_str(), ms = ms);
+                }
+                Err(why) => {
+                    let why = why.to_string();
+                    wrote!(warn, target: PROGRAM, event = "model.warm.failed", model = named.as_str(), ms = ms, why = why.as_str());
+                }
+            }
+        });
+    }
     let host = InProcessHost::start(
         runtime.clone(),
-        Arc::new({
-            let tracer = tracer.clone();
-            let transport = crate::inference::Over::heard_by(
-                client.clone(),
-                Arc::new(move |run: &str, sent| tracer.sent(run, &sent)),
-            );
-            let reach = crate::model_door::registered(
-                Arc::clone(&registry),
-                Arc::new(transport),
-                Arc::clone(&env),
-                env_file.path().to_path_buf(),
-            );
-            Ours::new(ModelDoor::new(reach, Arc::new(SystemTime::now)))
-        }),
+        Arc::new(Ours::new(door)),
         Arc::new(move |record| {
             // The core's thread is gone only when the program is stopping,
             // and then what a run says has no reader.

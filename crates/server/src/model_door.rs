@@ -50,6 +50,9 @@ pub const JOB_TIME: Duration = Duration::from_secs(60);
 /// on the device may be slow, and a run's answer long.
 pub const TURN_TIME: Duration = Duration::from_secs(600);
 
+/// What a warm-up says: the fewest words a provider answers.
+pub const WARM_WORDS: &str = "hi";
+
 /// The most small jobs asked at once; the next waits for one to end.
 pub const JOBS_AT_ONCE: usize = 8;
 
@@ -272,6 +275,35 @@ impl ModelDoor {
     /// The [`Refusal`] that says why there is no turn.
     pub async fn turn(&self, call: Call, stop: &Stop) -> Result<Turn, Refusal> {
         self.ask(&call, Instant::now() + TURN_TIME, stop).await
+    }
+
+    /// Loads `model` at its provider before a person's first request, so the
+    /// wait for a model on the device to load is not inside that request: the
+    /// smallest call a provider takes, a word in and one token back, with no
+    /// tools (`DOOR-warm`). It is no run: nothing keeps it, and no use of it
+    /// is told.
+    ///
+    /// # Errors
+    ///
+    /// The [`Refusal`] that says why the model is not loaded.
+    pub async fn warm(&self, model: &thread_flow_ports::host::Model) -> Result<(), Refusal> {
+        let call = Call {
+            model: Model {
+                profile: model.provider.clone(),
+                model: model.model.clone(),
+            },
+            messages: vec![Message::text(Role::Person, WARM_WORDS)],
+            tools: Vec::new(),
+            shape: Shape::Text,
+            sampling: Sampling {
+                max_tokens: Some(1),
+                ..Sampling::default()
+            },
+            preferences: Preferences::default(),
+        };
+        self.ask(&call, Instant::now() + TURN_TIME, &Stop::new())
+            .await
+            .map(|_| ())
     }
 
     /// Asks the provider, and again after the wait it asks for, until it

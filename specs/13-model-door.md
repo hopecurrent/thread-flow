@@ -57,6 +57,12 @@ wait one second, and twice as long the next time.
 try and wait counted. A wait that would go past the end MUST be given back as a refusal with the
 time to come back. At most eight small jobs are asked at once.
 
+**`DOOR-warm`.** When the model a card's run takes is on the device, the program MUST ask the
+door to load it once as it starts, before any request: the smallest call the provider takes, one
+word in and one token back, with no tools. The start MUST NOT wait for it. The warm-up MUST NOT be
+a run, MUST keep nothing, and MUST tell no use; a warm-up that fails MUST be logged and change
+nothing else.
+
 **`DOOR-key`.** The door MUST send nothing to a provider that needs a key when there is none.
 
 **`DOOR-refusal`.** A call with no answer MUST name one refusal of the table.

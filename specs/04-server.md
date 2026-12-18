@@ -342,6 +342,7 @@ whoever changes one MUST change this doc in the same commit.
 | `source.opened`, `source.landed`, `source.discarded` | verbose for opened; info | a card's place opens, and its change lands or goes; in the working folder in place, landing has nothing to land |
 | `fault` | error | a fault the service made |
 | `screen.dumped` | info | a screen dumped the page it drew into the data folder's `dumps/`: the dump's number in `dump`, and `why`, such as `draw` or `alert`; the app writes it, with `THREAD_FLOW_DUMP=1` |
+| `model.warmed`, `model.warm.failed` | info; warn | the model a card's run takes is on the device, and the start loaded it before any request: the model and `ms`, and when it did not load, `why` |
 | `model.unready` | warn | the model a card's run takes cannot run: thread-flow ships no profile by its provider's name, or the profile's key is not in the environment; the model, and `why` |
 | `store.migrated` | info | persistence held an older shape and came forward, at the start or with `--migrate`: `from` and `to`, and the copy of the older persistence, by its filename in `backup` |
 | `tape.started` | info | the service keeps a tape of its edge, with `--tape`: the tape's number in `tape`, its folder under the data folder's `tapes/` |
