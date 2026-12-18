@@ -64,6 +64,7 @@ impl Scenario {
                 model: String::from("model"),
             }),
             tools: vec![Tool::Read, Tool::Edit, Tool::Write],
+            scripts: true,
             folder: PathBuf::from("/work"),
             data: PathBuf::from("/data"),
             permissions: Permissions::for_a_new_character(),

@@ -108,6 +108,10 @@ pub struct Settings {
     pub model: Option<Model>,
     /// The tools a run is given.
     pub tools: Vec<Tool>,
+    /// Whether a card's local scripts can run on this device: the program
+    /// started with a sandbox for them. A run is not handed `run` when they
+    /// cannot (`RUN-tools-here`).
+    pub scripts: bool,
     /// The working folder, as the device resolves it.
     pub folder: PathBuf,
     /// The data folder, which holds the sessions and the audit file.
@@ -519,10 +523,21 @@ fn refused(error: HostError, text: &str) -> Outcome {
 /// The tools a doer's run gets: its own, and for every character but the
 /// auditor, the question tool. A card from a thread also gets the email reply,
 /// unless the run is the auditor's, whose kit is exactly the five read-and-
-/// propose tools (`AUD-template`).
-fn doer_tools(mut tools: Vec<Tool>, from_a_thread: bool) -> Vec<Tool> {
+/// propose tools (`AUD-template`). A tool that cannot work on this device is
+/// not handed out: `run`, where no script can run (`RUN-tools-here`); what
+/// was left out is said, so the run is told why (`RUN-told-off`).
+fn doer_tools(
+    mut tools: Vec<Tool>,
+    from_a_thread: bool,
+    scripts: bool,
+) -> (Vec<Tool>, Vec<context::Off>) {
+    let mut off = Vec::new();
+    if !scripts && tools.contains(&Tool::Run) {
+        tools.retain(|tool| *tool != Tool::Run);
+        off.push(context::Off::Scripts);
+    }
     if tools.contains(&Tool::Propose) {
-        return tools;
+        return (tools, off);
     }
     if !tools.contains(&Tool::Ask) {
         tools.push(Tool::Ask);
@@ -530,7 +545,7 @@ fn doer_tools(mut tools: Vec<Tool>, from_a_thread: bool) -> Vec<Tool> {
     if from_a_thread && !tools.contains(&Tool::Email) {
         tools.push(Tool::Email);
     }
-    tools
+    (tools, off)
 }
 
 impl Core {
@@ -933,8 +948,7 @@ impl Core {
     /// Sends the host one record. A host that takes none is gone, and its
     /// runs with it: that is a fault. Says whether the record went.
     fn tell_host(&mut self, card: Option<u64>, record: &ToHost) -> bool {
-        let told = self.told_about_itself(record);
-        match self.host.send(told.as_ref().unwrap_or(record)) {
+        match self.host.send(record) {
             Ok(()) => true,
             Err(err) => {
                 self.host_state = HostState::Down;
@@ -949,32 +963,40 @@ impl Core {
         }
     }
 
-    /// A run with what only the program knows about its model put before
-    /// its instructions: where the model runs, as its provider's profile
-    /// states it (`RUN-about-itself`). `None` for a record that starts no
-    /// run, or a run whose provider is not in the registry.
-    fn told_about_itself(&self, record: &ToHost) -> Option<ToHost> {
-        let ToHost::Run { model, system, .. } = record else {
-            return None;
-        };
-        let at = {
-            let registry = self
-                .settings
-                .registry
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let provider = registry.provider(&model.provider)?;
-            if provider.hosted {
-                context::Where::Hosted(provider.label.clone())
-            } else {
-                context::Where::ThisDevice
-            }
-        };
-        let mut told = record.clone();
-        if let ToHost::Run { system: kept, .. } = &mut told {
-            *kept = format!("{}\n\n{system}", context::about_itself(&at));
+    /// Sends the host a run's start, with what only the program knows put
+    /// before its instructions, whatever the run's role (`RUN-told-order`):
+    /// who it is and where its model runs, as its provider's profile states
+    /// it (`RUN-about-itself`), the date `now` falls on (`RUN-today`), and
+    /// what is off on this device (`RUN-told-off`). Says whether the record
+    /// went.
+    fn tell_run(
+        &mut self,
+        card: u64,
+        run: &ToHost,
+        now: SystemTime,
+        mut about: context::Told,
+    ) -> bool {
+        let mut told = run.clone();
+        if let ToHost::Run { model, system, .. } = &mut told {
+            let at = {
+                let registry = self
+                    .settings
+                    .registry
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                registry.provider(&model.provider).map(|provider| {
+                    if provider.hosted {
+                        context::Where::Hosted(provider.label.clone())
+                    } else {
+                        context::Where::ThisDevice
+                    }
+                })
+            };
+            about.at = at;
+            let offset = self.clock.offset(now);
+            *system = format!("{}\n\n{system}", context::told(&about, now, offset));
         }
-        Some(told)
+        self.tell_host(Some(card), &told)
     }
 
     /// The strategy dispatch works to.
@@ -2060,8 +2082,14 @@ impl Core {
 
     /// Sends a run's start to the host. A host that takes no record is gone,
     /// and its runs with it.
-    fn send_run(&mut self, card: u64, run: &ToHost) -> Result<(), Failed> {
-        if self.tell_host(Some(card), run) {
+    fn send_run(
+        &mut self,
+        card: u64,
+        run: &ToHost,
+        now: SystemTime,
+        about: context::Told,
+    ) -> Result<(), Failed> {
+        if self.tell_run(card, run, now, about) {
             Ok(())
         } else {
             Err(failed(ErrorKind::Refused, "the model host took no record"))
@@ -2462,6 +2490,7 @@ impl Core {
                 .collect()
         };
         let weaves = first::offers(self.weave.as_ref(), &sound);
+        let maker = self.role_character(Role::CardMaker);
         let run = ToHost::Run {
             run: runs::draft_id(card),
             cwd: self.settings.folder.display().to_string(),
@@ -2473,7 +2502,7 @@ impl Core {
                     &weaves,
                     first.as_deref(),
                 );
-                match self.role_character(Role::CardMaker) {
+                match &maker {
                     Some(one) => format!("{draft}\n\n{}", one.prompt.trim()),
                     None => draft,
                 }
@@ -2492,7 +2521,12 @@ impl Core {
             ],
             entries,
         };
-        self.send_run(card, &run)?;
+        let about = context::Told {
+            name: maker.map(|one| one.name),
+            tools: true,
+            ..context::Told::of(Role::CardMaker)
+        };
+        self.send_run(card, &run, self.clock.now(), about)?;
         let state = self.card_mut(card);
         state.drafting = Some(Drafting {
             said: said.to_owned(),
@@ -2716,7 +2750,12 @@ impl Core {
             tools: Vec::new(),
             entries: Vec::new(),
         };
-        self.send_run(card, &run)?;
+        self.send_run(
+            card,
+            &run,
+            self.clock.now(),
+            context::Told::of(Role::Explainer),
+        )?;
         self.card_mut(card).explaining = Some(0);
         Ok(())
     }
@@ -3176,7 +3215,12 @@ impl Core {
             tools: Vec::new(),
             entries: Vec::new(),
         };
-        if self.tell_host(Some(card), &run) {
+        if self.tell_run(
+            card,
+            &run,
+            self.clock.now(),
+            context::Told::of(Role::Dealer),
+        ) {
             self.card_mut(card).advising = Some(0);
             let key = self
                 .advice
@@ -3748,6 +3792,10 @@ impl Core {
             return Ok(());
         };
         let character = self.character_named(&name);
+        let named = character
+            .as_ref()
+            .filter(|one| one.enabled)
+            .map(|one| one.name.clone());
         let empty_cast = self
             .settings
             .registry
@@ -3758,14 +3806,14 @@ impl Core {
         let from_a_thread = self
             .card(id.number())
             .is_some_and(|state| state.notes.thread.is_some());
-        let (model, system, tools, permissions) = match character {
+        let (model, system, (tools, off), permissions) = match character {
             Some(one) if one.enabled => (
                 Model {
                     provider: one.provider,
                     model: one.model,
                 },
                 context::system_with(&one.prompt),
-                doer_tools(one.tools, from_a_thread),
+                doer_tools(one.tools, from_a_thread, self.settings.scripts),
                 one.permissions,
             ),
             Some(one) => {
@@ -3784,7 +3832,11 @@ impl Core {
                 (
                     model,
                     context::system(),
-                    doer_tools(self.settings.tools.clone(), from_a_thread),
+                    doer_tools(
+                        self.settings.tools.clone(),
+                        from_a_thread,
+                        self.settings.scripts,
+                    ),
                     self.settings.permissions.clone(),
                 )
             }
@@ -3826,6 +3878,7 @@ impl Core {
             .and_then(runs::At::root)
             .unwrap_or_else(|| self.settings.folder.clone());
         let proposing = tools.contains(&Tool::Propose);
+        let handed = !tools.is_empty();
         let run = ToHost::Run {
             run: runs::run_id(card),
             cwd: cwd.display().to_string(),
@@ -3835,11 +3888,20 @@ impl Core {
             tools,
             entries,
         };
-        if !self.tell_host(Some(card), &run) {
+        // One reading of the clock for the run: the date it is told and the
+        // time it starts.
+        let now = self.clock.now();
+        let about = context::Told {
+            name: named,
+            off,
+            tools: handed,
+            ..context::Told::of(Role::Doer)
+        };
+        if !self.tell_run(card, &run, now, about) {
             return Ok(());
         }
         // The slot was checked by the caller, so this records the run.
-        if self.start_run(card, self.clock.now(), permissions) {
+        if self.start_run(card, now, permissions) {
             if let Some(at) = at
                 && let Some(run) = self.run_mut(card)
             {

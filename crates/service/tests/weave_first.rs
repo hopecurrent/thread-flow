@@ -228,7 +228,11 @@ fn weave_first_offer_a_weave_that_does_not_answer_is_left_out() {
 
     say(&mut kit, Some(CARD));
 
-    assert!(!system_of(&kit).contains("weave"));
+    // What every run is told says what a weave is (`RUN-thread-flow`); the
+    // card maker's own rules offer none.
+    let system = system_of(&kit);
+    let (_, rules) = system.split_once("\n\n").expect("the role's rules");
+    assert!(!rules.contains("weave"), "{rules}");
 }
 
 /// `WEAVE-first-offer`: a weave with a fault is not offered, even when
