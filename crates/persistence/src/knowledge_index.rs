@@ -11,8 +11,9 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, TransactionBehavior, params};
 
 use thread_flow_ports::knowledge::{
     FolderRev, Hit, IndexKind, IndexRun, IndexState, Knowledge, Rev,
@@ -79,11 +80,15 @@ pub const TEXT_WEIGHT: f64 = 1.0;
 /// (`crate::knowledge_passages::Passage::code`).
 pub const CODE_WEIGHT: f64 = 0.5;
 
+/// How long a connection waits for another's write to end before it answers
+/// "database is locked".
+pub const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Drops the index's tables when the file holds another schema version, then
 /// makes the schema and records its version, in one transaction.
 fn make_schema(db: &mut Connection) -> rusqlite::Result<()> {
-    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     let tx = db.transaction()?;
+    let version: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version != SCHEMA_VERSION {
         tx.execute_batch("DROP TABLE IF EXISTS passages; DROP TABLE IF EXISTS indexed_folders;")?;
     }
@@ -121,6 +126,16 @@ impl SqliteKnowledgeIndex {
             fs::create_dir_all(parent)?;
         }
         let mut db = Connection::open(path).map_err(other)?;
+        // Two connections can meet on one file: a server opened again on its
+        // data folder while the last one's index run still writes. A
+        // transaction that reads first and then writes cannot wait for the
+        // other's write: SQLite answers SQLITE_BUSY at once, the busy handler
+        // not called, as `sqlite3_busy_handler` says of a lock it could only
+        // get by deadlock ("database is locked"). `BEGIN IMMEDIATE` takes the
+        // write lock first, where the busy timeout waits (SQLite's page on
+        // transactions, "Read transactions versus write transactions").
+        db.busy_timeout(BUSY_TIMEOUT).map_err(other)?;
+        db.set_transaction_behavior(TransactionBehavior::Immediate);
         make_schema(&mut db).map_err(other)?;
         Ok(SqliteKnowledgeIndex { db, coverage: None })
     }
