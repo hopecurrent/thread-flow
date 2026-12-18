@@ -23,3 +23,4 @@ yet are the ones the repo's notes decide and write down.
 | `lock-off-network` | The core's lock is not held during a network call | session | open | | | design/notes/2026-12-15-mvp.md |
 | `walk-through-door` | The walk-through goes through the model door, applies what it gathered, and is cut down | session | open | | | design/notes/2026-12-15-mvp.md |
 | `secrets-scrubbed` | Real secrets are removed from any input before it is kept in memory or on disk | session | open | | | design/notes/2026-12-15-mvp.md |
+| `weave-proposed` | A character proposes that a weave be added, with what it may reach; the person says yes or no, and only a yes adds it: first the tool and its permission, and the core holding the proposal | session | in progress | | `work/a-character-proposes-a-weave` | design/notes/2026-12-14-weaves.md |
