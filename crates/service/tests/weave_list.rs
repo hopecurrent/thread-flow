@@ -15,7 +15,9 @@ use serde_json::json;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use thread_flow_ports::host::{HostError, Outcome, Question};
-use thread_flow_protocol::{ActionKind, DoerChoice, Permission, WeaveRow, WeaveRuns};
+use thread_flow_protocol::{
+    ActionKind, DoerChoice, Permission, WeaveRow, WeaveRuns, WeaveSettingRow,
+};
 use thread_flow_service::core::Settings;
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::Registry;
@@ -140,6 +142,36 @@ fn run_from(file: &str, fault: Option<&str>) -> WeaveRow {
         }),
         fault: fault.map(str::to_owned),
         settings: Vec::new(),
+    }
+}
+
+/// A weave's settings stay out of its line: no typed value, and for a secret
+/// not even the variable that holds it in the store (`WEAVE-list-tool`).
+#[test]
+fn a_line_shows_no_settings_value() {
+    let mut row = run_from("/work/loop.stol.json", None);
+    row.settings = vec![
+        WeaveSettingRow::Typed {
+            name: String::from("MILL_URL"),
+            value: String::from("https://mill.example/typed"),
+        },
+        WeaveSettingRow::Secret {
+            name: String::from("MILL_KEY"),
+            variable: String::from("STORED_MILL_KEY"),
+        },
+    ];
+
+    let lines = weave_list::lines(&[row], from_work);
+
+    assert_eq!(
+        lines,
+        [
+            "loop: Design loop; at http://127.0.0.1:7801; run by Thread Flow from loop.stol.json; started"
+        ]
+    );
+    for line in &lines {
+        assert!(!line.contains("mill.example"), "{line}");
+        assert!(!line.contains("STORED_MILL_KEY"), "{line}");
     }
 }
 

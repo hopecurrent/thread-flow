@@ -658,7 +658,9 @@ MUST add nothing. With no port in the call, the program MUST bind port 0 on loop
 moment, take the port the system gives, and let it go. When the add holds, the run MUST hear the
 weave's id and its address; when the registry refuses it, the run MUST hear the registry's own
 words, and the core MUST add nothing. The server MUST look for the weaves to start after the add, as
-after the person's own, so the weave starts with no restart (`WEAVE-runs-start`).
+after the person's own, so the weave starts with no restart (`WEAVE-runs-start`). The weave MUST
+have no settings (`WEAVE-env`): the call states its needs as plain text and gives none, and the
+person adds any later through Settings.
 
 **`WEAVE-list-tool`.** A run's tool kit MAY hold the tool `weaves`, by which a character lists the
 weaves Thread Flow knows. Its call MUST take no argument and MUST change nothing. The answer MUST
@@ -667,7 +669,8 @@ Thread Flow does not run it, or its file and its state, started or faulted with 
 The state MUST come from the weave's row of the `Settings` view. The answer MUST NOT hold a token,
 the name of a token's variable apart from a fault that names it, or an absolute path on the
 device: a file inside the working folder MUST be its path from that folder, any other file its
-name alone, and a fault's words MUST hold no such path. The permissions check MUST take the
+name alone, and a fault's words MUST hold no such path. The answer MUST NOT hold a setting's value
+or, for a secret, the variable that holds it in the store (`WEAVE-env`). The permissions check MUST take the
 call as it takes `ls` of the working folder. A character MUST have the tool only by its own tool
 kit, and of the built-in templates only `weaver` MUST have it.
 
