@@ -19,8 +19,8 @@ use thread_flow_persistence::MemoryStore;
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::Store;
 use thread_flow_service::resources::{
-    Registry, WEAVE_ADDRESS_BYTES, WEAVE_SETTING_BYTES, WEAVE_SETTINGS_MOST, WeaveBody,
-    WeaveSetting,
+    Registry, SettingValue, WEAVE_ADDRESS_BYTES, WEAVE_SETTING_BYTES, WEAVE_SETTINGS_MOST,
+    WeaveBody, WeaveSetting,
 };
 
 fn weave(id: &str, name: &str) -> WeaveBody {
@@ -387,30 +387,67 @@ fn weave_validate_a_token_variable_of_the_largest_size_is_taken_and_one_byte_mor
     assert!(with_token_variable(&"T".repeat(129)).check().is_err());
 }
 
+/// Adds a weave with `settings`, and gives the settings as its kept body
+/// holds them, and the weaves a registry loaded from that store holds.
+fn kept_settings(settings: Vec<WeaveSetting>) -> (serde_json::Value, Vec<WeaveBody>) {
+    let (mut store, mut registry) = empty();
+    registry
+        .add_weave(&mut store, with_settings(settings), at())
+        .expect("add");
+    let rows = store.resources(Kind::Weave).expect("rows");
+    let kept = String::from_utf8(rows[0].body.clone()).expect("text");
+    let json = serde_json::from_str::<serde_json::Value>(&kept).expect("json");
+    let loaded = Registry::load(&store, Vec::new(), Vec::new()).expect("load");
+    (json["settings"].clone(), loaded.weaves().to_vec())
+}
+
 /// `WEAVE-env`: a weave holds settings, typed or secret, in the person's
 /// order; a secret is kept as the name of its variable, never its value.
 #[test]
 fn weave_env_settings_are_kept_in_order_and_a_secret_by_its_name_alone() {
-    let (mut store, mut registry) = empty();
-    let body = with_settings(vec![
+    let settings = vec![
         WeaveSetting::typed("SERVICE_URL", "http://127.0.0.1:8080/v1"),
         WeaveSetting::secret("SERVICE_KEY", "STAND_IN_KEY"),
-    ]);
+    ];
 
-    registry
-        .add_weave(&mut store, body.clone(), at())
-        .expect("add");
+    let (kept, loaded) = kept_settings(settings.clone());
 
-    let rows = store.resources(Kind::Weave).expect("rows");
-    let kept = String::from_utf8(rows[0].body.clone()).expect("text");
     assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&kept).expect("json")["settings"],
+        kept,
         json!([
             {"name": "SERVICE_URL", "value": {"typed": "http://127.0.0.1:8080/v1"}},
             {"name": "SERVICE_KEY", "value": {"secret": "STAND_IN_KEY"}},
         ])
     );
-    assert_eq!(registry.weaves(), [body]);
+    assert_eq!(loaded, [with_settings(settings)]);
+}
+
+/// `WEAVE-env`, `WEAVE-validate`: a setting may take the address or the
+/// name of the model this app uses; the body keeps the kind as a word,
+/// with no value, and reads it back.
+#[test]
+fn weave_env_the_model_kinds_are_kept_as_words_with_no_value() {
+    let settings = vec![
+        WeaveSetting {
+            name: String::from("MODEL_URL"),
+            value: SettingValue::ModelAddress,
+        },
+        WeaveSetting {
+            name: String::from("MODEL_NAME"),
+            value: SettingValue::ModelName,
+        },
+    ];
+
+    let (kept, loaded) = kept_settings(settings.clone());
+
+    assert_eq!(
+        kept,
+        json!([
+            {"name": "MODEL_URL", "value": "model_address"},
+            {"name": "MODEL_NAME", "value": "model_name"},
+        ])
+    );
+    assert_eq!(loaded, [with_settings(settings)]);
 }
 
 /// `WEAVE-env`: a body kept before there were settings loads with none,

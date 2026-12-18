@@ -33,6 +33,7 @@ use thread_flow_persistence::MemoryStore;
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::Clock;
 use thread_flow_ports::Store as _;
+use thread_flow_ports::host::Model;
 use thread_flow_ports::weave::{Health, Reason, Running, WeaveError};
 use thread_flow_protocol::{Intent, SettingsOp, ViewRef, WeaveInput, WeaveRuns};
 use thread_flow_server::args::Options;
@@ -41,10 +42,14 @@ use thread_flow_server::http::Sent;
 use thread_flow_server::leftover;
 use thread_flow_server::log::FileSlot;
 use thread_flow_server::run::{self, Door};
+use thread_flow_server::supervisor::AppModel;
 use thread_flow_server::supervisor::{ASK_TO_STOP, STOP_WITHIN, Sleep, Supervisor};
 use thread_flow_server::threading::{self, Run};
-use thread_flow_server::weave_runs::{Runner, Runs, sha256, start, wanted};
-use thread_flow_service::resources::{Registry, WeaveBody, WeaveSetting};
+use thread_flow_server::weave_runs::{Runner, Runs, app_model, sha256, start, wanted};
+use thread_flow_service::permissions::Permissions;
+use thread_flow_service::resources::{
+    CharacterTemplate, ProviderProfile, Registry, SettingValue, WeaveBody, WeaveSetting,
+};
 use thread_flow_testkit::program::{alive, ask_to_stop, gone, program, stoppable};
 use tokio::sync::broadcast::Receiver;
 
@@ -211,6 +216,11 @@ impl Bench {
     /// Adds a weave to the registry: one Thread Flow runs at `port`, or one
     /// somebody else started when `port` is none.
     fn add(&mut self, id: &str, port: Option<u16>) {
+        self.add_with(id, port, Vec::new());
+    }
+
+    /// Adds a weave as [`Bench::add`] does, with `settings`.
+    fn add_with(&mut self, id: &str, port: Option<u16>, settings: Vec<WeaveSetting>) {
         let file = self.file(id);
         fs::write(&file, WRITTEN).expect("the weave's file");
         let runs = port.map(|port| thread_flow_service::resources::WeaveRuns {
@@ -227,7 +237,7 @@ impl Bench {
             token_env: None,
             source: Source::User,
             runs,
-            settings: Vec::new(),
+            settings,
         };
         let registry = Arc::clone(&self.registry);
         registry
@@ -242,6 +252,51 @@ impl Bench {
     fn add_running(&mut self, id: &str, port: u16) {
         self.add(id, Some(port));
         self.healths.answers(id, port, &sha256(WRITTEN));
+    }
+
+    /// The registry anew from the store, with the providers `near`, on
+    /// this device, and `far`, hosted, and one character, `scribe`, whose
+    /// model is `model` at `provider`.
+    fn cast(&mut self, provider: &str, model: &str) {
+        let template = CharacterTemplate {
+            id: String::from("assistant"),
+            version: 1,
+            name: String::from("Assistant"),
+            prompt: String::from("Help the person."),
+            capabilities: Vec::new(),
+            tools: Vec::new(),
+            permissions: Permissions::default(),
+        };
+        let mut registry = Registry::load(
+            &self.store,
+            vec![provider_of("near", false), provider_of("far", true)],
+            vec![template],
+        )
+        .expect("a registry");
+        registry
+            .clone_character(
+                &mut self.store,
+                "assistant",
+                "scribe",
+                "Scribe",
+                provider,
+                model,
+                SystemTime::UNIX_EPOCH,
+            )
+            .expect("the character");
+        *self.registry() = registry;
+    }
+
+    /// The character `scribe` takes `model` at `provider`.
+    fn remodel(&mut self, provider: &str, model: &str) {
+        let registry = Arc::clone(&self.registry);
+        let mut registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut spec = registry.character("scribe").cloned().expect("scribe");
+        spec.provider = provider.to_owned();
+        spec.model = model.to_owned();
+        registry
+            .update_character(&mut self.store, spec, SystemTime::UNIX_EPOCH)
+            .expect("the character changes");
     }
 
     fn remove(&mut self, id: &str) {
@@ -303,6 +358,42 @@ impl Bench {
     }
 }
 
+/// A provider: on this device at Ollama's address, its own address
+/// variable `NEAR_HOST`, or hosted.
+fn provider_of(id: &str, hosted: bool) -> ProviderProfile {
+    let base_url = if hosted {
+        "https://far.example/v1"
+    } else {
+        "http://127.0.0.1:11434/v1/"
+    };
+    ProviderProfile::from_json(
+        &json!({
+            "id": id,
+            "label": id.to_uppercase(),
+            "base_url": base_url,
+            "base_env": ["NEAR_HOST"],
+            "hosted": hosted,
+        })
+        .to_string(),
+    )
+    .expect("a provider")
+}
+
+/// The settings `MODEL_URL`, which takes the address of the model this app
+/// uses, and `STAND_IN_KEY`, which the stand-in notes, its name.
+fn model_settings() -> Vec<WeaveSetting> {
+    vec![
+        WeaveSetting {
+            name: String::from("MODEL_URL"),
+            value: SettingValue::ModelAddress,
+        },
+        WeaveSetting {
+            name: String::from("STAND_IN_KEY"),
+            value: SettingValue::ModelName,
+        },
+    ]
+}
+
 /// The ids of the weaves a runner has started.
 fn ids(runner: &Runner) -> Vec<String> {
     runner.started().into_iter().map(|one| one.0).collect()
@@ -325,7 +416,7 @@ fn weave_runs_only_a_weave_with_runs_is_one_thread_flow_runs() {
     bench.add("mine", Some(7811));
     bench.add("theirs", None);
 
-    let wanted = wanted(&bench.registry());
+    let wanted = wanted(&bench.registry(), &AppModel::None);
 
     assert_eq!(
         wanted,
@@ -335,8 +426,96 @@ fn weave_runs_only_a_weave_with_runs_is_one_thread_flow_runs() {
             port: 7811,
             token_env: None,
             settings: Vec::new(),
+            model: None,
         }]
     );
+}
+
+/// `WEAVE-start-env`: the model this app uses is the model of the character
+/// a card's run takes, or the one the program was started with; on this
+/// device its address is its provider's base URL as the program calls it,
+/// with no `/` at its end, its address variable winning; at a hosted
+/// provider it holds nothing; with neither it is none.
+#[test]
+fn weave_start_env_the_apps_model_is_its_characters_at_its_providers_address() {
+    let mut bench = Bench::new("runs-app-model");
+    bench.cast("near", "qwen3:8b");
+    let fallback = Model {
+        provider: String::from("near"),
+        model: String::from("fallback"),
+    };
+    let on_device = |address: &str, name: &str| AppModel::OnDevice {
+        address: address.to_owned(),
+        name: name.to_owned(),
+    };
+    let moved =
+        |name: &str| (name == "NEAR_HOST").then(|| String::from("http://127.0.0.2:11434/v1"));
+
+    let near = app_model(&bench.registry(), Some(&fallback), &|_| None);
+    let near_moved = app_model(&bench.registry(), None, &moved);
+    bench.remodel("far", "a-hosted-model");
+    let far = app_model(&bench.registry(), None, &|_| None);
+    let uncast = Registry::load(
+        &MemoryStore::new(),
+        vec![provider_of("near", false)],
+        Vec::new(),
+    )
+    .expect("a registry");
+
+    assert_eq!(
+        (
+            near,
+            near_moved,
+            far,
+            app_model(&uncast, Some(&fallback), &|_| None),
+            app_model(&uncast, None, &|_| None),
+        ),
+        (
+            on_device("http://127.0.0.1:11434/v1", "qwen3:8b"),
+            on_device("http://127.0.0.2:11434/v1", "qwen3:8b"),
+            AppModel::Hosted,
+            on_device("http://127.0.0.1:11434/v1", "fallback"),
+            AppModel::None,
+        )
+    );
+}
+
+/// `WEAVE-start-env`, `WEAVE-runs-start`: a change of the model this app
+/// uses starts again each weave whose setting takes it, with the new
+/// model, and leaves a weave that takes none running.
+#[test]
+fn weave_start_env_a_change_of_the_apps_model_starts_again_each_weave_that_takes_it() {
+    let mut bench = Bench::new("runs-model-change");
+    bench.cast("near", "qwen3:8b");
+    bench.add_with("takes", Some(7831), model_settings());
+    bench.healths.answers("takes", 7831, &sha256(WRITTEN));
+    bench.add_running("plain", 7832);
+    let mut runner = bench.runner();
+    runner.look();
+    let key = threading::folder(&bench.data, "takes").join("key");
+    let by_id = |runner: &Runner| {
+        runner
+            .started()
+            .into_iter()
+            .map(|(id, pid)| (id, pid.to_string()))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let (said, first) = (once_there(&key), by_id(&runner));
+    for note in ["key", "ready"] {
+        fs::remove_file(threading::folder(&bench.data, "takes").join(note)).expect("removed");
+    }
+    bench.remodel("near", "llama3:8b");
+
+    runner.look();
+
+    let then = by_id(&runner);
+    assert_eq!(
+        (said.as_str(), once_there(&key).as_str()),
+        ("qwen3:8b", "llama3:8b")
+    );
+    assert_eq!(then["plain"], first["plain"], "plain runs on");
+    assert_ne!(then["takes"], first["takes"], "takes started again");
+    assert!(gone(&first["takes"]));
 }
 
 /// `WEAVE-runs-start`, `WEAVE-threading`: a look starts each wanted weave

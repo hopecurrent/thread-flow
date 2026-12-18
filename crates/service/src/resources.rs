@@ -1207,7 +1207,7 @@ impl WeaveRuns {
 /// Where the value of a weave's setting comes from (`WEAVE-env`).
 ///
 /// It is data, a kind of value, and names no weave: a kind the program
-/// fills in by itself is one more variant here.
+/// fills in by itself is one more variant here, with no value in the body.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum SettingValue {
@@ -1217,6 +1217,14 @@ pub enum SettingValue {
     /// provider's key is read from (`PROG-env-file`). The body holds the
     /// name and never the value (`WEAVE-token`).
     Secret(String),
+    /// The address of the model this app uses, which the program fills in
+    /// when it starts the weave, and only for a model on this device
+    /// (`WEAVE-start-env`). Kept as the word `model_address`.
+    ModelAddress,
+    /// The name of the model this app uses, which the program fills in
+    /// when it starts the weave, and only for a model on this device
+    /// (`WEAVE-start-env`). Kept as the word `model_name`.
+    ModelName,
 }
 
 /// One setting of a weave: a name in its process's environment, and where
@@ -1249,6 +1257,15 @@ impl WeaveSetting {
         }
     }
 
+    /// Whether the program fills the value with the model this app uses.
+    #[must_use]
+    pub fn takes_the_model(&self) -> bool {
+        matches!(
+            self.value,
+            SettingValue::ModelAddress | SettingValue::ModelName
+        )
+    }
+
     /// Whether the setting fits `WEAVE-validate`.
     fn check(&self) -> Result<(), String> {
         if !env_name(&self.name) {
@@ -1271,7 +1288,10 @@ impl WeaveSetting {
                  uppercase letters, digits, and _",
                 self.name
             )),
-            SettingValue::Typed(_) | SettingValue::Secret(_) => Ok(()),
+            SettingValue::Typed(_)
+            | SettingValue::Secret(_)
+            | SettingValue::ModelAddress
+            | SettingValue::ModelName => Ok(()),
         }
     }
 }

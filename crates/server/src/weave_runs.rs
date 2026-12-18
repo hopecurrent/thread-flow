@@ -28,22 +28,58 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use thread_flow_ports::Files;
+use thread_flow_ports::host::Model;
 use thread_flow_ports::weave::{Health, Weave};
 use thread_flow_protocol::cut;
-use thread_flow_service::resources::Registry;
+use thread_flow_service::resources::{Registry, WeaveSetting};
+use thread_flow_service::roles::Role;
 
-use crate::supervisor::Supervisor;
+use crate::registry::wire_profile;
+use crate::supervisor::{AppModel, Supervisor};
 use crate::threading::Run;
 
 /// The most bytes of a fault's text the registry is handed
 /// (`protocol-bounded-sizes`).
 pub const FAULT_BYTES: usize = 2_000;
 
+/// The model this app uses, as a weave's setting takes it
+/// (`WEAVE-start-env`): the model of the character a card's run takes, or,
+/// with none, `fallback`, the model the program was started with. Its
+/// address is its provider's base URL as the program calls it, the first
+/// of the provider's address variables `env` holds winning, with no `/` at
+/// its end.
+#[must_use]
+pub fn app_model(
+    registry: &Registry,
+    fallback: Option<&Model>,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> AppModel {
+    let chosen = registry
+        .character_for(Role::Doer)
+        .map(|one| (one.provider.as_str(), one.model.as_str()))
+        .or_else(|| fallback.map(|one| (one.provider.as_str(), one.model.as_str())));
+    let Some((provider, name)) = chosen else {
+        return AppModel::None;
+    };
+    match registry.provider(provider) {
+        None => AppModel::None,
+        Some(profile) if profile.hosted => AppModel::Hosted,
+        Some(profile) => AppModel::OnDevice {
+            address: wire_profile(profile, env)
+                .base_url
+                .trim_end_matches('/')
+                .to_owned(),
+            name: name.to_owned(),
+        },
+    }
+}
+
 /// The weaves Thread Flow runs, as the registry holds them now: each weave
 /// whose body holds `runs`, with its file, its port, its token variable,
-/// and its settings (`WEAVE-runs`, `WEAVE-env`).
+/// its settings, and `app`, the model this app uses, when a setting takes
+/// it (`WEAVE-runs`, `WEAVE-env`, `WEAVE-start-env`).
 #[must_use]
-pub fn wanted(registry: &Registry) -> Vec<Run> {
+pub fn wanted(registry: &Registry, app: &AppModel) -> Vec<Run> {
     registry
         .weaves()
         .iter()
@@ -54,6 +90,11 @@ pub fn wanted(registry: &Registry) -> Vec<Run> {
                 port: runs.port,
                 token_env: weave.token_env.clone(),
                 settings: weave.settings.clone(),
+                model: weave
+                    .settings
+                    .iter()
+                    .any(WeaveSetting::takes_the_model)
+                    .then(|| app.clone()),
             })
         })
         .collect()
@@ -90,6 +131,9 @@ pub struct Runner {
     /// Each weave tried, started or not, as it was wanted then: a weave
     /// that did not start is not tried again until it is wanted anew.
     tried: BTreeMap<String, Run>,
+    /// The model the program was started with, for a look when no
+    /// character has one.
+    fallback: Option<Model>,
 }
 
 impl Runner {
@@ -116,7 +160,16 @@ impl Runner {
             changed,
             leave,
             tried: BTreeMap::new(),
+            fallback: None,
         }
+    }
+
+    /// The same runner, taking `model` as the model this app uses when no
+    /// character has one ([`app_model`]).
+    #[must_use]
+    pub fn falling_back_to(mut self, model: Option<Model>) -> Runner {
+        self.fallback = model;
+        self
     }
 
     /// Each weave started and still supervised: its id and its process's
@@ -140,13 +193,17 @@ impl Runner {
 
     /// Brings the processes in step with the registry (`WEAVE-runs-start`):
     /// a weave started or tried that is wanted no longer, or wanted with
-    /// another file, port, token variable, or settings, is stopped and
-    /// forgotten; a
-    /// wanted weave not tried yet is started, and why it did not start is
+    /// another file, port, token variable, settings, or model this app uses
+    /// that a setting takes, is stopped and forgotten; a wanted weave not tried yet is started, and why it did not start is
     /// kept in the registry (`WEAVE-runs-fault`). Once the server has begun
     /// to stop, a look starts nothing.
     pub fn look(&mut self) {
-        let wanted = wanted(&self.registry());
+        let env = self.supervisor.env();
+        let wanted = {
+            let registry = self.registry();
+            let app = app_model(&registry, self.fallback.as_ref(), &*env);
+            wanted(&registry, &app)
+        };
         let mut said = Vec::new();
         let gone: Vec<String> = self
             .tried

@@ -54,6 +54,7 @@ fn run() -> Run {
         port: 4250,
         token_env: Some(String::from("DESIGN_LOOP_TOKEN")),
         settings: Vec::new(),
+        model: None,
     }
 }
 
