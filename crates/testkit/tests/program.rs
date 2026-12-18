@@ -107,7 +107,9 @@ fn the_script_itself_is_run_by_sh() {
 #[test]
 fn a_program_started_as_a_tree_is_known_by_the_command_line_it_was_started_with() {
     let scratch = Scratch::new("known");
-    let made = program(scratch.join("waits"), "exec sleep 30\n");
+    // It waits as itself: a `sh` that gave its process over to `sleep` by
+    // `exec` would be known on Unix as `sleep 30`, not by its own words.
+    let made = program(scratch.join("waits"), "sleep 30\n");
     let mut command = Command::new(&made);
     command.args(["--host", r"C:\data\threading.json"]);
     let mut tree = Tree::start(command).expect("the program starts");
