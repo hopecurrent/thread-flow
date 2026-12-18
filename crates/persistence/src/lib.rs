@@ -12,6 +12,7 @@ use thread_flow_domain::entry::Entry;
 use thread_flow_domain::practice::Practice;
 use thread_flow_domain::resource::{Kind, Resource};
 
+pub mod knowledge_passages;
 pub mod shape;
 pub mod sqlite;
 
