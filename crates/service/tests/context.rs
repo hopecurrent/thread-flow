@@ -20,8 +20,9 @@ use thread_flow_domain::entry::{Change, Entry, Writer, replay};
 use thread_flow_domain::graph::{Graph, TaskId};
 use thread_flow_domain::task::{Doer, Needs};
 use thread_flow_service::context::{
-    BYTES_PER_TOKEN, CONTEXT_BYTES, KEPT_LAST, LEFT_OUT, RULES, TOOL_RESULT_LINES, before_request,
-    before_request_tokens, prompt, system,
+    BLOCK_SHARE, BYTES_PER_TOKEN, Block, CONTEXT_BYTES, KEPT_LAST, LEFT_OUT, NEWEST_TURN_FLOOR,
+    PASSAGE_CEILING_TOKENS, RULES, Shares, TOOL_RESULT_LINES, before_request,
+    before_request_tokens, budget, prompt, shares, system,
 };
 
 fn graph(entries: &[Entry]) -> Graph {
@@ -411,4 +412,98 @@ fn a_tool_result_within_the_line_bound_stays_whole() {
         .collect();
     let messages = vec![tool_result(&all)];
     assert_eq!(before_request(messages.clone(), CONTEXT_BYTES), messages);
+}
+
+const ALL: [Block; 4] = [
+    Block::Knowledge,
+    Block::Character,
+    Block::Card,
+    Block::Summary,
+];
+
+/// On the desk's room, every block takes 1/8 and the newest turn the half
+/// left (`RUN-context`, design/notes/2026-12-18-working-memory.md part 6).
+#[test]
+fn each_block_takes_an_eighth_of_the_room_and_the_newest_turn_the_rest() {
+    let r = budget(Some(16_000));
+    assert_eq!(
+        shares(r, &ALL),
+        Shares {
+            knowledge: 1_500,
+            character: 1_500,
+            card: 1_500,
+            summary: 1_500,
+            newest: 6_000,
+        }
+    );
+    assert_eq!(BLOCK_SHARE, 8);
+    assert_eq!(NEWEST_TURN_FLOOR, 2);
+}
+
+/// A block that does not exist takes nothing, and its share goes to the
+/// newest turn (`RUN-context`).
+#[test]
+fn an_absent_blocks_share_goes_to_the_newest_turn() {
+    let only_knowledge = shares(12_000, &[Block::Knowledge]);
+    assert_eq!(
+        only_knowledge,
+        Shares {
+            knowledge: 1_500,
+            newest: 10_500,
+            ..Shares::default()
+        }
+    );
+    assert_eq!(
+        shares(12_000, &[Block::Knowledge, Block::Knowledge]),
+        only_knowledge,
+        "a block named twice takes its share once"
+    );
+    assert_eq!(
+        shares(12_000, &[]),
+        Shares {
+            newest: 12_000,
+            ..Shares::default()
+        }
+    );
+}
+
+/// On a host that states no room, each block of passages stops at its
+/// ceiling, and the summary, which is not passages, keeps its eighth
+/// (`RUN-context`).
+#[test]
+fn a_block_of_passages_keeps_its_ceiling_in_a_large_room() {
+    let r = budget(None);
+    let large = shares(r, &ALL);
+    assert_eq!(large.knowledge, PASSAGE_CEILING_TOKENS);
+    assert_eq!(large.character, PASSAGE_CEILING_TOKENS);
+    assert_eq!(large.card, PASSAGE_CEILING_TOKENS);
+    assert_eq!(large.summary, r / BLOCK_SHARE);
+    assert_eq!(
+        large.newest,
+        r - 3 * PASSAGE_CEILING_TOKENS - r / BLOCK_SHARE
+    );
+}
+
+/// Whatever the room and the blocks, the shares add up to the room, no block
+/// passes its eighth, and the newest turn keeps at least half
+/// (`RUN-context`).
+#[test]
+fn the_shares_fill_the_room_and_the_newest_turn_keeps_its_floor() {
+    let sets: [&[Block]; 4] = [
+        &[],
+        &[Block::Summary],
+        &[Block::Card, Block::Knowledge],
+        &ALL,
+    ];
+    for r in [0, 1, 7, 8, 9, 100, 12_000, 100_000] {
+        for blocks in sets {
+            let s = shares(r, blocks);
+            assert_eq!(s.knowledge + s.character + s.card + s.summary + s.newest, r);
+            for part in [s.knowledge, s.character, s.card, s.summary] {
+                assert!(part <= r / BLOCK_SHARE);
+            }
+            assert!(s.newest >= r / NEWEST_TURN_FLOOR);
+        }
+    }
+    assert_eq!(shares(7, &ALL).newest, 7);
 }
