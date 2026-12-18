@@ -115,3 +115,29 @@ meanwhile.
 4. The Ollama branch finished; level 1.
 5. Level 2, then the baseline if the owner wants it.
 6. Level 3 on the one or two models left, after mvp pieces 2 and 3.
+
+## The first wait, the context, the last request, and streaming (measured Dec 17)
+
+On this desk, with `gpt-oss:20b` on Ollama 0.35 started with a 16k context, each time read
+through the hub's own stream of views, as the screens read it:
+
+| what | before | after |
+|---|---|---|
+| a first request with the model unloaded, from a say to the card maker's question | 17.5 s | 4.2 s, when it comes after the warm-up the start makes (16.8 s, and 24.2 s on a busy desk) |
+| the same request with the model loaded | 2.0 s | the same; the model now stays loaded 30 minutes after a call |
+| a character's answer of five sentences, from adding the card to its words | 5.3 s, all at once | first words at 4.5 s, the whole answer at 5.3 s |
+
+- The model loads as the program starts, through the model door, with the smallest call Ollama
+  takes (`DOOR-warm`). A request made while it still loads waits for the rest of the load.
+- The Ollama profile keeps the model loaded 30 minutes (`keep_alive`, in
+  `crates/inference/src/profiles/ollama.json`); a person's own copy of a profile made in Settings
+  carries none yet.
+- A run's context is budgeted to the context Ollama really runs the model with, read from
+  `/api/ps` (16,384 here), less the instructions, the tools and 4,000 tokens for the answer; a
+  context that still does not fit is refused in words (`RUN-context`, `DOOR-reads`).
+- The card maker's last request offers only `ask`, `draft` and `ready`; one that still ends with
+  neither a question nor a draft tells the person so (`CORE-maker-last`).
+- A reply shows as it is written (`INF-stream`, `DOOR-stream`, `RUN-partial`). With
+  `gpt-oss:20b` most of a short answer's wait is the model's reasoning, which is not shown, so the
+  first words come late in the run; a longer answer gains more. A card maker's turn that is only
+  tool calls shows nothing to stream.
