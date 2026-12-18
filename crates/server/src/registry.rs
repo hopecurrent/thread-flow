@@ -14,7 +14,7 @@ use thread_flow_domain::resource::Source;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
 use thread_flow_service::resources::{
-    BOOTSTRAP, CharacterTemplate, ProviderProfile, ProviderTest, Registry,
+    BOOTSTRAP, CharacterTemplate, Knowledge, ProviderProfile, ProviderTest, Registry,
 };
 use thread_flow_service::roles::Role;
 
@@ -84,6 +84,40 @@ pub fn builtin_providers() -> Result<Vec<ProviderProfile>, String> {
         all.push(provider);
     }
     Ok(all)
+}
+
+/// The id of the knowledge base over the program's own words, and of the
+/// document set it covers (`KB-builtin`).
+pub const OWN_WORDS: &str = "own-words";
+
+/// The folder under the data folder the program's own words are laid out in
+/// (`KB-builtin`).
+pub const OWN_WORDS_FOLDER: &str = "own-words";
+
+/// The knowledge base the program ships over its own words: lexical, over
+/// the one document set [`OWN_WORDS`] (`KB-builtin`).
+///
+/// # Errors
+///
+/// Words for a base that does not fit.
+pub fn own_words_base() -> Result<Knowledge, String> {
+    let mut base = Knowledge::lexical(OWN_WORDS, "Thread Flow's own words", [OWN_WORDS])?;
+    base.source = Source::Builtin;
+    Ok(base)
+}
+
+/// Lays the program's own words out under `data` and ships the knowledge
+/// base that covers them into `registry` (`KB-builtin`). Answers the folder.
+///
+/// # Errors
+///
+/// Words for a folder that cannot be laid out, or a base the registry
+/// refuses.
+pub fn ship_own_words(registry: &mut Registry, data: &Path) -> Result<PathBuf, String> {
+    let folder = crate::own_words::lay_out(&data.join(OWN_WORDS_FOLDER))
+        .map_err(|err| format!("the program's own words: {err}"))?;
+    registry.ship_knowledge(own_words_base()?, &folder)?;
+    Ok(folder)
 }
 
 /// Loads the person's registry over the program's built-ins.
