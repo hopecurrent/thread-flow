@@ -834,7 +834,8 @@ fn compose(
                         note(Level::Verbose, "a weave changed after the core stopped");
                     }
                 }),
-            );
+            )
+            .falling_back_to(run_model.clone());
             let started = crate::weave_runs::start(runner)
                 .map_err(|err| made("the thread that runs the weaves", err))?;
             Some(Arc::new(started))

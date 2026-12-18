@@ -81,9 +81,11 @@ entry, a log, a trace, a threading, or an export.
 
 **`WEAVE-env`.** A weave's body MUST hold its settings as a list, in the person's order, that may
 be empty. A setting MUST be a name, the variable the weave's process gets, and where its
-value comes from, one of two kinds: `typed`, text the person typed, which the body holds; or
+value comes from, one of four kinds: `typed`, text the person typed, which the body holds;
 `secret`, the name of the variable that holds the value in the store the server reads a
-provider's key from (`PROG-env-file`). The body MUST NOT hold a secret's value, and the service
+provider's key from (`PROG-env-file`); `model_address`, the address of the model this app uses;
+or `model_name`, that model's name. The body holds the last two as the kind alone, with no value:
+the server fills them in (`WEAVE-start-env`). The body MUST NOT hold a secret's value, and the service
 and the server MUST NOT write it to a view, an entry, a log, a trace, a threading, a fault, or an
 export. A body kept with no settings MUST read as one with none.
 
@@ -464,6 +466,22 @@ each secret from the store the server reads the token from, a setting winning ov
 the token variable with the token. It MUST NOT hold any other name of the server's environment or
 of the file `env` (`PROG-env-file`). A secret setting whose variable is not set, or is empty, MUST
 start no process and MUST be a fault that names the setting and the variable and holds no value.
+
+**`WEAVE-start-env-model`.** The model this app uses MUST be the model of the character a card's
+run takes, or, with no such character, the model the server started with. A `model_address`
+setting MUST get its provider's base URL as the server calls it for chat completions: the first of
+the provider's address variables that holds a value, else the profile's base URL, with no `/` at its end,
+such as `http://127.0.0.1:11434/v1`, the address an OpenAI-compatible client takes. A `model_name`
+setting MUST get the model's name as the server asks its provider for it. The server MUST read both
+when it starts the weave, as it reads the other settings. When the model's provider is a hosted
+one, or the app has no model, a weave with either setting MUST start no process and MUST be a
+fault that names the setting and holds no address, name, or key. When the model this app uses
+changes, the server MUST start again each weave with either setting, as it does a weave whose
+settings change, and no other.
+
+*Informative.* A hosted provider's address is of no use without its key, and a key reaches a weave
+only as a secret setting the person chose, so the server hands a weave only a model on this
+device.
 
 *Informative.* The kept names are what a program needs to run at all: on Unix `PATH`, `HOME`,
 `LANG`, and `TMPDIR`; on Windows `PATH`, `PATHEXT`, `SystemRoot`, without which a program opens no

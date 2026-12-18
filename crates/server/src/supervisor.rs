@@ -127,8 +127,29 @@ impl Pause for Sleep {
     }
 }
 
-/// One weave to start: its id, its threading, where it will answer, and
-/// its settings.
+/// The model this app uses, as a weave's setting may take it
+/// (`WEAVE-start-env`): on this device, with its address and its name, at
+/// a hosted provider, of which nothing is handed to a weave, or none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppModel {
+    /// A model on this device.
+    OnDevice {
+        /// The base URL of its provider's chat completions, as the program
+        /// calls it: the address `/chat/completions` is put after, such as
+        /// `http://127.0.0.1:11434/v1`.
+        address: String,
+        /// The model's name, as the program asks its provider for it.
+        name: String,
+    },
+    /// A model at a hosted provider: its address is of no use without its
+    /// key, and a key never reaches a weave this way.
+    Hosted,
+    /// The app has no model, or its provider is not known.
+    None,
+}
+
+/// One weave to start: its id, its threading, where it will answer, its
+/// settings, and the model this app uses when a setting takes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Start {
     /// The weave's id.
@@ -141,6 +162,9 @@ pub struct Start {
     /// The weave's settings, which its process is given
     /// (`WEAVE-start-env`).
     pub settings: Vec<WeaveSetting>,
+    /// The model this app uses, when one of the settings takes it; none
+    /// when none does.
+    pub model: Option<AppModel>,
 }
 
 impl Start {
@@ -157,6 +181,7 @@ impl Start {
                 run.token_env.as_deref(),
             ),
             settings: run.settings.clone(),
+            model: run.model.clone(),
         }
     }
 }
@@ -189,6 +214,12 @@ pub enum Why {
         /// The variable it takes its value from.
         from: String,
     },
+    /// A setting takes the model this app uses, and that model is at a
+    /// hosted provider: the setting's name, never a value.
+    ModelHosted(String),
+    /// A setting takes the app's model, and the app has none: the
+    /// setting's name.
+    NoModel(String),
     /// The system did not start the process, with its words.
     NotStarted(String),
     /// The process was started and could not be noted for a later start to
@@ -242,6 +273,14 @@ impl fmt::Display for Fault {
             Why::NoSecret { setting, from } => write!(
                 f,
                 "its setting {setting} takes the secret {from}, which is not set, or is empty"
+            ),
+            Why::ModelHosted(setting) => write!(
+                f,
+                "its setting {setting} takes the app's model, which is hosted, not on this device"
+            ),
+            Why::NoModel(setting) => write!(
+                f,
+                "its setting {setting} takes the app's model, and the app has none"
             ),
             Why::NotStarted(why) => write!(f, "the system did not start stol: {why}"),
             Why::NotNoted(why) => write!(
@@ -455,6 +494,13 @@ impl Supervisor {
             .unwrap_or(Duration::ZERO)
     }
 
+    /// Where the supervisor reads each token and each secret setting: the
+    /// server's environment, the file `env`'s names winning.
+    #[must_use]
+    pub fn env(&self) -> Env {
+        Arc::clone(&self.env)
+    }
+
     /// Each weave started and still supervised: its id and its process's
     /// id.
     #[must_use]
@@ -495,7 +541,9 @@ impl Supervisor {
     /// values the server has, the weave's settings, which win over a kept
     /// name, and the token (`WEAVE-start-env`). The token and each secret
     /// are read through the supervisor's `env` and handed to the process
-    /// only as variables. A call of `weave` that waits long makes
+    /// only as variables. A setting that takes the model this app uses gets
+    /// its address or its name from `start`, and only for a model on this
+    /// device. A call of `weave` that waits long makes
     /// the last ask end that much later, so the root hands in an adapter
     /// with a short wait.
     ///
@@ -533,6 +581,21 @@ impl Supervisor {
         for setting in &start.settings {
             let value = match &setting.value {
                 SettingValue::Typed(text) => text.clone(),
+                SettingValue::ModelAddress | SettingValue::ModelName => match &start.model {
+                    Some(AppModel::OnDevice { address, name }) => {
+                        if setting.value == SettingValue::ModelAddress {
+                            address.clone()
+                        } else {
+                            name.clone()
+                        }
+                    }
+                    Some(AppModel::Hosted) => {
+                        return Err(fault(Why::ModelHosted(setting.name.clone())));
+                    }
+                    Some(AppModel::None) | None => {
+                        return Err(fault(Why::NoModel(setting.name.clone())));
+                    }
+                },
                 SettingValue::Secret(from) => (self.env)(from)
                     .filter(|secret| !secret.is_empty())
                     .ok_or_else(|| {

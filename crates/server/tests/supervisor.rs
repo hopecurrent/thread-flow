@@ -34,11 +34,11 @@ use thread_flow_server::disk::DiskFiles;
 use thread_flow_server::leftover::{self, Note};
 use thread_flow_server::registry::Env;
 use thread_flow_server::supervisor::{
-    ANSWER_WITHIN, ASK_EVERY, ASK_TO_STOP, ASKS_MOST, Fault, KILL_WITHIN, LOOKS_MOST, Pause,
-    SAID_BYTES, STOP_WITHIN, Sleep, Start, Supervisor, Why,
+    ANSWER_WITHIN, ASK_EVERY, ASK_TO_STOP, ASKS_MOST, AppModel, Fault, KILL_WITHIN, LOOKS_MOST,
+    Pause, SAID_BYTES, STOP_WITHIN, Sleep, Start, Supervisor, Why,
 };
 use thread_flow_server::threading::{self, Run};
-use thread_flow_service::resources::WeaveSetting;
+use thread_flow_service::resources::{SettingValue, WeaveSetting};
 use thread_flow_system::kept_names;
 use thread_flow_testkit::program::{gone, program};
 use thread_flow_testkit::weave::FakeWeave;
@@ -112,6 +112,7 @@ fn start_of(scratch: &Scratch, id: &str, token_env: Option<&str>) -> Start {
         threading: scratch.join(id).join("threading.json"),
         running: Running::at("http://127.0.0.1:1", token_env),
         settings: Vec::new(),
+        model: None,
     }
 }
 
@@ -566,15 +567,20 @@ fn start_with(scratch: &Scratch, settings: Vec<WeaveSetting>) -> Start {
 /// `STAND_IN_TOKEN` and `settings`, every secret and the token being
 /// `the-secret`.
 fn said_env(scratch: &Scratch, settings: Vec<WeaveSetting>) -> String {
-    let start = start_with(scratch, settings);
-    let stub = Stub::of(&start, Ok(health()));
+    said_env_of(scratch, &start_with(scratch, settings))
+}
+
+/// The environment the stand-in said once `start` has started, every
+/// secret and the token being `the-secret`.
+fn said_env_of(scratch: &Scratch, start: &Start) -> String {
+    let stub = Stub::of(start, Ok(health()));
     let mut supervisor = quick(
         stand_in(scratch, SAYS_ENV),
         &Quick::new(),
         env_of("the-secret"),
     );
-    supervisor.start(&stub, &start).expect("the weave starts");
-    beside(&start, "env")
+    supervisor.start(&stub, start).expect("the weave starts");
+    beside(start, "env")
 }
 
 /// Whether `said` holds the line `line`.
@@ -667,6 +673,80 @@ fn weave_start_env_a_secret_not_set_is_a_fault_and_starts_nothing(#[case] env: E
     );
 }
 
+/// The settings `MODEL_URL` and `MODEL_NAME`, which take the address and
+/// the name of the model this app uses.
+fn model_settings() -> Vec<WeaveSetting> {
+    vec![
+        WeaveSetting {
+            name: String::from("MODEL_URL"),
+            value: SettingValue::ModelAddress,
+        },
+        WeaveSetting {
+            name: String::from("MODEL_NAME"),
+            value: SettingValue::ModelName,
+        },
+    ]
+}
+
+/// `WEAVE-start-env`: with the app's model on this device, a setting that
+/// takes its address gets the base URL the program calls, and one that
+/// takes its name gets the model's name.
+#[test]
+fn weave_start_env_a_model_on_this_device_gives_its_address_and_its_name() {
+    let scratch = Scratch::new("supervisor-env-model");
+    let start = Start {
+        model: Some(AppModel::OnDevice {
+            address: String::from("http://127.0.0.1:11434/v1"),
+            name: String::from("qwen3:8b"),
+        }),
+        ..start_with(&scratch, model_settings())
+    };
+
+    let said = said_env_of(&scratch, &start);
+
+    for line in ["MODEL_URL=http://127.0.0.1:11434/v1", "MODEL_NAME=qwen3:8b"] {
+        assert!(holds(&said, line), "{line} in {said}");
+    }
+}
+
+/// `WEAVE-start-env`: a setting that takes the app's model, with the model
+/// at a hosted provider or with none, is a fault that names the setting
+/// and no value, and no process is started.
+#[rstest]
+#[case::hosted(
+    AppModel::Hosted,
+    "the weave a did not start: its setting MODEL_URL takes the app's model, which is hosted, not on this device"
+)]
+#[case::none(
+    AppModel::None,
+    "the weave a did not start: its setting MODEL_URL takes the app's model, and the app has none"
+)]
+fn weave_start_env_a_model_not_on_this_device_is_a_fault_and_starts_nothing(
+    #[case] model: AppModel,
+    #[case] words: &str,
+) {
+    let scratch = Scratch::new("supervisor-env-hosted");
+    let start = Start {
+        model: Some(model),
+        settings: model_settings(),
+        ..start_of(&scratch, "a", None)
+    };
+    let mut supervisor = quick(
+        stand_in(&scratch, SAYS_ENV),
+        &Quick::new(),
+        env_of("the-secret"),
+    );
+
+    let answer = supervisor.start(&unreachable(), &start);
+
+    let fault = answer.expect_err("a fault");
+    assert_eq!(fault.to_string(), words);
+    assert_eq!(
+        (supervisor.started(), beside(&start, "env")),
+        (Vec::new(), String::new())
+    );
+}
+
 /// `WEAVE-env`, `WEAVE-token`: a secret setting's value is in the
 /// process's environment and nowhere in its threading.
 #[test]
@@ -679,6 +759,7 @@ fn weave_env_a_secret_is_in_no_threading() {
         port: 4250,
         token_env: Some(String::from("STAND_IN_TOKEN")),
         settings: vec![WeaveSetting::secret("SERVICE_KEY", "STAND_IN_SECRET")],
+        model: None,
     };
     let start = Start::of(&data, &run);
     let stub = Stub::of(&start, Ok(health()));
@@ -710,6 +791,7 @@ fn weave_start_of_a_run_is_its_threading_and_its_loopback_address() {
         port: 4250,
         token_env: Some(String::from("DESIGN_LOOP_TOKEN")),
         settings: Vec::new(),
+        model: None,
     };
     assert_eq!(
         Start::of(Path::new("/data"), &run),
@@ -718,6 +800,7 @@ fn weave_start_of_a_run_is_its_threading_and_its_loopback_address() {
             threading: PathBuf::from("/data/weaves/design-loop/threading.json"),
             running: Running::at("http://127.0.0.1:4250", Some("DESIGN_LOOP_TOKEN")),
             settings: Vec::new(),
+            model: None,
         }
     );
 }
@@ -734,6 +817,7 @@ fn weave_start_run_writes_the_threading_and_starts_the_process_from_it() {
         port: 4250,
         token_env: None,
         settings: Vec::new(),
+        model: None,
     };
     let start = Start::of(&data, &run);
     let stub = Stub::of(&start, Ok(health()));
@@ -764,6 +848,7 @@ fn weave_start_run_with_no_threading_is_a_fault_and_starts_nothing() {
         port: 0,
         token_env: None,
         settings: Vec::new(),
+        model: None,
     };
     let mut supervisor = quick(stand_in(&scratch, WAITS), &Quick::new(), no_env());
     let answer = supervisor.run(&mut DiskFiles, &unreachable(), &scratch.join("data"), &run);
@@ -1088,6 +1173,7 @@ fn weave_stop_gives_up_on_a_process_the_system_does_not_stop_and_says_so() {
         threading: threading_under(&data, "a"),
         running: Running::at("http://127.0.0.1:1", None),
         settings: Vec::new(),
+        model: None,
     };
     let mut supervisor =
         quick(stand_in(&scratch, DEAF), &Quick::new(), no_env()).stopping(Box::new(Refuses));
@@ -1377,6 +1463,7 @@ fn weave_left_a_process_that_cannot_be_noted_is_stopped_and_is_a_fault() {
         threading: scratch.join("no-such-folder").join("threading.json"),
         running: Running::at("http://127.0.0.1:1", None),
         settings: Vec::new(),
+        model: None,
     };
     let mut supervisor = quick(stand_in(&scratch, ONLY_WAITS), &Quick::new(), no_env());
 
