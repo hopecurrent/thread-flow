@@ -118,10 +118,11 @@ What is not there, and where the shell says so:
 
 Not known, since no phone build has been made:
 
-- Whether the core's crates build for a phone at all. For Android the shell's tree holds
-  `openssl-sys` (through `native-tls`, which the mail channel's IMAP uses), `aws-lc-sys` (through
-  `rustls`, which needs CMake and the Android NDK) and `libsqlite3-sys` with SQLite bundled; for
-  iOS no `openssl-sys`. Each needs the phone's C toolchain.
+- Whether the core's crates build for a phone at all. The shell's tree holds no OpenSSL on any
+  system (decision 0028); for Android it holds `aws-lc-sys` (through `rustls`, which needs the
+  Android NDK) and `libsqlite3-sys` with SQLite bundled. Each needs the phone's C toolchain.
+- The check of a server's certificate on Android goes through the JVM, which the shell does not
+  yet hand to it (decision 0028); it is needed before the core connects anywhere on a phone.
 - Whether the shell's page, which is served on the loopback address over plain HTTP, opens in an
   Android build that forbids plain HTTP, as Tauri's Android project does for a release build.
 - That the page's words fit a phone: its catalog line says to put right what the reason names and
