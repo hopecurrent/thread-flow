@@ -15,6 +15,13 @@
 //!   --run-ignored only --test-threads 1 --no-capture
 //! ```
 //!
+//! or, without nextest:
+//!
+//! ```sh
+//! cargo test -p thread-flow-server --test card_with_ollama -- \
+//!   --ignored --test-threads 1 --nocapture
+//! ```
+//!
 //! `THREAD_FLOW_OLLAMA_MODEL` names another model than [`MODEL`]. The model
 //! must be pulled; a test that cannot reach it fails and says so.
 
@@ -49,14 +56,11 @@ use thread_flow_service::fakes::{
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::sessions;
 use thread_flow_testkit::folder::FakeFolders;
+use thread_flow_testkit::place::real_place;
 use thread_flow_testkit::weave::FakeWeave;
 
 /// The model asked when the environment names none.
-const MODEL: &str = "qwen3.5:9b";
-
-/// The tokens the model may hold. Ollama's own default is smaller than a
-/// card maker's conversation, and it drops what does not fit without a word.
-const CONTEXT: u32 = 40_960;
+const MODEL: &str = "gpt-oss:20b";
 
 /// The longest one card may take on this device.
 const WAIT: Duration = Duration::from_secs(600);
@@ -79,28 +83,22 @@ const WRITTEN: &[u8] = br#"{
   }
 }"#;
 
-/// The model this run asks, with room for a whole conversation: a model of
-/// the test's own, made from the one the environment names. Ollama keeps one
-/// copy of the weights for both.
+/// The model this run asks, as Ollama serves it to the app: its context is
+/// the one the server was started with, since the app cannot set it through
+/// Ollama's OpenAI-compatible API either. Ollama is asked that it holds the
+/// model, so a test that cannot reach it fails and says so.
 async fn model() -> Model {
-    let from = std::env::var("THREAD_FLOW_OLLAMA_MODEL").unwrap_or_else(|_| MODEL.to_owned());
-    let name = format!("thread-flow-test-{}", from.replace([':', '/'], "-"));
-    let made = reqwest::Client::new()
-        .post("http://127.0.0.1:11434/api/create")
-        .body(
-            json!({
-                "model": name,
-                "from": from,
-                "parameters": {"num_ctx": CONTEXT},
-                "stream": false,
-            })
-            .to_string(),
-        )
+    let name = std::env::var("THREAD_FLOW_OLLAMA_MODEL").unwrap_or_else(|_| MODEL.to_owned());
+    let shown = reqwest::Client::new()
+        .post("http://127.0.0.1:11434/api/show")
+        .body(json!({ "model": name }).to_string())
         .send()
         .await
         .expect("Ollama answers on this device: start it, then run this again");
-    let said = made.text().await.expect("Ollama's answer reads");
-    assert!(said.contains("success"), "no model {from} here: {said}");
+    assert!(
+        shown.status().is_success(),
+        "no model {name} here: pull it, then run this again"
+    );
     Model {
         provider: String::from("ollama"),
         model: name,
@@ -137,9 +135,9 @@ impl Maker {
             Arc::new(move |record| tell.lock().expect("the lock").send(record).is_ok()),
         );
         let data = Scratch::new("card-with-ollama");
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
+        // The plain real place: on Windows a canonical path starts with a
+        // verbatim prefix, and no path the model names is inside it.
+        let folder = real_place(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
             .expect("the repository has a real place");
         let ports = Ports {
             store: Box::new(SharedStore::new()),
