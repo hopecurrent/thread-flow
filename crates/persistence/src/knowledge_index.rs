@@ -211,8 +211,18 @@ impl SqliteKnowledgeIndex {
     /// the path, then the first line, then the folder, so one index answers
     /// one order. A code passage's score is multiplied by [`CODE_WEIGHT`].
     /// A query with no word asks nothing and answers no hit.
+    ///
+    /// Before the score, a passage whose whole title is the query's words
+    /// ([`crate::knowledge_query::exact_title`]) comes before every passage
+    /// whose title only holds them (`KB-term-first`): "what is a card" finds
+    /// the glossary's `card` row before a guide's `New card` row. Without it,
+    /// a word as common as "card" has so little weight that a short row
+    /// naming it twice outscores the row that defines it.
     fn run_search(&self, knowledge: &str, query: &str, most: usize) -> io::Result<Vec<Hit>> {
-        let Some(expression) = crate::knowledge_query::match_expression(query) else {
+        let (Some(expression), Some(title)) = (
+            crate::knowledge_query::match_expression(query),
+            crate::knowledge_query::exact_title(query),
+        ) else {
             return Ok(Vec::new());
         };
         if most == 0 {
@@ -232,7 +242,7 @@ impl SqliteKnowledgeIndex {
                  JOIN indexed_folders AS f
                    ON f.knowledge = p.knowledge AND f.folder = p.folder
                  WHERE passages MATCH ?1 AND p.knowledge = ?2
-                 ORDER BY rank, p.path, p.start_line, p.folder
+                 ORDER BY lower(p.title) = ?7 DESC, rank, p.path, p.start_line, p.folder
                  LIMIT ?3",
             )
             .map_err(other)?;
@@ -244,7 +254,8 @@ impl SqliteKnowledgeIndex {
                     limit,
                     TITLE_WEIGHT,
                     TEXT_WEIGHT,
-                    CODE_WEIGHT
+                    CODE_WEIGHT,
+                    title
                 ],
                 |row| {
                     let folder = FolderRev {

@@ -14,6 +14,9 @@
 //! lacks hides it, and a long question from a model finds nothing. With
 //! `OR`, a passage holding any of the words matches, and FTS5's `bm25` rank
 //! puts the passages holding more of them, and rarer ones, first.
+//!
+//! The same words, joined, are the [`exact_title`] a passage holds when it is
+//! about exactly what was asked; the index puts such a passage first.
 
 /// The most words a query keeps; the words after are dropped. It bounds the
 /// expression FTS5 parses and the terms it looks up, whatever was pasted.
@@ -49,6 +52,32 @@ fn is_function_word(word: &str) -> bool {
 /// nothing rather than everything.
 #[must_use]
 pub fn match_expression(text: &str) -> Option<String> {
+    let words = words(text);
+    if words.is_empty() {
+        return None;
+    }
+    let quoted: Vec<String> = words
+        .iter()
+        .map(|word| format!("\"{}\"", word.replace('"', "\"\"")))
+        .collect();
+    Some(quoted.join(" OR "))
+}
+
+/// The title a passage holds when it is exactly what `text` asks about: the
+/// words [`match_expression`] searches for, in order, joined with one space,
+/// ASCII letters in lower case (as SQLite's `lower` folds them). "what is a
+/// card" gives `card`, a glossary row's title for that term (`KB-term-first`).
+/// `None` when `text` holds no word.
+#[must_use]
+pub fn exact_title(text: &str) -> Option<String> {
+    let words = words(text);
+    (!words.is_empty()).then(|| words.join(" ").to_ascii_lowercase())
+}
+
+/// The words of `text` a search looks for: its content words, at most
+/// [`WORDS_MOST`], each once, in order; its function words only when it has no
+/// other.
+fn words(text: &str) -> Vec<&str> {
     let mut content: Vec<&str> = Vec::new();
     let mut function: Vec<&str> = Vec::new();
     for word in text
@@ -67,17 +96,9 @@ pub fn match_expression(text: &str) -> Option<String> {
             kept.push(word);
         }
     }
-    let words = if content.is_empty() {
+    if content.is_empty() {
         function
     } else {
         content
-    };
-    if words.is_empty() {
-        return None;
     }
-    let quoted: Vec<String> = words
-        .iter()
-        .map(|word| format!("\"{}\"", word.replace('"', "\"\"")))
-        .collect();
-    Some(quoted.join(" OR "))
 }
