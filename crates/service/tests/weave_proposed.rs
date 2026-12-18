@@ -84,7 +84,7 @@ fn a_proposed_weave_waits_for_the_person_on_the_card() {
     assert!(
         view.proposals[0]
             .summary
-            .ends_with("it may reach: git (the weave says)")
+            .ends_with("it may reach: git (only the character says)")
     );
     assert!(no_weaves(&registry));
 }

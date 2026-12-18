@@ -33,9 +33,10 @@ pub mod pi;
 pub mod scripted;
 pub mod steps;
 
+use crate::weave_check::StolSaid;
 use futures::future::BoxFuture;
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use thread_flow_domain::usage::ModelUse;
@@ -122,6 +123,13 @@ pub trait Edges: Send + Sync {
 
     /// Whether a tool call may happen: `None` when it may, else why not.
     fn permit(&self, tool: &str, args: &Value) -> BoxFuture<'_, Result<Option<String>, String>>;
+
+    /// What the program's own check says of the weave file `file` in the
+    /// working folder `folder`, before a character's proposal of it goes to
+    /// the person (`WEAVE-propose-check`). Edges that keep no `stol` say so.
+    fn check_weave(&self, _folder: &Path, _file: &Path) -> BoxFuture<'_, StolSaid> {
+        Box::pin(async { StolSaid::NotKept })
+    }
 
     /// One question to the core, for a tool's step on the device.
     fn ask(&self, question: Question) -> BoxFuture<'_, Result<Outcome, String>>;
