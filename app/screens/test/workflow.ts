@@ -59,6 +59,8 @@ export type Workflow = {
   next(): Promise<Screen>;
   /** Waits for the next view drawn that matches, letting the ones before it go. */
   until(matches: (view: Screen) => boolean): Promise<Screen>;
+  /** How many times the program warmed the model (`DOOR-warm`); none without one. */
+  warmed(): number;
   /** The hub's log, for a failure's message. */
   log(): string;
   /** Stops the hub and closes the page. */
@@ -156,16 +158,82 @@ function listening(port: number, until: number): Promise<void> {
   });
 }
 
-/** A server that answers each chat request with the next recorded reply. */
-function replay(replies: readonly string[]): Promise<{ port: number; close(): Promise<void> }> {
+/** The stand-in for the model's host, and how many times the program warmed it. */
+type Replay = { port: number; warmed(): number; close(): Promise<void> };
+
+/** A chat request as the stand-in reads it. */
+type Asked = { max_tokens?: unknown; tools?: unknown; stream?: unknown };
+
+/**
+ * Whether `asked` is the program's warm-up of a model on the device: one
+ * token back and no tools (`DOOR-warm`).
+ */
+function isWarmUp(asked: Asked): boolean {
+  return asked.max_tokens === 1 && (!Array.isArray(asked.tools) || asked.tools.length === 0);
+}
+
+/**
+ * The recorded `reply` as a host that streams sends it when asked to
+ * (`INF-stream`): one piece with the words or the tool calls and how it
+ * ended, one with the usage, and the end.
+ */
+function streamed(reply: string): string {
+  const whole = JSON.parse(reply) as {
+    id: unknown;
+    model: unknown;
+    choices: { message: { content?: unknown; tool_calls?: unknown }; finish_reason: unknown }[];
+  };
+  const [choice] = whole.choices;
+  const delta: Record<string, unknown> = { role: "assistant" };
+  if (typeof choice?.message.content === "string") delta.content = choice.message.content;
+  if (Array.isArray(choice?.message.tool_calls)) {
+    delta.tool_calls = (choice.message.tool_calls as Record<string, unknown>[]).map(
+      (call, index) => ({ ...call, index }),
+    );
+  }
+  const words = {
+    id: whole.id,
+    object: "chat.completion.chunk",
+    model: whole.model,
+    choices: [{ index: 0, delta, finish_reason: choice?.finish_reason }],
+  };
+  const usage = { ...whole, object: "chat.completion.chunk", choices: [] };
+  return `data: ${JSON.stringify(words)}\n\ndata: ${JSON.stringify(usage)}\n\ndata: [DONE]\n\n`;
+}
+
+/**
+ * A server that answers each chat request of a run with the next recorded
+ * reply, streamed when the request asks for a stream. The program's warm-up
+ * is no request of a run: it takes none of the recorded replies.
+ */
+function replay(replies: readonly string[]): Promise<Replay> {
   const queue = [...replies];
+  let warmed = 0;
   const server: Server = createServer((request, response) => {
-    request.resume();
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
+      let asked: Asked = {};
+      try {
+        asked = JSON.parse(Buffer.concat(chunks).toString()) as Asked;
+      } catch {
+        // Not JSON: answered as any request of a run.
+      }
+      if (isWarmUp(asked)) {
+        warmed += 1;
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(text("hi"));
+        return;
+      }
       const body = queue.shift();
       if (body === undefined) {
         response.writeHead(500, { "content-type": "application/json" });
         response.end(JSON.stringify({ error: { message: "the recording ran out" } }));
+        return;
+      }
+      if (asked.stream === true) {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        response.end(streamed(body));
         return;
       }
       response.writeHead(200, { "content-type": "application/json" });
@@ -179,6 +247,7 @@ function replay(replies: readonly string[]): Promise<{ port: number; close(): Pr
       const port = typeof address === "object" && address !== null ? address.port : 0;
       resolve({
         port,
+        warmed: () => warmed,
         close: () =>
           new Promise((done) => {
             server.close(() => done());
@@ -372,6 +441,7 @@ export async function workflow(options: Options = {}): Promise<Workflow> {
         if (matches(view)) return view;
       }
     },
+    warmed: () => model?.warmed() ?? 0,
     log: () => hub.log(),
     close: async () => {
       await hub.stop();

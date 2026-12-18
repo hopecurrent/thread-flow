@@ -5,10 +5,10 @@
 # init`. Thread Flow is meant first for phones and tablets; this is the
 # check that says how far the product is from building for one.
 #
-# It is expected to fail, and that is its answer: on Android `openssl-sys`
-# (through `native-tls`, which the mail channel's IMAP uses) has no OpenSSL
-# to build against. Nothing here works around a part that cannot build for
-# a phone: the product changes, and this file stays as it is.
+# A failure is its answer: a part that cannot build for a phone. Nothing
+# here works around one: the product changes, and this file stays as it
+# is. TLS is rustls on every system, with no OpenSSL to build
+# (`design/decisions/0028-one-tls-in-rust-on-every-system.md`).
 #
 # A red result here blocks nothing. Branch protection requires the status
 # `check` alone (`check.yml`), and no job here is named so. It runs when

@@ -755,28 +755,48 @@ impl Served {
         assert!(self.door.send(Intent::Settings { op }, None));
     }
 
-    /// The next view of `kind` sent to `screen`, or to every screen when
-    /// `screen` is none, as JSON, waiting [`WAIT`] at most for each view.
-    fn next_of(&mut self, kind: &str, screen: Option<&str>) -> Value {
+    /// The next view, as JSON, and the screen it was sent to, none when it
+    /// went to every screen, waiting [`WAIT`] at most.
+    fn next_view(&mut self) -> (Value, Option<String>) {
+        let sent = self.door.runtime().block_on(async {
+            tokio::time::timeout(WAIT, self.views.recv())
+                .await
+                .expect("a view came in time")
+                .expect("the views are still going")
+        });
+        let view = serde_json::from_str(&sent.view).expect("a view is JSON");
+        (view, sent.screen)
+    }
+
+    /// The answer to the ask from `screen`, and whether the word that
+    /// something changed came before it. An answer is made before it is
+    /// sent, and the runner tells of a change from a thread of its own, so
+    /// that word can come ahead of an answer made before the change.
+    fn answer_to(&mut self, screen: &str) -> (Value, bool) {
+        let mut changed = false;
         loop {
-            let sent = self.door.runtime().block_on(async {
-                tokio::time::timeout(WAIT, self.views.recv())
-                    .await
-                    .expect("a view came in time")
-                    .expect("the views are still going")
-            });
-            let view: Value = serde_json::from_str(&sent.view).expect("a view is JSON");
-            if view["kind"] == kind && sent.screen.as_deref() == screen {
-                return view;
+            let (view, to) = self.next_view();
+            if view["kind"] == "changed" {
+                changed = true;
+            } else if view["kind"] == "settings" && to.as_deref() == Some(screen) {
+                return (view, changed);
             }
         }
     }
 
-    /// The weave's row in the Settings view, asked for after each change
-    /// the server tells of, until `done` says the row is the one waited for.
-    /// Each ask is from a screen of its own, and only its answer is read:
-    /// the Settings view that answers a settings operation, or an earlier
-    /// ask, was made before what came since, and goes to every reader.
+    /// Reads up to the next word that something changed.
+    fn next_change(&mut self) {
+        while self.next_view().0["kind"] != "changed" {}
+    }
+
+    /// The weave's row in the Settings view, asked for again after each
+    /// change the server tells of, until `done` says the row is the one
+    /// waited for. Each ask is from a screen of its own, and only its
+    /// answer is read: the Settings view that answers a settings operation,
+    /// or an earlier ask, goes to every reader. A change told while an ask
+    /// waits may be one its answer was made before, so the row is asked
+    /// for again at once; it waits for the next change only when none was
+    /// told since the ask.
     fn row_once(&mut self, done: &dyn Fn(&Value) -> bool) -> Value {
         loop {
             self.asked += 1;
@@ -785,11 +805,14 @@ impl Served {
                 view: ViewRef::Settings,
             };
             assert!(self.door.send(show, Some(page.clone())));
-            let row = self.next_of("settings", Some(&page))["weaves"][0].clone();
+            let (view, changed) = self.answer_to(&page);
+            let row = view["weaves"][0].clone();
             if done(&row) {
                 return row;
             }
-            self.next_of("changed", None);
+            if !changed {
+                self.next_change();
+            }
         }
     }
 

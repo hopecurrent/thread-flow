@@ -10,7 +10,6 @@ use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 use thread_flow_ports::{Draft, Mail, MailAccount, MailKind, Message, Thread, ThreadSummary};
 
@@ -277,9 +276,11 @@ fn count_folder<T: Read + Write>(
     Ok(mailbox.exists)
 }
 
-fn imap_session(
-    account: &MailAccount,
-) -> Result<imap::Session<native_tls::TlsStream<Watched>>, String> {
+/// A connection to a mail server over TLS: rustls over the socket, the one TLS
+/// of every system (`design/decisions/0028-one-tls-in-rust-on-every-system.md`).
+type Tls = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
+
+fn imap_session(account: &MailAccount) -> Result<imap::Session<Tls>, String> {
     let host = account.host.as_deref().unwrap_or_default();
     let port = account.port.unwrap_or(993);
     let user = account.user.as_deref().unwrap_or_default();
@@ -301,29 +302,22 @@ fn imap_session(
 
 /// A client greeted over TLS by the server at this host.
 ///
-/// A handshake the server leaves unanswered fails as the server not
-/// answering in time (`MAIL-imap-wait`), however the TLS library reports it:
-/// one library hands back the half-done handshake, another a failure that
-/// holds the timed-out read, and its error does not lead to that read. The
-/// connection itself says whether a read or a write ran out of time.
-fn imap_client(
-    host: &str,
-    port: u16,
-    patience: Duration,
-) -> Result<imap::Client<native_tls::TlsStream<Watched>>, String> {
+/// The handshake is done before the greeting is read, over the socket
+/// itself, so a handshake the server leaves unanswered fails with the
+/// socket's own timed-out read: the server not answering in time
+/// (`MAIL-imap-wait`).
+fn imap_client(host: &str, port: u16, patience: Duration) -> Result<imap::Client<Tls>, String> {
     let refused = |why: &str| format!("IMAP could not reach {host}:{port}: {why}");
-    let tls = native_tls::TlsConnector::new().map_err(|err| format!("TLS: {err}"))?;
-    let stream = dial(host, port, patience).map_err(|err| refused(&io_words(&err)))?;
-    let stream = Watched::new(stream);
-    let ran_out = stream.ran_out();
-    let stream = tls.connect(host, stream).map_err(|err| match err {
-        native_tls::HandshakeError::Failure(_) if ran_out.load(Ordering::Relaxed) => {
-            refused(SILENT)
-        }
-        native_tls::HandshakeError::Failure(err) => refused(&err.to_string()),
-        native_tls::HandshakeError::WouldBlock(_) => refused(SILENT),
-    })?;
-    let mut client = imap::Client::new(stream);
+    let name = rustls::pki_types::ServerName::try_from(host.to_owned())
+        .map_err(|err| refused(&err.to_string()))?;
+    let tls = tls_config().map_err(|err| format!("TLS: {err}"))?;
+    let mut tls = rustls::ClientConnection::new(tls, name).map_err(|err| format!("TLS: {err}"))?;
+    let mut stream = dial(host, port, patience).map_err(|err| refused(&io_words(&err)))?;
+    while tls.is_handshaking() {
+        tls.complete_io(&mut stream)
+            .map_err(|err| refused(&io_words(&err)))?;
+    }
+    let mut client = imap::Client::new(rustls::StreamOwned::new(tls, stream));
     client
         .read_greeting()
         .map_err(|err| refused(&words(&err)))?;
@@ -347,55 +341,18 @@ fn dial(host: &str, port: u16, patience: Duration) -> io::Result<TcpStream> {
     Err(last)
 }
 
-/// A connection to a mail server that keeps whether a read or a write on
-/// it ever ran out of time, so what is built over it can tell a silent
-/// server from a refusal whatever it makes of the error.
-#[derive(Debug)]
-struct Watched {
-    stream: TcpStream,
-    ran_out: Arc<AtomicBool>,
-}
-
-impl Watched {
-    fn new(stream: TcpStream) -> Watched {
-        Watched {
-            stream,
-            ran_out: Arc::new(AtomicBool::new(false)),
-        }
-    }
-
-    /// Whether a read or a write on this connection has run out of time,
-    /// read after the connection is handed on.
-    fn ran_out(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.ran_out)
-    }
-
-    /// `done`, with a read or a write that ran out of time kept.
-    fn kept<T>(&self, done: io::Result<T>) -> io::Result<T> {
-        if done.as_ref().is_err_and(out_of_time) {
-            self.ran_out.store(true, Ordering::Relaxed);
-        }
-        done
-    }
-}
-
-impl Read for Watched {
-    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
-        let done = self.stream.read(into);
-        self.kept(done)
-    }
-}
-
-impl Write for Watched {
-    fn write(&mut self, from: &[u8]) -> io::Result<usize> {
-        let done = self.stream.write(from);
-        self.kept(done)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        let done = self.stream.flush();
-        self.kept(done)
-    }
+/// The TLS a mail server is reached with: rustls with aws-lc-rs, the
+/// protocol versions rustls holds safe, and the system's own check of the
+/// server's certificate, as `reqwest`'s `rustls` makes for HTTP
+/// (`design/decisions/0028-one-tls-in-rust-on-every-system.md`).
+fn tls_config() -> Result<Arc<rustls::ClientConfig>, rustls::Error> {
+    use rustls_platform_verifier::BuilderVerifierExt;
+    let crypto = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(crypto)
+        .with_safe_default_protocol_versions()?
+        .with_platform_verifier()?
+        .with_no_client_auth();
+    Ok(Arc::new(config))
 }
 
 /// What a person reads when the server stopped answering.

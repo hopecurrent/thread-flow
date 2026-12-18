@@ -102,10 +102,11 @@ only be kept where names hold `:`. Some programs use `;`, `!` or `-` instead whe
 they agree on none of them, so a Maildir another program wrote there cannot be read without a
 guess, and the flags are read from the name, not guessed. Windows is such a system.
 
-**`MAIL-imap`.** The IMAP adapter MUST connect over TLS, open the account's folder to read only, read
-at most the 200 most recent messages, and sign out. It MUST NOT mark a message seen or change a
-mailbox. It MUST ask for each message's flags, and a message without the `\Seen` flag MUST be
-unread.
+**`MAIL-imap`.** The IMAP adapter MUST connect over TLS 1.2 or later and MUST refuse a server whose
+certificate the system's own verifier refuses (decision 0028). It MUST open the account's folder
+to read only, read at most the 200 most recent messages, and sign out. It MUST NOT mark a message
+seen or change a mailbox. It MUST ask for each message's flags, and a message without the `\Seen`
+flag MUST be unread.
 
 **`MAIL-imap-wait`.** Each attempt to connect to one of a mail server's addresses, and each read and
 write after it, MUST end within 10 seconds. A server that does not answer in that time MUST fail as a mailbox that cannot be read,
