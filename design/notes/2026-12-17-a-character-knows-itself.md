@@ -5,11 +5,11 @@ an id in `specs/03-service.md`, with tests of the text each run gets. Item 7 wai
 
 ## Why
 
-On a model served on this device, a character asked what it was said it was another
+On a model served on this device, a character asked to name itself claimed to be another
 company's assistant in that company's cloud. `RUN-about-itself` fixed that one answer. The
 same gap was everywhere else. A character did not know what Thread Flow is, nor what a card,
 or a weave, is; nor what it may do here, nor what it cannot. A large hosted model guesses well enough to
-hide this. A small local one does not, so it is the honest test.
+hide this. A small local one does not, so a small local model is the honest test.
 
 ## What every run hears now
 
@@ -40,7 +40,7 @@ prompt's cache keeps the longest start (`RUN-told-order`); under 200 words in al
 
 - Telling it the working folder's path, the person's name or the device's name.
 - A long product description in every prompt: a 16k context has no room.
-- Editing a character's prompt in the app. Wanted, but it is its own piece of work.
+- Editing a character's prompt in the app. Wanted, but that is its own piece of work.
 
 ## The try on this desk
 

@@ -7,11 +7,11 @@ stands. It resolves when both pipelines run their tests on Windows and on a Unix
 in rule 5 is part of each.
 
 The owner, Dec 17: the code becomes independent of the system as the work goes, by refactoring,
-and nothing is added on the side where a refactor is the right thing.
+and the work adds nothing on the side where a refactor is the right thing.
 
-## What is wrong today
+## Where the code stands today
 
-Read Dec 17. Both repositories were written on macOS.
+Read Dec 17. Both repositories grew on macOS.
 
 - **stol** names Unix directly: `nix` signals, `killpg`, `process_group(0)` and file modes in
   `crates/server/src/command.rs`, `tokio::signal::unix` in `main.rs`. It does not compile on
@@ -20,11 +20,11 @@ Read Dec 17. Both repositories were written on macOS.
   about twenty `#[cfg(unix)]` blocks spread over `run.rs`, `runner.rs`, `supervisor.rs`,
   `leftover.rs`, `env_file.rs`, `log.rs`, `dump.rs` and `tapes.rs`, each with a second body that
   does nothing. On Windows a script's children are not ended, no file is private, a file open to
-  every account is reported as closed (`env_file.rs`, `open_to_others` answers `false`), no
-  process left behind is found, and a weave is never asked to stop. The program builds and
+  every account reads as closed (`env_file.rs`, `open_to_others` answers `false`), the server
+  finds no process left behind, and nothing ever asks a weave to stop. The program builds and
   silently drops five of its promises.
 - The callers speak in Unix's words: a `Signal` trait that sends `"-TERM"` to a process id, a
-  mode `0o600`, a group id. A Windows body cannot be written behind those words without
+  mode `0o600`, a group id. No one can write a Windows body behind those words without
   pretending.
 - The tests make a program by writing `#!/bin/sh` and setting mode `0o755`, in each test file.
 
@@ -36,19 +36,19 @@ Read Dec 17. Both repositories were written on macOS.
    0025). Each has one file for Unix and one for Windows. Outside it, and outside the
    Tauri shell's own per-system features, no code names a system: no `cfg(unix)`, `cfg(windows)`
    or `target_os`, no `std::os::`, no `nix`, no path to `/bin`.
-2. **The seam is named for what its caller needs, never for how a system does it.** A caller
+2. **The seam's names say what its caller needs, never how a system does it.** A caller
    asks for a tree of processes that ends together, a file only this account reads, a request to
-   stop. It never says signal, group, mode or handle.
-3. **Each thing the seam offers is written for both systems, with one signature.** There is no
-   body that does nothing. A system that cannot do a thing does not compile, so a third system
+   stop. It never says signal, group, mode, or handle.
+3. **Each thing the seam offers has a body for both systems, with one signature.** No body
+   does nothing. A system that cannot do a thing does not compile, so a third system
    is a known amount of work and never a silent gap.
 4. **What a library already does on both systems comes from the library** (the spec's
    `decided-library-search-order`). stol denies `unsafe`, and Windows' own calls need it, so
    there this is also the only way.
 5. **A check holds rule 1**: a test reads the source and fails on a system's name outside the
    seam. Without it the rule lasts until the next change.
-6. **Both systems are run by the pipeline**, Windows beside the Unix it runs now. Until then a
-   change is proven on this desk for Windows only.
+6. **The pipeline runs both systems**, Windows beside the Unix it runs now. Until then this desk
+   proves a change for Windows only.
 7. **A refactor and a new behaviour are separate commits** (stol's "one commit, one kind"). The
    first commit moves the Unix code behind the seam and changes nothing a test can see; the
    second adds Windows.
@@ -61,27 +61,27 @@ Read Dec 17. Both repositories were written on macOS.
 |---|---|---|---|
 | a command started so that all it starts ends with it; ended at once; left alone when it ended by itself | a process group, `SIGKILL` to the group | a job object, closed | stol `command.rs`; Thread Flow `runner.rs`, `supervisor.rs` |
 | a running program asked to stop cleanly | `SIGTERM` | its standard input closed (`stol --stop-with-stdin`, in stol since Dec 15) | Thread Flow `supervisor.rs` |
-| to hear that this program was asked to stop | `SIGINT`, `SIGTERM`, `SIGHUP` | Ctrl-C, Ctrl-Break, the console closing | stol `main.rs`; Thread Flow `run.rs` |
+| to hear that something asked this program to stop | `SIGINT`, `SIGTERM`, `SIGHUP` | Ctrl-C, Ctrl-Break, the console closing | stol `main.rs`; Thread Flow `run.rs` |
 | a file only this account reads, and whether one is | mode `0600` | an access list of the one account | Thread Flow `run.rs`, `env_file.rs`, `log.rs`, `dump.rs`, `tapes.rs` |
-| whether a file can be run, and how to start it | the execute bit; started as it is | a name Windows runs (`.exe`, `.cmd`, `.bat`) started as it is; any other file started with `sh` | stol `command.rs` |
+| whether the system can run a file, and how to start it | the execute bit; started directly | a name Windows runs (`.exe`, `.cmd`, `.bat`) started directly; any other file started with `sh` | stol `command.rs` |
 | the program that runs a line | `sh` on the `PATH` | `sh` on the `PATH` (Git's) | stol `command.rs` |
 | a process known again after a restart: its id, when it started, its command line | `/bin/ps` | the system's process table | Thread Flow `leftover.rs` |
 | a `PATH` taken apart and a program found on it | `:` | `;`, and the endings Windows runs | Thread Flow `sandbox.rs` |
 
 Asking a weave to stop by closing its standard input can become the one way on every system,
 which would take the signal out of Thread Flow altogether. That is a change of behaviour on
-Unix, so it is its own decision, after the move.
+Unix, so it gets its own decision, after the move.
 
 ## Choices taken, each one a later commit can undo
 
-- **A line is run by `sh` on every system.** Windows has no `sh` of its own; Git's is the one
+- **`sh` runs a line on every system.** Windows has no `sh` of its own; Git's is the one
   expected. A weave's commands are shell scripts today, and a second language for lines on
   Windows would make every weave two weaves.
 - **The process tree comes from the `process-wrap` crate** if it passes the spec's four tests
   for a library when the worker reads it (license, a release in the last year, no known
   vulnerability, nothing sent home). It does a process group on Unix and a job object on
   Windows behind one type.
-- **The two repositories each have their own seam.** stol's Rust is offered to no one (its
+- **The two repositories each have their own seam.** stol offers its Rust to no one (its
   decision 0019), so Thread Flow cannot borrow it.
 
 ## The order
@@ -106,12 +106,12 @@ macOS, Linux and Windows, and its required status `check` passes only when all t
 header says what each runs and why. `.github/workflows/mobile.yml` builds the shell's library
 for Android and iOS and blocks nothing. What waits: stol's release with a Windows asset and
 `--stop-with-stdin`, then `stol.pin` moved to it. Until then the weave's tests fail on every
-system and Windows cannot fetch `stol`, so `check` is red. On Windows the tests that run a
-script in the sandbox are left out by name (the nextest profile `ci-windows`), since a runner has
+system and Windows cannot fetch `stol`, so `check` stays red. On Windows the nextest profile
+`ci-windows` leaves out by name the tests that run a script in the sandbox, since a runner has
 no machine-wide sandbox install.
 
 **The pin moved, Dec 17.** `stol.pin` names `v0.1.0-rc.3`, stol's first release with a Windows
-program and `--stop-with-stdin`, so the wait above is over: `cargo xtask stol` fetches and keeps
+program and `--stop-with-stdin`, so that wait is over: `cargo xtask stol` fetches and keeps
 `stol.exe` on Windows. On this desk, with the real `stol`, the weave's tests of `walk` and the
 card that needs no weave pass. The card that goes through the weave passes the weave, and its
 doer then runs out of the test's sixty seconds, each step taking seconds; the sandboxed tests of
@@ -124,25 +124,25 @@ beside it.
 ## Step 9, the script sandbox on Windows: what the first pipeline run showed, Dec 17
 
 Where step 9 starts. On this desk, which has the runtime's machine-wide install, a script runs
-in the sandbox only once three things are fixed in how the server starts it:
+in the sandbox only once the server starts it with three things fixed:
 
 - **The environment.** The server clears a script's environment and keeps the names in
   `runner::KEPT`. Without `SystemRoot`, Node ends at once (status 134, `ncrypto::CSPRNG`), and
   without `LOCALAPPDATA` the runtime's `srt-win` refuses to start. With both, a script runs.
 - **The home denied.** The settings deny read of the whole home. On Windows the runtime writes
-  that as a deny entry inherited by every file of the profile, which took over 150 seconds and
-  was cut off. The sandbox's account reads nothing of the profile unless granted, so the deny may
-  not be needed there.
-- **Node's folder.** `sandbox::prefix_of` takes two folders above `node`, as in
-  `PREFIX/bin/node`; on Windows that is `C:\Program Files`, and the grant to read it is refused
+  that as a deny entry inherited by every file of the profile, which ran for over 150 seconds
+  until cut off. The sandbox's account reads nothing of the profile unless granted, so the
+  sandbox may not need the deny there.
+- **Node's folder.** `sandbox::prefix_of` takes the folder two levels up from `node`, as in
+  `PREFIX/bin/node`; on Windows that is `C:\Program Files`, and Windows refuses the grant to read it
   (error 5). Node's own folder is its prefix there.
 
 Fixing the environment alone would let a server on Windows walk the profile's permissions for
-each script, so none of it is changed yet.
+each script, so the work changes none of it yet.
 
 ## What runs side by side
 
-The owner, Dec 17: work that can be done side by side is a sign the design is right. Each lane
+The owner, Dec 17: work that can go side by side is a sign the design is right. Each lane
 owns its files and no two write the same one; a lane that must wait says on what.
 
 This repo's lanes, their state and what each waits on are in [`LANES.md`](../../LANES.md).
@@ -152,9 +152,9 @@ the wait is on an interface, never on a file.
 
 ## What this desk cannot prove
 
-The desk is Windows. A step that moves Unix code is proven here only to compile for Windows.
-Whether Unix still passes is known from one of two places: the Ubuntu inside WSL, which has no
-Rust yet, or GitHub's pipeline once a branch is pushed. Both are the owner's to allow.
+The desk is Windows. This desk proves only that a step that moves Unix code compiles for Windows.
+One of two places tells whether Unix still passes: the Ubuntu inside WSL, which has no
+Rust yet, or GitHub's pipeline once a session pushes a branch. Both are the owner's to allow.
 
 ## A tape's times, done in the second code pass of Dec 17
 
@@ -165,7 +165,7 @@ on Windows). `design/seams/service.md`, invariant 13, and `design/seams/domain.m
 say the shape.
 
 - **One form, owned by the domain.** `Entry` and every type inside it derive `serde::Serialize`
-  and nothing else: the form is only written, so no record is made from its text and skips its
+  and nothing else: the form is write-only, so no record comes from its text and skips its
   constructor. The domain already depended on `serde`, and already wrote `Terms`, `What`,
   `DoerId`, `PracticeRef`, `ModelUse` and `GateOutcome` this way; the store already keeps
   `DoerId` and `PracticeRef` in that form. A form of the tape's own in the service would have
@@ -176,18 +176,18 @@ say the shape.
   `clock.now`'s answer already had on the tape, and the same two numbers the store keeps in its
   columns. RFC 3339 text would have been a third form of the same fact.
 - **An enum is its kebab-case name** (`"report-done"`, `"card-maker"`), as the domain's enums
-  already were; a doer and a wait are tagged by `kind`, as `DoerId` is; a change is the object
+  already were; a doer and a wait carry a `kind` tag, as `DoerId` is; a change is the object
   named for its kind (`{"draft": {…}}`), since one change has a field named `kind`.
-- **An error's kind** on a tape was its `Debug` name; it is now written from the one table that
+- **An error's kind** on a tape was its `Debug` name; the tape now writes it from the one table that
   reads it back, and a kind outside the table is `Other` both ways.
-- **Left as it is:** the text of an error the system gave (`No such file or directory (os error
-  2)`) differs by system. It is an answer a replay hands back to the core, never compared, so a
+- **The text of an error the system gave stays unchanged.** That text (`No such file or directory (os error
+  2)`) differs by system. A replay hands it back to the core and never compares it, so a
   tape still replays on another system; making it the same would change what a person reads, which
   is not this pass's to decide. Fault and view texts that quote a value with `{:?}` quote a string
   or name a refusal; that text is the same on every system.
 
 Decision 0015 says a change to the run's recorded shape is a deliberate tape change, visible in
-review, and promises no replay of an earlier form. The baselines under
+review, and promises no replay of an earlier form. The test lane makes the baselines under
 `crates/service/tests/scenarios/baselines` and the kept tape `crates/server/tests/tapes/first-session`
-are made again by the test lane; a replay of the old tape differs only in each `store.append`'s
+again; a replay of the old tape differs only in each `store.append`'s
 arguments.

@@ -313,7 +313,7 @@ take a move, merge, publish, or accept.
 
 A run whose character may change a file works in its card's place, not in the person's folder. The place comes from the folder seam (`FOLD-place`); the person's folder is untouched until an accept.
 
-**`RUN-forge-flow`.** A run that may change a file MUST open its card's place for the card's folder and revision, and MUST make that place its working folder. The tools MUST be the existing file tools, `read`, `edit`, `write`, `ls`, `find`, `grep`, and `run` where scripts can run (`RUN-tools-here`); a tool argument MUST name a path inside the place and MUST NOT name a folder id. The card's `local` scripts MAY run in the place. A `build` script MUST NOT be the character's to run: it is the gate, and the run MUST refuse it by name. A run that ends `done` MUST, in this order, commit with a message built from the card's number and brief and never from the model's text, push to the card's branch, and enter `waiting(WaitOn::Work)` naming the gate. It MUST NOT report the card done (`ASG-wait-done`). A run that ends `failed` or `stopped` MUST NOT commit or push, and MUST leave the place for the next run.
+**`RUN-forge-flow`.** A run that may change a file MUST open its card's place for the card's folder and revision, and MUST make that place its working folder. The tools MUST be the existing file tools, `read`, `edit`, `write`, `ls`, `find`, `grep`, and `run` where scripts can run (`RUN-tools-here`); a tool argument MUST name a path inside the place and MUST NOT name a folder id. The card's `local` scripts MAY run in the place. A `build` script MUST NOT be the character's to run: the script is the gate, and the run MUST refuse it by name. A run that ends `done` MUST, in this order, commit with a message built from the card's number and brief and never from the model's text, push to the card's branch, and enter `waiting(WaitOn::Work)` naming the gate. It MUST NOT report the card done (`ASG-wait-done`). A run that ends `failed` or `stopped` MUST NOT commit or push, and MUST leave the place for the next run.
 
 **`RUN-branch`.** A card MUST have one branch, named from its number alone, and the branch name MUST come from one function. A run MUST make one commit per run and MUST push that commit's sha to the branch. The commit trailer MUST name the card's number and the run's idempotency key, so a retry of the same run finds the same place and branch and makes no second branch. `ActionKind::Publish` MUST carry the permission for a push; a coder character's permission MUST be `propose`, so a run's push is allowed once and is not a grant for the rest of the run. A model that asks for a merge, a push to the folder's default branch, or a force push MUST be refused with a `Failed` naming the missing tool or the refused ref. No tool variant may reach the folder's contract.
 
@@ -328,13 +328,14 @@ words; one that left any of them MUST end with no failure.
 **`RUN-context`.** The context the service answers for one request of a run MUST fit what the
 model reads: 100,000 tokens, or, when the host states the room the model has beside its
 instructions and tools, that room less 4,000 tokens for the answer, counting a token for every
-four bytes. Old tool results MUST be left out first, oldest first. A context that still does not
-fit within a stated room MUST be refused in words that say so, so the provider never cuts it
-without a word.
+four bytes. The service MUST leave out old tool results first, oldest first. The service MUST
+refuse a context that still does not fit within a stated room, in words that say so, so the
+provider never cuts it without a word.
 
-**`RUN-partial`.** The words a run's model request has written so far, which the model host tells
-as the provider writes them, MUST be kept in memory alone, cut to 64 KiB, until the request's whole
-answer comes or the run ends. They MUST NOT be written to the session, the store, or a tape.
+**`RUN-partial`.** The service MUST keep the words a run's model request has written so far, which
+the model host tells as the provider writes them, in memory alone, cut to 64 KiB, until the
+request's whole answer comes or the run ends. It MUST NOT write them to the session, the store, or
+a tape.
 
 **`RUN-about-itself`.** Every run's instructions MUST start by telling the model who it plays: a character in Thread Flow, working for one person; the character's name, from its `CharacterSpec`, on a character's run; its role's one-line work, from `roles.rs`; that its model's maker and product name are not its name; and where its model runs, from its provider's profile: on this device for a local provider, and at the provider by the name a person reads for a hosted one. The instructions of a run that no character makes, the explainer's, the dealer's, or one with no cast, MUST name its role alone. They MUST NOT name the person or the device (`C-ai-unlinkable`). The instructions of a run whose provider the registry does not hold MUST say nothing of where.
 
@@ -346,9 +347,9 @@ answer comes or the run ends. They MUST NOT be written to the session, the store
 
 **`RUN-not-known`.** Every run's instructions, whatever its role, MUST tell the model, after what `RUN-about-itself` tells it, that it states as fact only what the request or its tools show it, and that for anything else it says it does not know. The text MUST have one home, and a role's own rules MUST NOT repeat it.
 
-**`RUN-tools-here`.** A run MUST NOT be handed a tool that cannot work on this device, as the program found it when it started: where no sandbox is set up for a card's local scripts, a doer's run MUST NOT be handed `run`, whatever its character's tools say.
+**`RUN-tools-here`.** The service MUST NOT hand a run a tool that cannot work on this device, as the program found it when it started: where the device has no sandbox set up for a card's local scripts, the service MUST NOT hand a doer's run `run`, whatever its character's tools say.
 
-**`RUN-told-off`.** A doer's run MUST be told, after today's date and before its role's rules, one short line for each tool its character's tools hold that `RUN-tools-here` left out, with the reason: for `run`, "You cannot run scripts on this device: no sandbox is set up." A run with nothing left out MUST be told nothing of it. A run with no tools, the explainer's and the dealer's, MUST be told nothing of tools.
+**`RUN-told-off`.** The service MUST tell a doer's run, after today's date and before its role's rules, one short line for each tool its character's tools hold that `RUN-tools-here` left out, with the reason: for `run`, "You cannot run scripts on this device: no sandbox is set up." The service MUST tell a run with nothing left out nothing of it, and MUST tell a run with no tools, the explainer's and the dealer's, nothing of tools.
 
 **`RUN-told-order`.** The lines a run's instructions carry before its role's rules MUST come in this order, one line each, what never changes first and what changes last, so a prompt's cache keeps the longest start byte for byte: `RUN-about-itself`, `RUN-thread-flow`, `RUN-not-known`, `RUN-limits`, `RUN-today`, then `RUN-told-off`. A blank line MUST part them from the role's rules. Together they MUST stay under 200 words, for a model that reads 16k tokens.
 

@@ -17,7 +17,7 @@ Audience: a session that writes or changes a test.
 - **An invariant over many inputs is a property test**, not a hand-rolled loop of cases.
 - **Each test record is one JUnit XML file** for the run, written to the store outside the tree.
 - **A covered line that changes fails a test**, so the mutation score measures the suite.
-- **Making a card is tested with a real model.** A stand-in does what its script says, so it cannot
+- **The test of making a card uses a real model.** A stand-in does what its script says, so it cannot
   show what a model does. `crates/server/tests/card_with_ollama.rs` runs the card maker against a
   model that Ollama serves on the device, with no app, key, or cost. Run it by hand after a change
   to the card maker's instructions, tools, or bounds; its first lines hold the command. A model's
@@ -68,17 +68,17 @@ not listen on a port, start the sandbox again, or read `.git`, so it runs
 `cargo nextest run --workspace --offline --profile card`: `.config/nextest.toml` names the tests it
 leaves out and why. The pull request's check still runs them all.
 
-The pull request's check (`.github/workflows/check.yml`) runs on macOS, Linux and Windows. On
-macOS it is `cargo xtask check --fast`, the lint and every test, each to the end whatever fails
+The pull request's check (`.github/workflows/check.yml`) runs on macOS, Linux, and Windows. On
+macOS the check runs `cargo xtask check --fast`, the lint and every test, each to the end whatever fails
 (the nextest profile `ci` in `.config/nextest.toml`, which the pipeline selects for every
 system); on Linux and Windows it runs
 every Rust test with `cargo nextest` and the screens' tests, since `cargo xtask setup` installs
 the lint's shell tools only on macOS. Every system then runs the tests that need the pinned `stol` (`--run-ignored only`).
 
-**A test that cannot run on a system's runner is left out there by name, never passed.** Rust's
-test harness has no outcome for "not run": a test that returns early says it passed. So the leg's
+**A system's leg leaves out by name a test that cannot run on its runner, and never counts it passed.** Rust's
+test harness has no outcome for "not run": a test that returns early says it passed. Instead, the leg's
 nextest profile leaves the test out, and nextest counts it as skipped in its summary and its
-record; the profile says beside the filter why each is left out. On Windows that is the profile
+record; the profile says beside the filter why it leaves each out. On Windows that is the profile
 `ci-windows`: the tests that run a script in the sandbox, which on Windows needs a setup of the
 whole machine that a runner does not have (the lane `sandbox-windows`), and the one test that
 holds only on an account that is not elevated, as its name says. Every other test that cannot

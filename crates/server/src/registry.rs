@@ -3,9 +3,12 @@
 //! templates, the one shared registry, and the provider test (`specs/06-resources.md`).
 
 use crate::env_file::no_key;
+use std::collections::BTreeMap;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use thread_flow_inference::profile::{Api, Profile, Quirks};
+use thread_flow_persistence::knowledge_index::{Coverage, CoveredFolder};
 
 /// Where the program reads a provider's key or address variable.
 pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -14,7 +17,7 @@ use thread_flow_domain::resource::Source;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::Model;
 use thread_flow_service::resources::{
-    BOOTSTRAP, CharacterTemplate, ProviderProfile, ProviderTest, Registry,
+    BOOTSTRAP, CharacterTemplate, Knowledge, ProviderProfile, ProviderTest, Registry,
 };
 use thread_flow_service::roles::Role;
 
@@ -84,6 +87,89 @@ pub fn builtin_providers() -> Result<Vec<ProviderProfile>, String> {
         all.push(provider);
     }
     Ok(all)
+}
+
+/// The id of the knowledge base over the program's own words, and of the
+/// document set it covers (`KB-builtin`).
+pub const OWN_WORDS: &str = "own-words";
+
+/// The folder under the data folder the program's own words are laid out in
+/// (`KB-builtin`).
+pub const OWN_WORDS_FOLDER: &str = "own-words";
+
+/// The knowledge base the program ships over its own words: lexical, over
+/// the one document set [`OWN_WORDS`] (`KB-builtin`).
+///
+/// # Errors
+///
+/// Words for a base that does not fit.
+pub fn own_words_base() -> Result<Knowledge, String> {
+    let mut base = Knowledge::lexical(OWN_WORDS, "Thread Flow's own words", [OWN_WORDS])?;
+    base.source = Source::Builtin;
+    Ok(base)
+}
+
+/// Lays the program's own words out under `data` and ships the knowledge
+/// base that covers them into `registry` (`KB-builtin`). Answers the folder.
+///
+/// # Errors
+///
+/// Words for a folder that cannot be laid out, or a base the registry
+/// refuses.
+pub fn ship_own_words(registry: &mut Registry, data: &Path) -> Result<PathBuf, String> {
+    let folder = crate::own_words::lay_out(&data.join(OWN_WORDS_FOLDER))
+        .map_err(|err| format!("the program's own words: {err}"))?;
+    registry.ship_knowledge(own_words_base()?, &folder)?;
+    Ok(folder)
+}
+
+/// Where the knowledge index learns, at each run, the folders a base
+/// covers, read from `registry` (`KB-start`). A base the program ships
+/// covers its document set: the folder it was laid out in, at the revision
+/// of the documents the program carries ([`crate::own_words::revision`]).
+/// The revision is read once here, as the build carries one.
+///
+/// # Errors
+///
+/// When the program's own words do not read.
+pub fn coverage(registry: Arc<Mutex<Registry>>) -> io::Result<impl Coverage> {
+    let shipped: BTreeMap<&'static str, String> =
+        BTreeMap::from([(OWN_WORDS, crate::own_words::revision()?)]);
+    Ok(move |knowledge: &str| -> io::Result<Vec<CoveredFolder>> {
+        let registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(base) = registry.builtin_base(knowledge) {
+            return base
+                .folders
+                .iter()
+                .map(|covered| {
+                    let id = covered.folder.as_str();
+                    let root = registry.document_set(id);
+                    let rev = shipped.get(id);
+                    match (root, rev) {
+                        (Some(root), Some(rev)) => Ok(CoveredFolder {
+                            folder: id.to_owned(),
+                            root: root.to_path_buf(),
+                            rev: rev.clone(),
+                        }),
+                        _ => Err(io::Error::new(
+                            io::ErrorKind::NotFound,
+                            format!("the program ships no document set {id}"),
+                        )),
+                    }
+                })
+                .collect();
+        }
+        if registry.knowledge_base(knowledge).is_some() {
+            // A base over the person's folders covers nothing yet: the next
+            // knowledge item reads each folder resource's root and its git
+            // head as the revision.
+            return Ok(Vec::new());
+        }
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("no knowledge base {knowledge}"),
+        ))
+    })
 }
 
 /// Loads the person's registry over the program's built-ins.

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 use thread_flow_domain::resource::{Kind, Resource, Source, check_id, check_name};
@@ -1352,6 +1352,12 @@ pub struct Registry {
     mailboxes: Vec<MailAccount>,
     folders: Vec<Folder>,
     knowledge: Vec<Knowledge>,
+    /// The knowledge bases the program ships, held here alone and never in
+    /// the store, as the built-in templates are (`KB-builtin`).
+    builtin_knowledge: Vec<Knowledge>,
+    /// The document set each built-in base covers, by its folder id: the
+    /// folder the program laid out (`KB-builtin`).
+    document_sets: BTreeMap<String, PathBuf>,
     weaves: Vec<WeaveBody>,
     weave_tests: BTreeMap<String, WeaveTest>,
     weave_faults: BTreeMap<String, String>,
@@ -1379,6 +1385,8 @@ impl Registry {
             mailboxes: Vec::new(),
             folders: Vec::new(),
             knowledge: Vec::new(),
+            builtin_knowledge: Vec::new(),
+            document_sets: BTreeMap::new(),
             weaves: Vec::new(),
             weave_tests: BTreeMap::new(),
             weave_faults: BTreeMap::new(),
@@ -1604,6 +1612,8 @@ impl Registry {
             mailboxes,
             folders,
             knowledge,
+            builtin_knowledge: Vec::new(),
+            document_sets: BTreeMap::new(),
             weaves,
             weave_tests: BTreeMap::new(),
             weave_faults: BTreeMap::new(),
@@ -1867,6 +1877,85 @@ impl Registry {
         self.knowledge.iter().find(|one| one.name == name)
     }
 
+    /// The knowledge bases the program ships, in name order (`KB-builtin`).
+    #[must_use]
+    pub fn builtin_knowledge(&self) -> &[Knowledge] {
+        &self.builtin_knowledge
+    }
+
+    /// One knowledge base the program ships, by id.
+    #[must_use]
+    pub fn builtin_base(&self, id: &str) -> Option<&Knowledge> {
+        self.builtin_knowledge.iter().find(|one| one.id == id)
+    }
+
+    /// The folder a built-in base's document set was laid out in, by the
+    /// covered folder's id (`KB-builtin`).
+    #[must_use]
+    pub fn document_set(&self, id: &str) -> Option<&Path> {
+        self.document_sets.get(id).map(PathBuf::as_path)
+    }
+
+    /// Ships one knowledge base the program carries, over the one document
+    /// set it laid out at `path` (`KB-builtin`). The base stays in the
+    /// registry alone; nothing is written to the store.
+    ///
+    /// # Errors
+    ///
+    /// Words for a base that does not fit, is not built in, covers other
+    /// than one folder, or takes an id or a name already held, and for a
+    /// `path` that is not a folder.
+    pub fn ship_knowledge(&mut self, knowledge: Knowledge, path: &Path) -> Result<(), String> {
+        knowledge.check()?;
+        if knowledge.source != Source::Builtin {
+            return Err(format!(
+                "the knowledge base {} is the person's, not the program's",
+                knowledge.id
+            ));
+        }
+        let [covered] = knowledge.folders.as_slice() else {
+            return Err(format!(
+                "the built-in knowledge base {} covers other than one document set",
+                knowledge.id
+            ));
+        };
+        if !path.is_dir() {
+            return Err(format!(
+                "the document set {} is not a folder that exists",
+                covered.folder
+            ));
+        }
+        if self.folder(&covered.folder).is_some()
+            || self.document_sets.contains_key(&covered.folder)
+        {
+            return Err(format!("the folder {} is already known", covered.folder));
+        }
+        if self.knowledge_base(&knowledge.id).is_some()
+            || self.builtin_base(&knowledge.id).is_some()
+        {
+            return Err(format!(
+                "the knowledge base {} is already known",
+                knowledge.id
+            ));
+        }
+        if self.knowledge_named(&knowledge.name).is_some()
+            || self
+                .builtin_knowledge
+                .iter()
+                .any(|one| one.name == knowledge.name)
+        {
+            return Err(format!(
+                "the knowledge base name {:?} is already taken",
+                knowledge.name
+            ));
+        }
+        self.document_sets
+            .insert(covered.folder.clone(), path.to_path_buf());
+        self.builtin_knowledge.push(knowledge);
+        self.builtin_knowledge.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(())
+    }
+
     /// Registers one of the person's knowledge bases.
     ///
     /// # Errors
@@ -1882,6 +1971,17 @@ impl Registry {
     ) -> Result<(), String> {
         knowledge.check()?;
         self.check_covers(&knowledge)?;
+        if self.builtin_base(&knowledge.id).is_some()
+            || self
+                .builtin_knowledge
+                .iter()
+                .any(|one| one.name == knowledge.name)
+        {
+            return Err(format!(
+                "the knowledge base {} or its name is the program's own",
+                knowledge.id
+            ));
+        }
         if self.knowledge_base(&knowledge.id).is_some() {
             return Err(format!(
                 "the knowledge base {} is already known",

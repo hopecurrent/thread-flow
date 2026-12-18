@@ -164,9 +164,9 @@ reason from this set, and a text of at most 2,000 bytes with no control characte
 
 The error MUST NOT hold the token or a request header.
 
-*Informative.* Whether there is a connection is known before the request is sent, so a refused
-connection is `Unreachable` on every system, though a system tries it again before it says so:
-Windows does for about two seconds, on the loopback address too.
+*Informative.* The system knows whether there is a connection before the request goes out, so a
+refused connection is `Unreachable` on every system, though a system tries it again before it says
+so, and Windows does so for about two seconds, on the loopback address too.
 
 **`WEAVE-key`.** A post MUST carry an idempotency key. A post repeated with the same key MUST
 answer the same record id and MUST make no second record.
@@ -449,34 +449,34 @@ process MUST be stopped with the others. The stop begins when the server is told
 server MUST NOT wait for a screen's open stream before it stops them. A stopped weave MUST keep
 its records in its data file.
 
-**`WEAVE-stop-bound`.** A stop MUST itself end. A process MUST be asked to stop, MUST be killed
-with everything it started when it still runs five seconds later, and MUST then be waited for
+**`WEAVE-stop-bound`.** A stop MUST itself end. The server MUST ask a process to stop, MUST force a shutdown
+of it and everything it started when it still runs five seconds later, and MUST then wait for it
 for five seconds at most. The server MUST start each `stol` process with `--stop-with-stdin`
 and a pipe as its standard input, MUST hold the pipe's other end while the process runs, and
 MUST ask the process to stop by closing it, on every system. Each of the two waits MUST count
 its time by a steady clock, one that does not move while the device sleeps and never by the time
-of day, and MUST also end after 200 looks. A process that still runs after the second wait MUST
-be given up on: the stop MUST return, MUST write to the log each ask and each kill the system
+of day, and MUST also end after 200 looks. The server MUST give up on a process that still runs
+after the second wait: the stop MUST return, MUST write to the log each ask and each forced shutdown the system
 refused and that the process still runs, and MUST leave the process's note for the next start
 (`WEAVE-left`).
 
 **`WEAVE-stop-signal`.** The server MUST take each request its system passes a program to stop
-alike as being told to stop: on Unix the interrupt, SIGTERM, and SIGHUP; on Windows Ctrl-C,
+alike as an ask to stop: on Unix the interrupt, SIGTERM, and SIGHUP; on Windows Ctrl-C,
 Ctrl-Break, and the console closing, and the person logging off and the system shutting down as
 far as Windows passes them to it. It MUST stop the weaves it runs for each as `WEAVE-stop` says,
 and MUST listen for them all before it listens for a screen. When it cannot listen it MUST NOT
-start, and when the listening ends while it runs it MUST stop as if it were told to.
+start, and when the listening ends while it runs it MUST stop as if the system asked it to.
 *Informative.* Windows passes a log-off and a shut-down to a program's console handler only while
 the program has loaded no window library; a windowed app hears them from its window. After the
 console closes, a log-off, or a shut-down, Windows ends the program about five seconds later
-whatever it is doing, which is less than the ten seconds `WEAVE-stop` allows. What holds then is
+whatever the program is doing, which is less than the ten seconds `WEAVE-stop` allows. What holds then is
 that each weave's standard input closes as the server ends, so each weave stops by itself
-(`WEAVE-stop-bound`), and one that does not is stopped by the next start (`WEAVE-left`).
+(`WEAVE-stop-bound`), and the next start stops one that does not (`WEAVE-left`).
 
 **`WEAVE-left`.** For each `stol` process it starts, the server MUST keep a note under the data
 folder, as `weaves/ID/process.json`, that holds the process's id, by which the system knows it
-and everything it started, and the time the system says the process started. The note MUST be written whole or not at
-all, before the server first asks the weave's health, and MUST be removed once the process has
+and everything it started, and the time the system says the process started. The server MUST write the note whole or not at
+all, before it first asks the weave's health, and MUST remove it once the process has
 ended. A process that still runs and cannot be noted MUST be stopped, and the weave MUST become a
 fault the person sees.
 
@@ -484,21 +484,21 @@ At its start, before it starts any weave, the server MUST read every such note o
 folder. A process MUST be taken as the server's own only when all of these hold: a process of the
 noted id runs, the system says when it started and that is the noted time, and its command line ends with
 `--host` and the path of that weave's threading under this data folder. The server MUST stop a
-process that is its own by the steps of `WEAVE-stop`: it was asked to stop when the run that
-held its standard input ended, and it is killed with everything it started when it is still that
+process that is its own by the steps of `WEAVE-stop`: the end of the run that held its standard
+input asked it to stop, and the server forces a shutdown of it and everything it started when the id is still that
 process five seconds later; each wait MUST end by a count of looks and by a steady clock. The
-server MUST show again that the id is still that process's before each look, and MUST kill
-nothing in the name of an id that is not. For any other note, of a process that is
+server MUST show again that the id is still that process's before each look, and MUST force
+no shutdown in the name of an id that is not. For any other note, of a process that has
 gone, of an id that now belongs to another process, or one that cannot be read, the server MUST
 stop nothing and MUST remove the note. It MUST NOT find a process by its name. A process that is
 its own and could not be stopped MUST be written to the log, and its note MUST stay for the next
 start.
 
-*Informative.* A killed app cannot stop anything itself, but its end closes the standard input
+*Informative.* An app forced to shut down cannot stop anything itself, but its end closes the standard input
 of each `stol` it started, and a `stol` started with `--stop-with-stdin` stops then; what still
 runs, the next start stops. The start time and the
-command line are what tie an id to the process that was noted. A note an earlier build wrote
-holds the start time as `ps` said it in UTC, and is read as that second or the next: the system gives an id again once
+command line are what tie an id to the process the note names. A note an earlier build wrote
+holds the start time as `ps` said it in UTC, and the server reads it as that second or the next: the system gives an id again once
 its process has ended, and a process that got the id later started at another time, or was not
 started from this data folder's threading. A data folder opened under another spelling of its
 path does not match its own notes, and such a process is left alone. A session that keeps a tape
@@ -683,13 +683,13 @@ stop the server, and show that no process the server started remains after ten s
 such test MUST be of the supervisor alone, and one of the server as a whole, with a weave it
 runs added through the `Settings` intent. For `WEAVE-stop-bound`, one test MUST use a clock for
 the time of day that leaps, and show the five seconds still pass, and one MUST use a system that
-refuses every ask and every kill, and show that the stop returns and says so.
+refuses every ask and every forced shutdown, and show that the stop returns and says so.
 
 **`WEAVE-left-test`.** The tests of `WEAVE-left` MUST use stand-ins for the `stol` process and
 never the real one. One MUST show that a process left behind is stopped, and one that a process
 whose id is noted but which is not the noted process is left alone: once for another start time
-and once for another command line. One MUST be of the server as a whole: the built program is
-killed, and the next start on its data folder stops the process it left.
+and once for another command line. One MUST be of the server as a whole: the test forces a shutdown of the built
+program, and the next start on its data folder stops the process it left.
 
 **`WEAVE-runs-test`.** The tests of `WEAVE-runs-start`, `WEAVE-runs-fault`, and
 `WEAVE-runs-same-weave` MUST use a stand-in for the `stol` process and the fake or a loopback
