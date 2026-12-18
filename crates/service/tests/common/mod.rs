@@ -94,6 +94,10 @@ impl Clock for SharedClock {
     fn now(&self) -> SystemTime {
         self.0.now()
     }
+
+    fn offset(&self, at: SystemTime) -> i32 {
+        self.0.offset(at)
+    }
 }
 
 /// The fake store behind a handle, which can be told to fail its reads, or
@@ -413,6 +417,7 @@ pub fn settings() -> Settings {
         character: String::from(CHARACTER),
         model: Some(a_model()),
         tools: vec![Tool::Read, Tool::Edit, Tool::Write],
+        scripts: true,
         folder: PathBuf::from(FOLDER),
         data: PathBuf::from(DATA),
         permissions: Permissions::for_a_new_character(),
@@ -479,6 +484,21 @@ pub fn local_provider() -> ProviderProfile {
         keep_alive: None,
         context_from: None,
         last_test: None,
+    }
+}
+
+/// `settings` with the model on [`local_provider`], which the registry holds.
+#[must_use]
+pub fn on_a_local_provider(settings: Settings) -> Settings {
+    let registry = Registry::load(&MemoryStore::new(), vec![local_provider()], Vec::new())
+        .expect("a registry");
+    Settings {
+        model: Some(Model {
+            provider: String::from("local"),
+            model: String::from("model"),
+        }),
+        registry: Arc::new(Mutex::new(registry)),
+        ..settings
     }
 }
 
@@ -898,6 +918,21 @@ impl Kit {
             .rev()
             .find(|record| matches!(record, ToHost::Run { run, .. } if *run == run_id(card)))
             .expect("the host was told to start a run on the card")
+    }
+
+    /// The instructions of the first run the host was told to start under
+    /// the id `run`.
+    pub fn system_of(&self, run: &str) -> String {
+        self.host
+            .records()
+            .into_iter()
+            .find_map(|record| match record {
+                ToHost::Run {
+                    run: id, system, ..
+                } if id == run => Some(system),
+                _ => None,
+            })
+            .expect("the host was told to start the run")
     }
 
     /// The prompt of the last run started on `card`.

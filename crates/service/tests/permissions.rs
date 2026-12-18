@@ -21,7 +21,8 @@ use std::path::{Path, PathBuf};
 use thread_flow_protocol::{ActionKind, LIMITS, Permission, PermissionRow};
 use thread_flow_service::fakes::{FileRequest, MemoryFiles};
 use thread_flow_service::permissions::{
-    Checked, Lines, NAME_BYTES, Permissions, SUMMARY_BYTES, check, inside, kind_of, showable,
+    ADD_WEAVE, CHECKED_BY, Checked, Lines, NAME_BYTES, NEEDS_MOST, Permissions, SUMMARY_BYTES,
+    check, inside, kind_of, showable,
 };
 
 const KINDS: [ActionKind; 11] = [
@@ -842,4 +843,162 @@ fn c_actions_checked_the_models_other_arguments_never_change_the_answer() {
     );
     assert_eq!(plain, pleading);
     assert_eq!(pleading.permission, Permission::Never);
+}
+
+fn weave_args(file: &str, needs: Value) -> Value {
+    json!({ "name": "Loop", "file": file, "port": 8123, "needs": needs })
+}
+
+fn change_definition(permission: Permission) -> Permissions {
+    Permissions::none().with(ActionKind::ChangeDefinition, permission)
+}
+
+/// Adding a weave is changing a definition (`WEAVE-propose-permit`).
+#[test]
+fn kind_of_names_add_weave_as_changing_a_definition() {
+    assert_eq!(kind_of(ADD_WEAVE), Some(ActionKind::ChangeDefinition));
+}
+
+/// A character whose permissions never change a definition never proposes a weave: the
+/// default for a new character (`WEAVE-propose-permit`).
+#[test]
+fn add_weave_is_never_for_a_new_character() {
+    let files = MemoryFiles::new();
+    let got = checked(
+        &Permissions::for_a_new_character(),
+        &files,
+        ADD_WEAVE,
+        &weave_args("loop.stol.json", json!([])),
+    );
+    assert_eq!(got.permission, Permission::Never);
+    assert_eq!(got.reason, "the permissions never allow this");
+}
+
+/// Whatever the permissions say, a weave is proposed and never added alone
+/// (`WEAVE-propose-yes`).
+#[rstest]
+#[case(Permission::Propose)]
+#[case(Permission::Alone)]
+fn add_weave_is_proposed_whatever_the_permissions_allow(#[case] permission: Permission) {
+    let files = MemoryFiles::new();
+    let got = checked(
+        &change_definition(permission),
+        &files,
+        ADD_WEAVE,
+        &weave_args("loop.stol.json", json!([])),
+    );
+    assert_eq!(got.permission, Permission::Propose);
+    assert_eq!(got.action, Some(ActionKind::ChangeDefinition));
+}
+
+/// Everything else alone does not let a weave be added alone either (`WEAVE-propose-yes`).
+#[test]
+fn add_weave_is_proposed_when_every_kind_is_alone() {
+    let files = MemoryFiles::new();
+    let got = checked(
+        &everything_alone(),
+        &files,
+        ADD_WEAVE,
+        &weave_args("loop.stol.json", json!([])),
+    );
+    assert_eq!(got.permission, Permission::Propose);
+}
+
+/// The person reads the weave, its file, its port, that nothing checked it, and each thing
+/// it may reach as the character's claim, since nothing confirms where a need is stated
+/// (`WEAVE-propose-permit`, `WEAVE-propose-unchecked`, `WEAVE-propose-claim`).
+#[test]
+fn add_weave_summary_lists_what_the_weave_may_reach() {
+    let files = MemoryFiles::new();
+    let needs = json!([
+        { "what": "git", "said_in": "weave" },
+        { "what": "api.example.com:443", "said_in": "threading" },
+        { "what": "LOOP_TOKEN", "said_in": "character" }
+    ]);
+    let got = checked(
+        &change_definition(Permission::Propose),
+        &files,
+        ADD_WEAVE,
+        &weave_args("weaves/loop.stol.json", needs),
+    );
+    assert_eq!(
+        got.summary,
+        "add the weave Loop from weaves/loop.stol.json, at port 8123; not checked: no stol is \
+         kept on this device; it may reach: git (only the character says); api.example.com:443 \
+         (only the character says); LOOP_TOKEN (only the character says)"
+    );
+}
+
+/// A weave the host's `stol` checked reads so, with the release (`WEAVE-propose-check`).
+#[test]
+fn add_weave_summary_says_which_stol_checked_the_weave() {
+    let files = MemoryFiles::new();
+    let mut args = weave_args("loop.stol.json", json!([]));
+    args[CHECKED_BY] = json!("v0.1.0-rc.3");
+    let got = checked(
+        &change_definition(Permission::Propose),
+        &files,
+        ADD_WEAVE,
+        &args,
+    );
+    assert_eq!(
+        got.summary,
+        "add the weave Loop from loop.stol.json, at port 8123; checked by stol v0.1.0-rc.3; it \
+         may reach: nothing stated"
+    );
+}
+
+#[test]
+fn add_weave_summary_says_any_free_port_and_nothing_stated() {
+    let files = MemoryFiles::new();
+    let args = json!({ "name": "Loop", "file": "loop.stol.json", "needs": [] });
+    let got = checked(
+        &change_definition(Permission::Propose),
+        &files,
+        ADD_WEAVE,
+        &args,
+    );
+    assert_eq!(
+        got.summary,
+        "add the weave Loop from loop.stol.json, at any free port; not checked: no stol is kept \
+         on this device; it may reach: nothing stated"
+    );
+}
+
+/// A file outside the card's place is never proposed (`WEAVE-propose-permit`).
+#[rstest]
+#[case("../elsewhere/loop.stol.json")]
+#[case("/etc/loop.stol.json")]
+#[case("")]
+fn add_weave_of_a_file_outside_the_folder_is_never_proposed(#[case] file: &str) {
+    let files = MemoryFiles::new();
+    let got = checked(
+        &change_definition(Permission::Propose),
+        &files,
+        ADD_WEAVE,
+        &weave_args(file, json!([])),
+    );
+    assert_eq!(got.permission, Permission::Never, "{file:?}");
+}
+
+/// A call the person could not be shown whole is never proposed (`WEAVE-propose-permit`).
+#[rstest]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json", "port": 0, "needs": [] }))]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json", "needs": "git" }))]
+#[case(json!({ "name": "", "file": "loop.stol.json", "needs": [] }))]
+#[case(json!({ "name": "Loop\u{202E}", "file": "loop.stol.json", "needs": [] }))]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json", "needs": [{ "what": "git" }] }))]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json", "needs": [{ "what": "", "said_in": "weave" }] }))]
+#[case(weave_args("loop.stol.json", json!(vec![json!({ "what": "git", "said_in": "weave" }); NEEDS_MOST + 1])))]
+#[case(weave_args("loop.stol.json", json!(vec![json!({ "what": "x".repeat(200), "said_in": "weave" }); 8])))]
+fn add_weave_that_cannot_be_shown_whole_is_never_proposed(#[case] args: Value) {
+    let files = MemoryFiles::new();
+    let got = checked(
+        &change_definition(Permission::Propose),
+        &files,
+        ADD_WEAVE,
+        &args,
+    );
+    assert_eq!(got.permission, Permission::Never, "{args}");
+    assert!(!got.reason.is_empty());
 }

@@ -25,10 +25,9 @@ home.
 | The knowledge base over Thread Flow's own words | the program's registry, never the store | the release | the program changes |
 | The knowledge index, which holds the passages of each covered folder and the revision it stands on for each | `knowledge/index.sqlite` in the data folder, derived from the folders | the index run, in the background after a start | deleted; a rebuild makes it again |
 
-A fact has one written form too. An entry is written, on a tape, in the form the domain gives
-it (`seams/domain.md`, invariant 10), the same on every system; the store keeps it in its own
-columns (`seams/persistence.md`). A time is written as seconds and nanoseconds since 1970 in
-both.
+A fact has one written form too. A tape writes an entry in the form the domain gives it
+(`seams/domain.md`, invariant 10), the same on every system; the store keeps it in its own
+columns (`seams/persistence.md`). Both write a time as seconds and nanoseconds since 1970.
 
 A weave's command keeps nothing of its own. It is handed the record, prints the record, and ends.
 What it learns goes into the record.

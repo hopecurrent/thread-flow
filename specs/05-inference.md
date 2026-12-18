@@ -42,8 +42,8 @@ its requests go through, which the server implements over the one client it logs
 **`INF-stream`.** A caller MAY ask to hear the answer's words as the host writes them. For a host
 whose profile says it streams, the crate MUST then ask for a streamed answer, MUST tell each piece
 of the words as it arrives, and MUST give back the same whole turn: the words, each tool call put
-together from its pieces, how it ended, and the usage the last piece states. A caller that does
-not ask MUST be answered whole, with no stream asked for.
+together from its pieces, how it ended, and the usage the last piece states. For a caller that
+does not ask, the crate MUST answer whole, with no stream asked for.
 
 **`INF-usage`.** A turn MUST carry the usage the host stated, and MUST NOT guess one.
 

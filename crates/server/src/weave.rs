@@ -40,6 +40,21 @@ pub fn client() -> Result<Client, String> {
         .map_err(|err| format!("the HTTP client for weaves: {err}"))
 }
 
+/// A port free on loopback at this moment, for an approved weave the call
+/// gave no port: the system picks it for a listener the program lets go at
+/// once (`WEAVE-propose-apply`). The core asks it through
+/// `Core::set_free_port`, since the service holds no socket.
+///
+/// # Errors
+///
+/// Words for a port the system did not give.
+pub fn free_port() -> Result<u16, String> {
+    std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .map_err(|err| format!("the system gave no free port: {err}"))
+}
+
 /// The weave port over HTTP. One adapter reaches every running weave: each
 /// call names its weave.
 ///

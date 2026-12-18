@@ -51,15 +51,16 @@ that email is the first channel; ADR 0001 decides that a thread is first class.
     the bodies fetched with `BODY.PEEK[]`. Held by `reading_an_imap_folder_marks_no_message_seen`
     (`crates/channels/src/tests.rs`), against a server that marks a message seen as RFC 3501 says.
 11. **A silent mail server is given up on** (`MAIL-imap-wait`), since the read runs under the
-    service's one lock. Held by `a_mail_server_that_says_nothing_is_given_up_on`. A TLS handshake
-    the server leaves unanswered is told by the connection's own reads, which keep whether one ran
+    service's one lock. Held by `a_mail_server_that_says_nothing_is_given_up_on`. The connection's
+    own reads tell when the server leaves a TLS handshake unanswered, since they keep whether one ran
     out of time: one TLS library hands the half-done handshake back, another a failure whose error
     does not lead to the timed-out read.
-12. **A Maildir is kept only where a file's name holds `:`** (`MAIL-maildir-names`). The adapter
+12. **The adapter keeps a Maildir only where a file's name holds `:`** (`MAIL-maildir-names`). The adapter
     asks the system part (`name_holds`) and, where names cannot hold it, refuses every operation
-    before it reads or writes; it never reads flags after another mark, since no other is agreed
-    on. A path that is a file, or goes through one, is not a folder on every system: where the
-    system says only that the path is not there, the nearest thing above it that is there is asked.
+    before it reads or writes; it never reads flags after another mark, since programs agree on no
+    other. A path that is a file, or goes through one, is not a folder on every system: where the
+    system says only that the path is not there, the adapter asks about the path's nearest ancestor
+    that is there.
 
 ## Illegal states and their mechanism
 
@@ -79,7 +80,7 @@ that email is the first channel; ADR 0001 decides that a thread is first class.
 | failure class | oracle |
 |---|---|
 | the folder is absent, or a path is a file | `a_maildir_folder_that_is_not_there_says_so`, `a_maildir_path_that_is_a_file_says_so` |
-| the device's file names cannot hold `:`, which a Maildir's flags need | every operation is refused at its start, in words (`MAIL-maildir-names`); no test holds it yet |
+| the device's file names cannot hold `:`, which a Maildir's flags need | the adapter refuses every operation at its start, in words (`MAIL-maildir-names`); no test holds it yet |
 | the key is not in the environment | `an_imap_account_with_no_key_in_the_environment_says_so_before_connecting` |
 | IMAP takes the connection and does not answer | `a_mail_server_that_says_nothing_is_given_up_on` |
 | IMAP refuses the sign-in or the folder | the adapter's words; no test covers them yet |
