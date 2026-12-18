@@ -71,14 +71,15 @@ impl Scratch {
 
     /// Opens the index with a coverage of each folder id and revision
     /// `covered` holds when the index asks, all over the one folder of files.
-    fn open_covering(&self, covered: &Rc<RefCell<Vec<(String, String)>>>) -> SqliteKnowledgeIndex {
+    fn open_covering(&self, covered: &Arc<Mutex<Vec<(String, String)>>>) -> SqliteKnowledgeIndex {
         let root = self.folder();
-        let covered = Rc::clone(covered);
+        let covered = Arc::clone(covered);
         SqliteKnowledgeIndex::open(&self.0.join("data").join("knowledge").join("index.db"))
             .expect("open the index")
             .with_coverage(move |_: &str| -> io::Result<Vec<CoveredFolder>> {
                 Ok(covered
-                    .borrow()
+                    .lock()
+                    .expect("the coverage")
                     .iter()
                     .map(|(folder, rev)| CoveredFolder {
                         folder: folder.clone(),
@@ -254,12 +255,12 @@ fn standing(index: &SqliteKnowledgeIndex) -> (IndexCondition, Vec<(String, Strin
 fn stale_until_indexed(name: &str, before: &[(&str, &str)], after: &[(&str, &str)]) {
     let dir = Scratch::new(name);
     dir.fill();
-    let covered = Rc::new(RefCell::new(covering(before)));
+    let covered = Arc::new(Mutex::new(covering(before)));
     let mut index = dir.open_covering(&covered);
     index.index(BASE).expect("index");
     assert_eq!(standing(&index), (IndexCondition::Fresh, covering(before)));
 
-    *covered.borrow_mut() = covering(after);
+    *covered.lock().expect("the coverage") = covering(after);
     assert_eq!(standing(&index), (IndexCondition::Stale, covering(before)));
 
     index.index(BASE).expect("index again");
@@ -304,6 +305,6 @@ fn kb_state_a_folder_dropped_from_the_base_makes_it_stale() {
 #[test]
 fn kb_state_a_base_with_no_covered_folder_is_stale_with_no_revision() {
     let dir = Scratch::new("unknown");
-    let index = dir.open_covering(&Rc::new(RefCell::new(Vec::new())));
+    let index = dir.open_covering(&Arc::new(Mutex::new(Vec::new())));
     assert_eq!(standing(&index), (IndexCondition::Stale, Vec::new()));
 }
