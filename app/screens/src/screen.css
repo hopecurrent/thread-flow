@@ -553,3 +553,10 @@ thead th {
 .settings .buttons button[aria-pressed="true"] {
   font-weight: bold;
 }
+/* a model's words as it writes them (card.ts): with reduced motion they are
+   not drawn until the whole answer is in the log */
+@media (prefers-reduced-motion: reduce) {
+  .writing {
+    display: none;
+  }
+}

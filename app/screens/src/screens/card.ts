@@ -242,6 +242,21 @@ function proposals(view: CardView, send: Send): Child {
   );
 }
 
+/**
+ * The words a model is writing now, drawn as they come until the whole answer
+ * takes their place in the log. They are no live region: the status line says
+ * once that words are coming, and a screen reader reads them when asked, not
+ * each time they grow. With reduced motion they are not drawn until whole
+ * (the spec's accessibility-follows-system-settings; `screen.css`).
+ */
+function writing(text: string): VNode {
+  return h("div", { class: "writing" }, prose(text));
+}
+
+/** A character's or an explanation's words so far, on a card that is not a draft. */
+const inFlight = (view: CardView): Child =>
+  view.draft === undefined && view.partial !== undefined && writing(view.partial);
+
 function logSection(view: CardView, heading: string, lines: readonly LogLine[]): Child {
   if (lines.length === 0 && view.log_more === 0) return null;
   return h(
@@ -454,7 +469,13 @@ function answer(view: CardView, draft: DraftView, send: Send, request: string): 
     { id: form, novalidate: true, "data-request": request, on: { submit } },
     h("label", { for: line }, draft.asking ?? S.draft.say),
     h("input", { id: line, name: "text", type: "text", "aria-required": "true" }),
-    draft.thinking && h("p", { class: "quiet", role: "status" }, S.draft.thinking),
+    draft.thinking &&
+      h(
+        "p",
+        { class: "quiet", role: "status" },
+        view.partial === undefined ? S.draft.thinking : S.draft.writing,
+      ),
+    draft.thinking && view.partial !== undefined && writing(view.partial),
     h(
       "p",
       { class: "buttons" },
@@ -901,6 +922,7 @@ export function card(view: CardView, send: Send, request: string): VNode {
       view.ready === "waits" && h("p", { class: "quiet" }, S.card.waits),
     ),
     links(S.card.waitedBy, "by", view.waited_by, null),
+    inFlight(view),
     log(view),
     past(view),
   );
