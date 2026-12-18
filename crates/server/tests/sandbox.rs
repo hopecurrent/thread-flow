@@ -5,12 +5,12 @@
     reason = "a test fails loudly with expect and panic; this crate is test code, not shipped source (ADR 0016)"
 )]
 //! The folders the sandbox runtime a card's scripts run in may read: the
-//! folder of Node's installation, and of the shell. Nothing here starts a
+//! folder of Node's installation, of the runtime's package, and of the shell. Nothing here starts a
 //! process or reads the disk. Finding a program on the `PATH` is the
 //! system part's, and its tests are there (`crates/system/tests/path.rs`).
 
 use std::path::{Path, PathBuf};
-use thread_flow_server::sandbox::{prefix_of, shell_folders};
+use thread_flow_server::sandbox::{package_of, prefix_of, shell_folders};
 
 fn paths(texts: &[&str]) -> Vec<PathBuf> {
     texts.iter().map(PathBuf::from).collect()
@@ -74,4 +74,33 @@ fn a_program_with_no_folder_above_its_own_has_no_prefix() {
 #[test]
 fn a_bare_program_name_has_no_prefix() {
     assert_eq!(prefix_of(Path::new("node")), None);
+}
+
+// package_of.
+
+/// On Linux the runtime runs `vendor/seccomp/ARCH/apply-seccomp`, beside
+/// `dist`, inside the walls: a script that reads only `dist` ends with 127.
+#[test]
+fn the_runtime_reads_its_whole_package_one_folder_above_its_entry() {
+    assert_eq!(
+        package_of(Path::new(
+            "/home/me/app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js"
+        )),
+        Some(PathBuf::from(
+            "/home/me/app/node_modules/@anthropic-ai/sandbox-runtime"
+        ))
+    );
+}
+
+#[test]
+fn a_runtime_whose_package_would_be_the_root_reads_its_own_folder() {
+    assert_eq!(
+        package_of(Path::new("/dist/cli.js")),
+        Some(PathBuf::from("/dist"))
+    );
+}
+
+#[test]
+fn a_runtime_with_no_folder_reads_nothing() {
+    assert_eq!(package_of(Path::new("/")), None);
 }
