@@ -47,6 +47,8 @@ own words follow.
 | assignment | a card's durable link to the doer that owns it, with its role, state, rule, and one wait |
 | wait | the assignment's record that the work is not running: what it waits on, since when, and a deadline or a next check |
 | claim | the ledger's permission to take an offered card, or to start a claimed one |
+| turn | one thing the person says and everything the character does until it answers: one run, often many requests |
+| block | one part of a run's request, in the order `RUN-blocks` gives |
 
 ## 2. Requirements
 
@@ -356,6 +358,26 @@ a tape.
 **`RUN-told-off`.** The service MUST tell a doer's run, after today's date and before its role's rules, one short line for each tool its character's tools hold that `RUN-tools-here` left out, with the reason: for `run`, "You cannot run scripts on this device: no sandbox is set up." The service MUST tell a run with nothing left out nothing of it, and MUST tell a run with no tools, the explainer's and the dealer's, nothing of tools.
 
 **`RUN-told-order`.** The lines a run's instructions carry before its role's rules MUST come in this order, one line each, what never changes first and what changes last, so a prompt's cache keeps the longest start byte for byte: `RUN-about-itself`, `RUN-thread-flow`, `RUN-not-known`, `RUN-limits`, `RUN-told-look-up`, `RUN-today`, then `RUN-told-off`. A blank line MUST part them from the role's rules. Together they MUST stay under 200 words, for a model that reads 16k tokens.
+
+*Informative.* The requirements from `RUN-blocks` on say how the core makes a run's request from
+the card's session so a prompt's cache holds. No code meets them yet; the order of the work is in
+`design/notes/2026-12-18-working-memory.md`, and each one's test comes with its code
+(`CORE-tests-cover`).
+
+**`RUN-blocks`.** The core MUST build each request of a run from these blocks, in this order, the
+most stable first: (1) the instructions and the tool list (`RUN-told-order`, the role's rules, the
+character's prompt); (2) passages from Thread Flow's own words that hold for the whole card; (3)
+the character's memory; (4) the card: its task, brief and needs, the cards it waits on, and its
+memory, each passage read again at its pointer; (5) the card's running summary; (6) the newest
+turn: the turns the summary does not cover, then the person's newest words, then every message of
+the run so far. A block with nothing in it MUST add nothing to the request. The core MUST fix
+blocks 1 to 5 at a run's first request and MUST keep them the same, byte for byte, until the run
+ends; within a run the request MUST grow only at its end, under the cut of `RUN-context`. A
+passage found during a run MUST NOT enter blocks 2 to 5 before the next turn. The same session,
+clock and index MUST give the same request bytes.
+
+*Informative.* How much of the room each block may take is not set here: the owner has not set
+the shares the note proposes (its part 6).
 
 **`GATE-run`.** The folder's gate words MUST run in the card's place, through the service's `Runner`, on the head sha the run pushed. The outcome MUST be one entry, `Gate { card, folder, sha, outcome, log_tail }`, whose outcome is green or red, and whose log is the end of the gate's output bounded by `GATE_LOG_BYTES` and kept outside the folder. A gate that cannot start MUST be recorded red with the reason. A card whose gate is red MUST show the end of its output. The card MUST NOT be reported done by its run; a green gate MAY report it done, with the branch, the sha, and the gate as its result.
 
