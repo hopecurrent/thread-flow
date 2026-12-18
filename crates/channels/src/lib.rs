@@ -97,7 +97,8 @@ const FLAGS_AFTER: char = ':';
 fn kept_here(account: &MailAccount) -> Result<(), String> {
     match account.kind {
         MailKind::Maildir if !thread_flow_system::name_holds(FLAGS_AFTER) => Err(format!(
-            "a Maildir keeps each message's flags after '{FLAGS_AFTER}' in its file's name, and              this device's file names cannot hold '{FLAGS_AFTER}': read this mailbox over IMAP"
+            "a Maildir keeps each message's flags after '{FLAGS_AFTER}' in its file's name, and \
+             this device's file names cannot hold '{FLAGS_AFTER}': read this mailbox over IMAP"
         )),
         _ => Ok(()),
     }
