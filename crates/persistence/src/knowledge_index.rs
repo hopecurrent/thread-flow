@@ -25,8 +25,10 @@ use crate::knowledge_passages::passages;
 /// `indexed_folders` holds, per knowledge base, each covered folder and the
 /// revision it was last indexed at. `passages` is an FTS5 table of the lines
 /// indexed: the base, the folder, the path relative to the folder's root, the
-/// first and last line (numbered from 1, both included), and the text. Only
-/// `text` is searched.
+/// first and last line (numbered from 1, both included), the title (what the
+/// passage is about: its headings, or the term its table row defines), and
+/// the text. Only `title` and `text` are searched, the title weighing
+/// [`TITLE_WEIGHT`] to the text's [`TEXT_WEIGHT`].
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS indexed_folders (
     knowledge TEXT NOT NULL,
@@ -40,9 +42,36 @@ CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5(
     path UNINDEXED,
     start_line UNINDEXED,
     end_line UNINDEXED,
+    title,
     text
 );
 ";
+
+/// The schema's version, kept in the file's `PRAGMA user_version`. A file of
+/// another version (0 for one made before the version was kept) has its
+/// tables dropped and made again at open: the index is derived and rebuilt
+/// by the next index run (`KB-derived`), so it opens empty and stale.
+pub const SCHEMA_VERSION: i64 = 2;
+
+/// How much a word in a passage's title counts, against [`TEXT_WEIGHT`]:
+/// what a passage is about weighs more than what it mentions.
+pub const TITLE_WEIGHT: f64 = 5.0;
+
+/// How much a word in a passage's text counts.
+pub const TEXT_WEIGHT: f64 = 1.0;
+
+/// Drops the index's tables when the file holds another schema version, then
+/// makes the schema and records its version, in one transaction.
+fn make_schema(db: &mut Connection) -> rusqlite::Result<()> {
+    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let tx = db.transaction()?;
+    if version != SCHEMA_VERSION {
+        tx.execute_batch("DROP TABLE IF EXISTS passages; DROP TABLE IF EXISTS indexed_folders;")?;
+    }
+    tx.execute_batch(SCHEMA)?;
+    tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    tx.commit()
+}
 
 fn other(e: rusqlite::Error) -> io::Error {
     io::Error::other(e)
@@ -60,7 +89,8 @@ pub struct SqliteKnowledgeIndex {
 impl SqliteKnowledgeIndex {
     /// Opens the index at `path`, creating the file and its parent folders
     /// when they are absent, and makes the schema. Opening an index that
-    /// already holds the schema keeps it and what it holds.
+    /// already holds the schema keeps it and what it holds; one made by a
+    /// build of another [`SCHEMA_VERSION`] is emptied and made again.
     ///
     /// # Errors
     ///
@@ -71,8 +101,8 @@ impl SqliteKnowledgeIndex {
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             fs::create_dir_all(parent)?;
         }
-        let db = Connection::open(path).map_err(other)?;
-        db.execute_batch(SCHEMA).map_err(other)?;
+        let mut db = Connection::open(path).map_err(other)?;
+        make_schema(&mut db).map_err(other)?;
         Ok(SqliteKnowledgeIndex { db, coverage: None })
     }
 
@@ -155,7 +185,8 @@ impl SqliteKnowledgeIndex {
     /// each a pointer at its folder's indexed revision (`KB-hit`,
     /// `KB-stale`).
     ///
-    /// The score is FTS5's `bm25` negated: `bm25` is lower-is-better and
+    /// The score is FTS5's `bm25` negated, with the title weighing
+    /// [`TITLE_WEIGHT`] and the text [`TEXT_WEIGHT`]: `bm25` is lower-is-better and
     /// below zero for a match, so its negation is above zero and higher
     /// comes first, as a [`Hit`]'s score reads. Equal scores fall back to
     /// the path, then the first line, then the folder, so one index answers
@@ -168,30 +199,36 @@ impl SqliteKnowledgeIndex {
             return Ok(Vec::new());
         }
         let limit = i64::try_from(most).unwrap_or(i64::MAX);
+        // `bm25` takes one weight per column in order, the unindexed ones
+        // included: knowledge, folder, path, start_line, end_line, title, text.
         let mut statement = self
             .db
             .prepare(
-                "SELECT p.folder, f.rev, p.path, p.start_line, p.end_line, bm25(passages)
+                "SELECT p.folder, f.rev, p.path, p.start_line, p.end_line,
+                        bm25(passages, 0, 0, 0, 0, 0, ?4, ?5) AS rank
                  FROM passages AS p
                  JOIN indexed_folders AS f
                    ON f.knowledge = p.knowledge AND f.folder = p.folder
                  WHERE passages MATCH ?1 AND p.knowledge = ?2
-                 ORDER BY bm25(passages), p.path, p.start_line, p.folder
+                 ORDER BY rank, p.path, p.start_line, p.folder
                  LIMIT ?3",
             )
             .map_err(other)?;
         let rows = statement
-            .query_map(params![expression, knowledge, limit], |row| {
-                let folder = FolderRev {
-                    folder: row.get(0)?,
-                    rev: row.get(1)?,
-                };
-                let path: String = row.get(2)?;
-                let start: i64 = row.get(3)?;
-                let end: i64 = row.get(4)?;
-                let rank: f64 = row.get(5)?;
-                Ok((folder, path, start, end, rank))
-            })
+            .query_map(
+                params![expression, knowledge, limit, TITLE_WEIGHT, TEXT_WEIGHT],
+                |row| {
+                    let folder = FolderRev {
+                        folder: row.get(0)?,
+                        rev: row.get(1)?,
+                    };
+                    let path: String = row.get(2)?;
+                    let start: i64 = row.get(3)?;
+                    let end: i64 = row.get(4)?;
+                    let rank: f64 = row.get(5)?;
+                    Ok((folder, path, start, end, rank))
+                },
+            )
             .map_err(other)?;
         let mut hits = Vec::new();
         for row in rows {
@@ -361,8 +398,9 @@ fn index_folder(db: &mut Connection, knowledge: &str, one: &CoveredFolder) -> io
     {
         let mut insert = tx
             .prepare(
-                "INSERT INTO passages (knowledge, folder, path, start_line, end_line, text) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO passages \
+                 (knowledge, folder, path, start_line, end_line, title, text) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             )
             .map_err(other)?;
         for (relative, path) in &files {
@@ -380,6 +418,7 @@ fn index_folder(db: &mut Connection, knowledge: &str, one: &CoveredFolder) -> io
                         relative,
                         start,
                         end,
+                        passage.title,
                         passage.text,
                     ])
                     .map_err(other)?;

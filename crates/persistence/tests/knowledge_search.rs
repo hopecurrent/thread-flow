@@ -271,3 +271,42 @@ fn hits_carry_the_folders_revision() {
         ]
     );
 }
+
+/// Adds one passage of `knowledge` with a title.
+fn titled(dir: &Scratch, path: &str, title: &str, text: &str) {
+    let db = Connection::open(&dir.db).expect("open the file");
+    db.execute(
+        "INSERT INTO passages (knowledge, folder, path, start_line, end_line, title, text)
+         VALUES ('docs', 'guide', ?1, 1, 1, ?2, ?3)",
+        params![path, title, text],
+    )
+    .expect("insert the passage");
+}
+
+/// What a passage is about weighs more than what it mentions: a passage
+/// whose title holds the word outranks one whose text holds it more often.
+#[test]
+fn a_title_outranks_a_mention() {
+    let dir = scratch("title");
+    let knowledge = &dir.index;
+    folder(&dir, "docs", "guide", "r1");
+    titled(
+        &dir,
+        "a.md",
+        "",
+        "the loom rests on why, and the loom waits, and a loom is said again",
+    );
+    titled(
+        &dir,
+        "b.md",
+        "Loom",
+        "a frame that holds threads while a loom works",
+    );
+
+    let hits = knowledge.search("docs", "loom", 10).expect("search");
+
+    assert_eq!(
+        places(&hits),
+        vec![("b.md".to_owned(), 1), ("a.md".to_owned(), 1)]
+    );
+}

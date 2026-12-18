@@ -129,3 +129,49 @@ fn index_and_search_are_not_built_yet() {
     assert_eq!(ran.kind(), ErrorKind::Unsupported);
     assert!(ran.to_string().contains("not built yet"));
 }
+
+/// `KB-derived`: a file made by a build before the title column is emptied
+/// and made again at open, not refused: it answers stale with no folder and
+/// no hit, and takes passages with a title.
+#[test]
+fn an_index_of_an_older_shape_opens_empty_and_stale() {
+    let dir = TempDir::new("older");
+    let path = dir.file();
+    fs::create_dir_all(path.parent().expect("a parent")).expect("make the folder");
+    {
+        let db = Connection::open(&path).expect("open the file");
+        db.execute_batch(
+            "CREATE TABLE indexed_folders (knowledge TEXT NOT NULL, folder TEXT NOT NULL, \
+             rev TEXT NOT NULL, PRIMARY KEY (knowledge, folder));
+             CREATE VIRTUAL TABLE passages USING fts5(knowledge UNINDEXED, folder UNINDEXED, \
+             path UNINDEXED, start_line UNINDEXED, end_line UNINDEXED, text);
+             INSERT INTO indexed_folders VALUES ('kb', 'notes', 'abc');
+             INSERT INTO passages VALUES ('kb', 'notes', 'a.md', 1, 2, 'hello world');",
+        )
+        .expect("make the older shape");
+    }
+
+    let index = SqliteKnowledgeIndex::open(&path).expect("open the older file");
+
+    let state = index.state("kb").expect("state");
+    assert_eq!(state.state, IndexCondition::Stale);
+    assert!(state.folders.is_empty());
+    assert!(index.search("kb", "hello", 10).expect("search").is_empty());
+    let db = Connection::open(&path).expect("open the file");
+    let left: i64 = db
+        .query_row("SELECT count(*) FROM passages", [], |row| row.get(0))
+        .expect("count");
+    assert_eq!(left, 0, "the older passages are gone");
+    db.execute(
+        "INSERT INTO passages (knowledge, folder, path, start_line, end_line, title, text) \
+         VALUES ('kb', 'notes', 'a.md', 1, 2, 'Greeting', 'hello world')",
+        [],
+    )
+    .expect("the title column is there");
+    drop(index);
+    drop(SqliteKnowledgeIndex::open(&path).expect("open again"));
+    let kept: i64 = db
+        .query_row("SELECT count(*) FROM passages", [], |row| row.get(0))
+        .expect("count");
+    assert_eq!(kept, 1, "a file of the current shape keeps its rows");
+}
