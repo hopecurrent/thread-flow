@@ -413,6 +413,7 @@ pub fn settings() -> Settings {
         character: String::from(CHARACTER),
         model: Some(a_model()),
         tools: vec![Tool::Read, Tool::Edit, Tool::Write],
+        scripts: true,
         folder: PathBuf::from(FOLDER),
         data: PathBuf::from(DATA),
         permissions: Permissions::for_a_new_character(),

@@ -90,6 +90,7 @@ impl Desk {
                 model: String::from("model"),
             }),
             tools: vec![Tool::Read, Tool::Edit, Tool::Write, Tool::Run],
+            scripts: true,
             folder: root.clone(),
             data: scratch.join("data"),
             permissions: Permissions::none()

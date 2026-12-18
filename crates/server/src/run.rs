@@ -691,6 +691,7 @@ fn compose(
             Tool::Grep,
             Tool::Run,
         ],
+        scripts: matches!(plan.scripts, Scripts::Sandboxed { .. }),
         folder,
         data: data.clone(),
         permissions: Permissions::for_a_new_character(),

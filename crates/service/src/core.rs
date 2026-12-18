@@ -108,6 +108,10 @@ pub struct Settings {
     pub model: Option<Model>,
     /// The tools a run is given.
     pub tools: Vec<Tool>,
+    /// Whether a card's local scripts can run on this device: the program
+    /// started with a sandbox for them. A run is not handed `run` when they
+    /// cannot (`RUN-tools-here`).
+    pub scripts: bool,
     /// The working folder, as the device resolves it.
     pub folder: PathBuf,
     /// The data folder, which holds the sessions and the audit file.
@@ -519,8 +523,12 @@ fn refused(error: HostError, text: &str) -> Outcome {
 /// The tools a doer's run gets: its own, and for every character but the
 /// auditor, the question tool. A card from a thread also gets the email reply,
 /// unless the run is the auditor's, whose kit is exactly the five read-and-
-/// propose tools (`AUD-template`).
-fn doer_tools(mut tools: Vec<Tool>, from_a_thread: bool) -> Vec<Tool> {
+/// propose tools (`AUD-template`). A tool that cannot work on this device is
+/// not handed out: `run`, where no script can run (`RUN-tools-here`).
+fn doer_tools(mut tools: Vec<Tool>, from_a_thread: bool, scripts: bool) -> Vec<Tool> {
+    if !scripts {
+        tools.retain(|tool| *tool != Tool::Run);
+    }
     if tools.contains(&Tool::Propose) {
         return tools;
     }
@@ -3765,7 +3773,7 @@ impl Core {
                     model: one.model,
                 },
                 context::system_with(&one.prompt),
-                doer_tools(one.tools, from_a_thread),
+                doer_tools(one.tools, from_a_thread, self.settings.scripts),
                 one.permissions,
             ),
             Some(one) => {
@@ -3784,7 +3792,11 @@ impl Core {
                 (
                     model,
                     context::system(),
-                    doer_tools(self.settings.tools.clone(), from_a_thread),
+                    doer_tools(
+                        self.settings.tools.clone(),
+                        from_a_thread,
+                        self.settings.scripts,
+                    ),
                     self.settings.permissions.clone(),
                 )
             }
