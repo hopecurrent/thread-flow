@@ -8,6 +8,12 @@
 //! [`PASSAGE_BYTES`] is cut further at blank lines, then hard at a line
 //! boundary. Every line of the file lands in exactly one passage, in order,
 //! and the passages' texts joined give the file back byte for byte.
+//!
+//! Each passage also has a title, what it is about, which the index weighs
+//! above its text: in Markdown, the headings it sits under, outermost first;
+//! for a table row that defines a term (a glossary's `word | meaning` row),
+//! that term. Such a row is a passage of its own, so each term is found by
+//! its own row.
 
 use thread_flow_ports::knowledge::Lines;
 
@@ -22,7 +28,18 @@ pub struct Passage {
     pub lines: Lines,
     /// Its text as in the file, line endings kept.
     pub text: String,
+    /// What it is about: the headings it sits under, outermost first and
+    /// joined with ` / `, or the term its table row defines; empty when it
+    /// has neither, as any file but Markdown.
+    pub title: String,
 }
+
+/// What joins a passage's headings in its title.
+pub const TITLE_JOIN: &str = " / ";
+
+/// The most words a table row's first cell holds to be read as the term the
+/// row defines.
+pub const TERM_WORDS: usize = 4;
 
 /// Cuts `content` into passages. `extension` is the file's extension, with or
 /// without its dot (`md`, `.markdown`); Markdown is cut at headings, anything
@@ -33,8 +50,14 @@ pub struct Passage {
 #[must_use]
 pub fn passages(content: &str, extension: &str) -> Vec<Passage> {
     let lines: Vec<&str> = content.split_inclusive('\n').collect();
-    let sections = if is_markdown(extension) {
-        sections(&lines)
+    let markdown = is_markdown(extension);
+    let outline = if markdown {
+        Outline::of(&lines)
+    } else {
+        Outline::plain(lines.len())
+    };
+    let sections = if markdown {
+        sections(&lines, &outline)
     } else if lines.is_empty() {
         Vec::new()
     } else {
@@ -42,18 +65,116 @@ pub fn passages(content: &str, extension: &str) -> Vec<Passage> {
     };
     let mut cuts = Vec::new();
     for section in sections {
-        if size(&lines[section.clone()]) <= PASSAGE_BYTES {
-            cuts.push(section);
-        } else {
-            group(&lines, section, &mut cuts);
+        for piece in outline.split_at_terms(section) {
+            if outline.term(piece.start).is_some() || size(&lines[piece.clone()]) <= PASSAGE_BYTES {
+                cuts.push(piece);
+            } else {
+                group(&lines, piece, &mut cuts);
+            }
         }
     }
     cuts.into_iter()
         .map(|cut| Passage {
             lines: Lines::new(cut.start + 1, cut.end),
+            title: outline.title(&lines, cut.clone()),
             text: lines[cut].concat(),
         })
         .collect()
+}
+
+/// What the cut and the titles read of a file's lines: for each line, whether
+/// it is a heading outside a fence (and its level and text), the headings it
+/// sits under, and the term it defines when it is a table row of one.
+struct Outline {
+    /// Per line: the heading's level and text, when it is one.
+    heading: Vec<Option<(usize, String)>>,
+    /// Per line: the headings in force at it, its own included.
+    under: Vec<Vec<String>>,
+    /// Per line: the term its table row defines, when it is such a row.
+    term: Vec<Option<String>>,
+}
+
+impl Outline {
+    /// No heading and no term: any file but Markdown.
+    fn plain(count: usize) -> Outline {
+        Outline {
+            heading: vec![None; count],
+            under: vec![Vec::new(); count],
+            term: vec![None; count],
+        }
+    }
+
+    fn of(lines: &[&str]) -> Outline {
+        let mut outline = Outline::plain(lines.len());
+        let mut fenced = false;
+        let mut stack: Vec<(usize, String)> = Vec::new();
+        let mut in_body = false;
+        for (at, line) in lines.iter().enumerate() {
+            let row = !fenced && is_row(line);
+            if is_fence(line) {
+                fenced = !fenced;
+            } else if !fenced && is_heading(line) {
+                let (level, text) = heading_of(line);
+                while stack.last().is_some_and(|(top, _)| *top >= level) {
+                    stack.pop();
+                }
+                stack.push((level, text.clone()));
+                outline.heading[at] = Some((level, text));
+            }
+            if !row {
+                in_body = false;
+            } else if in_body {
+                outline.term[at] = term_of(line);
+            } else if is_separator(line) && at > 0 && is_row(lines[at - 1]) {
+                in_body = true;
+            }
+            outline.under[at] = stack.iter().map(|(_, text)| text.clone()).collect();
+        }
+        outline
+    }
+
+    fn is_heading(&self, at: usize) -> bool {
+        self.heading[at].is_some()
+    }
+
+    fn term(&self, at: usize) -> Option<&String> {
+        self.term[at].as_ref()
+    }
+
+    /// `section` cut so that each row defining a term is a piece of its own.
+    fn split_at_terms(&self, section: Cut) -> Vec<Cut> {
+        let mut pieces = Vec::new();
+        let mut start = section.start;
+        for at in section.clone() {
+            if self.term(at).is_some() {
+                if start < at {
+                    pieces.push(start..at);
+                }
+                pieces.push(at..at + 1);
+                start = at + 1;
+            }
+        }
+        if start < section.end {
+            pieces.push(start..section.end);
+        }
+        pieces
+    }
+
+    /// The title of `cut`: the term of a row defining one, else the headings
+    /// in force at its first line that is neither a heading nor blank (or at
+    /// its last line, when it is all headings and blank lines).
+    fn title(&self, lines: &[&str], cut: Cut) -> String {
+        if cut.len() == 1
+            && let Some(term) = self.term(cut.start)
+        {
+            return term.clone();
+        }
+        let body = cut
+            .clone()
+            .find(|at| !self.is_heading(*at) && !is_blank(lines[*at]))
+            .unwrap_or(cut.end - 1);
+        self.under[body].join(TITLE_JOIN)
+    }
 }
 
 type Cut = std::ops::Range<usize>;
@@ -98,16 +219,9 @@ fn is_heading(line: &str) -> bool {
 /// Markdown's sections: a new one starts at each heading outside a code
 /// fence. A section that is only its heading (and blank lines) joins the one
 /// after it while both fit, so a title stays with its first subsection.
-fn sections(lines: &[&str]) -> Vec<Cut> {
+fn sections(lines: &[&str], outline: &Outline) -> Vec<Cut> {
     let mut starts = vec![0];
-    let mut fenced = false;
-    for (at, line) in lines.iter().enumerate() {
-        if is_fence(line) {
-            fenced = !fenced;
-        } else if !fenced && at > 0 && is_heading(line) {
-            starts.push(at);
-        }
-    }
+    starts.extend((1..lines.len()).filter(|at| outline.is_heading(*at)));
     starts.push(lines.len());
     let mut cuts: Vec<Cut> = Vec::new();
     for pair in starts.windows(2) {
@@ -120,7 +234,7 @@ fn sections(lines: &[&str]) -> Vec<Cut> {
                 .iter()
                 .skip(1)
                 .all(|line| is_blank(line));
-            if is_heading(lines[last.start])
+            if outline.is_heading(last.start)
                 && bare
                 && size(&lines[last.start..cut.end]) <= PASSAGE_BYTES
             {
@@ -131,6 +245,40 @@ fn sections(lines: &[&str]) -> Vec<Cut> {
         cuts.push(cut);
     }
     cuts
+}
+
+/// An ATX heading's level and its text, without its marks.
+fn heading_of(line: &str) -> (usize, String) {
+    let rest = line.trim();
+    let level = rest.len() - rest.trim_start_matches('#').len();
+    let text = rest[level..].trim().trim_end_matches('#').trim_end();
+    (level, text.to_owned())
+}
+
+/// Whether `line` is a table row: it starts with `|`.
+fn is_row(line: &str) -> bool {
+    line.trim_start().starts_with('|')
+}
+
+/// Whether `line` is a table's separator row, as `|---|:--|`.
+fn is_separator(line: &str) -> bool {
+    let bare = line.trim();
+    bare.contains('-')
+        && bare
+            .chars()
+            .all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t'))
+}
+
+/// The term a table body row defines: its first cell, without code or
+/// emphasis marks, when that holds one to [`TERM_WORDS`] words.
+fn term_of(line: &str) -> Option<String> {
+    let cell = line.trim_start().strip_prefix('|')?.split('|').next()?;
+    let term = cell
+        .trim()
+        .trim_matches(|c| matches!(c, '`' | '*' | '_'))
+        .trim();
+    let words = term.split_whitespace().count();
+    (1..=TERM_WORDS).contains(&words).then(|| term.to_owned())
 }
 
 /// Cuts `section` into blocks (lines up to and with the blank lines after
@@ -230,6 +378,8 @@ mod tests {
             "fn main() {}",
             "key = \"value\"",
             "#hashtag, not a heading",
+            "| term | what it means |",
+            "|---|---|",
         ];
         let long = "x".repeat(700);
         let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
@@ -240,10 +390,10 @@ mod tests {
             let crlf = (seed >> 20).is_multiple_of(3);
             for _ in 0..count {
                 seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-                let pick = usize::try_from((seed >> 33) % 13).unwrap_or(0);
+                let pick = usize::try_from((seed >> 33) % 15).unwrap_or(0);
                 let line = match pick {
-                    11 => long.as_str(),
-                    12 => "a somewhat longer line of prose that adds up quickly over a section",
+                    13 => long.as_str(),
+                    14 => "a somewhat longer line of prose that adds up quickly over a section",
                     other => pieces[other],
                 };
                 content.push_str(line);
@@ -331,5 +481,122 @@ mod tests {
         let fenced = "# Doc\n```\n# comment\n```\ntext\n";
         assert_eq!(ranges(&check(fenced, "md")), vec![(1, 5)]);
         assert_eq!(ranges(&check(fenced, "toml")), vec![(1, 5)]);
+    }
+
+    fn titles(cut: &[Passage]) -> Vec<&str> {
+        cut.iter().map(|passage| passage.title.as_str()).collect()
+    }
+
+    #[test]
+    fn a_passage_is_titled_by_the_headings_it_sits_under() {
+        let content = "intro
+# Top #
+about
+## Child
+body
+### Grand
+more
+## Sibling
+end
+";
+        let cut = check(content, "md");
+        assert_eq!(
+            titles(&cut),
+            vec![
+                "",
+                "Top",
+                "Top / Child",
+                "Top / Child / Grand",
+                "Top / Sibling"
+            ]
+        );
+        let merged = check(
+            "# Title
+## First
+body
+",
+            "md",
+        );
+        assert_eq!(titles(&merged), vec!["Title / First"]);
+        assert_eq!(
+            titles(&check(
+                "# Top
+about
+",
+                "txt"
+            )),
+            vec![""]
+        );
+        let fenced = check(
+            "# Doc
+```
+# comment
+```
+",
+            "md",
+        );
+        assert_eq!(titles(&fenced), vec!["Doc"]);
+    }
+
+    #[test]
+    fn a_glossary_table_gives_one_passage_per_term() {
+        let content = "# Glossary
+
+The words.
+
+| word | meaning |
+|---|---|
+                       | task | one piece of work. |
+| `card maker` | the role that makes cards. |
+                       | a first cell of many words is no term | prose |
+
+After.
+";
+        let cut = check(content, "md");
+        assert_eq!(ranges(&cut), vec![(1, 6), (7, 7), (8, 8), (9, 11)]);
+        assert_eq!(
+            titles(&cut),
+            vec!["Glossary", "task", "card maker", "Glossary"]
+        );
+        let fenced = "```
+| a | b |
+|---|---|
+| term | x |
+```
+";
+        assert_eq!(ranges(&check(fenced, "md")), vec![(1, 5)]);
+        assert_eq!(
+            ranges(&check(
+                "| a | b |
+|---|---|
+| term | x |
+",
+                "txt"
+            )),
+            vec![(1, 3)]
+        );
+    }
+
+    #[test]
+    fn a_long_glossary_is_cut_at_every_row() {
+        let mut content = String::from(
+            "# Glossary
+
+| word | meaning |
+|---|---|
+",
+        );
+        for at in 0..40 {
+            content.push_str(&format!(
+                "| term{at} | {} |
+",
+                "meaning ".repeat(8)
+            ));
+        }
+        let cut = check(&content, "md");
+        assert_eq!(cut.len(), 41);
+        assert!(cut.iter().skip(1).enumerate().all(|(at, passage)| {
+            passage.lines.count() == 1 && passage.title == format!("term{at}")
+        }));
     }
 }
