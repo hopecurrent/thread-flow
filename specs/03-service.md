@@ -47,6 +47,10 @@ own words follow.
 | assignment | a card's durable link to the doer that owns it, with its role, state, rule, and one wait |
 | wait | the assignment's record that the work is not running: what it waits on, since when, and a deadline or a next check |
 | claim | the ledger's permission to take an offered card, or to start a claimed one |
+| turn | one thing the person says and everything the character does until it answers: one run, often many requests |
+| block | one part of a run's request, in the order `RUN-blocks` gives |
+| running summary | a short text that stands in a request for a card's earlier turns (`RUN-summary`) |
+| card's memory | the pointers to the passages a card's runs found (`RUN-memory-card`) |
 
 ## 2. Requirements
 
@@ -356,6 +360,71 @@ a tape.
 **`RUN-told-off`.** The service MUST tell a doer's run, after today's date and before its role's rules, one short line for each tool its character's tools hold that `RUN-tools-here` left out, with the reason: for `run`, "You cannot run scripts on this device: no sandbox is set up." The service MUST tell a run with nothing left out nothing of it, and MUST tell a run with no tools, the explainer's and the dealer's, nothing of tools.
 
 **`RUN-told-order`.** The lines a run's instructions carry before its role's rules MUST come in this order, one line each, what never changes first and what changes last, so a prompt's cache keeps the longest start byte for byte: `RUN-about-itself`, `RUN-thread-flow`, `RUN-not-known`, `RUN-limits`, `RUN-told-look-up`, `RUN-today`, then `RUN-told-off`. A blank line MUST part them from the role's rules. Together they MUST stay under 200 words, for a model that reads 16k tokens.
+
+*Informative.* The requirements from `RUN-blocks` on say how the core makes a run's request from
+the card's session so a prompt's cache holds. No code meets them yet; the order of the work is in
+`design/notes/2026-12-18-working-memory.md`, and each one's test comes with its code
+(`CORE-tests-cover`).
+
+**`RUN-blocks`.** The core MUST build each request of a run from these blocks, in this order, the
+most stable first: (1) the instructions and the tool list (`RUN-told-order`, the role's rules, the
+character's prompt); (2) passages from Thread Flow's own words that hold for the whole card; (3)
+the character's memory; (4) the card: its task, brief and needs, the cards it waits on, and its
+memory, each passage read again at its pointer; (5) the card's running summary; (6) the newest
+turn: the turns the summary does not cover, then the person's newest words, then every message of
+the run so far. A block with nothing in it MUST add nothing to the request. The core MUST fix
+blocks 1 to 5 at a run's first request and MUST keep them the same, byte for byte, until the run
+ends; within a run the request MUST grow only at its end, under the cut of `RUN-context`. A
+passage found during a run MUST NOT enter blocks 2 to 5 before the next turn. The same session,
+clock and index MUST give the same request bytes.
+
+*Informative.* `RUN-blocks` fixes the order of the blocks and what holds still for a turn, and
+nothing more. A coming decision sets how the blocks share a request's room: one interface
+through which many kinds of source add to a request.
+
+**`RUN-summary`.** The core MUST keep a running summary of each card's conversation, and the
+request MUST carry it in place of the turns it covers. The summary:
+
+- MUST hold, in a schema with one field for each, what the person wants on the card, what they
+  have decided, what the character has done, what stays open, and the facts the turns
+  established, such as names, numbers, and files. The model's answer MUST be JSON in that schema
+  (`DOOR-shape`), within a cap in tokens for the whole.
+- MUST come from a small job (`DOOR-job`) in the background, after every `SUMMARY_EVERY` turns,
+  2, one constant whatever the provider. The job MUST NOT start before the answer to the
+  person's words has started. Its input MUST be the previous summary, the turns since it, and the
+  card's title and brief.
+- MUST come from the one job character that also writes the search queries, on a model on this
+  device, the one the characters run on, at low reasoning effort.
+- MUST stay in the card's session as an entry of its own type that names the last message it
+  covers, and MUST replace those messages in a request, never in the session.
+- A request MUST carry the newest summary and, word for word, every turn after the message it
+  names, and no turn before that message.
+- A job that is slow or fails, or whose reply holds no text, MUST leave the previous summary
+  standing and the turns since it word for word, and MUST NOT fail a run.
+- The core MUST be able to make the summary again from the session's messages alone, by
+  summarizing them again in order; a request built after that MUST have the same blocks.
+- The card's screen MUST show the current summary.
+
+*Informative.* `SUMMARY_EVERY` is the owner's to set. The summary's cap in tokens waits on the
+same coming decision as the shares of the room.
+
+**`RUN-memory-card`.** The core MUST keep a card's memory in the card's session, as entries of
+their own type, one for each passage found. An entry:
+
+- MUST hold its layer, `card`; the passage's pointer, its base, folder, path, revision, and lines;
+  what found it, the `look-up` tool, the push of the person's words, or the background search;
+  the query; and the turn that found it.
+- MUST NOT hold the passage's text: the core reads it again at the pointer's revision
+  (`KB-authority`).
+- MUST NOT hold a key, a `.env` or `*.pem` file, or a denied path (`KB-deny`); the person's name,
+  the device's name, or a path on the device (`C-ai-unlinkable`); or the words a model writes
+  while it streams (`RUN-partial`).
+
+A card MUST hold at most 50 entries; a new one past that MUST put out the oldest. The memory
+MUST last as long as the card's session, and deleting the card MUST delete it. The card's screen
+MUST list the memory beside the summary, each entry with its source's name and headings, and MUST
+offer to forget it: forgetting MUST write an entry that hides every earlier memory entry and
+summary from every later request.
 
 **`GATE-run`.** The folder's gate words MUST run in the card's place, through the service's `Runner`, on the head sha the run pushed. The outcome MUST be one entry, `Gate { card, folder, sha, outcome, log_tail }`, whose outcome is green or red, and whose log is the end of the gate's output bounded by `GATE_LOG_BYTES` and kept outside the folder. A gate that cannot start MUST be recorded red with the reason. A card whose gate is red MUST show the end of its output. The card MUST NOT be reported done by its run; a green gate MAY report it done, with the branch, the sha, and the gate as its result.
 
