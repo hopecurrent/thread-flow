@@ -82,6 +82,9 @@ fn purpose(tool: Tool) -> &'static str {
              decision id, or a command with the digest of its output. The run fills in the \
              revision it read."
         }
+        Tool::AddWeave => {
+            "Propose that a weave be added to Thread Flow, which runs it. Give its name, its              file in the working folder, its port or none for any free port, and each thing it              needs to reach: a program, a network address, or a setting's name, with where that              is stated: in the weave, in its threading, or by you alone. The person sees the              list and says yes or no; nothing is added before a yes."
+        }
     }
 }
 
@@ -165,6 +168,25 @@ fn schema(tool: Tool) -> Value {
                 "required": ["what", "evidence"]
             }}},
             "required": ["cards"]
+        }),
+        Tool::AddWeave => json!({
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "The name a person reads."},
+                "file": {"type": "string", "description": "The weave's `.stol.json` file, a path in the working folder."},
+                "port": {"type": "integer", "minimum": 1, "maximum": 65535,
+                         "description": "The port it runs at; leave it out for any free port."},
+                "needs": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "what": {"type": "string", "description": "A program, a network address, or a setting's name."},
+                        "said_in": {"type": "string", "enum": ["weave", "threading", "character"],
+                                    "description": "Where it is stated; 'character' when only you say so."}
+                    },
+                    "required": ["what", "said_in"]
+                }}
+            },
+            "required": ["name", "file", "needs"]
         }),
     }
 }
@@ -324,6 +346,15 @@ pub async fn call(edges: &dyn Edges, cwd: &Path, name: &str, args: &Value) -> (S
             }
             Question::Propose { cards }
         }
+        "add-weave" => match add_weave(args) {
+            Ok((port, needs)) => Question::AddWeave {
+                name: text("name"),
+                file: at("file"),
+                port,
+                needs,
+            },
+            Err(why) => return (why, true),
+        },
         "edit" => {
             let said = edit(edges, Path::new(&at("path")), &text("old"), &text("new")).await;
             let failed = said.starts_with("error:");
@@ -359,6 +390,7 @@ async fn answer(edges: &dyn Edges, name: &str, question: Question) -> (String, b
                 "parts" => String::from("The parts are suggested."),
                 "ready" => String::from("The card maker has enough."),
                 "propose" => String::from("The cards are proposed."),
+                "add-weave" => String::from("The weave is added."),
                 _ => String::from("done"),
             },
             false,
@@ -438,6 +470,47 @@ fn needs(args: &Value) -> Result<Option<Vec<String>>, String> {
             .ok_or_else(|| String::from("error: needs must be a list of strings")),
         Some(_) => Err(String::from("error: needs must be a list of strings")),
     }
+}
+
+/// The port and the needs an `add-weave` call states (`WEAVE-propose-tool`).
+fn add_weave(
+    args: &Value,
+) -> Result<(Option<u16>, Vec<thread_flow_ports::host::WeaveNeed>), String> {
+    use thread_flow_ports::host::{SaidIn, WeaveNeed};
+    let port = match args.get("port") {
+        None | Some(Value::Null) => None,
+        Some(one) => Some(
+            one.as_u64()
+                .and_then(|port| u16::try_from(port).ok())
+                .filter(|port| *port > 0)
+                .ok_or_else(|| String::from("error: the port is a whole number from 1 to 65535"))?,
+        ),
+    };
+    let Some(list) = args.get("needs").and_then(Value::as_array) else {
+        return Err(String::from("error: give what the weave needs as an array"));
+    };
+    let needs = list
+        .iter()
+        .map(|one| {
+            let what = one.get("what").and_then(Value::as_str)?;
+            let said_in = match one.get("said_in").and_then(Value::as_str)? {
+                "weave" => SaidIn::Weave,
+                "threading" => SaidIn::Threading,
+                "character" => SaidIn::Character,
+                _ => return None,
+            };
+            Some(WeaveNeed {
+                what: what.to_owned(),
+                said_in,
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| {
+            String::from(
+                "error: each need is its text and where it is stated: weave, threading, or character",
+            )
+        })?;
+    Ok((port, needs))
 }
 
 /// The cards a draft call says it uses, when it says any.

@@ -551,6 +551,33 @@ person can do.
 person who wants it, and is how a stopped card goes on. A card tried again goes through its first
 weave again. A card sent by hand with no first weave set is as section 2.6 says.
 
+### 2.10 A character proposes a weave
+
+Thread Flow serves no one weave alone, so a character may propose one: the person says yes or
+no, and only a yes adds it. The weave says what it may reach, and the person approves.
+
+**`WEAVE-propose-tool`.** A run's tool kit MAY hold the tool `add-weave`, by which a character
+proposes that Thread Flow add a weave. Its call MUST take the weave's name, its file as a path in
+the working folder, a port of 1 to 65535 or none for any free port, and a list of what the weave
+needs to reach: each a program, a network address, or a setting's name as plain text, with the
+place that states it, the weave's file, its threading, or the character alone. A call whose port
+is not one, whose needs are not such a list, or whose need names no such place MUST ask the core
+nothing and MUST tell the model why. A character MUST have the tool only by its own tool kit.
+
+**`WEAVE-propose-permit`.** An `add-weave` call MUST be a change of a definition for the
+permissions check. A call MUST be *never* when the character's permissions never allow a change
+of a definition, which is the default for a character; when its file is not inside the working
+folder; and when the person could not read the whole call in one line of at most 1,216 bytes:
+its name, its file, its port or "any free port", and each need with the place that states it,
+where a need only the character states reads as its claim. A call MUST state at most 32 needs.
+The built-in `weaver` template MUST have the tool and MUST propose a change of a definition; no
+other built-in template has either.
+
+**`WEAVE-propose-yes`.** A character MUST NOT add a weave without the person's yes, whatever its
+permissions say: the check MUST propose an `add-weave` call that the permissions allow alone,
+and the core MUST add no weave, write nothing to the registry, and start nothing for a run's call
+before the person's yes to that call.
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.

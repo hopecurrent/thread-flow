@@ -154,6 +154,68 @@ pub struct Checked {
 /// through whatever the permissions say (`CORE-ask`).
 const ASK: &str = "ask";
 
+/// The tool by which a character proposes that a weave be added. Its call
+/// is never *alone*: whatever the permissions say, it waits for the
+/// person's yes (`WEAVE-propose-yes`).
+pub const ADD_WEAVE: &str = "add-weave";
+
+/// The most needs one proposed weave may state (`WEAVE-propose-tool`).
+pub const NEEDS_MOST: usize = 32;
+
+/// What an `add-weave` call would do, in the one line the person reads:
+/// the weave, its file, its port, and each thing it needs to reach with
+/// where that is stated (`WEAVE-propose-permit`).
+///
+/// # Errors
+///
+/// A line saying why the call cannot be shown whole.
+pub fn weave_summary(args: &Value) -> Result<String, String> {
+    let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or("");
+    showable(text("name"), NAME_BYTES, Lines::One)?;
+    showable(text("file"), LIMITS.text_bytes, Lines::One)?;
+    let port = match args.get("port") {
+        None | Some(Value::Null) => String::from("any free port"),
+        Some(port) => match port.as_u64().filter(|port| (1..=65535).contains(port)) {
+            Some(port) => format!("port {port}"),
+            None => return Err(String::from("the port is a whole number from 1 to 65535")),
+        },
+    };
+    let Some(list) = args.get("needs").and_then(Value::as_array) else {
+        return Err(String::from("the needs are not a list"));
+    };
+    if list.len() > NEEDS_MOST {
+        return Err(format!("a weave states at most {NEEDS_MOST} needs"));
+    }
+    let mut needs = Vec::with_capacity(list.len());
+    for one in list {
+        let what = one.get("what").and_then(Value::as_str).unwrap_or("");
+        showable(what, NAME_BYTES, Lines::One)?;
+        let said = match one.get("said_in").and_then(Value::as_str) {
+            Some("weave") => "the weave says",
+            Some("threading") => "its threading says",
+            Some("character") => "only the character says",
+            _ => return Err(String::from("a need does not say where it is stated")),
+        };
+        needs.push(format!("{what} ({said})"));
+    }
+    let needs = if needs.is_empty() {
+        String::from("nothing stated")
+    } else {
+        needs.join("; ")
+    };
+    let summary = format!(
+        "add the weave {} from {}, at {port}; it may reach: {needs}",
+        text("name"),
+        text("file")
+    );
+    if summary.len() > SUMMARY_BYTES {
+        return Err(String::from(
+            "a name, a text or a path is too long to show whole",
+        ));
+    }
+    Ok(summary)
+}
+
 /// The kind of action a tool is. A tool the check does not know has no
 /// kind, and never runs.
 #[must_use]
@@ -162,6 +224,7 @@ pub fn kind_of(tool: &str) -> Option<ActionKind> {
         "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" => Some(ActionKind::ChangeFile),
         "email" => Some(ActionKind::Send),
         "propose" => Some(ActionKind::WriteEntry),
+        ADD_WEAVE => Some(ActionKind::ChangeDefinition),
         _ => None,
     }
 }
@@ -244,6 +307,9 @@ pub fn check(
             .join(", "),
         _ => text("to").to_owned(),
     };
+    if tool == ADD_WEAVE {
+        return weave_checked(permissions, files, folder, args);
+    }
     let summary = match action {
         ActionKind::WriteEntry if tool == "propose" => String::from("propose cards"),
         ActionKind::Send => {
@@ -289,5 +355,42 @@ pub fn check(
         action: Some(action),
         summary,
         reason,
+    }
+}
+
+/// The check of one `add-weave` call: the call must be shown whole and its
+/// file must be inside the working folder, or it is *never*; the
+/// permissions then say *never* or let it be proposed, and *alone* is
+/// proposed too, so no weave is added without the person's yes
+/// (`WEAVE-propose-permit`, `WEAVE-propose-yes`).
+fn weave_checked(
+    permissions: &Permissions,
+    files: &dyn Files,
+    folder: &Path,
+    args: &Value,
+) -> Checked {
+    let action = ActionKind::ChangeDefinition;
+    let never = |summary: String, reason: String| Checked {
+        permission: Permission::Never,
+        action: Some(action),
+        summary,
+        reason,
+    };
+    let summary = match weave_summary(args) {
+        Ok(summary) => summary,
+        Err(reason) => return never(String::from(ADD_WEAVE), reason),
+    };
+    let file = args.get("file").and_then(Value::as_str).unwrap_or("");
+    if let Err(reason) = inside(files, folder, file) {
+        return never(summary, reason);
+    }
+    match permissions.get(action) {
+        Permission::Never => never(summary, String::from("the permissions never allow this")),
+        Permission::Alone | Permission::Propose => Checked {
+            permission: Permission::Propose,
+            action: Some(action),
+            summary,
+            reason: String::new(),
+        },
     }
 }

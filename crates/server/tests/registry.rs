@@ -11,7 +11,8 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Store;
-use thread_flow_ports::host::Model;
+use thread_flow_ports::host::{Model, Tool};
+use thread_flow_protocol::{ActionKind, Permission};
 use thread_flow_server::registry::{builtin_providers, id_for, seed, templates};
 use thread_flow_service::model_table::Preferences;
 use thread_flow_service::resources::{
@@ -85,17 +86,42 @@ fn shipped(id: &str) -> CharacterTemplate {
         .expect("the template")
 }
 
-/// `weaver` carries `coder`'s tools and permissions, and adds the weaves capability
-/// (`CHAR-builtin`).
+/// `weaver` carries `coder`'s tools and permissions, and adds the weaves capability and the
+/// tool that proposes a weave, which it may propose and never do alone (`CHAR-builtin`,
+/// `WEAVE-propose-permit`).
 #[test]
 fn the_weaver_has_the_coders_kit_and_writes_weaves() {
     let coder = shipped("coder");
 
     let weaver = shipped("weaver");
 
-    assert_eq!(weaver.tools, coder.tools);
-    assert_eq!(weaver.permissions, coder.permissions);
+    let mut tools = coder.tools.clone();
+    tools.push(Tool::AddWeave);
+    assert_eq!(weaver.tools, tools);
+    assert_eq!(
+        weaver.permissions,
+        coder
+            .permissions
+            .clone()
+            .with(ActionKind::ChangeDefinition, Permission::Propose)
+    );
     assert!(weaver.capabilities.iter().any(|one| one == "write weaves"));
+}
+
+/// Of the shipped templates, only `weaver` may propose that a weave be added; the
+/// others never change a definition (`WEAVE-propose-permit`).
+#[rstest::rstest]
+#[case("assistant")]
+#[case("auditor")]
+#[case("coder")]
+fn no_other_template_proposes_a_weave(#[case] id: &str) {
+    let template = shipped(id);
+
+    assert_eq!(
+        template.permissions.get(ActionKind::ChangeDefinition),
+        Permission::Never
+    );
+    assert!(!template.tools.contains(&Tool::AddWeave));
 }
 
 /// `weaver`'s prompt names the two scripts that say a weave is right, refuses the gate, and

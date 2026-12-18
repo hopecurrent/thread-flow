@@ -5061,6 +5061,12 @@ impl Core {
             | Question::Search { .. }) => self.look(card, q),
             Question::AskPerson { question } => Some(self.ask_doer(card, &question)),
             Question::Propose { cards } => Some(self.propose_tool(card, cards)),
+            // A weave is added only on the person's yes, and adding one from
+            // a run is not built yet (`WEAVE-propose-yes`).
+            Question::AddWeave { .. } => Some(refused(
+                HostError::Never,
+                "no weave is added from a run yet",
+            )),
             Question::Draft { .. } | Question::Parts { .. } | Question::Ready => {
                 Some(refused(HostError::Never, "this run has no such tool"))
             }

@@ -6,7 +6,8 @@
 )]
 //! The card maker's three tools, `draft`, `ask` and `ready`, on rig: each
 //! one is a question to the core, and the card maker's turn ends when it
-//! asks the person something. Ported from the model host's TypeScript tests
+//! asks the person something. Also the weaver's `add-weave`, whose call is a
+//! question to the core in the same way (`WEAVE-propose-tool`). Ported from the model host's TypeScript tests
 //! of Nov 22, 2026; a recorded run calls the tools, and no test reaches the
 //! network.
 
@@ -17,12 +18,13 @@ use futures::future::BoxFuture;
 use replay::{text, tool};
 use rstest::rstest;
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 use thread_flow_domain::usage::ModelUse;
-use thread_flow_ports::host::{Ending, HostError, Outcome, Question, Tool};
+use thread_flow_ports::host::{Ending, HostError, Outcome, Question, SaidIn, Tool, WeaveNeed};
 use thread_flow_server::inner::fake::Step;
+use thread_flow_server::inner::steps::place;
 use thread_flow_server::inner::{Edges, Loop, LoopRequest, Stop};
 
 /// Edges that answer each question with `answer`, allow every tool call
@@ -340,4 +342,93 @@ fn a_tool_a_run_was_not_given_is_not_there_for_the_model_to_call() {
     );
     assert!(core.asked().is_empty());
     assert!(core.results()[0].1);
+}
+
+fn add_weave(core: &Arc<Core>, args: Value) -> Vec<Question> {
+    run(
+        core,
+        vec![tool("add-weave", args), text("ok")],
+        vec![Tool::AddWeave],
+    );
+    core.asked()
+}
+
+fn in_the_folder(path: &str) -> String {
+    place(Path::new("/work"), Path::new(path))
+        .display()
+        .to_string()
+}
+
+/// `add-weave` asks the core to add the weave with its name, its file in the working folder,
+/// its port, and each need with where it is stated (`WEAVE-propose-tool`).
+#[test]
+fn add_weave_asks_the_core_with_the_file_in_the_folder_and_each_need() {
+    let core = done();
+    let args = json!({
+        "name": "Design loop",
+        "file": "weaves/loop.stol.json",
+        "port": 8123,
+        "needs": [
+            { "what": "git", "said_in": "weave" },
+            { "what": "OPENROUTER_API_KEY", "said_in": "character" }
+        ]
+    });
+    assert_eq!(
+        add_weave(&core, args),
+        [Question::AddWeave {
+            name: String::from("Design loop"),
+            file: in_the_folder("weaves/loop.stol.json"),
+            port: Some(8123),
+            needs: vec![
+                WeaveNeed {
+                    what: String::from("git"),
+                    said_in: SaidIn::Weave,
+                },
+                WeaveNeed {
+                    what: String::from("OPENROUTER_API_KEY"),
+                    said_in: SaidIn::Character,
+                },
+            ],
+        }]
+    );
+    assert_eq!(
+        core.results(),
+        [(String::from("The weave is added."), false)]
+    );
+}
+
+/// A call that names no port asks for any free port (`WEAVE-propose-tool`).
+#[test]
+fn add_weave_with_no_port_asks_for_any_free_port() {
+    let core = done();
+    let args = json!({ "name": "Loop", "file": "loop.stol.json", "needs": [] });
+    assert_eq!(
+        add_weave(&core, args),
+        [Question::AddWeave {
+            name: String::from("Loop"),
+            file: in_the_folder("loop.stol.json"),
+            port: None,
+            needs: Vec::new(),
+        }]
+    );
+}
+
+/// A port that is no port, needs that are no list, and a need that does not say where it
+/// is stated ask the core nothing (`WEAVE-propose-tool`).
+#[rstest]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json", "port": 0, "needs": [] }))]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json", "port": 65536, "needs": [] }))]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json", "port": "any", "needs": [] }))]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json", "needs": "git" }))]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json" }))]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json", "needs": [{ "what": "git" }] }))]
+#[case(json!({ "name": "Loop", "file": "loop.stol.json", "needs": [{ "what": "git", "said_in": "me" }] }))]
+fn add_weave_refuses_arguments_that_do_not_fit_and_asks_nothing(#[case] args: Value) {
+    let core = done();
+    assert!(add_weave(&core, args).is_empty());
+    assert!(
+        core.results()
+            .iter()
+            .all(|(text, failed)| *failed && text.starts_with("error:"))
+    );
 }

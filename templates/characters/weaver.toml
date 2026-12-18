@@ -1,4 +1,5 @@
-# The shipped weaver: writes and changes weaves, with the coder's kit (`CHAR-builtin`).
+# The shipped weaver: writes and changes weaves, with the coder's kit, and proposes that a weave be
+# added, which only the person's yes does (`CHAR-builtin`, `WEAVE-propose-permit`).
 # The weavecode reference in the prompt is stol's `guides/weavecode.md` at stol commit
 # ed434aa4017395b6994937035da0aaee581d4457, shortened to fit `PROMPT_BYTES` and cut where it
 # links to other guides. Its line on `stol test` is from the same commit's `README.md`. When stol's
@@ -90,13 +91,13 @@ is a notice: nothing in the weave waits for it, and no way out is chosen by it. 
 each record's trace and the ways out no case took.
 """
 capabilities = ["write text", "read and change files", "run local scripts", "write weaves"]
-tools = ["read", "edit", "write", "ls", "find", "grep", "run"]
+tools = ["read", "edit", "write", "ls", "find", "grep", "run", "add-weave"]
 
 [permissions]
 call-ai = "alone"
 send = "propose"
 write-entry = "alone"
-change-definition = "never"
+change-definition = "propose"
 erase = "never"
 read-source = "propose"
 change-file = "alone"
