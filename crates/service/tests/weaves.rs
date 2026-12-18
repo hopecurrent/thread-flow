@@ -18,7 +18,10 @@ use thread_flow_domain::resource::{Kind, Resource, Source};
 use thread_flow_persistence::MemoryStore;
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::Store;
-use thread_flow_service::resources::{Registry, WEAVE_ADDRESS_BYTES, WeaveBody};
+use thread_flow_service::resources::{
+    Registry, WEAVE_ADDRESS_BYTES, WEAVE_SETTING_BYTES, WEAVE_SETTINGS_MOST, WeaveBody,
+    WeaveSetting,
+};
 
 fn weave(id: &str, name: &str) -> WeaveBody {
     WeaveBody {
@@ -28,6 +31,7 @@ fn weave(id: &str, name: &str) -> WeaveBody {
         token_env: Some(String::from("LOOP_TOKEN")),
         source: Source::User,
         runs: None,
+        settings: Vec::new(),
     }
 }
 
@@ -41,6 +45,13 @@ fn at_address(address: &str) -> WeaveBody {
 fn with_token_variable(name: &str) -> WeaveBody {
     WeaveBody {
         token_env: Some(name.to_owned()),
+        ..weave("loop", "Design loop")
+    }
+}
+
+fn with_settings(settings: Vec<WeaveSetting>) -> WeaveBody {
+    WeaveBody {
+        settings,
         ..weave("loop", "Design loop")
     }
 }
@@ -374,6 +385,128 @@ fn weave_validate_any_other_token_variable_is_refused(#[case] name: &str) {
 fn weave_validate_a_token_variable_of_the_largest_size_is_taken_and_one_byte_more_is_refused() {
     assert_eq!(with_token_variable(&"T".repeat(128)).check(), Ok(()));
     assert!(with_token_variable(&"T".repeat(129)).check().is_err());
+}
+
+/// `WEAVE-env`: a weave holds settings, typed or secret, in the person's
+/// order; a secret is kept as the name of its variable, never its value.
+#[test]
+fn weave_env_settings_are_kept_in_order_and_a_secret_by_its_name_alone() {
+    let (mut store, mut registry) = empty();
+    let body = with_settings(vec![
+        WeaveSetting::typed("SERVICE_URL", "http://127.0.0.1:8080/v1"),
+        WeaveSetting::secret("SERVICE_KEY", "STAND_IN_KEY"),
+    ]);
+
+    registry
+        .add_weave(&mut store, body.clone(), at())
+        .expect("add");
+
+    let rows = store.resources(Kind::Weave).expect("rows");
+    let kept = String::from_utf8(rows[0].body.clone()).expect("text");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&kept).expect("json")["settings"],
+        json!([
+            {"name": "SERVICE_URL", "value": {"typed": "http://127.0.0.1:8080/v1"}},
+            {"name": "SERVICE_KEY", "value": {"secret": "STAND_IN_KEY"}},
+        ])
+    );
+    assert_eq!(registry.weaves(), [body]);
+}
+
+/// `WEAVE-env`: a body kept before there were settings loads with none,
+/// and a weave with none keeps no word of them.
+#[test]
+fn weave_env_a_body_with_no_settings_loads_and_keeps_none() {
+    let body = r#"{"id":"loop","name":"Design loop","address":"http://127.0.0.1:7711","token_env":null,"source":"user"}"#;
+    let store = row("loop", "Design loop", Source::User, body.as_bytes());
+
+    let registry = Registry::load(&store, Vec::new(), Vec::new()).expect("load");
+
+    assert_eq!(registry.weaves()[0].settings, []);
+    let json = weave("loop", "Design loop").to_json().expect("json");
+    assert!(!json.contains("settings"), "{json}");
+}
+
+#[test]
+fn weave_validate_settings_up_to_the_most_are_taken_and_one_more_is_refused() {
+    let many = |count: usize| {
+        (0..count)
+            .map(|at| WeaveSetting::typed(&format!("S{at}"), "x"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(with_settings(many(WEAVE_SETTINGS_MOST)).check(), Ok(()));
+    assert_eq!(
+        with_settings(many(WEAVE_SETTINGS_MOST + 1)).check(),
+        Err(format!(
+            "a weave holds more than {WEAVE_SETTINGS_MOST} settings"
+        ))
+    );
+}
+
+#[rstest]
+#[case("")]
+#[case("service_url")]
+#[case("SERVICE-URL")]
+fn weave_validate_a_setting_whose_name_is_no_variable_is_refused(#[case] name: &str) {
+    assert_eq!(
+        with_settings(vec![WeaveSetting::typed(name, "x")]).check(),
+        Err(format!(
+            "the setting {name:?} is not named by 1 to 128 uppercase letters, digits, and _"
+        ))
+    );
+}
+
+#[test]
+fn weave_validate_two_settings_of_one_name_are_refused() {
+    let twice = vec![
+        WeaveSetting::typed("SERVICE_URL", "a"),
+        WeaveSetting::secret("SERVICE_URL", "STAND_IN_KEY"),
+    ];
+    assert_eq!(
+        with_settings(twice).check(),
+        Err(String::from("two settings are named SERVICE_URL"))
+    );
+}
+
+#[test]
+fn weave_validate_a_setting_named_as_the_token_variable_is_refused() {
+    assert_eq!(
+        with_settings(vec![WeaveSetting::typed("LOOP_TOKEN", "x")]).check(),
+        Err(String::from(
+            "the setting LOOP_TOKEN is the weave's token variable"
+        ))
+    );
+}
+
+#[test]
+fn weave_validate_a_typed_value_of_the_largest_size_is_taken_and_one_byte_more_is_refused() {
+    let of = |bytes: usize| with_settings(vec![WeaveSetting::typed("S", &"a".repeat(bytes))]);
+    assert_eq!(of(WEAVE_SETTING_BYTES).check(), Ok(()));
+    assert_eq!(
+        of(WEAVE_SETTING_BYTES + 1).check(),
+        Err(format!("the setting S is over {WEAVE_SETTING_BYTES} bytes"))
+    );
+}
+
+#[test]
+fn weave_validate_a_typed_value_with_a_control_character_is_refused() {
+    assert_eq!(
+        with_settings(vec![WeaveSetting::typed("S", "a\u{7}b")]).check(),
+        Err(String::from("the setting S holds a control character"))
+    );
+}
+
+#[rstest]
+#[case("")]
+#[case("stand_in_key")]
+fn weave_validate_a_secret_whose_variable_is_no_variable_is_refused(#[case] from: &str) {
+    assert_eq!(
+        with_settings(vec![WeaveSetting::secret("S", from)]).check(),
+        Err(format!(
+            "the setting S names the secret {from:?}, which is not 1 to 128 \
+             uppercase letters, digits, and _"
+        ))
+    );
 }
 
 #[test]

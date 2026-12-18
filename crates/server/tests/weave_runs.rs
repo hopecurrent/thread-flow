@@ -225,6 +225,7 @@ impl Bench {
             token_env: None,
             source: Source::User,
             runs,
+            settings: Vec::new(),
         };
         let registry = Arc::clone(&self.registry);
         registry

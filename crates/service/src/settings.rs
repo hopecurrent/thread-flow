@@ -358,6 +358,7 @@ pub(crate) fn weave_body(input: WeaveInput) -> WeaveBody {
         token_env: input.token_env,
         source: Source::User,
         runs,
+        settings: Vec::new(),
     }
 }
 

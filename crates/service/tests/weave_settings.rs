@@ -137,6 +137,7 @@ fn the_loop() -> WeaveBody {
         token_env: Some(String::from("LOOP_TOKEN")),
         source: Source::User,
         runs: None,
+        settings: Vec::new(),
     }
 }
 

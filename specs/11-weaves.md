@@ -72,12 +72,24 @@ follow.
 weave MUST be a resource whose source is `user`.
 
 **`WEAVE-body`.** A weave's body MUST hold its id, its name, its address, its token variable, its
-source, and optionally `runs` (`WEAVE-runs`), and nothing else. The token variable MUST be one
-name or none; none is for a running weave that asks no token.
+source, optionally `runs` (`WEAVE-runs`), and its settings (`WEAVE-env`), and nothing else. The
+token variable MUST be one name or none; none is for a running weave that asks no token.
 
 **`WEAVE-token`.** A weave's token MUST come from the environment variable the weave names. The
 body MUST NOT hold the token. The service and the server MUST NOT write the token to a view, an
 entry, a log, a trace, a threading, or an export.
+
+**`WEAVE-env`.** A weave's body MUST hold its settings as a list, in the person's order, that may
+be empty. A setting MUST be a name, the variable the weave's process gets, and where its
+value comes from, one of two kinds: `typed`, text the person typed, which the body holds; or
+`secret`, the name of the variable that holds the value in the store the server reads a
+provider's key from (`PROG-env-file`). The body MUST NOT hold a secret's value, and the service
+and the server MUST NOT write it to a view, an entry, a log, a trace, a threading, a fault, or an
+export. A body kept with no settings MUST read as one with none.
+
+*Informative.* A setting says what the weave's commands read, such as the address of a service
+they call, the name of a model, or a folder of their own, without naming any weave: what a name
+means is the weave's own. A kind of value the program fills in by itself is one more kind.
 
 **`WEAVE-validate`.** The service MUST refuse a weave whose id is not a resource id, whose name is
 not a resource name, whose address is not an `http://` or `https://` URL, is over 2,048 bytes,
@@ -85,7 +97,10 @@ holds a control character, or holds a user, a password, a query, or a fragment, 
 variable is not 1 to 128 bytes of uppercase ASCII letters, digits, and `_`. The service MUST
 refuse a weave whose `runs` holds a file that is not an absolute path, does not end in
 `.stol.json`, is over 4,096 bytes, or holds a control character, or a port that is not 1 to
-65535. A refused weave MUST change nothing.
+65535. The service MUST refuse a weave with more than 64 settings, two settings of one name, a
+setting named as the weave's token variable, a setting whose name, or a secret whose variable, is
+not 1 to 128 bytes of uppercase ASCII letters, digits, and `_`, or a typed value that is over 4,096
+bytes or holds a control character. A refused weave MUST change nothing.
 
 **`WEAVE-add`.** Adding a weave MUST ask the running weave for its weave and MUST read it
 (`WEAVE-read`). When the call fails or the reading refuses, the service MUST refuse the add with a

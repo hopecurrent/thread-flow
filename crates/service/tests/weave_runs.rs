@@ -185,6 +185,7 @@ fn body(file: &str, port: u16, address: &str) -> WeaveBody {
             file: file.to_owned(),
             port,
         }),
+        settings: Vec::new(),
     }
 }
 
