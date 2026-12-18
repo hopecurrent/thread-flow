@@ -119,7 +119,8 @@ fn an_unknown_base_is_stale_with_no_revision() {
     assert_eq!(state.reason, None);
 }
 
-/// `KB-calls`: the index run and the search say plainly they are not built.
+/// `KB-calls`: the index run says plainly it is not built; the search is
+/// tested in `knowledge_search.rs`.
 #[test]
 fn index_and_search_are_not_built_yet() {
     let dir = TempDir::new("unbuilt");
@@ -127,9 +128,4 @@ fn index_and_search_are_not_built_yet() {
     let ran = index.index("kb").expect_err("index is not built");
     assert_eq!(ran.kind(), ErrorKind::Unsupported);
     assert!(ran.to_string().contains("not built yet"));
-    let searched = index
-        .search("kb", "hello", 5)
-        .expect_err("search is not built");
-    assert_eq!(searched.kind(), ErrorKind::Unsupported);
-    assert!(searched.to_string().contains("not built yet"));
 }
