@@ -83,6 +83,9 @@ pub(crate) fn request(
     {
         object.insert(String::from("provider"), serving);
     }
+    if let Some(keep_alive) = &profile.keep_alive {
+        object.insert(String::from("keep_alive"), json!(keep_alive));
+    }
     let mut headers = vec![(
         String::from("content-type"),
         String::from("application/json"),

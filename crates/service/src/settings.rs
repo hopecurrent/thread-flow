@@ -252,6 +252,7 @@ fn provider_profile(input: ProviderInput) -> ProviderProfile {
             ..Preferences::default()
         },
         quirks: ProviderQuirks::default(),
+        keep_alive: None,
         last_test: None,
     }
 }

@@ -42,6 +42,19 @@ fn the_builtin_profiles_are_the_chat_hosts_and_omit_the_decisions_wire() {
     assert!(profiles.iter().all(|one| one.enabled));
 }
 
+/// The built-in Ollama profile carries how long its host keeps a model loaded
+/// to the request's profile (`PROV-fields`).
+#[test]
+fn the_builtin_ollama_profile_keeps_its_model_loaded_on_the_wire() {
+    let ollama = builtin_providers()
+        .expect("profiles")
+        .into_iter()
+        .find(|one| one.id == "ollama")
+        .expect("the ollama profile");
+    let wired = thread_flow_server::registry::wire_profile(&ollama, &|_| None);
+    assert_eq!(wired.keep_alive.as_deref(), Some("30m"));
+}
+
 /// The program ships `assistant`, `auditor`, `coder`, and `weaver` at version 1
 /// (`CHAR-builtin`).
 #[test]
@@ -249,6 +262,7 @@ fn prov_test_a_provider_test_asks_for_the_model_list_and_reads_a_2xx() {
         enabled: true,
         preferences: Preferences::default(),
         quirks: ProviderQuirks::default(),
+        keep_alive: None,
         last_test: None,
     };
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");

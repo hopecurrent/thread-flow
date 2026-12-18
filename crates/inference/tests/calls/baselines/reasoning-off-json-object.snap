@@ -1,5 +1,6 @@
 ---
 source: crates/inference/tests/wire_baselines.rs
+assertion_line: 60
 expression: hosts
 ---
 {
@@ -36,6 +37,7 @@ expression: hosts
   },
   "ollama": {
     "body": {
+      "keep_alive": "30m",
       "max_tokens": 100,
       "messages": [
         {

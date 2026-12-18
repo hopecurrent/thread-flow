@@ -120,6 +120,10 @@ pub struct ProviderProfile {
     /// What the host states about itself.
     #[serde(default)]
     pub quirks: ProviderQuirks,
+    /// How long a host on the device keeps a model loaded after a call, in
+    /// the host's own words for a time; none leaves the host's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_alive: Option<String>,
     /// The result of its last test, or none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_test: Option<ProviderTest>,

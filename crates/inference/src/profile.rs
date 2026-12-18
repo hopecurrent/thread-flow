@@ -54,6 +54,11 @@ pub struct Profile {
     pub base_env: Vec<String>,
     /// What the host states about itself.
     pub quirks: Quirks,
+    /// How long a host on the device keeps a model loaded after a call, in
+    /// the host's own words for a time, such as Ollama's `30m`. None leaves
+    /// the host's own default, and the request carries no field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_alive: Option<String>,
 }
 
 /// Why a profile was refused.

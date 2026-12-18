@@ -65,6 +65,18 @@ fn the_local_hosts_state_an_address_the_person_changes() {
     );
 }
 
+#[rstest]
+#[case(OLLAMA, Some("30m"))]
+#[case(LLAMACPP, None)]
+#[case(OPENROUTER, None)]
+/// Ollama keeps a model loaded for half an hour after a call, so a person's
+/// next request does not wait for it to load again; the other hosts leave
+/// their own default.
+fn a_host_states_how_long_it_keeps_a_model_loaded(#[case] text: &str, #[case] want: Option<&str>) {
+    let profile = Profile::from_json(text).expect("a profile");
+    assert_eq!(profile.keep_alive.as_deref(), want);
+}
+
 /// A host is data, kept as its own JSON (`INF-profile`).
 #[test]
 fn a_profile_comes_back_from_its_json_the_same() {

@@ -12,5 +12,6 @@
   "key_env": [],
   "base_env": [
     "OLLAMA_HOST"
-  ]
+  ],
+  "keep_alive": "30m"
 }

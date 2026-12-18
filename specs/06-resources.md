@@ -95,6 +95,8 @@ and index resources by kind at shape 6, and MUST NOT rewrite an older migration 
 - enabled or disabled
 - serving preferences: only, first, and ZDR
 - quirks: streams, temperature, JSON schema, and serving preferences
+- how long a host on the device keeps a model loaded after a call, or none for the host's own
+  default; the built-in `ollama` profile keeps it 30 minutes
 - the result of its last test, or none
 
 **`PROV-validate`.** The service MUST refuse a provider profile whose id is not a resource id, whose
