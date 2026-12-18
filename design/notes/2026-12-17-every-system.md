@@ -101,6 +101,15 @@ Each step is one brief, built by a worker that does not touch the tests of the c
 | 8 | Thread Flow | `stol.pin` and `cargo xtask stol` take the Windows release; `cargo xtask check` and `setup` on Windows; the pipeline runs Windows | the pipeline |
 | 9 | Thread Flow | the script sandbox's Windows setup | a card's script runs in it on this desk |
 
+**Step 8, the pipeline's part, written Dec 17.** `.github/workflows/check.yml` is one job over
+macOS, Linux and Windows, and its required status `check` passes only when all three pass; its
+header says what each runs and why. `.github/workflows/mobile.yml` builds the shell's library
+for Android and iOS and blocks nothing. What waits: stol's release with a Windows asset and
+`--stop-with-stdin`, then `stol.pin` moved to it. Until then the weave's tests fail on every
+system and Windows cannot fetch `stol`, so `check` is red; and on Windows the tests that run a
+script in the sandbox fail, since a runner has no machine-wide sandbox install and no test says
+it did not run. None of it is proven until a branch is pushed.
+
 Steps 1 to 3 come first because Thread Flow runs no weave on Windows until stol does. The model
 tests in [`2026-12-17-local-model.md`](2026-12-17-local-model.md) need none of this and run
 beside it.
