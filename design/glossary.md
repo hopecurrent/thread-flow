@@ -56,6 +56,10 @@ the code gets a different word.
 | working memory | what a character holds for its next requests, beyond its instructions, in layers: the card's, then the character's, then the person's, then the system's. The card's layer comes first: what its runs have found in knowledge bases, as pointers, and its running summary, both kept in the card's session. Decision 0029; `design/notes/2026-12-18-working-memory.md`. |
 | memory layer | one level of working memory: card, character, person, or system, each under the one before. |
 | what is in view | the screen a person is on and the cards and weaves it shows, which the app sends as ids with the person's words: a source of working memory that no code holds yet. |
+| piece | one thing offered for a request: its text, where it comes from, how long it stays the same, and its worth. Decision 0030. |
+| contributor | a source of pieces for a request: the rules, a knowledge base's search, the character, the card, the person, the state of the world, or the running summary. It may read through the ports; it never decides what goes in. Decision 0030. |
+| allocator | the rule that decides which pieces go in a request within its room, and says why for each. It reads nothing else, and the same pieces and room give the same choices. It never orders the pieces. Decision 0030. |
+| state of the world | what holds outside the conversation when a turn starts: the date, the device, what is running, and what is off. One contributor offers it. |
 | look-up | the read-only tool by which a character looks something up in Thread Flow's own words and reads the passages found. `RUN-look-up`. |
 | weave | a shared recipe for a kind of work, written as one file of weavecode; and, as a resource kind, that weave running: one process of the `stol` binary, one address, one token, its own records. Its requirements are `WEAVE-*` in `specs/11-weaves.md`. |
 | weave's record | the thing a running weave holds, in one of the weave's states. It lives in the weave, never in Thread Flow; a card keeps only its id. Not a resource, which is also stored as a record. |
