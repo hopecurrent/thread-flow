@@ -80,6 +80,10 @@ fn a_streamed_answer_is_heard_piece_by_piece_and_comes_back_whole() {
     );
     assert_eq!(Some(pieces.concat()), turn.text);
     assert_eq!(
+        turn.thought.as_deref(),
+        Some("User wants a greeting in three words. Just respond.")
+    );
+    assert_eq!(
         (turn.ended, turn.usage.input, turn.usage.output),
         (Ending::Stop, 73, 28)
     );
@@ -105,7 +109,7 @@ fn a_streamed_tool_call_comes_back_whole_with_no_words_heard() {
         turn,
         Turn {
             text: None,
-            thought: None,
+            thought: Some(String::from("We need to read file.")),
             tool_calls: vec![ToolCall {
                 id: String::from("call_nikmagxe"),
                 name: String::from("read"),

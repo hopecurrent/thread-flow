@@ -166,6 +166,7 @@ pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed>
         return Err(failure(&reply));
     }
     let mut words = String::new();
+    let mut thought = String::new();
     let mut calls: std::collections::BTreeMap<u64, Gathered> = std::collections::BTreeMap::new();
     let mut finish: Option<String> = None;
     let mut stated = Value::Null;
@@ -189,6 +190,9 @@ pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed>
         let delta = choice.get("delta").cloned().unwrap_or(Value::Null);
         if let Some(said) = delta.get("content").and_then(Value::as_str) {
             words.push_str(said);
+        }
+        if let Some(thought_piece) = reasoning(&delta) {
+            thought.push_str(thought_piece);
         }
         for part in delta
             .get("tool_calls")
@@ -230,6 +234,7 @@ pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed>
         .collect();
     Ok(turn_of(
         Some(words),
+        Some(thought),
         tool_calls,
         finish.as_deref(),
         usage(&stated),
@@ -247,16 +252,30 @@ fn named_fault(body: &Value, choice: Option<&Value>) -> Option<u16> {
         .and_then(|code| u16::try_from(code).ok())
 }
 
-/// The turn of `text`, `tool_calls`, the reason it finished, and `usage`, its
-/// JSON read when the shape asks for JSON.
+/// The reasoning a message or a streamed piece carries, apart from its
+/// answer: `reasoning_content` (llama.cpp's server), else `reasoning`
+/// (Ollama's `openai/openai.go`, OpenRouter), read in that order as the
+/// Vercel AI SDK's `openai-compatible` chat model reads them
+/// (`INF-thought`). The OpenAI OpenAPI document's
+/// `ChatCompletionResponseMessage` has neither field.
+fn reasoning(said: &Value) -> Option<&str> {
+    said.get("reasoning_content")
+        .and_then(Value::as_str)
+        .or_else(|| said.get("reasoning").and_then(Value::as_str))
+}
+
+/// The turn of `text`, the model's `thought`, `tool_calls`, the reason it
+/// finished, and `usage`, its JSON read when the shape asks for JSON.
 fn turn_of(
     text: Option<String>,
+    thought: Option<String>,
     tool_calls: Vec<ToolCall>,
     finish: Option<&str>,
     usage: Usage,
     shape: &Shape,
 ) -> Turn {
     let text = text.filter(|text| !text.is_empty());
+    let thought = thought.filter(|thought| !thought.is_empty());
     let ended = match finish {
         Some("length") => Ending::Length,
         Some("tool_calls") => Ending::Tool,
@@ -270,7 +289,7 @@ fn turn_of(
     };
     Turn {
         text,
-        thought: None,
+        thought,
         tool_calls,
         json,
         typed: None,
@@ -367,6 +386,7 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
         .get("content")
         .and_then(Value::as_str)
         .map(str::to_owned);
+    let thought = reasoning(&message).map(str::to_owned);
     let tool_calls = message
         .get("tool_calls")
         .and_then(Value::as_array)
@@ -374,6 +394,7 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
         .unwrap_or_default();
     Ok(turn_of(
         text,
+        thought,
         tool_calls,
         choice.get("finish_reason").and_then(Value::as_str),
         usage(&body),

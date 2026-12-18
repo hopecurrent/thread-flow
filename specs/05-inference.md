@@ -45,6 +45,11 @@ of the words as it arrives, and MUST give back the same whole turn: the words, e
 together from its pieces, how it ended, and the usage the last piece states. For a caller that
 does not ask, the crate MUST answer whole, with no stream asked for.
 
+**`INF-thought`.** The crate MUST read a chat reply's reasoning into the turn's thought. It reads
+`reasoning_content` first and `reasoning` second, as the Vercel AI SDK's `openai-compatible` chat
+model does. A whole reply and a streamed one MUST give the same thought. The crate MUST NOT give
+reasoning back as the turn's text, nor tell it as a piece of the words.
+
 **`INF-usage`.** A turn MUST carry the usage the host stated, and MUST NOT guess one.
 
 **`INF-profile`.** A host MUST be data. The crate MUST hold in its base only what every host has.
@@ -70,8 +75,8 @@ for code MUST arrive as fields of the call.
 
 Each test's name or its doc comment holds the id it covers.
 
-`INF-call`, `INF-typed`, `INF-reason`, `INF-stop`, `INF-usage`, and `INF-contract` have a test in
-`crates/inference/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
+`INF-call`, `INF-typed`, `INF-reason`, `INF-thought`, `INF-stop`, `INF-usage`, and `INF-contract`
+have a test in `crates/inference/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
 crate's dependencies and its imports, and `INF-nosocket` and `INF-nowire` against the tests, which
 pass no client of their own and read no network. `INF-usage` reads a recorded answer from each of
 three ways a host states its cached input.

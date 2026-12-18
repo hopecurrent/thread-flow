@@ -385,3 +385,35 @@ fn a_host_names_its_cached_input_its_own_way(#[case] usage: &str, #[case] cached
     let got = futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
     assert_eq!(got.usage.cached_input, cached);
 }
+
+/// A reply of `gpt-oss:20b`, recorded from Ollama 0.35 on 2026-12-18: its
+/// reasoning in `message.reasoning`, its answer in `message.content`.
+const OLLAMA_REASONING: &str = include_str!("recordings/ollama-reasoning.json");
+
+/// A reply as llama.cpp's server writes it with `--reasoning-format deepseek`:
+/// the reasoning in `message.reasoning_content` (its `tools/server/README.md`).
+const LLAMACPP_REASONING: &str = r#"{"choices":[{"finish_reason":"stop","index":0,"message":{"role":"assistant","content":"Hello there, friend.","reasoning_content":"Three words, a greeting."}}],"created":1797614901,"model":"qwen3-4b","system_fingerprint":"b7000-llama","object":"chat.completion","usage":{"completion_tokens":14,"prompt_tokens":20,"total_tokens":34},"id":"chatcmpl-llama"}"#;
+
+/// A reply's reasoning is read into the turn's thought, apart from its
+/// answer, and never as the answer (`INF-thought`).
+#[rstest]
+#[case::ollama(
+    OLLAMA_REASONING,
+    "Hey there, buddy!",
+    "Need three words greeting. \"Hey there buddy\"."
+)]
+#[case::llamacpp(LLAMACPP_REASONING, "Hello there, friend.", "Three words, a greeting.")]
+fn a_replys_reasoning_is_its_thought_and_not_its_answer(
+    #[case] body: &str,
+    #[case] answer: &str,
+    #[case] thought: &str,
+) {
+    let (_wire, chat) = answering(200, body);
+
+    let got = futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
+
+    assert_eq!(
+        (got.text.as_deref(), got.thought.as_deref()),
+        (Some(answer), Some(thought))
+    );
+}
