@@ -378,8 +378,9 @@ ends; within a run the request MUST grow only at its end, under the cut of `RUN-
 passage found during a run MUST NOT enter blocks 2 to 5 before the next turn. The same session,
 clock and index MUST give the same request bytes.
 
-*Informative.* How much of the room each block may take is not set here: the owner has not set
-the shares the note proposes (its part 6).
+*Informative.* `RUN-blocks` fixes the order of the blocks and what holds still for a turn, and
+nothing more. A coming decision sets how the blocks share a request's room: one interface
+through which many kinds of source add to a request.
 
 **`RUN-summary`.** The core MUST keep a running summary of each card's conversation, and the
 request MUST carry it in place of the turns it covers. The summary:
@@ -388,9 +389,12 @@ request MUST carry it in place of the turns it covers. The summary:
   have decided, what the character has done, what stays open, and the facts the turns
   established, such as names, numbers, and files. The model's answer MUST be JSON in that schema
   (`DOOR-shape`), within a cap in tokens for the whole.
-- MUST come from a small job (`DOOR-job`) in the background, after a turn ends, at low reasoning
-  effort, and the job MUST NOT start before the answer to the person's words has started. Its
-  input MUST be the previous summary, the turns since it, and the card's title and brief.
+- MUST come from a small job (`DOOR-job`) in the background, after every `SUMMARY_EVERY` turns,
+  2, one constant whatever the provider. The job MUST NOT start before the answer to the
+  person's words has started. Its input MUST be the previous summary, the turns since it, and the
+  card's title and brief.
+- MUST come from the one job character that also writes the search queries, on a model on this
+  device, the one the characters run on, at low reasoning effort.
 - MUST stay in the card's session as an entry of its own type that names the last message it
   covers, and MUST replace those messages in a request, never in the session.
 - A request MUST carry the newest summary and, word for word, every turn after the message it
@@ -401,9 +405,8 @@ request MUST carry it in place of the turns it covers. The summary:
   summarizing them again in order; a request built after that MUST have the same blocks.
 - The card's screen MUST show the current summary.
 
-*Informative.* The owner has not set how often a job makes the summary again (each turn, or each
-second or third), nor the summary's cap in tokens, nor which character does the job (the note's
-last section).
+*Informative.* `SUMMARY_EVERY` is the owner's to set. The summary's cap in tokens waits on the
+same coming decision as the shares of the room.
 
 **`RUN-memory-card`.** The core MUST keep a card's memory in the card's session, as entries of
 their own type, one for each passage found. An entry:
