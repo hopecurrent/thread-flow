@@ -67,6 +67,10 @@ model. A new fact adds its row there first.
   prints its steps.
 - `cargo xtask knowledge QUESTION... [--most N] [--data DIR]` asks the knowledge index over Thread
   Flow's own words one question, with no model, and prints each hit's document, lines, and score.
+- `cargo xtask questions [--model PROVIDER/MODEL] [--mode none|look-up]...` asks a model the
+  rubric's ten questions about Thread Flow (`crates/testkit/questions/`) through the program's own
+  run loop. It asks with no retrieval and with the look-up tool. It grades each answer with no
+  model and prints a table. It needs the model running and reachable, so no test runs it.
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
 - `cargo xtask setup` installs what lint and check need and would otherwise skip; `--check` only
   says what is here.

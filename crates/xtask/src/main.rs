@@ -5,7 +5,8 @@
 //! `cargo xtask check`. `cargo xtask setup` installs what the lint needs. The full run leaves one JUnit record per run, as the
 //! shell scripts used to. `cargo xtask live` runs one hub from this worktree, and `cargo xtask app`
 //! the app over one. `cargo xtask stol` fetches the `stol` binary at the pin.
-//! `cargo xtask knowledge` asks the knowledge index one question by hand.
+//! `cargo xtask knowledge` asks the knowledge index one question by hand, and
+//! `cargo xtask questions` asks a model the rubric's ten questions.
 
 mod archive;
 mod build;
@@ -19,6 +20,7 @@ mod migrate;
 /// The pin and the binary's path, as the server reads them: its own module.
 #[path = "../../server/src/stol.rs"]
 mod pin;
+mod questions;
 mod record;
 mod release;
 mod run;
@@ -28,7 +30,7 @@ mod stol;
 use std::process::ExitCode;
 
 /// The usage printed when no command is named.
-const USAGE: &str = "usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|stol|migrate|knowledge|keep-dump|keep-tape|release ...";
+const USAGE: &str = "usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|stol|migrate|knowledge|questions|keep-dump|keep-tape|release ...";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -45,6 +47,7 @@ fn main() -> ExitCode {
         Some("release") => release::release(&args[1..]),
         Some("migrate") => migrate::migrate(&args[1..]),
         Some("knowledge") => knowledge::knowledge(&args[1..]),
+        Some("questions") => questions::questions(&args[1..]),
         Some("stol") => stol::stol(&args[1..]),
         _ => {
             eprintln!("{USAGE}");

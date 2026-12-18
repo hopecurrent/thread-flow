@@ -18,6 +18,7 @@ pub mod knowledge;
 pub mod notify;
 pub mod place;
 pub mod program;
+pub mod questions;
 /// The knowledge seam's fake under its plural name.
 pub mod knowledge_bases {
     pub use crate::knowledge::*;
