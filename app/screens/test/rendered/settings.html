@@ -219,6 +219,61 @@
 </span>
 </p>
 <p class="quiet">Fill in the file and the port and Thread Flow runs the weave itself, at that port on this device. The address is then not needed.</p>
+<fieldset id="weave-settings">
+<legend>Settings its process is given</legend>
+<p class="setting-row">
+<span class="field">
+<label for="weave-setting-name-1">Setting 1: name of the variable its process gets</label>
+<input id="weave-setting-name-1" name="setting_name" type="text">
+</span>
+<span class="field">
+<label for="weave-setting-kind-1">Setting 1: where its value comes from</label>
+<select id="weave-setting-kind-1" name="setting_kind">
+<option value="typed">Typed here</option>
+<option value="secret">A secret</option>
+</select>
+</span>
+<span class="field">
+<label for="weave-setting-value-1">Setting 1: the value, or for a secret the name of the variable that holds it, never the secret itself</label>
+<input id="weave-setting-value-1" name="setting_value" type="text">
+</span>
+</p>
+<p class="setting-row">
+<span class="field">
+<label for="weave-setting-name-2">Setting 2: name of the variable its process gets</label>
+<input id="weave-setting-name-2" name="setting_name" type="text">
+</span>
+<span class="field">
+<label for="weave-setting-kind-2">Setting 2: where its value comes from</label>
+<select id="weave-setting-kind-2" name="setting_kind">
+<option value="typed">Typed here</option>
+<option value="secret">A secret</option>
+</select>
+</span>
+<span class="field">
+<label for="weave-setting-value-2">Setting 2: the value, or for a secret the name of the variable that holds it, never the secret itself</label>
+<input id="weave-setting-value-2" name="setting_value" type="text">
+</span>
+</p>
+<p class="setting-row">
+<span class="field">
+<label for="weave-setting-name-3">Setting 3: name of the variable its process gets</label>
+<input id="weave-setting-name-3" name="setting_name" type="text">
+</span>
+<span class="field">
+<label for="weave-setting-kind-3">Setting 3: where its value comes from</label>
+<select id="weave-setting-kind-3" name="setting_kind">
+<option value="typed">Typed here</option>
+<option value="secret">A secret</option>
+</select>
+</span>
+<span class="field">
+<label for="weave-setting-value-3">Setting 3: the value, or for a secret the name of the variable that holds it, never the secret itself</label>
+<input id="weave-setting-value-3" name="setting_value" type="text">
+</span>
+</p>
+<p class="quiet">A secret is read from the store a provider's key is read from. A row left empty adds no setting.</p>
+</fieldset>
 <p class="buttons">
 <button type="submit" id="weave-add-send">Add a weave</button>
 </p>
@@ -281,6 +336,16 @@
 <span>Asks no token</span>
 </p>
 <p class="quiet">Thread Flow runs it, from /srv/weaves/press.stol.json at port 7715</p>
+<ul class="quiet" aria-label="Settings its process is given">
+<li>
+<span>MODEL</span>
+<span>small</span>
+</li>
+<li>
+<span>SERVICE_KEY</span>
+<span>secret: SERVICE_API_KEY</span>
+</li>
+</ul>
 <p>
 <a id="weave-open-press" href="#weave/press">Open the weave The press</a>
 </p>

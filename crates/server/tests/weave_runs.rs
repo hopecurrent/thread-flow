@@ -926,6 +926,7 @@ impl Served {
                 file: self.scratch.join("deaf.stol.json").display().to_string(),
                 port: self.port,
             }),
+            settings: Vec::new(),
         };
         let op = SettingsOp::AddWeave { weave };
         assert!(self.door.send(Intent::Settings { op }, None));
