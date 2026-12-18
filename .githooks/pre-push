@@ -1,24 +1,16 @@
 #!/bin/sh
 # SPDX-License-Identifier: LicenseRef-Proprietary
 # A push to the public GitHub org stops when the spec's sanitizer finds a
-# personal name, a machine path, or a secret.
-url="$2"
-case "$url" in
-  *github.com[:/]hopecurrent/*) ;;
-  *) exit 0 ;;
-esac
+# personal name, a machine path, or a secret. The check is the spec's
+# tools/sanitize-push.sh, the one every repo's hook runs; it finds a Python 3
+# that runs. git's arguments and standard input (the refs) pass through.
+#
+# The spec sits beside the main checkout. A worktree's top is deeper, so the
+# main checkout is found from git's common directory.
 spec="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)/../spec"
-tool="$spec/tools/sanitize.py"
-if [ ! -f "$tool" ]; then
+check="$spec/tools/sanitize-push.sh"
+if [ ! -f "$check" ]; then
   echo "pre-push: the spec is not beside this repo; the sanitizer did not run" >&2
   exit 1
 fi
-status=0
-while read -r local_ref local_sha _; do
-  [ "$local_sha" = "0000000000000000000000000000000000000000" ] && continue
-  if ! python3 "$tool" --root . --tree --history "$local_sha"; then
-    echo "pre-push: $local_ref has material that must not be published" >&2
-    status=1
-  fi
-done
-exit "$status"
+exec sh "$check" "$@"
