@@ -624,6 +624,86 @@ pub fn budget(room: Option<u64>) -> usize {
     })
 }
 
+/// Each block takes at most one part in this many of a request's room, 1/8.
+/// The owner's to set (design/notes/2026-12-18-working-memory.md, part 6).
+pub const BLOCK_SHARE: usize = 8;
+
+/// The newest turn keeps at least one part in this many of a request's room,
+/// 1/2. The owner's to set (design/notes/2026-12-18-working-memory.md,
+/// part 6).
+pub const NEWEST_TURN_FLOOR: usize = 2;
+
+/// The most tokens a block of passages holds however large the room, 2,000,
+/// since cost and not room decides on a host that states no room. The
+/// owner's to set (design/notes/2026-12-18-working-memory.md, part 6).
+pub const PASSAGE_CEILING_TOKENS: usize = 2_000;
+
+/// A block a request may carry before the newest turn
+/// (design/notes/2026-12-18-working-memory.md, part 6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Block {
+    /// Passages of the app's own words.
+    Knowledge,
+    /// Passages of the character's memory.
+    Character,
+    /// The card's facts and memory.
+    Card,
+    /// The running summary of the conversation.
+    Summary,
+}
+
+impl Block {
+    /// Whether the block holds passages, and so keeps
+    /// [`PASSAGE_CEILING_TOKENS`].
+    const fn passages(self) -> bool {
+        !matches!(self, Self::Summary)
+    }
+}
+
+/// The tokens each block may hold within a request's room, and what is left
+/// for the newest turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Shares {
+    /// The app's knowledge.
+    pub knowledge: usize,
+    /// The character's memory.
+    pub character: usize,
+    /// The card's facts and memory.
+    pub card: usize,
+    /// The running summary.
+    pub summary: usize,
+    /// The newest turn: the rest of the room.
+    pub newest: usize,
+}
+
+/// How a request's room `r` in tokens, as [`budget`] gives it, is shared
+/// among the `blocks` that exist: each takes at most `r` /
+/// [`BLOCK_SHARE`], a block of passages at most
+/// [`PASSAGE_CEILING_TOKENS`], an absent block nothing, and the newest turn
+/// the rest, never less than `r` / [`NEWEST_TURN_FLOOR`] (`RUN-context`).
+#[must_use]
+pub fn shares(r: usize, blocks: &[Block]) -> Shares {
+    let mut shares = Shares {
+        newest: r,
+        ..Shares::default()
+    };
+    for &block in blocks {
+        let mut share = r / BLOCK_SHARE;
+        if block.passages() {
+            share = share.min(PASSAGE_CEILING_TOKENS);
+        }
+        let slot = match block {
+            Block::Knowledge => &mut shares.knowledge,
+            Block::Character => &mut shares.character,
+            Block::Card => &mut shares.card,
+            Block::Summary => &mut shares.summary,
+        };
+        shares.newest = shares.newest.saturating_add(*slot).saturating_sub(share);
+        *slot = share;
+    }
+    shares
+}
+
 /// The context for one request within the model's `room`: the oldest tool
 /// results left out until it fits ([`before_request`]). When the host stated
 /// the room and the context still does not fit, it is refused in words, so
