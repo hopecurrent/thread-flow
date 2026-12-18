@@ -313,6 +313,11 @@ Each runs once with the whole session, as today, and once with the blocks and su
 scores each answer against the guide's text and the facts. On a hosted model, the same run
 reports `cached_input` against input per request.
 
+Measured 2026-12-18, `gpt-oss:20b` with look-up, six runs at each level: `low`, the Ollama
+profile's, scored a mean of 5.8 of 10 (4.2 to 7.3) in about 14 s a run; the host's default 6.7
+(5.7 to 8.7) in about 28 s; `medium` 6.1 (5.3 to 6.7, three runs). The ranges overlap, so a
+character's turn stays at `low`, and one run of the ten questions is too few to choose by.
+
 ## The order to build it in
 
 Each item takes about ten minutes. Items in one wave run in parallel; an item starts when its
