@@ -37,7 +37,9 @@ the code gets a different word.
 | lease | the time and capacity for which an assignment may keep a resource. |
 | artifact | a durable result of an assignment: a file, draft, sent message, commit, summary, or decision. |
 | run | one bounded stretch of work by a character on one task. |
-| session | a character's state and memory across runs. |
+| session | the file that keeps every message of a card's runs, whole, on the device (`sessions/card-N.jsonl`); a character's session keeps its state across cards. The core builds each request from a session, and derives the running summary and memory from it. |
+| turn | one thing the person says and everything a character does until it answers: one run, often many requests. |
+| running summary | a short account of a card's conversation so far, written by a job after a turn ends and kept in the card's session. A request carries it in place of the older messages; the core can write it again from the session. |
 | tool kit | the tools a character may use, and their settings. |
 | permission | what a character may do alone, must propose, or may never do. |
 | provider profile | a model endpoint as data: base URL, key reference, models, preferences, quirks, local or hosted, and whether it is enabled. |
@@ -51,7 +53,9 @@ the code gets a different word.
 | folder | a resource kind: a working folder, repository, or document set. Renamed from *workspace* to free the word. |
 | knowledge base | a resource kind: an indexed, rebuildable view over one or more folders. The folders are authoritative; every hit is a pointer with a revision, never a snippet. |
 | passage | the lines a knowledge base's hit points at, read from its folder at the hit's revision. A request holds passages; the index never does. |
-| working memory | what a run has found in knowledge bases and holds for its character's next requests. Decision 0029. |
+| working memory | what a character holds for its next requests, beyond its instructions, in layers: the card's, then the character's, then the person's, then the system's. The card's layer comes first: what its runs have found in knowledge bases, as pointers, and its running summary, both kept in the card's session. Decision 0029; `design/notes/2026-12-18-working-memory.md`. |
+| memory layer | one level of working memory: card, character, person, or system, each under the one before. |
+| what is in view | the screen a person is on and the cards and weaves it shows, which the app sends as ids with the person's words: a source of working memory that no code holds yet. |
 | look-up | the read-only tool by which a character looks something up in Thread Flow's own words and reads the passages found. `RUN-look-up`. |
 | weave | a shared recipe for a kind of work, written as one file of weavecode; and, as a resource kind, that weave running: one process of the `stol` binary, one address, one token, its own records. Its requirements are `WEAVE-*` in `specs/11-weaves.md`. |
 | weave's record | the thing a running weave holds, in one of the weave's states. It lives in the weave, never in Thread Flow; a card keeps only its id. Not a resource, which is also stored as a record. |
