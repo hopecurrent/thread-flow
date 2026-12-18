@@ -1,14 +1,55 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# The lint and every test, on a machine that is not the author's: the fast
-# full run (`cargo xtask check --fast`), then the tests that need the pinned
-# `stol`. It leaves out the coverage report and the mutation check, which
-# take longer than a pull request should wait.
+# The tests on every system Thread Flow is built for, and the lint once, on
+# a machine that is not the author's (decision 0025, point 7). It leaves out
+# the coverage report and the mutation check, which take longer than a pull
+# request should wait.
 #
-# The runner is macOS on Apple silicon, because the app is for macOS:
-# `cargo xtask setup` installs the lint's tools only there, the shell builds
-# against the system's web view, the scripts' tests run in the macOS sandbox,
-# and `stol.pin` holds the macOS binary for Apple silicon alone. A standard
-# runner costs a public repository nothing.
+# One job, `system`, runs the same steps on each system of its matrix; what
+# differs by system is a value of the matrix, and each says why:
+#
+# - macOS on Apple silicon runs the whole fast check (`cargo xtask check
+#   --fast`): the lint, every test, the screens' tests and the page in a
+#   browser. It alone lints, because `cargo xtask setup` installs the lint's
+#   shell tools (`shfmt`, `shellcheck`) at their versions only through
+#   Homebrew; elsewhere they would be skipped or another version, and a lint
+#   that differs by system is not one lint. The lint's findings do not
+#   depend on the system it runs on.
+# - Linux and Windows run every Rust test with `cargo nextest` and the
+#   screens' tests with npm: the fast check's tests, without its lint, the
+#   page in a browser, and the git hooks' own tests. Not `cargo xtask
+#   test`, which stops at the first test program that fails: on Windows,
+#   Dec 17, it stopped in the server's tests and left eleven parts untested,
+#   so each run would name one failure and cost another run for the next.
+#   Linux installs the Tauri system libraries (README, "Dependencies") and
+#   the script sandbox's three programs, and lets the sandbox make the user
+#   namespaces it needs, as the sandbox runtime's README says for Ubuntu
+#   24.04. Windows needs nothing more; its runner runs elevated, so the
+#   tests that make symbolic links may.
+#
+# Every leg then fetches the pinned `stol` and runs the tests that need it.
+# Known red, and no change here makes it green (design/notes/2026-12-17-every-system.md):
+# `stol.pin` holds no Windows asset, so Windows fails at the fetch and in
+# the tests that read the pin for this machine; and the
+# server starts `stol` with `--stop-with-stdin`, which the pinned release
+# predates, so the weave's tests fail on every leg until the pin moves to
+# the first stol release that takes it. Windows also fails the tests that
+# run a script in the sandbox: the sandbox runtime needs a machine-wide
+# install there that a runner does not have, and those tests fail rather
+# than say they did not run.
+#
+# `check`, the one status branch protection requires, passes only when every
+# leg passed. The phone builds are in `mobile.yml` and are not part of it.
+#
+# Runner minutes: a Linux minute counts once, a Windows minute twice and a
+# macOS minute ten times (GitHub's multipliers for private repositories, to
+# be confirmed); this repository is public, where standard runners cost
+# nothing, but each run still waits on the daily share of runners. To keep
+# a run small: a newer push to a pull request cancels the run it replaces;
+# only main writes the build cache and every run reads it, each system its
+# own; the cache keeps the check's tools, so `cargo xtask setup` builds
+# them once; `--locked` refuses a lock file the run would have to change,
+# before anything is built; and the legs do not stop each other, so one
+# run says what is wrong on every system.
 name: check
 
 on:
@@ -28,10 +69,29 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
   CARGO_PROFILE_TEST_DEBUG: 0
 
+defaults:
+  run:
+    # The same steps on every system: Git's bash on Windows.
+    shell: bash
+
 jobs:
-  check:
-    runs-on: macos-15
+  system:
+    name: test (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: macos
+            runner: macos-15
+            lint: true
+          - system: linux
+            runner: ubuntu-24.04
+            lint: false
+          - system: windows
+            runner: windows-2025
+            lint: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,28 +104,76 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # Each of these fails when its tool is not there afterwards.
-      - name: Install the lint's tools and the screens' packages
-        run: cargo xtask setup shfmt shellcheck jscpd app/node_modules
-      - name: Install the test runner, the browser, and the pinned stol
-        env:
-          # GitHub soon refuses a runner that asks for a release unsigned.
-          GH_TOKEN: ${{ github.token }}
+      - name: Refuse a lock file the run would change
+        run: cargo fetch --locked
+
+      - name: Install the Tauri system libraries and the sandbox's programs
+        if: runner.os == 'Linux'
         run: |
-          brew install --quiet cargo-nextest
-          (cd app && npx playwright install --only-shell chromium)
-          cargo xtask stol --data "$RUNNER_TEMP/data"
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev \
+            bubblewrap socat ripgrep
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # Each of these fails when its tool is not there afterwards.
+      - name: Install the check's tools
+        env:
+          LINT: ${{ matrix.lint }}
+        run: |
+          tools=(app/node_modules cargo-nextest)
+          if [ "$LINT" = true ]; then
+            tools+=(shfmt shellcheck jscpd playwright-chromium)
+          fi
+          cargo xtask setup "${tools[@]}"
 
       # A check whose tool is missing is skipped and the run still passes, so
       # the run's own record must say that nothing was skipped.
       - name: Lint and test
+        if: matrix.lint
         env:
           THREAD_FLOW_RECORDS: ${{ runner.temp }}/records
         run: |
           cargo xtask check --fast
           grep -rq '<testsuites .*skipped="0"' "$THREAD_FLOW_RECORDS"
 
+      # Every Rust test to the end, then the screens' tests.
+      - name: Test
+        if: ${{ !matrix.lint }}
+        run: cargo nextest run --workspace --no-fail-fast
+      - name: Test the screens
+        if: ${{ !cancelled() && !matrix.lint }}
+        run: npm --prefix app test --workspaces --if-present
+
+      # These run whatever the tests did, so one run says both.
+      - name: Fetch the pinned stol
+        id: stol
+        if: ${{ !cancelled() }}
+        env:
+          # GitHub refuses a runner that asks for a release unsigned.
+          GH_TOKEN: ${{ github.token }}
+        run: cargo xtask stol --data "$RUNNER_TEMP/data"
+
       - name: Test with the pinned stol
+        if: ${{ !cancelled() && steps.stol.outcome == 'success' }}
         env:
           THREAD_FLOW_STOL_DATA: ${{ runner.temp }}/data
         run: cargo nextest run --workspace --run-ignored only --no-fail-fast
+
+  # The status branch protection requires. A matrix job's status carries
+  # each system's name, so this job gives the one name, `check`, and passes
+  # only when every leg passed. It runs whatever happened, so it is never
+  # skipped: a skipped required status counts as passed.
+  check:
+    needs: system
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every system passed
+        env:
+          RESULT: ${{ needs.system.result }}
+        run: |
+          echo "the systems' legs: $RESULT"
+          test "$RESULT" = success
