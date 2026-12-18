@@ -213,6 +213,12 @@ parts: Array<CardLink>,
  */
 asked?: string, 
 /**
+ * The words the model request running on it has written so far, until
+ * the whole answer comes (`RUN-partial`). A view written before a
+ * request's words were shown reads with none.
+ */
+partial?: string, 
+/**
  * Whether the card waits for a reply from outside, as an email it sent
  * and no answer has come for.
  */

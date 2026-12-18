@@ -108,6 +108,8 @@ fn an_character_card_runs_on_rig_through_the_program_and_is_reported_done() {
         .filter_map(|entry| entry.pointer("/message/role").and_then(Value::as_str))
         .collect();
     assert_eq!(roles, ["user", "assistant", "toolResult", "assistant"]);
+    // The model is on the device, so the program loaded it as it started.
+    assert_eq!(desk.warmed(), 1);
 }
 
 /// Every file under `folder` that holds `words`, by its name.

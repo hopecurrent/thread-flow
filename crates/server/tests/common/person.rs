@@ -27,13 +27,58 @@ const TOKEN: &str = "a-persons-token-0123456789abcdef0123";
 /// read of a record is two seconds after its send.
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// The stand-in for the model's host: the replies it still has, and every
-/// request it got, with the key each came with.
+/// The stand-in for the model's host: the replies it still has, every
+/// request a run sent it, with the key each came with, and how many times the
+/// program warmed the model.
 #[derive(Clone, Default)]
 struct Model {
     replies: Arc<Mutex<VecDeque<String>>>,
     asked: Arc<Mutex<Vec<String>>>,
     keys: Arc<Mutex<Vec<String>>>,
+    warmed: Arc<Mutex<usize>>,
+}
+
+/// Whether `asked` is the program's warm-up of a model on the device: one
+/// token back and no tools (`DOOR-warm`).
+fn is_warm_up(asked: &Value) -> bool {
+    asked["max_tokens"] == 1 && asked["tools"].as_array().is_none_or(Vec::is_empty)
+}
+
+/// The recorded `reply` as a host that streams sends it when asked to
+/// (`INF-stream`): one piece with the words or the tool calls and how it
+/// ended, one with the usage, and the end.
+fn streamed(reply: &str) -> String {
+    let Ok(reply) = serde_json::from_str::<Value>(reply) else {
+        return reply.to_owned();
+    };
+    let choice = &reply["choices"][0];
+    let message = &choice["message"];
+    let mut delta = json!({ "role": "assistant" });
+    if let Some(words) = message["content"].as_str() {
+        delta["content"] = json!(words);
+    }
+    if let Some(calls) = message["tool_calls"].as_array() {
+        let pieces: Vec<Value> = calls
+            .iter()
+            .enumerate()
+            .map(|(index, call)| {
+                let mut piece = call.clone();
+                piece["index"] = json!(index);
+                piece
+            })
+            .collect();
+        delta["tool_calls"] = json!(pieces);
+    }
+    let words = json!({
+        "id": reply["id"],
+        "object": "chat.completion.chunk",
+        "model": reply["model"],
+        "choices": [{ "index": 0, "delta": delta, "finish_reason": choice["finish_reason"] }],
+    });
+    let mut usage = reply.clone();
+    usage["object"] = json!("chat.completion.chunk");
+    usage["choices"] = json!([]);
+    format!("data: {words}\n\ndata: {usage}\n\ndata: [DONE]\n\n")
 }
 
 async fn answer(
@@ -41,16 +86,36 @@ async fn answer(
     headers: axum::http::HeaderMap,
     body: String,
 ) -> impl axum::response::IntoResponse {
+    let asked: Value = serde_json::from_str(&body).unwrap_or_default();
+    // A warm-up is no request of a run: it takes none of the recorded replies.
+    if is_warm_up(&asked) {
+        *model.warmed.lock().expect("the lock") += 1;
+        return (
+            [(axum::http::header::CONTENT_TYPE, "application/json")],
+            replay::reply(0, &replay::text("hi")),
+        );
+    }
     let key = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|key| key.to_str().ok())
         .unwrap_or_default();
     model.keys.lock().expect("the lock").push(key.to_owned());
     model.asked.lock().expect("the lock").push(body);
-    let reply = model.replies.lock().expect("the lock").pop_front();
+    let reply = model
+        .replies
+        .lock()
+        .expect("the lock")
+        .pop_front()
+        .unwrap_or_default();
+    if asked["stream"] == true {
+        return (
+            [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+            streamed(&reply),
+        );
+    }
     (
         [(axum::http::header::CONTENT_TYPE, "application/json")],
-        reply.unwrap_or_default(),
+        reply,
     )
 }
 
@@ -441,6 +506,11 @@ impl Desk {
     /// The `Authorization` header of each request the model got, in order.
     pub fn keys(&self) -> Vec<String> {
         self.model.keys.lock().expect("the lock").clone()
+    }
+
+    /// How many times the program warmed the model (`DOOR-warm`).
+    pub fn warmed(&self) -> usize {
+        *self.model.warmed.lock().expect("the lock")
     }
 
     /// What the weave's command was handed, or none when it never ran.

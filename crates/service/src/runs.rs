@@ -185,6 +185,16 @@ pub enum RunName {
     Draft(u64),
 }
 
+impl RunName {
+    /// The card the run works on.
+    #[must_use]
+    pub fn card(self) -> u64 {
+        match self {
+            RunName::Card(card) | RunName::Explain(card) | RunName::Draft(card) => card,
+        }
+    }
+}
+
 /// What a run id names, when it is the form [`run_id`], [`explain_id`] or
 /// [`draft_id`] writes: `card-01` is no run of the core's, though it reads as
 /// a number.

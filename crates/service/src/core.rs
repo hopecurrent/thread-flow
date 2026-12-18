@@ -81,6 +81,19 @@ pub const DRAFTS_MOST: usize = 4;
 /// call, and the answer after it, is one.
 pub const DRAFT_REQUESTS_MOST: u32 = 12;
 
+/// The tools the card maker's last request offers: the ones that end its
+/// work with a question or a draft (`CORE-maker-last`).
+pub const DRAFT_LAST_TOOLS: [Tool; 3] = [Tool::Ask, Tool::Draft, Tool::Ready];
+
+/// Why the card maker's run ended unfinished, for the log; the screens say it
+/// in their own words (`CORE-maker-last`).
+pub const DRAFT_UNFINISHED: &str =
+    "the card maker's last request ended with neither a question nor a draft";
+
+/// The most bytes of a run's words so far that the core keeps and a view
+/// carries (`RUN-partial`).
+pub const PARTIAL_BYTES: usize = 64 * 1024;
+
 /// The most idempotency keys the core remembers.
 pub const REQUESTS_KEPT: usize = 256;
 
@@ -181,6 +194,7 @@ impl Event {
                 let run = match record {
                     FromHost::Ask { run, .. }
                     | FromHost::Entry { run, .. }
+                    | FromHost::Partial { run, .. }
                     | FromHost::Used { run, .. }
                     | FromHost::Settled { run, .. } => Some(run.as_str()),
                     FromHost::Fault { run, .. } => run.as_deref(),
@@ -303,6 +317,12 @@ struct Drafting {
     /// The ids of the weaves it was told of, the only ones it may choose
     /// (`WEAVE-first-set`).
     weaves: Vec<String>,
+    /// Whether its run reached its last request (`CORE-maker-last`).
+    last: bool,
+    /// Whether its run asked for a request past its last, and was stopped.
+    bound: bool,
+    /// Whether its run asked the person, drafted, or said the draft is ready.
+    ended: bool,
 }
 
 /// The state one card's strand owns: the run on
@@ -327,6 +347,9 @@ struct CardState {
     /// The question the card's character stopped on, until the person
     /// answers it. A restart loses it, as it loses a draft's notes.
     asked: Option<String>,
+    /// The words a run's model request on this card has written so far,
+    /// until its whole answer comes (`RUN-partial`). Memory only.
+    partial: Option<String>,
     /// The gate this core started for the card's place, until the runner
     /// answers with its end.
     gate: Option<GateRun>,
@@ -465,6 +488,25 @@ fn emailed(to: &[String], subject: &str, body: &str) -> String {
 
 fn explain_failed(why: &str) -> View {
     View::Failed(failed(ErrorKind::ExplainFailed, why))
+}
+
+/// The context the core answers for one request: as the host built it when
+/// it is longer than [`CONTEXT_MESSAGES`], else cut to fit the model's room,
+/// or refused in words when it cannot fit (`RUN-context`).
+fn fitted(messages: Vec<serde_json::Value>, room: Option<u64>) -> Outcome {
+    if messages.len() > CONTEXT_MESSAGES {
+        return Outcome::Context {
+            messages,
+            tools: None,
+        };
+    }
+    match context::fitted(messages, room) {
+        Ok(messages) => Outcome::Context {
+            messages,
+            tools: None,
+        },
+        Err(reason) => Outcome::Refused { reason },
+    }
 }
 
 fn refused(error: HostError, text: &str) -> Outcome {
@@ -1247,7 +1289,10 @@ impl Core {
                 FromHost::Ask { .. } | FromHost::Settled { .. } | FromHost::Fault { .. },
             ) => true,
             Event::Host(
-                FromHost::Entry { .. } | FromHost::Used { .. } | FromHost::Ready { .. },
+                FromHost::Entry { .. }
+                | FromHost::Partial { .. }
+                | FromHost::Used { .. }
+                | FromHost::Ready { .. },
             ) => false,
             Event::Due { .. } => false,
             Event::Ran { .. } => true,
@@ -2454,6 +2499,9 @@ impl Core {
             requests: 0,
             read: false,
             weaves: weaves.into_iter().map(|weave| weave.id).collect(),
+            last: false,
+            bound: false,
+            ended: false,
         });
         // What the person says answers the open question, and the card
         // maker says again when it has enough.
@@ -2742,6 +2790,7 @@ impl Core {
                 let session = Session {
                     run: Some(self.run_state(&board, id)),
                     asked: self.card(*number).and_then(|state| state.asked.clone()),
+                    partial: self.card(*number).and_then(|state| state.partial.clone()),
                     proposals,
                     log,
                     log_more,
@@ -3831,6 +3880,16 @@ impl Core {
     }
 
     fn host_record(&mut self, record: FromHost) -> Vec<View> {
+        // The whole answer has come, or the run is over: the words so far
+        // are in the session now, or nowhere (`RUN-partial`).
+        if let FromHost::Entry { run, .. }
+        | FromHost::Used { run, .. }
+        | FromHost::Settled { run, .. } = &record
+            && let Some(card) = runs::parse_run(run).map(runs::RunName::card)
+            && let Some(state) = self.cards.get_mut(&card)
+        {
+            state.partial = None;
+        }
         match record {
             FromHost::Ready { .. } => {
                 self.end_every_run();
@@ -3887,8 +3946,21 @@ impl Core {
                 let Some(card) = runs::draft_of(&run) else {
                     return Vec::new();
                 };
-                if self.card_mut(card).drafting.take().is_none() {
+                let Some(drafting) = self.card_mut(card).drafting.take() else {
                     return Vec::new();
+                };
+                // A card maker that used its last request ends there; the
+                // person is told when it left neither a question nor a draft
+                // (`CORE-maker-last`).
+                if drafting.bound || (drafting.last && matches!(ending, Ending::Done { .. })) {
+                    return if drafting.ended {
+                        vec![View::Changed]
+                    } else {
+                        vec![
+                            View::Changed,
+                            View::Failed(failed(ErrorKind::DraftUnfinished, DRAFT_UNFINISHED)),
+                        ]
+                    };
                 }
                 match ending {
                     Ending::Failed { text } => vec![
@@ -3953,6 +4025,7 @@ impl Core {
                     }
                 }
             }
+            FromHost::Partial { run, text } => self.partial(&run, text),
             FromHost::Used { run, used } => self.record_use(&run, used),
             FromHost::Fault { run, text } => {
                 let card = run
@@ -3976,6 +4049,31 @@ impl Core {
         );
     }
 
+    /// Keeps the words a running run's request has written so far, in
+    /// memory alone, cut to what a view carries (`RUN-partial`). Words of a
+    /// run that is not running are dropped: the run ended meanwhile.
+    fn partial(&mut self, run: &str, text: String) -> Vec<View> {
+        let running = match runs::parse_run(run) {
+            Some(runs::RunName::Card(card)) => self.run(card).is_some().then_some(card),
+            Some(runs::RunName::Draft(card)) => self
+                .card(card)
+                .is_some_and(|state| state.drafting.is_some())
+                .then_some(card),
+            Some(runs::RunName::Explain(card)) => self
+                .card(card)
+                .is_some_and(|state| state.explaining.is_some() || state.advising.is_some())
+                .then_some(card),
+            None => None,
+        };
+        let Some(card) = running else {
+            return Vec::new();
+        };
+        if let Some(state) = self.cards.get_mut(&card) {
+            state.partial = Some(cut(&text, PARTIAL_BYTES));
+        }
+        vec![View::Changed]
+    }
+
     fn reply(&mut self, id: u64, outcome: Outcome) {
         self.tell_host(None, &ToHost::Reply { id, outcome });
     }
@@ -3987,7 +4085,7 @@ impl Core {
             return refused(HostError::NoSuchRun, &runs::explain_id(card));
         }
         match question {
-            Question::Context { messages } => {
+            Question::Context { messages, room } => {
                 let count = self
                     .card_mut(card)
                     .explaining
@@ -4006,13 +4104,7 @@ impl Core {
                         "the explanation reached its bound and was stopped",
                     );
                 }
-                Outcome::Context {
-                    messages: if messages.len() > CONTEXT_MESSAGES {
-                        messages
-                    } else {
-                        context::before_request_tokens(messages, context::CONTEXT_TOKENS)
-                    },
-                }
+                fitted(messages, room)
             }
             _ => refused(HostError::Never, "an explanation has no tools"),
         }
@@ -4032,7 +4124,7 @@ impl Core {
             return refused(HostError::NoSuchRun, &runs::draft_id(card));
         }
         match question {
-            Question::Context { messages } => {
+            Question::Context { messages, room } => {
                 let requests = self
                     .card(card)
                     .and_then(|state| state.drafting.as_ref())
@@ -4042,6 +4134,9 @@ impl Core {
                     drafting.requests = requests;
                 }
                 if requests > DRAFT_REQUESTS_MOST {
+                    if let Some(drafting) = self.card_mut(card).drafting.as_mut() {
+                        drafting.bound = true;
+                    }
                     let _ = self.tell_host(
                         Some(card),
                         &ToHost::Stop {
@@ -4053,12 +4148,18 @@ impl Core {
                         "the card maker reached its bound and was stopped",
                     );
                 }
-                Outcome::Context {
-                    messages: if messages.len() > CONTEXT_MESSAGES {
-                        messages
-                    } else {
-                        context::before_request_tokens(messages, context::CONTEXT_TOKENS)
+                let last = requests == DRAFT_REQUESTS_MOST;
+                if let Some(drafting) = self.card_mut(card).drafting.as_mut() {
+                    drafting.last |= last;
+                }
+                match fitted(messages, room) {
+                    // Its last request ends its work: a question or a draft
+                    // (`CORE-maker-last`).
+                    Outcome::Context { messages, .. } if last => Outcome::Context {
+                        messages,
+                        tools: Some(DRAFT_LAST_TOOLS.to_vec()),
                     },
+                    other => other,
                 }
             }
             q @ (Question::Access { .. }
@@ -4135,20 +4236,41 @@ impl Core {
                 needs,
                 uses,
                 weave,
-            } => self.draft_tool(
-                card,
-                &Fields {
-                    title,
-                    brief,
-                    needs,
-                    uses,
-                    weave,
-                },
-            ),
-            Question::AskPerson { question } => self.ask_tool(card, &question),
+            } => {
+                let drafted = self.draft_tool(
+                    card,
+                    &Fields {
+                        title,
+                        brief,
+                        needs,
+                        uses,
+                        weave,
+                    },
+                );
+                self.ended_work(card, &drafted);
+                drafted
+            }
+            Question::AskPerson { question } => {
+                let asked = self.ask_tool(card, &question);
+                self.ended_work(card, &asked);
+                asked
+            }
             Question::Parts { parts } => self.parts_tool(card, parts),
-            Question::Ready => self.ready_tool(card),
+            Question::Ready => {
+                let ready = self.ready_tool(card);
+                self.ended_work(card, &ready);
+                ready
+            }
             _ => refused(HostError::Never, "the card maker has no such tool"),
+        }
+    }
+
+    /// Notes that the card maker's run ended its work with a question or a
+    /// draft, when `outcome` says its tool did what it asked.
+    fn ended_work(&mut self, card: u64, outcome: &Outcome) {
+        let done = !matches!(outcome, Outcome::Refused { .. } | Outcome::Failed { .. });
+        if let Some(drafting) = self.card_mut(card).drafting.as_mut() {
+            drafting.ended |= done;
         }
     }
 
@@ -4918,13 +5040,7 @@ impl Core {
                     "the run reached its bound and was stopped",
                 ))
             }
-            Question::Context { messages } => Some(Outcome::Context {
-                messages: if messages.len() > CONTEXT_MESSAGES {
-                    messages
-                } else {
-                    context::before_request_tokens(messages, context::CONTEXT_TOKENS)
-                },
-            }),
+            Question::Context { messages, room } => Some(fitted(messages, room)),
             Question::WriteFile { path, content } => {
                 if content.len() > FILE_BYTES {
                     return Some(refused(

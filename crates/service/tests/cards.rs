@@ -522,6 +522,7 @@ fn card_shows_a_new_card_of_the_persons_own() {
             attention: AttentionView::default(),
             parts: Vec::new(),
             asked: None,
+            partial: None,
             waiting: false,
         }
     );
@@ -667,6 +668,7 @@ fn card_shows_what_the_session_says_about_the_character() {
     };
     let session = Session {
         asked: None,
+        partial: None,
         run: Some(RunState::Asks),
         proposals: vec![proposal.clone()],
         log: vec![line.clone()],

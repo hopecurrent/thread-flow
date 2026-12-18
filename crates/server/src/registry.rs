@@ -72,6 +72,12 @@ pub fn builtin_providers() -> Result<Vec<ProviderProfile>, String> {
                 json_schema: profile.quirks.json_schema,
                 preferences: profile.quirks.preferences,
             },
+            keep_alive: profile.keep_alive,
+            context_from: profile.context_from.map(|from| match from {
+                thread_flow_inference::ContextFrom::OllamaLoaded => {
+                    thread_flow_service::resources::ContextFrom::OllamaLoaded
+                }
+            }),
             last_test: None,
         };
         provider.check()?;
@@ -225,6 +231,12 @@ pub fn wire_profile(profile: &ProviderProfile, env: &dyn Fn(&str) -> Option<Stri
             json_schema: profile.quirks.json_schema,
             preferences: profile.quirks.preferences,
         },
+        keep_alive: profile.keep_alive.clone(),
+        context_from: profile.context_from.map(|from| match from {
+            thread_flow_service::resources::ContextFrom::OllamaLoaded => {
+                thread_flow_inference::ContextFrom::OllamaLoaded
+            }
+        }),
     }
 }
 

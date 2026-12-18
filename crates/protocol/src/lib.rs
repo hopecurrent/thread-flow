@@ -1992,6 +1992,12 @@ pub struct CardView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub asked: Option<String>,
+    /// The words the model request running on it has written so far, until
+    /// the whole answer comes (`RUN-partial`). A view written before a
+    /// request's words were shown reads with none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub partial: Option<String>,
     /// Whether the card waits for a reply from outside, as an email it sent
     /// and no answer has come for.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -2223,6 +2229,9 @@ pub enum ErrorKind {
     ExplainFailed,
     /// The card maker's run failed.
     DraftFailed,
+    /// The card maker used every request it may make and left neither a
+    /// question nor a draft.
+    DraftUnfinished,
     /// A settings change was refused.
     SettingsFailed,
     /// A mailbox could not be read.

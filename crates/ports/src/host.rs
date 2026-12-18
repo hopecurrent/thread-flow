@@ -200,6 +200,10 @@ pub enum Outcome {
     Context {
         /// The messages.
         messages: Vec<Value>,
+        /// The tools this request offers, when fewer than the run was given;
+        /// none offers the run's own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tools: Option<Vec<Tool>>,
     },
     /// A file's bytes, base64.
     Bytes {
@@ -267,6 +271,11 @@ pub enum Question {
     Context {
         /// The messages the loop holds.
         messages: Vec<Value>,
+        /// The tokens the model reads beside what the loop sends with every
+        /// request, its instructions and its tools, when the host knows how
+        /// many the model reads; none when it does not.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        room: Option<u64>,
     },
     /// Is this file there, and readable?
     Access {
@@ -410,6 +419,15 @@ pub enum FromHost {
         run: String,
         /// The entry.
         entry: Value,
+    },
+    /// The words a run's model request has written so far, as the provider
+    /// writes them. The core keeps them in memory alone, until the request's
+    /// whole answer comes; never in the session, the store, or a tape.
+    Partial {
+        /// The run.
+        run: String,
+        /// The words so far, from the request's first.
+        text: String,
     },
     /// What one model request of a run used, told as the reply comes.
     Used {

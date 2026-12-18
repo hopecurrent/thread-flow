@@ -373,3 +373,88 @@ fn a_job_over_a_cap_or_with_no_schema_is_not_made(
     };
     assert_eq!(got, kind);
 }
+
+/// A model on the device is loaded by the smallest call its provider takes:
+/// one word in, one token back, no tools, to the model the run will use
+/// (`DOOR-warm`).
+#[tokio::test]
+async fn a_warm_up_is_one_word_in_and_one_token_back() {
+    let (door, host) = door(vec![Ok(said(""))]);
+    let model = thread_flow_ports::host::Model {
+        provider: String::from("ollama"),
+        model: String::from("gpt-oss:20b"),
+    };
+
+    let got = door.warm(&model).await;
+
+    let asked = host.calls().remove(0);
+    assert_eq!(
+        (
+            got,
+            asked.model.profile.as_str(),
+            asked.model.model.as_str(),
+            asked.messages.len(),
+            asked.tools.len(),
+            asked.sampling.max_tokens,
+        ),
+        (Ok(()), "ollama", "gpt-oss:20b", 1, 0, Some(1))
+    );
+}
+
+/// A warm-up the provider refuses is a refusal for the log, and nothing more
+/// (`DOOR-warm`).
+#[tokio::test]
+async fn a_warm_up_the_provider_refuses_says_why() {
+    let (door, _host) = door(vec![Err(Failed::Refused(String::from("no such model")))]);
+    let model = thread_flow_ports::host::Model {
+        provider: String::from("ollama"),
+        model: String::from("gone"),
+    };
+
+    let got = door.warm(&model).await;
+
+    assert_eq!(got, Err(Refusal::Refused(String::from("no such model"))));
+}
+
+/// A run's turn may hear the answer's words as the provider writes them, and
+/// still gets the whole turn (`DOOR-stream`).
+#[tokio::test]
+async fn a_turn_hears_the_words_as_they_come_and_gets_the_whole_turn() {
+    let wire = Arc::new(thread_flow_inference::Recorded::answering(
+        200,
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\" there\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+    ));
+    let mut streaming =
+        thread_flow_inference::Profile::from_json(thread_flow_inference::profiles::OLLAMA)
+            .expect("the ollama profile");
+    streaming.name = String::from("openrouter");
+    let host: Arc<dyn thread_flow_inference::Providers> =
+        Arc::new(thread_flow_inference::Adapters::new(
+            wire,
+            vec![streaming],
+            std::collections::BTreeMap::new(),
+        ));
+    let door = ModelDoor::new(Arc::new(move |_| Ok(Arc::clone(&host))), Arc::new(now));
+    let pieces = Arc::new(Mutex::new(Vec::new()));
+    let heard = Arc::clone(&pieces);
+
+    let got = door
+        .turn_heard(
+            turn(),
+            &Stop::new(),
+            Arc::new(move |piece: &str| heard.lock().expect("the lock").push(piece.to_owned())),
+        )
+        .await
+        .expect("a turn");
+
+    assert_eq!(
+        (
+            got.text.as_deref(),
+            pieces.lock().expect("the lock").clone()
+        ),
+        (
+            Some("Hi there"),
+            vec![String::from("Hi"), String::from(" there")]
+        )
+    );
+}

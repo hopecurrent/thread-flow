@@ -6,6 +6,8 @@
 )]
 //! The transport over the program's client (`src/inference.rs`).
 
+use std::sync::Mutex;
+use std::time::Duration;
 use thread_flow_inference::profiles::OPENROUTER;
 use thread_flow_inference::{Profile, Reply, Request, Wire};
 use thread_flow_server::inference::Over;
@@ -97,4 +99,62 @@ async fn a_host_that_cannot_be_reached_is_a_failure_with_its_address() {
 fn the_shipped_profiles_name_the_variable_their_key_comes_from() {
     let profile = Profile::from_json(OPENROUTER).expect("a profile");
     assert_eq!(profile.key_env, ["OPENROUTER_API_KEY"]);
+}
+
+/// The transport tells each line of a body as it arrives: the host sends the
+/// rest only once the first line was told, so a transport that read the body
+/// whole first would wait for ever (`DOOR-stream`).
+#[tokio::test]
+async fn each_line_of_a_body_is_told_as_it_arrives() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let at = listener.local_addr().expect("an address");
+    let (first_told, first_heard) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("a request");
+        let mut buffer = vec![0_u8; 8192];
+        let read = stream.read(&mut buffer).await.expect("a request");
+        assert!(read > 0, "the request came");
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\ndata: one\n\n")
+            .await
+            .expect("the first line");
+        stream.flush().await.expect("sent");
+        first_heard
+            .await
+            .expect("the first line was told before the rest was sent");
+        stream.write_all(b"data: two\n\n").await.expect("the rest");
+    });
+    let first = Mutex::new(Some(first_told));
+    let lines = Mutex::new(Vec::new());
+    let line = |text: &str| {
+        lines.lock().expect("the lock").push(text.to_owned());
+        first
+            .lock()
+            .expect("the lock")
+            .take()
+            .map(|told| told.send(()));
+    };
+    let transport = Over::new(client());
+
+    let reply = tokio::time::timeout(
+        Duration::from_secs(10),
+        transport.post_lines(
+            Request {
+                url: format!("http://{at}/chat/completions"),
+                headers: Vec::new(),
+                body: String::from("{}"),
+            },
+            &line,
+        ),
+    )
+    .await
+    .expect("the body was read as it came")
+    .expect("an answer");
+
+    server.await.expect("the server ends");
+    assert_eq!(
+        lines.lock().expect("the lock").clone(),
+        ["data: one", "", "data: two", ""]
+    );
+    assert_eq!(reply.body, "data: one\n\ndata: two\n\n");
 }

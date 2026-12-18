@@ -486,6 +486,29 @@ test("while the card maker thinks, the draft says so and the send waits", () => 
   assert.equal(sendButton.attrs.disabled, true);
 });
 
+test("while the card maker writes, its words so far show in place of Thinking, in no live region", () => {
+  const writes = {
+    ...draft,
+    partial: "The party is on Saturday",
+    draft: { ...draft.draft!, thinking: true },
+  };
+  const root = plain(writes);
+  const words = byTag(root, "div").find((node) => node.attrs.class === "writing");
+  assert.ok(words);
+  assert.equal(textOf(words), "The party is on Saturday");
+  assert.equal(words.attrs.role, undefined);
+  assert.equal(words.attrs["aria-live"], undefined);
+  assert.equal(times(root, S.draft.thinking), 0);
+  assert.equal(times(root, S.draft.writing), 1);
+});
+
+test("a character's words so far show on its card while it works", () => {
+  const writes = { ...cardCharacterRunning, partial: "I read the notes" };
+  const words = byTag(plain(writes), "div").find((node) => node.attrs.class === "writing");
+  assert.ok(words);
+  assert.equal(textOf(words), "I read the notes");
+});
+
 test("a draft that has enough says so", () => {
   const ready = { ...draft, draft: { ...draft.draft!, ready: true } };
   assert.equal(times(plain(ready), S.draft.ready), 1);

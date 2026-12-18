@@ -622,6 +622,7 @@ const cardView = shape<Kinded<"card", CardView>>({
   attention: attentionView,
   parts: many(link),
   asked: maybe(text),
+  partial: maybe(text),
   waiting: maybe(bool),
 });
 const newView = shape<Kinded<"new", NewView>>({

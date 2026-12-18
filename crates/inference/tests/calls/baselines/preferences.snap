@@ -1,5 +1,6 @@
 ---
-source: crates/inference-providers/tests/wire_baselines.rs
+source: crates/inference/tests/wire_baselines.rs
+assertion_line: 60
 expression: hosts
 ---
 {
@@ -24,6 +25,7 @@ expression: hosts
   },
   "ollama": {
     "body": {
+      "keep_alive": "30m",
       "messages": [
         {
           "content": "Summarise this card.",

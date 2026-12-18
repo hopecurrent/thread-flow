@@ -44,6 +44,8 @@ fn profile() -> Profile {
         key_env: vec![String::from("OPENROUTER_API_KEY")],
         base_env: Vec::new(),
         quirks: quirks(),
+        keep_alive: None,
+        context_from: None,
     }
 }
 
@@ -151,6 +153,24 @@ fn the_request_carries_the_tools_the_schema_the_sampling_and_the_preferences() {
     );
     assert_eq!(body["provider"]["only"], json!(["anthropic"]));
     assert_eq!(body["provider"]["zdr"], json!(true));
+}
+
+#[rstest]
+#[case::set(Some("30m"), Some(json!("30m")))]
+#[case::not_set(None, None)]
+/// A host on the device keeps its model loaded as long as the profile says,
+/// and a profile that says nothing sends no field.
+fn the_request_carries_how_long_to_keep_the_model_only_when_the_profile_says(
+    #[case] keep_alive: Option<&str>,
+    #[case] sent: Option<Value>,
+) {
+    let mut keeping = profile();
+    keeping.keep_alive = keep_alive.map(str::to_owned);
+    let wire = Arc::new(Recorded::answering(200, ANSWER));
+    let chat = Adapters::new(wire.clone(), vec![keeping], keys());
+    futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
+    let body: Value = serde_json::from_str(&wire.sent()[0].body).expect("json");
+    assert_eq!(body.get("keep_alive").cloned(), sent);
 }
 
 #[test]

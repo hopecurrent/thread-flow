@@ -293,6 +293,7 @@ impl Tracer {
         match record {
             FromHost::Ask { run, .. }
             | FromHost::Entry { run, .. }
+            | FromHost::Partial { run, .. }
             | FromHost::Used { run, .. }
             | FromHost::Settled { run, .. } => Some(run.clone()),
             FromHost::Fault { run, .. } => run.clone(),
@@ -371,6 +372,7 @@ impl Tracer {
                 );
             }
             FromHost::Entry { run, .. }
+            | FromHost::Partial { run, .. }
             | FromHost::Used { run, .. }
             | FromHost::Fault { run: Some(run), .. } => {
                 wrote!(debug,

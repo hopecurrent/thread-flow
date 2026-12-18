@@ -25,7 +25,9 @@ use thread_flow_protocol::{
     ViewRef, Who, parse_intent,
 };
 use thread_flow_service::context;
-use thread_flow_service::core::{Core, DRAFT_REQUESTS_MOST, DRAFTS_MOST, Event, Ports, Settings};
+use thread_flow_service::core::{
+    Core, DRAFT_LAST_TOOLS, DRAFT_REQUESTS_MOST, DRAFTS_MOST, Event, Ports, Settings,
+};
 use thread_flow_service::drafts::{self, Fields};
 use thread_flow_service::fakes::{
     FakeDoers, FakeRunner, FixedClock, InPlace, MemoryFiles, RecordingHost,
@@ -1571,6 +1573,7 @@ fn the_card_maker_may_ask_for_its_context_within_a_bound() {
             card,
             Question::Context {
                 messages: vec![json!({"role": "user"})],
+                room: None,
             },
         );
         assert!(matches!(out, Outcome::Context { .. }));
@@ -1579,6 +1582,7 @@ fn the_card_maker_may_ask_for_its_context_within_a_bound() {
         card,
         Question::Context {
             messages: Vec::new(),
+            room: None,
         },
     );
     assert!(matches!(
@@ -1591,6 +1595,183 @@ fn the_card_maker_may_ask_for_its_context_within_a_bound() {
     assert!(m.host.records().contains(&ToHost::Stop {
         run: draft_id(card)
     }));
+}
+
+/// The context answer of each of the card maker's requests, in order.
+fn contexts(m: &mut Maker, card: u64, count: u32) -> Vec<Outcome> {
+    (0..count)
+        .map(|_| {
+            m.tool(
+                card,
+                Question::Context {
+                    messages: Vec::new(),
+                    room: None,
+                },
+            )
+        })
+        .collect()
+}
+
+/// Every request but the card maker's last offers the run's own tools; the
+/// last offers only `ask`, `draft` and `ready`, which end its work
+/// (`CORE-maker-last`).
+#[test]
+fn the_card_makers_last_request_offers_only_the_tools_that_end_its_work() {
+    let mut m = maker();
+    let card = m.begin("x");
+
+    let mut answered = contexts(&mut m, card, DRAFT_REQUESTS_MOST);
+
+    let last = answered.pop();
+    assert_eq!(
+        last,
+        Some(Outcome::Context {
+            messages: Vec::new(),
+            tools: Some(vec![Tool::Ask, Tool::Draft, Tool::Ready]),
+        })
+    );
+    assert_eq!(
+        DRAFT_LAST_TOOLS.to_vec(),
+        vec![Tool::Ask, Tool::Draft, Tool::Ready]
+    );
+    assert!(
+        answered
+            .iter()
+            .all(|out| matches!(out, Outcome::Context { tools: None, .. }))
+    );
+}
+
+/// A card maker whose last request ends with words alone, having neither
+/// asked nor drafted, ends with a failure the person is told of
+/// (`CORE-maker-last`).
+#[test]
+fn a_card_maker_that_ends_with_neither_a_question_nor_a_draft_tells_the_person() {
+    let mut m = maker();
+    let card = m.begin("x");
+    contexts(&mut m, card, DRAFT_REQUESTS_MOST);
+
+    let views = m.settle(
+        card,
+        Ending::Done {
+            text: String::from("I looked around the folder."),
+        },
+    );
+
+    assert_eq!(
+        views,
+        vec![
+            View::Changed,
+            View::Failed(thread_flow_protocol::Failed {
+                error: ErrorKind::DraftUnfinished,
+                text: String::from(
+                    "the card maker's last request ended with neither a question nor a draft"
+                ),
+            }),
+        ]
+    );
+}
+
+/// A card maker that drafts on its last request, and is stopped when it asks
+/// for one more, ends with its draft and no failure (`CORE-maker-last`).
+#[test]
+fn a_card_maker_that_drafts_last_and_meets_its_bound_ends_with_no_failure() {
+    let mut m = maker();
+    let card = m.begin("x");
+    contexts(&mut m, card, DRAFT_REQUESTS_MOST);
+    m.draft(
+        card,
+        Fields {
+            brief: Some(String::from("the brief")),
+            ..fields()
+        },
+    );
+    contexts(&mut m, card, 1);
+
+    let views = m.settle(
+        card,
+        Ending::Failed {
+            text: String::from("the card maker reached its bound and was stopped"),
+        },
+    );
+
+    assert_eq!(views, vec![View::Changed]);
+}
+
+/// The card maker's words so far change what the screens show, and are
+/// written nowhere: not the store, not the session (`RUN-partial`). Words of
+/// a run that is not running change nothing.
+#[test]
+fn the_card_makers_words_so_far_change_the_screens_and_are_written_nowhere() {
+    let mut m = maker();
+    let card = m.begin("x");
+    let (changes, session) = (m.changes().len(), m.session(card).len());
+
+    let views = m.host_says(FromHost::Partial {
+        run: draft_id(card),
+        text: String::from("Let me look"),
+    });
+    let stray = m.host_says(FromHost::Partial {
+        run: draft_id(card + 1),
+        text: String::from("Hi"),
+    });
+
+    assert_eq!(
+        (views, stray, m.changes().len(), m.session(card).len()),
+        (vec![View::Changed], Vec::new(), changes, session)
+    );
+}
+
+/// The card's view carries the card maker's words so far, until its whole
+/// answer comes as an entry of the session (`RUN-partial`).
+#[test]
+fn the_card_view_carries_the_words_so_far_until_the_answer_comes() {
+    let mut m = maker();
+    let card = m.begin("x");
+
+    m.host_says(FromHost::Partial {
+        run: draft_id(card),
+        text: String::from("Let me look"),
+    });
+    let writing = m.card(card).partial;
+    m.host_says(FromHost::Entry {
+        run: draft_id(card),
+        entry: assistant_entry("Let me look round the folder."),
+    });
+
+    assert_eq!(
+        (writing.as_deref(), m.card(card).partial),
+        (Some("Let me look"), None)
+    );
+}
+
+/// A tape compares a card's view with its words so far left out: they come as
+/// often as the provider writes, and never alike twice (`RUN-partial`).
+#[test]
+fn a_tape_compares_a_card_view_without_its_words_so_far() {
+    let mut m = maker();
+    let card = m.begin("x");
+    m.host_says(FromHost::Partial {
+        run: draft_id(card),
+        text: String::from("Let me look"),
+    });
+    let view = m.card(card);
+    let turn = thread_flow_service::tape::Turn {
+        event: Event::Poll,
+        calls: Vec::new(),
+        views: vec![View::Card(Box::new(view.clone()))],
+        faults: Vec::new(),
+        alarms: Vec::new(),
+    };
+
+    let compared = turn.outcome();
+
+    assert_eq!(
+        (
+            view.partial.is_some(),
+            compared["views"][0]["partial"].clone()
+        ),
+        (true, Value::Null)
+    );
 }
 
 // --------------------------------------------------- the run's records

@@ -48,6 +48,11 @@ struct Live {
 }
 
 fn live(steps: Vec<Step>) -> Live {
+    live_over(replay::loop_for(&steps))
+}
+
+/// A live core whose card maker runs `ours`.
+fn live_over(ours: thread_flow_server::inner::ours::Ours) -> Live {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -57,7 +62,7 @@ fn live(steps: Vec<Step>) -> Live {
     let tell = Mutex::new(tell);
     let host = InProcessHost::start(
         runtime.handle().clone(),
-        Arc::new(replay::loop_for(&steps)),
+        Arc::new(ours),
         Arc::new(move |record| {
             tell.lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -109,6 +114,24 @@ impl Live {
             self.core.handle(Event::Host(record));
             if done(self) {
                 return;
+            }
+        }
+    }
+
+    /// Hands the core the host's messages until `done` holds, and gives every
+    /// view the core showed meanwhile.
+    fn views_until(&mut self, done: impl Fn(&mut Live) -> bool) -> Vec<View> {
+        let end = Instant::now() + WAIT;
+        let mut views = Vec::new();
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let record = self
+                .records
+                .recv_timeout(left)
+                .expect("the host spoke in time");
+            views.extend(self.core.handle(Event::Host(record)));
+            if done(self) {
+                return views;
             }
         }
     }
@@ -243,4 +266,40 @@ fn a_say_lets_the_card_maker_read_the_working_folder_before_it_drafts() {
         texts.iter().any(|text| text.trim() == "the hall is free"),
         "{texts:?}"
     );
+}
+
+/// A card maker that looks round the folder for every request it may make is
+/// offered, on its last, only the tools that end its work; when it still ends
+/// with words alone, neither asking nor drafting, the person is told
+/// (`CORE-maker-last`).
+#[test]
+fn a_wandering_card_maker_is_offered_only_its_ending_tools_last_and_the_person_is_told() {
+    let steps: Vec<Step> = std::iter::repeat_n(tool("ls", json!({"path": "."})), 11)
+        .chain([text("I looked round the folder.")])
+        .collect();
+    let (ours, wire) = replay::ours_and_wire(&steps, replay::reply);
+    let mut live = live_over(ours);
+    let card = live.say(None, "book the hall");
+
+    let views = live.views_until(|live| !live.card(card).draft.is_some_and(|d| d.thinking));
+
+    let mut offered = wire.tools();
+    let mut last = offered.pop().expect("a last request");
+    last.sort();
+    assert_eq!(
+        (offered.len(), last),
+        (
+            11,
+            vec![
+                String::from("ask"),
+                String::from("draft"),
+                String::from("ready")
+            ]
+        )
+    );
+    assert_eq!(offered[0].len(), 8);
+    assert!(views.iter().any(|view| matches!(
+        view,
+        View::Failed(failed) if failed.error == thread_flow_protocol::ErrorKind::DraftUnfinished
+    )));
 }

@@ -8,14 +8,37 @@ use super::{Edges, Loop, LoopRequest, Ran, Stop, pi, steps};
 use crate::model_door::ModelDoor;
 use futures::future::BoxFuture;
 use std::path::Path;
-use std::sync::Arc;
-use std::time::{Instant, SystemTime};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
 use thread_flow_domain::usage::{MicroUsd, ModelUse, Priced};
-use thread_flow_inference::{Call, Message, Model, Part, Preferences, Role, Sampling, Shape, Turn};
+use thread_flow_inference::{
+    Call, Hear, Message, Model, Part, Preferences, Role, Sampling, Shape, Turn,
+};
 use thread_flow_ports::host::{Ending, Tool};
 
 /// The most model requests one run may make, which the core sets too.
 pub const TURNS_MOST: usize = 1_000;
+
+/// The least time between two tellings of a request's words so far, so the
+/// core and the screens are not told of every piece (`RUN-partial`).
+pub const PARTIAL_EVERY: Duration = Duration::from_millis(100);
+
+/// Hears the pieces of one request's words, and tells `edges` the words so
+/// far: at once for the first piece, then at most once each
+/// [`PARTIAL_EVERY`]. The whole answer follows as the turn, so a piece not
+/// told is not lost.
+fn partial(edges: Arc<dyn Edges>) -> Hear {
+    let held: Mutex<(String, Option<Instant>)> = Mutex::new((String::new(), None));
+    Arc::new(move |piece: &str| {
+        let mut held = held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.0.push_str(piece);
+        if held.1.is_none_or(|last| last.elapsed() >= PARTIAL_EVERY) {
+            held.1 = Some(Instant::now());
+            // A core that cannot be told is told again by the turn itself.
+            edges.partial(&held.0).ok();
+        }
+    })
+}
 
 /// thread-flow's loop, over the door every turn goes through.
 #[derive(Clone)]
@@ -39,7 +62,7 @@ impl Loop for Ours {
         stop: Stop,
     ) -> BoxFuture<'static, Ran> {
         let door = self.door.clone();
-        Box::pin(async move { ran(&door, request, edges.as_ref(), &stop).await })
+        Box::pin(async move { ran(&door, request, &edges, &stop).await })
     }
 }
 
@@ -97,7 +120,8 @@ impl Session {
     }
 }
 
-async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &Stop) -> Ran {
+async fn ran(door: &ModelDoor, request: LoopRequest, told: &Arc<dyn Edges>, stop: &Stop) -> Ran {
+    let edges = told.as_ref();
     if stop.is_stopped() {
         return Ran::stopped(0);
     }
@@ -111,12 +135,27 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
         return Ran::failed(why, 0);
     }
     let mut spent = 0_u64;
+    let tools = steps::defs(&request.tools);
+    // What goes with every request beside the context, counted as the core
+    // counts it, a token for every four bytes.
+    let fixed = u64::try_from(
+        (request.system.len() + serde_json::to_string(&tools).map_or(0, |text| text.len()))
+            .div_ceil(thread_flow_service::context::BYTES_PER_TOKEN),
+    )
+    .unwrap_or(u64::MAX);
     for _ in 0..TURNS_MOST {
         if stop.is_stopped() {
             return Ran::stopped(spent);
         }
-        let context = match edges.context(session.kept()).await {
-            Ok(messages) => messages,
+        let room = door
+            .reads(&request.model)
+            .await
+            .map(|most| most.saturating_sub(fixed));
+        let (context, offered) = match edges.request(session.kept(), room).await {
+            Ok(granted) => {
+                let offered = granted.offered(&request.tools);
+                (granted.messages, offered)
+            }
             Err(why) => return Ran::failed(why, spent),
         };
         // The instructions go first in every request, and the session keeps
@@ -129,7 +168,7 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
                 model: request.model.model.clone(),
             },
             messages,
-            tools: steps::defs(&request.tools),
+            tools: steps::defs(&offered),
             shape: Shape::Text,
             sampling: Sampling::default(),
             preferences: Preferences::default(),
@@ -137,7 +176,7 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
         let started = Instant::now();
         let asked = thread_flow_inference::Stop::new();
         let answer = tokio::select! {
-            answer = door.turn(call, &asked) => Some(answer),
+            answer = door.turn_heard(call, &asked, partial(Arc::clone(told))) => Some(answer),
             () = stop.stopped() => None,
         };
         let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -164,7 +203,7 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
         }
         let mut ended = false;
         for call in &turn.tool_calls {
-            let result = one_call(edges, stop, &request.cwd, &request.tools, call).await;
+            let result = one_call(edges, stop, &request.cwd, &offered, call).await;
             ended |= result.ends_turn;
             let message = Message {
                 role: Role::Tool,

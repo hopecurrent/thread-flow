@@ -329,6 +329,7 @@ fn the_explanation_run_may_ask_for_its_context_and_nothing_else() {
         &run,
         Question::Context {
             messages: vec![json!({"role": "user"})],
+            room: None,
         },
     );
     assert!(matches!(context, Outcome::Context { .. }));
@@ -369,6 +370,7 @@ fn an_explanation_that_asks_too_often_is_stopped() {
             &run,
             Question::Context {
                 messages: Vec::new(),
+                room: None,
             },
         );
         assert!(matches!(outcome, Outcome::Context { .. }));
@@ -377,6 +379,7 @@ fn an_explanation_that_asks_too_often_is_stopped() {
         &run,
         Question::Context {
             messages: Vec::new(),
+            room: None,
         },
     );
     assert!(matches!(
@@ -397,6 +400,7 @@ fn a_question_for_an_explanation_that_is_not_running_is_refused() {
         &explain_id(card),
         Question::Context {
             messages: Vec::new(),
+            room: None,
         },
     );
     assert!(matches!(

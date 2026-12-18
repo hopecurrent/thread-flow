@@ -473,6 +473,42 @@ fn size(messages: &[Value]) -> usize {
     messages.iter().map(|m| m.to_string().len()).sum()
 }
 
+/// The tokens kept free in a model's context for its answer, its reasoning
+/// counted, when the host states how many the model reads.
+pub const ANSWER_TOKENS: u64 = 4_000;
+
+/// The tokens a request's messages may hold: [`CONTEXT_TOKENS`], or fewer
+/// when the model has less `room`, less [`ANSWER_TOKENS`] for its answer
+/// (`RUN-context`).
+#[must_use]
+pub fn budget(room: Option<u64>) -> usize {
+    room.map_or(CONTEXT_TOKENS, |room| {
+        usize::try_from(room.saturating_sub(ANSWER_TOKENS))
+            .unwrap_or(usize::MAX)
+            .min(CONTEXT_TOKENS)
+    })
+}
+
+/// The context for one request within the model's `room`: the oldest tool
+/// results left out until it fits ([`before_request`]). When the host stated
+/// the room and the context still does not fit, it is refused in words, so
+/// the provider never cuts it without a word (`RUN-context`).
+///
+/// # Errors
+///
+/// The words for a context larger than the model reads.
+pub fn fitted(messages: Vec<Value>, room: Option<u64>) -> Result<Vec<Value>, String> {
+    let tokens = budget(room);
+    let cut = before_request_tokens(messages, tokens);
+    let need = size(&cut).div_ceil(BYTES_PER_TOKEN);
+    if room.is_some() && need > tokens {
+        return Err(format!(
+            "the conversation is about {need} tokens, more than the {tokens} this model reads beside its instructions and room for its answer; start again in fewer words, or give the character a model that reads more"
+        ));
+    }
+    Ok(cut)
+}
+
 /// The context for one request, with a budget in tokens.
 #[must_use]
 pub fn before_request_tokens(messages: Vec<Value>, tokens: usize) -> Vec<Value> {

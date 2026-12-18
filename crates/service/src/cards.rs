@@ -359,6 +359,9 @@ pub struct Session {
     pub draft: Option<DraftView>,
     /// The question the card's character stopped on, when it asked one.
     pub asked: Option<String>,
+    /// The words the running model request has written so far
+    /// (`RUN-partial`).
+    pub partial: Option<String>,
     /// Whether the card waits for a reply from outside.
     pub waiting: bool,
     /// The last outside fact the card saw (`OUT-view`).
@@ -649,6 +652,7 @@ pub fn card(
         log: session.log,
         log_more: session.log_more,
         explaining: session.explaining,
+        partial: session.partial,
         history,
         history_more,
         brief: task.brief().to_owned(),

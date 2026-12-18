@@ -120,9 +120,25 @@ pub struct ProviderProfile {
     /// What the host states about itself.
     #[serde(default)]
     pub quirks: ProviderQuirks,
+    /// How long a host on the device keeps a model loaded after a call, in
+    /// the host's own words for a time; none leaves the host's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_alive: Option<String>,
+    /// Where a host on the device says how many tokens its model reads as it
+    /// runs, when it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_from: Option<ContextFrom>,
     /// The result of its last test, or none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_test: Option<ProviderTest>,
+}
+
+/// Where a host on the device says how many tokens a model reads as it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ContextFrom {
+    /// Ollama's `/api/ps`, which names a loaded model's context.
+    OllamaLoaded,
 }
 
 /// The differences a host states.

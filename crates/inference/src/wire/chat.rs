@@ -83,6 +83,9 @@ pub(crate) fn request(
     {
         object.insert(String::from("provider"), serving);
     }
+    if let Some(keep_alive) = &profile.keep_alive {
+        object.insert(String::from("keep_alive"), json!(keep_alive));
+    }
     let mut headers = vec![(
         String::from("content-type"),
         String::from("application/json"),
@@ -98,6 +101,182 @@ pub(crate) fn request(
         headers,
         body: body.to_string(),
     })
+}
+
+/// The request of [`request`], asking the host to stream its answer and to
+/// state its usage in the last piece.
+///
+/// # Errors
+///
+/// As [`request`].
+pub(crate) fn request_streamed(
+    profile: &Profile,
+    call: &Call,
+    key: Option<&str>,
+) -> Result<Request, Failed> {
+    let mut request = request(profile, call, key)?;
+    let mut body: Value = serde_json::from_str(&request.body)
+        .map_err(|err| Failed::Fatal(format!("a request is JSON: {err}")))?;
+    body["stream"] = json!(true);
+    body["stream_options"] = json!({"include_usage": true});
+    request.body = body.to_string();
+    Ok(request)
+}
+
+/// The JSON of each piece a streamed body holds, in order: every `data:`
+/// line but the one that says the stream is done.
+fn pieces(body: &str) -> impl Iterator<Item = Value> + '_ {
+    body.lines()
+        .filter_map(|line| line.strip_prefix("data:"))
+        .map(str::trim)
+        .filter(|data| *data != "[DONE]")
+        .filter_map(|data| serde_json::from_str(data).ok())
+}
+
+/// The words one line of a streamed body adds to the answer, when it adds
+/// any. Reasoning is not the answer's words.
+#[must_use]
+pub fn piece(line: &str) -> Option<String> {
+    let data = line.strip_prefix("data:")?.trim();
+    let chunk: Value = serde_json::from_str(data).ok()?;
+    chunk
+        .get("choices")?
+        .get(0)?
+        .get("delta")?
+        .get("content")?
+        .as_str()
+        .filter(|words| !words.is_empty())
+        .map(str::to_owned)
+}
+
+/// One tool call put together from its pieces: the id, the name, and the
+/// arguments as text, each piece adding to them.
+#[derive(Default)]
+struct Gathered {
+    id: String,
+    name: String,
+    arguments: String,
+}
+
+/// The turn a streamed chat reply holds: its pieces of words joined, each
+/// tool call put together from its pieces, how it ended, and the usage its
+/// last piece states (`INF-stream`).
+pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
+    if !(200..300).contains(&reply.status) {
+        return Err(failure(&reply));
+    }
+    let mut words = String::new();
+    let mut calls: std::collections::BTreeMap<u64, Gathered> = std::collections::BTreeMap::new();
+    let mut finish: Option<String> = None;
+    let mut stated = Value::Null;
+    let mut any = false;
+    for chunk in pieces(&reply.body) {
+        any = true;
+        let choice = chunk.get("choices").and_then(|choices| choices.get(0));
+        if let Some(status) = named_fault(&chunk, choice) {
+            return Err(failure(&Reply {
+                status,
+                headers: reply.headers.clone(),
+                body: chunk.to_string(),
+            }));
+        }
+        if chunk.get("usage").is_some_and(|usage| !usage.is_null()) {
+            stated = chunk.clone();
+        }
+        let Some(choice) = choice else {
+            continue;
+        };
+        let delta = choice.get("delta").cloned().unwrap_or(Value::Null);
+        if let Some(said) = delta.get("content").and_then(Value::as_str) {
+            words.push_str(said);
+        }
+        for part in delta
+            .get("tool_calls")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let at = part.get("index").and_then(Value::as_u64).unwrap_or(0);
+            let call = calls.entry(at).or_default();
+            if let Some(id) = part.get("id").and_then(Value::as_str) {
+                call.id = id.to_owned();
+            }
+            let function = part.get("function");
+            if let Some(name) = function.and_then(|f| f.get("name")).and_then(Value::as_str) {
+                call.name.push_str(name);
+            }
+            if let Some(arguments) = function
+                .and_then(|f| f.get("arguments"))
+                .and_then(Value::as_str)
+            {
+                call.arguments.push_str(arguments);
+            }
+        }
+        if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
+            finish = Some(reason.to_owned());
+        }
+    }
+    if !any {
+        return Err(Failed::Refused(String::from("the reply holds no answer")));
+    }
+    let tool_calls = calls
+        .into_values()
+        .filter_map(|call| {
+            tool_call(&json!({
+                "id": call.id,
+                "function": {"name": call.name, "arguments": call.arguments},
+            }))
+        })
+        .collect();
+    Ok(turn_of(
+        Some(words),
+        tool_calls,
+        finish.as_deref(),
+        usage(&stated),
+        shape,
+    ))
+}
+
+/// The status a reply of 200 should have had, when the host met a fault and
+/// names it in the body or in its first choice.
+fn named_fault(body: &Value, choice: Option<&Value>) -> Option<u16> {
+    body.get("error")
+        .or_else(|| choice.and_then(|choice| choice.get("error")))
+        .and_then(|fault| fault.get("code"))
+        .and_then(Value::as_u64)
+        .and_then(|code| u16::try_from(code).ok())
+}
+
+/// The turn of `text`, `tool_calls`, the reason it finished, and `usage`, its
+/// JSON read when the shape asks for JSON.
+fn turn_of(
+    text: Option<String>,
+    tool_calls: Vec<ToolCall>,
+    finish: Option<&str>,
+    usage: Usage,
+    shape: &Shape,
+) -> Turn {
+    let text = text.filter(|text| !text.is_empty());
+    let ended = match finish {
+        Some("length") => Ending::Length,
+        Some("tool_calls") => Ending::Tool,
+        _ => Ending::Stop,
+    };
+    let json = match shape {
+        Shape::Text | Shape::Object | Shape::Typed { .. } => None,
+        Shape::Json { .. } => text
+            .as_deref()
+            .and_then(|said| serde_json::from_str(said).ok()),
+    };
+    Turn {
+        text,
+        thought: None,
+        tool_calls,
+        json,
+        typed: None,
+        usage,
+        ended,
+    }
 }
 
 /// The words one message carries, with its results' text and its calls left
@@ -178,14 +357,7 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
     let choice = body.get("choices").and_then(|choices| choices.get(0));
     // A host that gave 200 before it met a fault names the fault in the
     // body: its code is the status the reply should have had.
-    let fault = body
-        .get("error")
-        .or_else(|| choice.and_then(|choice| choice.get("error")));
-    if let Some(status) = fault
-        .and_then(|fault| fault.get("code"))
-        .and_then(Value::as_u64)
-        .and_then(|code| u16::try_from(code).ok())
-    {
+    if let Some(status) = named_fault(&body, choice) {
         return Err(failure(&Reply { status, ..reply }));
     }
     let choice =
@@ -194,33 +366,19 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
     let text = message
         .get("content")
         .and_then(Value::as_str)
-        .filter(|text| !text.is_empty())
         .map(str::to_owned);
     let tool_calls = message
         .get("tool_calls")
         .and_then(Value::as_array)
         .map(|calls| calls.iter().filter_map(tool_call).collect())
         .unwrap_or_default();
-    let ended = match choice.get("finish_reason").and_then(Value::as_str) {
-        Some("length") => Ending::Length,
-        Some("tool_calls") => Ending::Tool,
-        _ => Ending::Stop,
-    };
-    let json = match shape {
-        Shape::Text | Shape::Object | Shape::Typed { .. } => None,
-        Shape::Json { .. } => text
-            .as_deref()
-            .and_then(|said| serde_json::from_str(said).ok()),
-    };
-    Ok(Turn {
+    Ok(turn_of(
         text,
-        thought: None,
         tool_calls,
-        json,
-        typed: None,
-        usage: usage(&body),
-        ended,
-    })
+        choice.get("finish_reason").and_then(Value::as_str),
+        usage(&body),
+        shape,
+    ))
 }
 
 /// One tool call the model asked for.

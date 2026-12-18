@@ -1713,7 +1713,8 @@ fn a_question_for_a_run_that_is_not_live_is_answered_no_such_run(
             args: permit_args("a.txt")
         },
         Question::Context {
-            messages: Vec::new()
+            messages: Vec::new(),
+            room: None,
         }
     )]
     question: Question,
@@ -2775,9 +2776,16 @@ fn a_context_that_fits_goes_back_to_the_host_as_it_came() {
         card,
         Question::Context {
             messages: messages.clone(),
+            room: None,
         },
     );
-    assert_eq!(outcome, Outcome::Context { messages });
+    assert_eq!(
+        outcome,
+        Outcome::Context {
+            messages,
+            tools: None
+        }
+    );
 }
 
 #[test]
@@ -2792,16 +2800,66 @@ fn a_context_over_context_bytes_goes_back_with_its_oldest_tool_result_left_out()
         card,
         Question::Context {
             messages: messages.clone(),
+            room: None,
         },
     );
     match outcome {
-        Outcome::Context { messages: sent } => {
+        Outcome::Context { messages: sent, .. } => {
             assert_eq!(sent.len(), messages.len());
             assert_eq!(sent[0]["content"][0]["text"], LEFT_OUT);
             assert_eq!(sent[1..], messages[1..]);
         }
         other => panic!("a context, not {other:?}"),
     }
+}
+
+/// Within the small room a model on the device has, old tool results are left
+/// out first, as they are for the larger budget (`RUN-context`).
+#[test]
+fn a_context_within_a_small_room_leaves_out_its_old_results() {
+    let (mut kit, card) = working();
+    let mut messages = vec![tool_result(&"x".repeat(60_000))];
+    messages.extend((0..4).map(|n| user_message(&format!("kept {n}"))));
+    let outcome = kit.ask(
+        card,
+        Question::Context {
+            messages: messages.clone(),
+            room: Some(16_000),
+        },
+    );
+    match outcome {
+        Outcome::Context { messages: sent, .. } => {
+            assert_eq!(sent[0]["content"][0]["text"], LEFT_OUT);
+            assert_eq!(sent[1..], messages[1..]);
+        }
+        other => panic!("a context, not {other:?}"),
+    }
+}
+
+/// A context the model's room cannot hold, with every old result left out,
+/// is refused in words, and never sent for the provider to cut
+/// (`RUN-context`).
+#[test]
+fn a_context_larger_than_the_models_room_is_refused_in_words() {
+    let (mut kit, card) = working();
+    let messages = vec![user_message(&"x".repeat(80_000))];
+
+    let outcome = kit.ask(
+        card,
+        Question::Context {
+            messages,
+            room: Some(16_000),
+        },
+    );
+
+    assert_eq!(
+        outcome,
+        Outcome::Refused {
+            reason: String::from(
+                "the conversation is about 20007 tokens, more than the 12000 this model reads beside its instructions and room for its answer; start again in fewer words, or give the character a model that reads more"
+            )
+        }
+    );
 }
 
 #[test]
@@ -2814,10 +2872,11 @@ fn a_context_longer_than_context_messages_passes_as_the_host_built_it() {
         card,
         Question::Context {
             messages: messages.clone(),
+            room: None,
         },
     );
     match outcome {
-        Outcome::Context { messages: sent } => {
+        Outcome::Context { messages: sent, .. } => {
             assert!(sent == messages, "the context was changed");
         }
         other => panic!("a context, not {other:?}"),
@@ -2830,8 +2889,14 @@ fn a_context_of_exactly_context_messages_is_still_cut_to_fit() {
     let mut messages = vec![tool_result(&"x".repeat(CONTEXT_BYTES))];
     messages.extend((1..CONTEXT_MESSAGES).map(|_| user_message("m")));
     assert_eq!(messages.len(), CONTEXT_MESSAGES);
-    match kit.ask(card, Question::Context { messages }) {
-        Outcome::Context { messages: sent } => {
+    match kit.ask(
+        card,
+        Question::Context {
+            messages,
+            room: None,
+        },
+    ) {
+        Outcome::Context { messages: sent, .. } => {
             assert_eq!(sent.len(), CONTEXT_MESSAGES);
             assert_eq!(sent[0]["content"][0]["text"], LEFT_OUT);
         }
@@ -2852,6 +2917,7 @@ fn no_question_from_the_host_writes_the_store() {
         card,
         Question::Context {
             messages: Vec::new(),
+            room: None,
         },
     );
     assert_eq!(kit.store.appended(), written);
@@ -2979,6 +3045,7 @@ fn context_of(kit: &mut Kit, card: u64) -> Outcome {
         card,
         Question::Context {
             messages: vec![user_message("go on")],
+            room: None,
         },
     )
 }
@@ -3180,6 +3247,7 @@ fn a_context_for_a_run_that_is_not_live_counts_against_no_run() {
             "card-9",
             Question::Context {
                 messages: Vec::new(),
+                room: None,
             },
         );
         assert_eq!(error_of(&outcome), Some(HostError::NoSuchRun));
@@ -3255,6 +3323,7 @@ fn a_host_that_takes_no_record_when_the_bound_is_reached_goes_down_with_its_runs
         run: run_id(card),
         question: Question::Context {
             messages: Vec::new(),
+            room: None,
         },
     });
     let view = kit.card(card);

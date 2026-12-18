@@ -4,7 +4,7 @@
   "api": "chat-completions",
   "models": [],
   "quirks": {
-    "streams": false,
+    "streams": true,
     "temperature": true,
     "json_schema": true,
     "preferences": false
@@ -12,5 +12,7 @@
   "key_env": [],
   "base_env": [
     "OLLAMA_HOST"
-  ]
+  ],
+  "keep_alive": "30m",
+  "context_from": "ollama-loaded"
 }
