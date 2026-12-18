@@ -43,17 +43,19 @@ fn waiting(scratch: &Scratch, words: &[&str]) -> Tree {
 }
 
 /// A process that runs is known, by its id, with the command line it was
-/// started with, the words last.
+/// started with, the words last. What comes before them differs by system:
+/// Unix starts a script by its `#!` line, so its line is `sh`, the script,
+/// then the words; Windows starts the test kit's launcher, then the words.
+/// The server reads the last words alone (`leftover::own`).
 #[test]
-fn a_process_that_runs_is_known_with_its_command_line() {
+fn a_process_that_runs_is_known_with_its_command_line_the_words_last() {
     let scratch = Scratch::new("known-line");
     let mut tree = waiting(&scratch, &["--host", "a threading.json"]);
 
     let line: Option<Vec<String>> = known(tree.id()).map(|process| {
-        process
-            .command_line()
+        let line = process.command_line();
+        line[line.len().saturating_sub(2)..]
             .iter()
-            .skip(1)
             .map(|word| word.to_string_lossy().into_owned())
             .collect()
     });
