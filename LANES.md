@@ -23,3 +23,4 @@ yet are the ones the repo's notes decide and write down.
 | `lock-off-network` | The core's lock is not held during a network call | session | open | | | design/notes/2026-12-15-mvp.md |
 | `walk-through-door` | The walk-through goes through the model door, applies what it gathered, and is cut down | session | open | | | design/notes/2026-12-15-mvp.md |
 | `secrets-scrubbed` | Real secrets are removed from any input before it is kept in memory or on disk | session | open | | | design/notes/2026-12-15-mvp.md |
+| `character-knows-here` | A character is told what it can and cannot do on this device, today's date, and that "I don't know" is an answer (items 2, 3 and 6 of the note); the other items wait on the owner's mark-up | session | in progress | | `work/character-knows-here` | design/notes/2026-12-17-a-character-knows-itself.md |
