@@ -9,7 +9,7 @@ yet are the ones the repo's notes decide and write down.
 
 | id | what it is | whose | state | waits on | branch | doc |
 |---|---|---|---|---|---|---|
-| `every-system` | Thread Flow on every system: what differs by system is one part, Windows beside Unix, and the pipeline on macOS, Linux and Windows (pull request #71) | session | in progress | stol's next release, with `--stop-with-stdin` and a Windows program, for `stol.pin` to move to | `work/every-system-joined` | design/notes/2026-12-17-every-system.md |
+| `every-system` | Thread Flow on every system: what differs by system is one part, Windows beside Unix, and the pipeline on macOS, Linux and Windows (pull request #71) | session | in progress | | `work/every-system-joined` | design/notes/2026-12-17-every-system.md |
 | `model-key` | A provider's key entered in the app and kept in the keychain (the first design loop's piece 1); parked: the code type-checks, and the tests, the settings baselines and the specs are not done | session | in progress | | `feat/the-model-key` | design/notes/2026-12-15-mvp.md |
 | `call-cost` | What each model call cost, kept in a table of its own in the store; parked: the code type-checks, and the tests and the specs are not done | session | in progress | | `feat/what-a-call-cost` | design/notes/2026-12-15-mvp.md |
 | `card-maker-finishes` | The card maker made against a real model served by Ollama, in tests ignored by default; unfinished: the corrected tests have not had a full run | session | in progress | | `fix/the-card-maker-finishes` | design/notes/2026-12-17-local-model.md |

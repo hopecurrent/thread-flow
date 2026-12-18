@@ -110,6 +110,13 @@ system and Windows cannot fetch `stol`, so `check` is red. On Windows the tests 
 script in the sandbox are left out by name (the nextest profile `ci-windows`), since a runner has
 no machine-wide sandbox install.
 
+**The pin moved, Dec 17.** `stol.pin` names `v0.1.0-rc.3`, stol's first release with a Windows
+program and `--stop-with-stdin`, so the wait above is over: `cargo xtask stol` fetches and keeps
+`stol.exe` on Windows. On this desk, with the real `stol`, the weave's tests of `walk` and the
+card that needs no weave pass. The card that goes through the weave passes the weave, and its
+doer then runs out of the test's sixty seconds, each step taking seconds; the sandboxed tests of
+`runner` fail where node starts inside the sandbox, which this desk has not set up (step 9).
+
 Steps 1 to 3 come first because Thread Flow runs no weave on Windows until stol does. The model
 tests in [`2026-12-17-local-model.md`](2026-12-17-local-model.md) need none of this and run
 beside it.
