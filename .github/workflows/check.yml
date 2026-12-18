@@ -9,7 +9,9 @@
 #
 # - macOS on Apple silicon runs the whole fast check (`cargo xtask check
 #   --fast`): the lint, every test, the screens' tests and the page in a
-#   browser. It alone lints, because `cargo xtask setup` installs the lint's
+#   browser. Its tests go on past a failure, as on the other legs: the
+#   nextest profile `ci`, which the job's `NEXTEST_PROFILE` selects, since
+#   the check gives no option for it. It alone lints, because `cargo xtask setup` installs the lint's
 #   shell tools (`shfmt`, `shellcheck`) at their versions only through
 #   Homebrew; elsewhere they would be skipped or another version, and a lint
 #   that differs by system is not one lint. The lint's findings do not
@@ -92,6 +94,10 @@ jobs:
           - system: windows
             runner: windows-2025
             lint: false
+    env:
+      # Every test to the end on every leg, `cargo xtask check --fast`'s
+      # included (`.config/nextest.toml`, profile `ci`).
+      NEXTEST_PROFILE: ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

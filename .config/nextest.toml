@@ -28,3 +28,12 @@ not (
   or (package(xtask) and test(/^each_plan_reads_as_kept$/))
 )
 """
+
+# The pipeline's (`.github/workflows/check.yml`, which selects it with
+# `NEXTEST_PROFILE`): every test to the end, whatever fails, so one run
+# names every failure. Each leg runs with it, and on macOS it is the one way
+# in: `cargo xtask check --fast` runs `cargo nextest run` with no option to
+# go on past a failure, and on Dec 17 macOS stopped at its first, with 2,999
+# of its 5,573 tests not run.
+[profile.ci]
+fail-fast = false

@@ -64,7 +64,9 @@ not listen on a port, start the sandbox again, or read `.git`, so it runs
 leaves out and why. The pull request's check still runs them all.
 
 The pull request's check (`.github/workflows/check.yml`) runs on macOS, Linux and Windows. On
-macOS it is `cargo xtask check --fast`, the lint and every test; on Linux and Windows it runs
+macOS it is `cargo xtask check --fast`, the lint and every test, each to the end whatever fails
+(the nextest profile `ci` in `.config/nextest.toml`, which the pipeline selects for every
+system); on Linux and Windows it runs
 every Rust test with `cargo nextest` and the screens' tests, since `cargo xtask setup` installs
 the lint's shell tools only on macOS. Every system then runs the tests that need the pinned `stol` (`--run-ignored only`). A
 test that cannot run on a system fails there: no test yet says it did not run.
