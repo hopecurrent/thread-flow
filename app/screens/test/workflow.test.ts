@@ -177,6 +177,8 @@ test.skipIf(!built)(
     assert.equal(draft.kind, "card");
     assert.equal(draft.state, "draft");
     assert.equal(draft.what, "Write the practice note");
+    // The model is on the device, so the program loaded it as it started.
+    assert.equal(app.warmed(), 1);
 
     // The person takes it, and adds it.
     fireEvent.click(control(app, "button", S.person));
