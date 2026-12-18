@@ -79,6 +79,7 @@ fn input(address: &str, runs: Option<WeaveRuns>) -> WeaveInput {
         address: address.to_owned(),
         token_env: None,
         runs,
+        settings: Vec::new(),
     }
 }
 
@@ -186,6 +187,7 @@ fn body(file: &str, port: u16, address: &str) -> WeaveBody {
             file: file.to_owned(),
             port,
         }),
+        settings: Vec::new(),
     }
 }
 
@@ -415,6 +417,7 @@ fn set_view_the_row_of_a_weave_thread_flow_runs_holds_its_file_and_port() {
             last_test: None,
             runs: runs(&shore(), PORT),
             fault: None,
+            settings: Vec::new(),
         }]
     );
 }

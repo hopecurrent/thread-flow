@@ -18,6 +18,7 @@ home.
 | What the person sees and said: cards, entries, waits, the last reading of a record | Thread Flow's store | Thread Flow | the card is removed |
 | Which weave a card goes through before its doer starts | Thread Flow's store, one setting a card | the card maker, through the service | the card is removed |
 | Which weaves and folders there are | Thread Flow's store (resources) | Thread Flow | the person removes it |
+| A weave's settings: each name, and the text typed for it or the name of the secret it takes | Thread Flow's store, in the weave's resource | the person, through Settings | the person removes it or the weave |
 | What each model call cost: when, for whom, the model, tokens in and out, dollars, how it ended | Thread Flow's store, one row a call | the model door | 90 days, then one total a day |
 | The key for a model provider | the device's keychain | the person, through the app's own field | the person removes it |
 | Code and documents | the folder's git repository | whoever commits | git's own rules |
@@ -54,7 +55,8 @@ The token opens the door and nothing else. The key never enters a command's envi
 record, a prompt, or a log.
 
 Until the keychain field and this door for weaves exist, the key is in the file `env` in the data
-folder, which the person writes, and a weave's commands do receive it in their environment.
+folder, which the person writes, and a weave's commands receive it in their environment only when
+one of the weave's settings takes it as a secret (`WEAVE-start-env`).
 
 ## How Thread Flow hears a weave
 

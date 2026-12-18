@@ -557,6 +557,22 @@
     "weavePort": "Port",
     "weaveRunsRule": "Fill in the file and the port and Thread Flow runs the weave itself, at that port on this device. The address is then not needed.",
     "weaveRuns": "Thread Flow runs it, from {file} at port {port}",
+    "weaveSettings": "Settings its process is given",
+    "weaveSettingName": "Setting {n}: name of the variable its process gets",
+    "weaveSettingKind": "Setting {n}: where its value comes from",
+    "weaveSettingKinds": {
+      "typed": "Typed here",
+      "secret": "A secret",
+      "model_address": "The address of the model this app uses",
+      "model_name": "Its model name"
+    },
+    "weaveSettingValue": "Setting {n}: the value, or for a secret the name of the variable that holds it, never the secret itself",
+    "weaveSettingsRule": "A secret is read from the store a provider's key is read from. A row left empty adds no setting.",
+    "weaveSecret": "secret: {variable}",
+    "weaveFromTheModel": {
+      "model_address": "the address of the model this app uses",
+      "model_name": "its model name"
+    },
     "folders": "Folders",
     "addFolder": "Add a folder",
     "noFolder": "No folder yet. Add one above.",

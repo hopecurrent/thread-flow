@@ -8,7 +8,7 @@ use crate::permissions::Permissions;
 use crate::probe::ProviderProbe;
 use crate::resources::{
     CharacterSpec, Folder, FolderScript, MergePolicy, ProviderProfile, ProviderQuirks, Registry,
-    WeaveBody, WeaveRuns, WeaveTest,
+    SettingValue, WeaveBody, WeaveRuns, WeaveSetting, WeaveTest,
 };
 use crate::roles::Role;
 use std::time::SystemTime;
@@ -19,7 +19,7 @@ use thread_flow_protocol::{
     AttentionView, CharacterInput, CharacterRow, FolderInput, FolderRow, MailboxInput, MailboxKind,
     MailboxRow, ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, ScriptKindName,
     ScriptView, SettingsOp, SettingsView, SourceName, TemplateRow, WeaveInput, WeaveRow,
-    WeaveTestView,
+    WeaveSettingRow, WeaveTestView,
 };
 
 /// Every provider, template, character, role, mailbox, weave, and folder as
@@ -347,6 +347,50 @@ fn weave_row(weave: &WeaveBody, last_test: Option<&WeaveTest>, fault: Option<&st
                 port: runs.port,
             }),
         fault: fault.map(str::to_owned),
+        settings: weave.settings.iter().map(setting_row).collect(),
+    }
+}
+
+/// One setting as the Settings view holds it: a secret by the name of its
+/// variable and never its value (`WEAVE-env`).
+fn setting_row(setting: &WeaveSetting) -> WeaveSettingRow {
+    match &setting.value {
+        SettingValue::Typed(value) => WeaveSettingRow::Typed {
+            name: setting.name.clone(),
+            value: value.clone(),
+        },
+        SettingValue::Secret(variable) => WeaveSettingRow::Secret {
+            name: setting.name.clone(),
+            variable: variable.clone(),
+        },
+        SettingValue::ModelAddress => WeaveSettingRow::ModelAddress {
+            name: setting.name.clone(),
+        },
+        SettingValue::ModelName => WeaveSettingRow::ModelName {
+            name: setting.name.clone(),
+        },
+    }
+}
+
+/// One setting as the person adds it (`WEAVE-env`).
+fn weave_setting(row: WeaveSettingRow) -> WeaveSetting {
+    match row {
+        WeaveSettingRow::Typed { name, value } => WeaveSetting {
+            name,
+            value: SettingValue::Typed(value),
+        },
+        WeaveSettingRow::Secret { name, variable } => WeaveSetting {
+            name,
+            value: SettingValue::Secret(variable),
+        },
+        WeaveSettingRow::ModelAddress { name } => WeaveSetting {
+            name,
+            value: SettingValue::ModelAddress,
+        },
+        WeaveSettingRow::ModelName { name } => WeaveSetting {
+            name,
+            value: SettingValue::ModelName,
+        },
     }
 }
 
@@ -365,6 +409,7 @@ pub(crate) fn weave_body(input: WeaveInput) -> WeaveBody {
         token_env: input.token_env,
         source: Source::User,
         runs,
+        settings: input.settings.into_iter().map(weave_setting).collect(),
     }
 }
 

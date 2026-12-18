@@ -30,9 +30,11 @@ fn now() -> u64 {
         .as_secs()
 }
 
-/// A program of `scratch` that waits, started as a tree with `words`.
+/// A program of `scratch` that waits, started as a tree with `words`. It
+/// waits as itself: a `sh` that gave its process over to `sleep` by `exec`
+/// would be known on Unix as `sleep 60`, not by the words it was started with.
 fn waiting(scratch: &Scratch, words: &[&str]) -> Tree {
-    let made = program(scratch.join("waits"), "exec sleep 60\n");
+    let made = program(scratch.join("waits"), "sleep 60\n");
     let mut command = Command::new(made);
     command
         .args(words)

@@ -5283,6 +5283,9 @@ impl Core {
             address: String::new(),
             token_env: None,
             runs: Some(runs),
+            // The call carries its needs as plain text, never a setting:
+            // a weave a character proposes starts with none (`WEAVE-propose-apply`).
+            settings: Vec::new(),
         };
         match self.settings(SettingsOp::AddWeave { weave }) {
             Ok(_) => {

@@ -72,12 +72,26 @@ follow.
 weave MUST be a resource whose source is `user`.
 
 **`WEAVE-body`.** A weave's body MUST hold its id, its name, its address, its token variable, its
-source, and optionally `runs` (`WEAVE-runs`), and nothing else. The token variable MUST be one
-name or none; none is for a running weave that asks no token.
+source, optionally `runs` (`WEAVE-runs`), and its settings (`WEAVE-env`), and nothing else. The
+token variable MUST be one name or none; none is for a running weave that asks no token.
 
 **`WEAVE-token`.** A weave's token MUST come from the environment variable the weave names. The
 body MUST NOT hold the token. The service and the server MUST NOT write the token to a view, an
 entry, a log, a trace, a threading, or an export.
+
+**`WEAVE-env`.** A weave's body MUST hold its settings as a list, in the person's order, that may
+be empty. A setting MUST be a name, the variable the weave's process gets, and where its
+value comes from, one of four kinds: `typed`, text the person typed, which the body holds;
+`secret`, the name of the variable that holds the value in the store the server reads a
+provider's key from (`PROG-env-file`); `model_address`, the address of the model this app uses;
+or `model_name`, that model's name. The body holds the last two as the kind alone, with no value:
+the server fills them in (`WEAVE-start-env`). The body MUST NOT hold a secret's value, and the service
+and the server MUST NOT write it to a view, an entry, a log, a trace, a threading, a fault, or an
+export. A body kept with no settings MUST read as one with none.
+
+*Informative.* A setting says what the weave's commands read, such as the address of a service
+they call, the name of a model, or a folder of their own, without naming any weave: what a name
+means is the weave's own. A kind of value the program fills in by itself is one more kind.
 
 **`WEAVE-validate`.** The service MUST refuse a weave whose id is not a resource id, whose name is
 not a resource name, whose address is not an `http://` or `https://` URL, is over 2,048 bytes,
@@ -85,7 +99,10 @@ holds a control character, or holds a user, a password, a query, or a fragment, 
 variable is not 1 to 128 bytes of uppercase ASCII letters, digits, and `_`. The service MUST
 refuse a weave whose `runs` holds a file that is not an absolute path, does not end in
 `.stol.json`, is over 4,096 bytes, or holds a control character, or a port that is not 1 to
-65535. A refused weave MUST change nothing.
+65535. The service MUST refuse a weave with more than 64 settings, two settings of one name, a
+setting named as the weave's token variable, a setting whose name, or a secret whose variable, is
+not 1 to 128 bytes of uppercase ASCII letters, digits, and `_`, or a typed value that is over 4,096
+bytes or holds a control character. A refused weave MUST change nothing.
 
 **`WEAVE-add`.** Adding a weave MUST ask the running weave for its weave and MUST read it
 (`WEAVE-read`). When the call fails or the reading refuses, the service MUST refuse the add with a
@@ -442,6 +459,36 @@ A weave that does not answer by then MUST be stopped and MUST become a fault the
 asking MUST also end by a count, 240 asks at most, so a start ends whatever the clock says. The
 server MUST hand the token to the process only through the token variable.
 
+**`WEAVE-start-env`.** The environment of a `stol` process the server starts MUST hold exactly
+these names: each name the system part keeps for a program started on this system, with the value
+the server has, when it has one; the weave's settings (`WEAVE-env`), each typed value as typed and
+each secret from the store the server reads the token from, a setting winning over a kept name; and
+the token variable with the token. It MUST NOT hold any other name of the server's environment or
+of the file `env` (`PROG-env-file`). A secret setting whose variable is not set, or is empty, MUST
+start no process and MUST be a fault that names the setting and the variable and holds no value.
+
+**`WEAVE-start-env-model`.** The model this app uses MUST be the model of the character a card's
+run takes, or, with no such character, the model the server started with. A `model_address`
+setting MUST get its provider's base URL as the server calls it for chat completions: the first of
+the provider's address variables that holds a value, else the profile's base URL, with no `/` at its end,
+such as `http://127.0.0.1:11434/v1`, the address an OpenAI-compatible client takes. A `model_name`
+setting MUST get the model's name as the server asks its provider for it. The server MUST read both
+when it starts the weave, as it reads the other settings. When the model's provider is a hosted
+one, or the app has no model, a weave with either setting MUST start no process and MUST be a
+fault that names the setting and holds no address, name, or key. When the model this app uses
+changes, the server MUST start again each weave with either setting, as it does a weave whose
+settings change, and no other.
+
+*Informative.* A hosted provider's address is of no use without its key, and a key reaches a weave
+only as a secret setting the person chose, so the server hands a weave only a model on this
+device.
+
+*Informative.* The kept names are what a program needs to run at all: on Unix `PATH`, `HOME`,
+`LANG`, and `TMPDIR`; on Windows `PATH`, `PATHEXT`, `SystemRoot`, without which a program opens no
+socket, `ComSpec`, `TEMP`, `TMP`, and `USERPROFILE`. `design/seams/system.md` keeps the list. A
+weave's commands read what they need from the weave's settings, so a key the server holds for
+something else does not reach them unless the weave's settings take it.
+
 **`WEAVE-stop`.** When the server stops, it MUST stop every `stol` process it started, before it
 ends. A process the server started MUST NOT remain ten seconds after the server's stop began. A
 start that still waits for its weave's answer when the stop begins MUST give up at once, and its
@@ -611,7 +658,9 @@ MUST add nothing. With no port in the call, the program MUST bind port 0 on loop
 moment, take the port the system gives, and let it go. When the add holds, the run MUST hear the
 weave's id and its address; when the registry refuses it, the run MUST hear the registry's own
 words, and the core MUST add nothing. The server MUST look for the weaves to start after the add, as
-after the person's own, so the weave starts with no restart (`WEAVE-runs-start`).
+after the person's own, so the weave starts with no restart (`WEAVE-runs-start`). The weave MUST
+have no settings (`WEAVE-env`): the call states its needs as plain text and gives none, and the
+person adds any later through Settings.
 
 **`WEAVE-list-tool`.** A run's tool kit MAY hold the tool `weaves`, by which a character lists the
 weaves Thread Flow knows. Its call MUST take no argument and MUST change nothing. The answer MUST
@@ -620,7 +669,8 @@ Thread Flow does not run it, or its file and its state, started or faulted with 
 The state MUST come from the weave's row of the `Settings` view. The answer MUST NOT hold a token,
 the name of a token's variable apart from a fault that names it, or an absolute path on the
 device: a file inside the working folder MUST be its path from that folder, any other file its
-name alone, and a fault's words MUST hold no such path. The permissions check MUST take the
+name alone, and a fault's words MUST hold no such path. The answer MUST NOT hold a setting's value
+or, for a secret, the variable that holds it in the store (`WEAVE-env`). The permissions check MUST take the
 call as it takes `ls` of the working folder. A character MUST have the tool only by its own tool
 kit, and of the built-in templates only `weaver` MUST have it.
 

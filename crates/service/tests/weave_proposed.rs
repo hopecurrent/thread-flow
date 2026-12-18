@@ -292,6 +292,21 @@ fn a_yes_adds_the_weave_and_the_run_hears_its_id_and_address() {
     assert_eq!(runs.port, 8123);
 }
 
+/// The call carries what the weave needs as plain text and no setting, so
+/// the weave a yes adds has none (`WEAVE-propose-apply`).
+#[test]
+fn a_weave_a_yes_adds_has_no_settings() {
+    let (mut kit, card, registry, _folder) = placed();
+    let _ = approved(&mut kit, card, "The Loop", Some(8123));
+
+    let settings = registry
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .weave("the-loop")
+        .map(|weave| weave.settings.len());
+    assert_eq!(settings, Some(0));
+}
+
 /// A call with no port gets the port the server found free at that moment
 /// (`WEAVE-propose-apply`).
 #[test]
@@ -344,6 +359,7 @@ fn the_registrys_refusal_reaches_the_run_and_nothing_is_added() {
                     file: folder.join("first.stol.json").display().to_string(),
                     port: 9001,
                 }),
+                settings: Vec::new(),
             },
         },
     });

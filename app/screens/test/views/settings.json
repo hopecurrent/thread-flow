@@ -107,7 +107,11 @@
       "id": "press",
       "name": "The press",
       "address": "http://127.0.0.1:7715",
-      "runs": { "file": "/srv/weaves/press.stol.json", "port": 7715 }
+      "runs": { "file": "/srv/weaves/press.stol.json", "port": 7715 },
+      "settings": [
+        { "kind": "typed", "name": "MODEL", "value": "small" },
+        { "kind": "secret", "name": "SERVICE_KEY", "variable": "SERVICE_API_KEY" }
+      ]
     }
   ],
   "folders": [

@@ -513,6 +513,7 @@ pub fn add_weave(id: &str, address: &str, token_env: Option<&str>) -> Intent {
                 address: address.to_owned(),
                 token_env: token_env.map(str::to_owned),
                 runs: None,
+                settings: Vec::new(),
             },
         },
     }
