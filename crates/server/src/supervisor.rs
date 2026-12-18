@@ -28,11 +28,14 @@
 //! its thread, as a call of the weave port does, so the root makes it from
 //! a thread that is not one of the runtime's own.
 //!
-//! The token reaches the process only as the variable the weave names, in
-//! the process's environment: it is in no argument, no threading, no fault,
-//! and no line of a log (`WEAVE-token`). Nothing here writes to the log.
+//! The process's environment is exactly what a program needs to run on
+//! this system ([`thread_flow_system::kept_environment`]), the token, and
+//! the weave's own settings, and nothing else of the server's
+//! (`WEAVE-start-env`). The token and each secret setting reach the process
+//! only as variables in its environment: they are in no argument, no
+//! threading, no fault, and no line of a log (`WEAVE-token`, `WEAVE-env`).
+//! Nothing here writes to the log.
 
-use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -43,6 +46,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 use thread_flow_ports::weave::{Health, Reason, Running, Weave};
 use thread_flow_ports::{Clock, Files};
+use thread_flow_service::resources::{SettingValue, WeaveSetting};
 use thread_flow_system::{Known, Tree};
 
 use crate::leftover;
@@ -123,7 +127,8 @@ impl Pause for Sleep {
     }
 }
 
-/// One weave to start: its id, its threading, and where it will answer.
+/// One weave to start: its id, its threading, where it will answer, and
+/// its settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Start {
     /// The weave's id.
@@ -133,6 +138,9 @@ pub struct Start {
     /// The address the process will answer at, and the name of the
     /// variable its token is in.
     pub running: Running,
+    /// The weave's settings, which its process is given
+    /// (`WEAVE-start-env`).
+    pub settings: Vec<WeaveSetting>,
 }
 
 impl Start {
@@ -148,6 +156,7 @@ impl Start {
                 &format!("http://{LISTEN}:{}", run.port),
                 run.token_env.as_deref(),
             ),
+            settings: run.settings.clone(),
         }
     }
 }
@@ -172,6 +181,14 @@ pub enum Why {
     NoThreading(String),
     /// The variable the weave names for its token is not set, or is empty.
     NoToken(String),
+    /// The variable a secret setting takes its value from is not set, or is
+    /// empty: the setting's name and the variable's, never a value.
+    NoSecret {
+        /// The setting's name.
+        setting: String,
+        /// The variable it takes its value from.
+        from: String,
+    },
     /// The system did not start the process, with its words.
     NotStarted(String),
     /// The process was started and could not be noted for a later start to
@@ -222,6 +239,10 @@ impl fmt::Display for Fault {
             ),
             Why::NoThreading(why) => write!(f, "{why}"),
             Why::NoToken(name) => write!(f, "its token variable {name} is not set, or is empty"),
+            Why::NoSecret { setting, from } => write!(
+                f,
+                "its setting {setting} takes the secret {from}, which is not set, or is empty"
+            ),
             Why::NotStarted(why) => write!(f, "the system did not start stol: {why}"),
             Why::NotNoted(why) => write!(
                 f,
@@ -381,14 +402,14 @@ pub struct Supervisor {
     pause: Box<dyn Pause + Send>,
     stops: Box<dyn Stops + Send>,
     env: Env,
-    names: BTreeMap<String, String>,
     leave: Arc<AtomicBool>,
     started: Vec<Started>,
 }
 
 impl Supervisor {
     /// A supervisor that starts the binary at `stol`, tells the time by
-    /// `clock`, waits through `pause`, and reads each token through `env`.
+    /// `clock`, waits through `pause`, and reads each token and each secret
+    /// setting through `env`.
     #[must_use]
     pub fn new(
         stol: PathBuf,
@@ -402,18 +423,9 @@ impl Supervisor {
             pause,
             stops: Box::new(SystemStops),
             env,
-            names: BTreeMap::new(),
             leave: Arc::new(AtomicBool::new(false)),
             started: Vec::new(),
         }
-    }
-
-    /// The same supervisor, handing each process `names` with their values,
-    /// in front of what the process inherits (`PROG-env-file`).
-    #[must_use]
-    pub fn handing(mut self, names: BTreeMap<String, String>) -> Supervisor {
-        self.names = names;
-        self
     }
 
     /// The same supervisor, told through `leave` that the server has begun
@@ -478,9 +490,12 @@ impl Supervisor {
 
     /// Starts one `stol` process from the threading of `start`, and asks
     /// its health through `weave` every [`ASK_EVERY`] until it answers, for
-    /// at most [`ANSWER_WITHIN`] (`WEAVE-start`). The token is read through
-    /// the supervisor's `env` and handed to the process only as the
-    /// variable the weave names. A call of `weave` that waits long makes
+    /// at most [`ANSWER_WITHIN`] (`WEAVE-start`). The process's environment
+    /// is cleared and then holds only the names this system keeps, with the
+    /// values the server has, the weave's settings, which win over a kept
+    /// name, and the token (`WEAVE-start-env`). The token and each secret
+    /// are read through the supervisor's `env` and handed to the process
+    /// only as variables. A call of `weave` that waits long makes
     /// the last ask end that much later, so the root hands in an adapter
     /// with a short wait.
     ///
@@ -508,10 +523,27 @@ impl Supervisor {
             .arg("--stop-with-stdin")
             .arg("--host")
             .arg(&start.threading)
-            .envs(&self.names)
+            .env_clear()
+            .envs(thread_flow_system::kept_environment(&|name| {
+                std::env::var_os(name)
+            }))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
+        for setting in &start.settings {
+            let value = match &setting.value {
+                SettingValue::Typed(text) => text.clone(),
+                SettingValue::Secret(from) => (self.env)(from)
+                    .filter(|secret| !secret.is_empty())
+                    .ok_or_else(|| {
+                        fault(Why::NoSecret {
+                            setting: setting.name.clone(),
+                            from: from.clone(),
+                        })
+                    })?,
+            };
+            command.env(&setting.name, value);
+        }
         if let Some(name) = &start.running.token_variable {
             let token = (self.env)(name)
                 .filter(|token| !token.is_empty())

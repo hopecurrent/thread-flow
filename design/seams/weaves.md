@@ -233,8 +233,10 @@ that second or the next, so a `stol` such a build left is still stopped. Anythin
 alone and its note removed: an id the system gave to another process fails the start time or the
 command line. No process is found by its name. The token is
 read from the server's environment and set in the process's environment under the name the weave
-gives; it is in no argument. The process gets the rest of the server's environment too, since the
-commands a weave runs find their own keys there.
+gives; no argument holds it. The process gets nothing else of the server's environment but what a
+program needs to run on the system (`thread_flow_system::kept_environment`) and the weave's own
+settings, typed or secret (`WEAVE-env`, `WEAVE-start-env`): the commands a weave runs find what
+they need there, and a key the server holds for something else stays out of them.
 
 A weave's folder checks itself with `stol check` and `stol test`, as its `local` scripts and its
 gate, and those run in the sandbox every script runs in. So the runner looks for the binary

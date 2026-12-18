@@ -806,8 +806,7 @@ fn compose(
                 Box::new(SystemClock),
                 Box::new(crate::supervisor::Sleep),
                 Arc::clone(&env),
-            )
-            .handing(env_file.names().clone());
+            );
             let views = views.clone();
             let again = events.clone();
             let runner = crate::weave_runs::Runner::new(

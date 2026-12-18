@@ -40,8 +40,8 @@ use crate::threading::Run;
 pub const FAULT_BYTES: usize = 2_000;
 
 /// The weaves Thread Flow runs, as the registry holds them now: each weave
-/// whose body holds `runs`, with its file, its port, and its token
-/// variable (`WEAVE-runs`).
+/// whose body holds `runs`, with its file, its port, its token variable,
+/// and its settings (`WEAVE-runs`, `WEAVE-env`).
 #[must_use]
 pub fn wanted(registry: &Registry) -> Vec<Run> {
     registry
@@ -53,6 +53,7 @@ pub fn wanted(registry: &Registry) -> Vec<Run> {
                 weave: PathBuf::from(&runs.file),
                 port: runs.port,
                 token_env: weave.token_env.clone(),
+                settings: weave.settings.clone(),
             })
         })
         .collect()
@@ -139,7 +140,8 @@ impl Runner {
 
     /// Brings the processes in step with the registry (`WEAVE-runs-start`):
     /// a weave started or tried that is wanted no longer, or wanted with
-    /// another file, port, or token variable, is stopped and forgotten; a
+    /// another file, port, token variable, or settings, is stopped and
+    /// forgotten; a
     /// wanted weave not tried yet is started, and why it did not start is
     /// kept in the registry (`WEAVE-runs-fault`). Once the server has begun
     /// to stop, a look starts nothing.

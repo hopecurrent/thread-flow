@@ -457,6 +457,20 @@ A weave that does not answer by then MUST be stopped and MUST become a fault the
 asking MUST also end by a count, 240 asks at most, so a start ends whatever the clock says. The
 server MUST hand the token to the process only through the token variable.
 
+**`WEAVE-start-env`.** The environment of a `stol` process the server starts MUST hold exactly
+these names: each name the system part keeps for a program started on this system, with the value
+the server has, when it has one; the weave's settings (`WEAVE-env`), each typed value as typed and
+each secret from the store the server reads the token from, a setting winning over a kept name; and
+the token variable with the token. It MUST NOT hold any other name of the server's environment or
+of the file `env` (`PROG-env-file`). A secret setting whose variable is not set, or is empty, MUST
+start no process and MUST be a fault that names the setting and the variable and holds no value.
+
+*Informative.* The kept names are what a program needs to run at all: on Unix `PATH`, `HOME`,
+`LANG`, and `TMPDIR`; on Windows `PATH`, `PATHEXT`, `SystemRoot`, without which a program opens no
+socket, `ComSpec`, `TEMP`, `TMP`, and `USERPROFILE`. `design/seams/system.md` keeps the list. A
+weave's commands read what they need from the weave's settings, so a key the server holds for
+something else does not reach them unless the weave's settings take it.
+
 **`WEAVE-stop`.** When the server stops, it MUST stop every `stol` process it started, before it
 ends. A process the server started MUST NOT remain ten seconds after the server's stop began. A
 start that still waits for its weave's answer when the stop begins MUST give up at once, and its

@@ -53,7 +53,8 @@ The token opens the door and nothing else. The key never enters a command's envi
 record, a prompt, or a log.
 
 Until the keychain field and this door for weaves exist, the key is in the file `env` in the data
-folder, which the person writes, and a weave's commands do receive it in their environment.
+folder, which the person writes, and a weave's commands receive it in their environment only when
+one of the weave's settings takes it as a secret (`WEAVE-start-env`).
 
 ## How Thread Flow hears a weave
 

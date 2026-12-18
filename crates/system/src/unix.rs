@@ -190,3 +190,9 @@ pub(crate) fn app_data_folder(
         None => Ok(home()?.join(".local").join("share")),
     }
 }
+
+// What a program started here needs of the environment -----------------
+
+/// The search path, the home, the language, and the folder for temporary
+/// files.
+pub(crate) const KEPT: &[&str] = &["PATH", "HOME", "LANG", "TMPDIR"];

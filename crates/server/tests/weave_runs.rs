@@ -28,9 +28,11 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
-use thread_flow_domain::resource::Source;
+use thread_flow_domain::resource::{Kind, Resource, Source};
 use thread_flow_persistence::MemoryStore;
+use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::Clock;
+use thread_flow_ports::Store as _;
 use thread_flow_ports::weave::{Health, Reason, Running, WeaveError};
 use thread_flow_protocol::{Intent, SettingsOp, ViewRef, WeaveInput, WeaveRuns};
 use thread_flow_server::args::Options;
@@ -42,7 +44,7 @@ use thread_flow_server::run::{self, Door};
 use thread_flow_server::supervisor::{ASK_TO_STOP, STOP_WITHIN, Sleep, Supervisor};
 use thread_flow_server::threading::{self, Run};
 use thread_flow_server::weave_runs::{Runner, Runs, sha256, start, wanted};
-use thread_flow_service::resources::{Registry, WeaveBody};
+use thread_flow_service::resources::{Registry, WeaveBody, WeaveSetting};
 use thread_flow_testkit::program::{alive, ask_to_stop, gone, program, stoppable};
 use tokio::sync::broadcast::Receiver;
 
@@ -332,6 +334,7 @@ fn weave_runs_only_a_weave_with_runs_is_one_thread_flow_runs() {
             weave: bench.file("mine"),
             port: 7811,
             token_env: None,
+            settings: Vec::new(),
         }]
     );
 }
@@ -749,6 +752,44 @@ impl Served {
         assert!(self.door.send(Intent::Settings { op }, None));
     }
 
+    /// Opens the server again on the same data folder, and reads its views.
+    fn reopen(&mut self) {
+        self.door = run::open(&options(&self.scratch, false), &FileSlot::default()).expect("opens");
+        self.views = self.door.views();
+    }
+
+    /// Keeps the weave `deaf-one`, as [`Served::add`] would add it, with
+    /// `settings`, straight in the store of a server that is closed.
+    fn keep_weave(&self, settings: Vec<WeaveSetting>) {
+        let runs = thread_flow_service::resources::WeaveRuns {
+            file: self.scratch.join("deaf.stol.json").display().to_string(),
+            port: self.port,
+        };
+        let body = WeaveBody {
+            id: String::from("deaf-one"),
+            name: String::from("The deaf one"),
+            address: runs.address(),
+            token_env: None,
+            source: Source::User,
+            runs: Some(runs),
+            settings,
+        };
+        let json = body.to_json().expect("the body as JSON");
+        let resource = Resource::new(
+            Kind::Weave,
+            "deaf-one",
+            "The deaf one",
+            Source::User,
+            json.into_bytes(),
+            SystemTime::now(),
+        )
+        .expect("a resource");
+        SqliteStore::open(&self.data.join(run::STORE))
+            .expect("the store")
+            .keep_resource(&resource)
+            .expect("kept");
+    }
+
     fn remove(&self) {
         let op = SettingsOp::RemoveWeave {
             id: String::from("deaf-one"),
@@ -926,21 +967,77 @@ fn weave_runs_start_at_its_start_the_server_starts_each_weave_it_runs() {
     again.close();
 }
 
-/// `PROG-env-file`: a weave Thread Flow starts has the names of the file `env` in
-/// its environment.
+/// `PROG-env-file`, `WEAVE-start-env`: a weave Thread Flow starts no longer
+/// has the names of the file `env` in its environment; it has one only as
+/// its own secret setting.
 #[test]
-fn prog_env_file_a_weave_is_started_with_the_names_of_the_env_file() {
+fn prog_env_file_a_weave_gets_no_name_of_the_env_file_it_does_not_take() {
     let mut served = Served::running("served-env-file");
     served.door.close();
     common::env_file(&served.data, "STAND_IN_KEY=a made-up value\n");
-    served.door = run::open(&options(&served.scratch, false), &FileSlot::default()).expect("opens");
+    served.reopen();
     served.add();
     served.child();
 
     let key = fs::read_to_string(threading::folder(&served.data, "deaf-one").join("key"));
 
-    assert_eq!(key.expect("the weave's note"), "a made-up value");
+    assert_eq!(key.expect("the weave's note"), "unset");
     served.door.close();
+}
+
+/// Each file under `folder` and its folders, but those `left_out` names.
+fn files_under(folder: &Path, left_out: &[PathBuf]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(files_under(&path, left_out));
+        } else if !left_out.contains(&path) {
+            found.push(path);
+        }
+    }
+    found
+}
+
+/// `WEAVE-env`, `WEAVE-start-env`, `WEAVE-token`, `PROG-env-file`: a weave
+/// whose setting takes a secret from the file `env` gets its value, and
+/// the value is in no view, and in no file of the data folder but the file
+/// `env`: not in the store, the threading, the note of the process, or the
+/// log.
+#[test]
+fn weave_env_a_secret_reaches_the_weave_and_no_view_store_threading_or_log() {
+    const SECRET: &str = "a-made-up-secret-4f1c";
+    let mut served = Served::running("served-secret");
+    served.door.close();
+    let env = common::env_file(&served.data, &format!("STAND_IN_SECRET={SECRET}\n"));
+    served.keep_weave(vec![
+        WeaveSetting::secret("STAND_IN_KEY", "STAND_IN_SECRET"),
+        WeaveSetting::typed("SERVICE_NAME", "a-model"),
+    ]);
+    served.reopen();
+    served.child();
+
+    let key = threading::folder(&served.data, "deaf-one").join("key");
+    let row = served.row_once(&|row| row["runs"].is_object());
+    served.door.close();
+
+    assert_eq!(fs::read_to_string(&key).expect("the weave's note"), SECRET);
+    assert!(!row.to_string().contains(SECRET), "{row}");
+    let files = files_under(&served.data, &[env, key]);
+    assert!(
+        files.iter().any(|file| file.ends_with("threading.json")),
+        "{files:?}"
+    );
+    for file in files {
+        let bytes = fs::read(&file).unwrap_or_default();
+        assert!(
+            !bytes
+                .windows(SECRET.len())
+                .any(|at| at == SECRET.as_bytes()),
+            "{}",
+            file.display()
+        );
+    }
 }
 
 /// `WEAVE-runs-fault`: with no `stol` binary, the server still starts and

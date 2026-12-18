@@ -642,3 +642,19 @@ pub(crate) fn app_data_folder(
 ) -> Result<PathBuf, &'static str> {
     set("APPDATA").ok_or("APPDATA")
 }
+
+// What a program started here needs of the environment -----------------
+
+/// The search path and the endings of a program on it; `SystemRoot`,
+/// without which a program cannot open a socket, and `ComSpec`, the
+/// command shell; the folders for temporary files; and the person's
+/// folder, which Windows' own `HOME` is.
+pub(crate) const KEPT: &[&str] = &[
+    "PATH",
+    "PATHEXT",
+    "SystemRoot",
+    "ComSpec",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+];
