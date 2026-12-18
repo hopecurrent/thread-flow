@@ -79,7 +79,7 @@ ADR 0009 names the part; ADR 0015 makes the end-to-end proof a gated tape.
 | a screen name over 64 bytes or not ASCII | the server reads it and keeps any other name as no name |
 | a log field a person or a model wrote, outside `verbose` | the trace's fields are fixed by the composition root; the words go only under `verbose` |
 | a network line with a header, query, or body | the network trace records the target alone |
-| a small job with a model, a provider or a price of its own | `Job::new` takes words, a schema and caps, and nothing else |
+| a small job with a price of its own, or a model that is no character's | `Job::new` takes a character's model, words, a schema and caps, and nothing else; the door holds no model |
 | a fault that stops the process | a fault is logged and the process goes on (`PROG-error`, `LOG-fault`) |
 
 ## Failure classes and their oracle

@@ -38,9 +38,10 @@ What it learns goes into the record.
 One part of Thread Flow speaks to model providers (Gateway). Characters, the walk-through and the
 commands of every weave Thread Flow runs all go through it.
 
-- **The caller sends** what the job is: the fixed instructions, the input, the shape of the
-  answer, and the caps. It names no provider, holds no key and sees no address.
-- **The door does** everything that is the same for every call: which provider and model, the
+- **The caller sends** what the job is: the character whose model it asks (the run's own,
+  unless the job names another), the fixed instructions, the input, the shape of the answer, and
+  the caps. It holds no key and sees no address.
+- **The door does** everything that is the same for every call: the provider's profile, the
   key, reasoning off, the request's order (fixed instructions first, the person's words last, so
   the provider can reuse the repeated start), time limit, retry after the wait the provider asks
   for, the price guard, the daily limit, and the cost row.

@@ -70,8 +70,23 @@ fn schema() -> Value {
     })
 }
 
+/// The model of a character, `model` at `provider`.
+fn character(provider: &str, model: &str) -> thread_flow_ports::host::Model {
+    thread_flow_ports::host::Model {
+        provider: provider.to_owned(),
+        model: model.to_owned(),
+    }
+}
+
+/// A small job of a character on a hosted model.
 fn job() -> Job {
+    of(&character("openrouter", "deepseek/deepseek-v4-flash"))
+}
+
+/// A small job asked of `model`.
+fn of(model: &thread_flow_ports::host::Model) -> Job {
     Job::new(
+        model,
         "Say whether the card is ready.",
         "It is.",
         schema(),
@@ -134,9 +149,9 @@ fn shipped(env: &'static [(&'static str, &'static str)]) -> (ModelDoor, Arc<Kept
     (ModelDoor::new(reach, Arc::new(now)), wire)
 }
 
-/// The instructions go first and the input last, with no reasoning, the
-/// cheapest provider under the price, and one that keeps nothing
-/// (`DOOR-order`, `DOOR-job`, `DOOR-price`).
+/// The instructions go first and the input last, to the character's model,
+/// with no reasoning, the cheapest provider under the price, and one that
+/// keeps nothing (`DOOR-order`, `DOOR-job`, `DOOR-price`).
 #[tokio::test]
 async fn a_small_job_goes_out_as_kept() {
     let (door, wire) = shipped(&[("OPENROUTER_API_KEY", "a-test-key")]);
@@ -169,6 +184,30 @@ async fn a_small_job_goes_out_as_kept() {
                 "require_parameters": true,
             },
         })
+    );
+}
+
+/// A job of a character on a model on the device goes to that model on the
+/// device, with no key, and nothing goes to a hosted provider (`DOOR-job`).
+#[tokio::test]
+async fn a_job_of_a_character_on_the_device_stays_on_the_device() {
+    let (door, wire) = shipped(&[]);
+
+    let got = door.job(of(&character("ollama", "qwen3:8b"))).await;
+
+    let sent = wire.sent.lock().expect("the lock").clone();
+    let bodies: Vec<Value> = sent
+        .iter()
+        .map(|one| serde_json::from_str(&one.body).expect("the body is JSON"))
+        .collect();
+    let urls: Vec<&str> = sent.iter().map(|one| one.url.as_str()).collect();
+    assert_eq!(
+        (got, urls, bodies[0]["model"].clone()),
+        (
+            Ok(json!({"ready": true})),
+            vec!["http://127.0.0.1:11434/v1/chat/completions"],
+            json!("qwen3:8b")
+        )
     );
 }
 
@@ -359,6 +398,7 @@ fn a_job_over_a_cap_or_with_no_schema_is_not_made(
     #[case] kind: &str,
 ) {
     let made = Job::new(
+        &character("openrouter", "deepseek/deepseek-v4-flash"),
         "Say whether the card is ready.",
         "It is.",
         schema,
