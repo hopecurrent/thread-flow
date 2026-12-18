@@ -62,6 +62,7 @@ pub mod runs;
 pub mod search;
 pub mod sessions;
 pub mod settings;
+pub mod summary;
 pub mod tape;
 pub mod weave_list;
 pub mod weave_reading;
