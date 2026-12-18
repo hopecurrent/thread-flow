@@ -223,6 +223,8 @@ pub enum Step {
     Write,
     /// Sending an email reply in the card's thread.
     Email,
+    /// Adding a weave, only ever on the person's yes (`WEAVE-propose-yes`).
+    AddWeave,
 }
 
 /// How long a grant lasts.
@@ -242,6 +244,7 @@ pub fn steps_of(tool: &str) -> &'static [Step] {
         "read" | "ls" | "find" | "grep" => &[Step::Read],
         "edit" | "write" | "run" => &[Step::Read, Step::Write],
         "email" => &[Step::Email],
+        "add-weave" => &[Step::AddWeave],
         _ => &[],
     }
 }
@@ -290,6 +293,9 @@ pub struct Run {
     pub at: Option<At>,
     /// The cards this run has proposed so far.
     pub proposed: usize,
+    /// What each weave the person declined in this run was bound to, so the
+    /// character does not propose it again (`WEAVE-propose-held`).
+    pub declined: Vec<String>,
     standing: Vec<Step>,
     once: Vec<(Step, String)>,
     started: Option<SystemTime>,
@@ -307,6 +313,7 @@ impl Run {
             pin: None,
             at: None,
             proposed: 0,
+            declined: Vec::new(),
             standing: Vec::new(),
             once: Vec::new(),
             started: None,

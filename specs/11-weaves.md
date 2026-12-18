@@ -578,6 +578,14 @@ permissions say: the check MUST propose an `add-weave` call that the permissions
 and the core MUST add no weave, write nothing to the registry, and start nothing for a run's call
 before the person's yes to that call.
 
+**`WEAVE-propose-held`.** The core MUST hold an `add-weave` call the check proposes among the
+card's proposals, where the person reads its whole line and says yes or no. The person's yes MUST
+cover that one call alone: its name, its file's real place, its port or any, and its needs as the
+person read them, and only once. Any other call MUST fail as `Never` and MUST add nothing. When
+the person says no, the run MUST hear it, and for the rest of the run the core MUST refuse, with
+words that say so and with nothing proposed, a new call that names the same weave or the same
+file.
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.
