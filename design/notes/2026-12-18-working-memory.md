@@ -186,10 +186,21 @@ the cut. A summary of a run's own earlier steps waits until the rubric shows the
 after the first changed block: at least the summary and the newest turn, and the card block when
 memory changed. Within a run it computes only the new end. On top of that comes the summary call
 itself, once per refresh, on the same graphics card. A small request to `gpt-oss:20b` took about
-2 seconds warm (measured Dec 17). Item B1 measures what two requests at once cost each.
+2 seconds warm (measured Dec 17).
 
-- **B1, two requests at once on the desk's card:** *not yet measured; this line takes the
-  result.*
+**B1, measured 2026-12-18** on the desk's `gpt-oss:20b` at 16k, one graphics card:
+
+- The local host runs requests one at a time, never side by side, at about 170 tokens a second.
+- A job already running when the person's request arrives delays their first words by what the
+  job has left. A three-query job costs about 0.13 s. A summary (832 tokens in, 160 out) costs
+  about 0.8 s at low reasoning effort, and far longer at the default effort (a median near
+  10 s), since the length of the reasoning varies widely.
+- Once, at the default effort, a summary's reasoning used the whole token limit, and the reply
+  came back with no text and no error.
+- A job sent after the answer has started delays nothing; it waits its turn.
+
+Three rules follow. Background jobs start after the answer has started, never before. They run at
+low reasoning effort. An empty reply counts as a failed job.
 
 ### 3. The running summary
 
@@ -207,8 +218,8 @@ itself, once per refresh, on the same graphics card. A small request to `gpt-oss
   covers. The next request takes the newest summary and every turn after the message it names.
 - **Rebuilt.** From the session's messages, by summarizing them again in order. A person who
   forgets the card's memory (part 4) forgets its summary too, and the next turn rebuilds it.
-- **Slow or failed.** The previous summary stands and the turns since stay verbatim. It never
-  fails a run.
+- **Slow or failed.** The previous summary stands and the turns since stay verbatim. A reply
+  with no text counts as a failure (B1). It never fails a run.
 - **Seen.** The card's screen shows the current summary. Nothing that shapes a request stays
   hidden from the person.
 - **The risk.** A small model loses facts when it summarizes. The tests carry fixed
@@ -240,8 +251,8 @@ Passages reach the card's memory three ways:
   no model call, once per thing the person says. It drops a hit that shares fewer than two
   content words with the query, and never adds a pointer the memory already holds.
 - **The background search.** A job (part 5) writes at most three queries from the person's words
-  and the card's title and brief. It starts when the person speaks, never during a run. What it
-  finds lands in the card's memory and shows from the next turn.
+  and the card's title and brief. It starts once the answer to the person's words has started
+  (B1). What it finds lands in the card's memory and shows from the next turn.
 
 ### 5. Jobs belong to a character, on this device
 
@@ -253,8 +264,9 @@ Passages reach the card's memory three ways:
   model matches the local one the desk already runs.
 - **On this device.** Every job runs on a local provider for now. A person who chose a local
   model sends nothing out.
-- **The order of calls.** On a local host, a job waits for the turn's last request to end, so it
-  never delays an answer. B1 decides whether the door may let two requests run at once.
+- **The order of calls.** A job starts only once the answer has started, so it never delays the
+  person's first words; the local host runs one request at a time and the job waits its turn
+  (B1). It asks for low reasoning effort, and a reply with no text counts as a failed job.
 
 ### 6. Shares of the room
 
@@ -314,7 +326,7 @@ needs have landed.
 | 1 | A4 | `design/data.md` rows: the summary entry and the memory entry in the card's session | nothing |
 | 1 | A5 | `Job::new` takes its model; `JOB_PROVIDER` and `JOB_MODEL` go; the door's tests follow | nothing |
 | 1 | A6 | `shares(R, blocks)` with its tests (part 6) | nothing |
-| 1 | B1 | measure two requests to Ollama at once on the desk, time to first words of each | nothing |
+| 1 | B1 | measure two requests to Ollama at once on the desk, time to first words of each | done 2026-12-18 (part 2) |
 | 1 | R1 | the rubric's ten questions, its three conversations, its grader | nothing |
 | 2 | C1 | the memory entry type in the session, with its reader | A3, A4 |
 | 2 | C2 | the summary entry type in the session, with its reader | A2, A4 |
@@ -332,7 +344,8 @@ needs have landed.
 | 5 | E2 | "Forget these" | E1 |
 | 5 | R2 | the rubric run: the whole session, then blocks with summary | R1, C7 |
 
-Wave 1 needs nothing and can start today, all eight items at once. B1 has its own lane already.
+Wave 1 needs nothing. B1 has finished, and its result sits in part 2; the other seven items can start
+today, all at once.
 
 ## What the owner still decides
 
@@ -342,8 +355,9 @@ Wave 1 needs nothing and can start today, all eight items at once. B1 has its ow
   ceiling of 2,000 tokens a block on a hosted model.
 - **The job character:** one character for both the summary and the queries (proposed), or one
   for each; and its name.
-- **The job character's model on the desk.** The same `gpt-oss:20b` the characters use
-  (proposed), or a smaller second model if B1 shows that two requests at once slow the answer.
+- **The job character's model on the desk.** The same `gpt-oss:20b` the characters use,
+  at low reasoning effort (proposed; B1 puts its cost to the answer under a second), or a
+  smaller second model, which the 16 GB card may not hold beside the first.
 
 ## What this note would not build
 
