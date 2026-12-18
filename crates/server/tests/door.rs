@@ -140,6 +140,7 @@ fn add_weave(address: &str) -> Intent {
                 address: address.to_owned(),
                 token_env: None,
                 runs: None,
+                settings: Vec::new(),
             },
         },
     }

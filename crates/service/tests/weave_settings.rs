@@ -22,12 +22,13 @@ use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::weave::{Fields, Health, Post, Reason, Running};
 use thread_flow_ports::{Store, Weave, WeaveError};
 use thread_flow_protocol::{
-    ErrorKind, Failed, Intent, SettingsOp, View, WeaveInput, WeaveRow, WeaveTestView,
+    ErrorKind, Failed, Intent, SettingsOp, View, WeaveInput, WeaveRow, WeaveSettingRow,
+    WeaveTestView,
 };
 use thread_flow_service::core::Settings;
 use thread_flow_service::core::{Core, Event};
 use thread_flow_service::fakes::{FakeMail, FakeProbe};
-use thread_flow_service::resources::{Registry, WeaveBody, WeaveTest};
+use thread_flow_service::resources::{Registry, WeaveBody, WeaveSetting, WeaveTest};
 use thread_flow_service::weaves::NotWired;
 use thread_flow_testkit::weave::{Asked, Call, FakeWeave};
 
@@ -114,6 +115,7 @@ fn input(id: &str, name: &str) -> WeaveInput {
         address: String::from(ADDRESS),
         token_env: Some(String::from("LOOP_TOKEN")),
         runs: None,
+        settings: Vec::new(),
     }
 }
 
@@ -204,6 +206,7 @@ fn the_loop_row() -> WeaveRow {
         last_test: None,
         runs: None,
         fault: None,
+        settings: Vec::new(),
     }
 }
 
@@ -680,5 +683,98 @@ fn weave_settings_the_remove_operation_crosses_as_remove_weave_with_the_id() {
     common::round_trip(
         &remove("loop"),
         &json!({"kind": "remove-weave", "id": "loop"}),
+    );
+}
+
+/// Two settings as the person adds them: one typed, one a secret by its
+/// variable.
+fn two_settings() -> Vec<WeaveSettingRow> {
+    vec![
+        WeaveSettingRow::Typed {
+            name: String::from("SERVICE_URL"),
+            value: String::from("http://127.0.0.1:9000"),
+        },
+        WeaveSettingRow::Secret {
+            name: String::from("SERVICE_KEY"),
+            variable: String::from("SERVICE_API_KEY"),
+        },
+    ]
+}
+
+#[test]
+fn weave_env_an_added_weave_keeps_its_settings_in_the_person_s_order() {
+    let mut desk = Desk::empty();
+    let with = WeaveInput {
+        settings: two_settings(),
+        ..input("loop", "Design loop")
+    };
+
+    desk.apply(&answering(), add(with)).expect("add");
+
+    assert_eq!(
+        desk.weaves()[0].settings,
+        [
+            WeaveSetting::typed("SERVICE_URL", "http://127.0.0.1:9000"),
+            WeaveSetting::secret("SERVICE_KEY", "SERVICE_API_KEY"),
+        ]
+    );
+}
+
+#[test]
+fn weave_env_the_settings_view_holds_a_weave_s_settings_and_a_secret_by_its_variable() {
+    let (mut core, _registry) = core_over(Box::new(answering()));
+    let with = WeaveInput {
+        settings: two_settings(),
+        ..input("loop", "Design loop")
+    };
+
+    let views = core.handle(Event::Intent(Intent::Settings { op: add(with) }));
+
+    assert_eq!(weave_rows_of(views)[0].settings, two_settings());
+}
+
+#[test]
+fn weave_validate_a_weave_whose_settings_the_service_refuses_is_not_added() {
+    let mut desk = Desk::empty();
+    let twice = WeaveInput {
+        settings: vec![
+            WeaveSettingRow::Typed {
+                name: String::from("SERVICE_URL"),
+                value: String::from("one"),
+            },
+            WeaveSettingRow::Secret {
+                name: String::from("SERVICE_URL"),
+                variable: String::from("SERVICE_API_KEY"),
+            },
+        ],
+        ..input("loop", "Design loop")
+    };
+
+    let refusal = desk.apply(&answering(), add(twice));
+
+    assert_eq!(
+        refusal,
+        Err(String::from("two settings are named SERVICE_URL"))
+    );
+    assert_eq!(desk.weaves(), []);
+}
+
+#[test]
+fn weave_env_a_weave_row_crosses_with_its_settings_each_by_its_kind() {
+    common::round_trip(
+        &WeaveRow {
+            settings: two_settings(),
+            ..the_loop_row()
+        },
+        &json!({
+            "id": "loop",
+            "name": "Design loop",
+            "address": ADDRESS,
+            "tokenEnv": "LOOP_TOKEN",
+            "settings": [
+                {"kind": "typed", "name": "SERVICE_URL", "value": "http://127.0.0.1:9000"},
+                {"kind": "secret", "name": "SERVICE_KEY", "variable": "SERVICE_API_KEY"},
+            ],
+        }),
     );
 }
