@@ -109,7 +109,11 @@ fn explaining_starts_a_run_with_no_tools_named_for_the_card() {
     assert!(run.1.is_empty());
     assert_eq!(
         run.2,
-        format!("{}\n\n{}", told(&Told::default(), at()), explain_system())
+        format!(
+            "{}\n\n{}",
+            told(&Told::of(thread_flow_service::roles::Role::Explainer), at()),
+            explain_system()
+        )
     );
     assert!(run.3.contains("Plan the gathering"));
     assert!(

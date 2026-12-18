@@ -965,15 +965,16 @@ impl Core {
 
     /// Sends the host a run's start, with what only the program knows put
     /// before its instructions, whatever the run's role (`RUN-told-order`):
-    /// where its model runs, as its provider's profile states it
-    /// (`RUN-about-itself`), the date `now` falls on (`RUN-today`), and what
-    /// is `off` on this device (`RUN-told-off`). Says whether the record went.
+    /// who it is and where its model runs, as its provider's profile states
+    /// it (`RUN-about-itself`), the date `now` falls on (`RUN-today`), and
+    /// what is off on this device (`RUN-told-off`). Says whether the record
+    /// went.
     fn tell_run(
         &mut self,
         card: u64,
         run: &ToHost,
         now: SystemTime,
-        off: Vec<context::Off>,
+        mut about: context::Told,
     ) -> bool {
         let mut told = run.clone();
         if let ToHost::Run { model, system, .. } = &mut told {
@@ -991,8 +992,8 @@ impl Core {
                     }
                 })
             };
-            let run = context::Told { at, off };
-            *system = format!("{}\n\n{system}", context::told(&run, now));
+            about.at = at;
+            *system = format!("{}\n\n{system}", context::told(&about, now));
         }
         self.tell_host(Some(card), &told)
     }
@@ -2080,8 +2081,14 @@ impl Core {
 
     /// Sends a run's start to the host. A host that takes no record is gone,
     /// and its runs with it.
-    fn send_run(&mut self, card: u64, run: &ToHost, now: SystemTime) -> Result<(), Failed> {
-        if self.tell_run(card, run, now, Vec::new()) {
+    fn send_run(
+        &mut self,
+        card: u64,
+        run: &ToHost,
+        now: SystemTime,
+        about: context::Told,
+    ) -> Result<(), Failed> {
+        if self.tell_run(card, run, now, about) {
             Ok(())
         } else {
             Err(failed(ErrorKind::Refused, "the model host took no record"))
@@ -2482,6 +2489,7 @@ impl Core {
                 .collect()
         };
         let weaves = first::offers(self.weave.as_ref(), &sound);
+        let maker = self.role_character(Role::CardMaker);
         let run = ToHost::Run {
             run: runs::draft_id(card),
             cwd: self.settings.folder.display().to_string(),
@@ -2493,7 +2501,7 @@ impl Core {
                     &weaves,
                     first.as_deref(),
                 );
-                match self.role_character(Role::CardMaker) {
+                match &maker {
                     Some(one) => format!("{draft}\n\n{}", one.prompt.trim()),
                     None => draft,
                 }
@@ -2512,7 +2520,11 @@ impl Core {
             ],
             entries,
         };
-        self.send_run(card, &run, self.clock.now())?;
+        let about = context::Told {
+            name: maker.map(|one| one.name),
+            ..context::Told::of(Role::CardMaker)
+        };
+        self.send_run(card, &run, self.clock.now(), about)?;
         let state = self.card_mut(card);
         state.drafting = Some(Drafting {
             said: said.to_owned(),
@@ -2736,7 +2748,12 @@ impl Core {
             tools: Vec::new(),
             entries: Vec::new(),
         };
-        self.send_run(card, &run, self.clock.now())?;
+        self.send_run(
+            card,
+            &run,
+            self.clock.now(),
+            context::Told::of(Role::Explainer),
+        )?;
         self.card_mut(card).explaining = Some(0);
         Ok(())
     }
@@ -3196,7 +3213,12 @@ impl Core {
             tools: Vec::new(),
             entries: Vec::new(),
         };
-        if self.tell_run(card, &run, self.clock.now(), Vec::new()) {
+        if self.tell_run(
+            card,
+            &run,
+            self.clock.now(),
+            context::Told::of(Role::Dealer),
+        ) {
             self.card_mut(card).advising = Some(0);
             let key = self
                 .advice
@@ -3768,6 +3790,10 @@ impl Core {
             return Ok(());
         };
         let character = self.character_named(&name);
+        let named = character
+            .as_ref()
+            .filter(|one| one.enabled)
+            .map(|one| one.name.clone());
         let empty_cast = self
             .settings
             .registry
@@ -3862,7 +3888,12 @@ impl Core {
         // One reading of the clock for the run: the date it is told and the
         // time it starts.
         let now = self.clock.now();
-        if !self.tell_run(card, &run, now, off) {
+        let about = context::Told {
+            name: named,
+            off,
+            ..context::Told::of(Role::Doer)
+        };
+        if !self.tell_run(card, &run, now, about) {
             return Ok(());
         }
         // The slot was checked by the caller, so this records the run.

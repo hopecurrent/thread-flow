@@ -9,10 +9,12 @@
 //! and a person who asks must not be told their words went to a company's
 //! servers when they did not, or the reverse. `RUN-today`: and the date.
 //! `RUN-not-known`: and that what it was not shown it does not assert.
+//! And who it is: its character's name and its role's work, so "who are
+//! you" has a true answer, and not its model's maker's name.
 
 mod common;
 
-use common::{Kit, local_provider, settings};
+use common::{Kit, at, local_provider, settings};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 use thread_flow_persistence::MemoryStore;
@@ -20,7 +22,8 @@ use thread_flow_ports::host::{Model, ToHost, Tool};
 use thread_flow_protocol::{DoerChoice, Intent};
 use thread_flow_service::context;
 use thread_flow_service::core::Settings;
-use thread_flow_service::resources::{ProviderProfile, Registry};
+use thread_flow_service::resources::{CharacterTemplate, ProviderProfile, Registry};
+use thread_flow_service::roles::Role;
 use thread_flow_service::runs::{explain_id, run_id};
 
 /// A hosted provider, by the name a person reads.
@@ -89,6 +92,90 @@ fn a_run_on_a_provider_the_registry_does_not_hold_is_told_nothing_of_where() {
     assert!(!system.contains("Your model runs"), "{system}");
 }
 
+/// A core whose cast holds one character, Tiny, on the local provider.
+fn kit_with_tiny() -> Kit {
+    let template = CharacterTemplate {
+        id: String::from("helper"),
+        version: 1,
+        name: String::from("Helper"),
+        prompt: String::from("Help the person."),
+        capabilities: vec![String::from("write text")],
+        tools: vec![Tool::Read],
+        permissions: thread_flow_service::permissions::Permissions::for_a_new_character(),
+    };
+    let mut store = MemoryStore::new();
+    let mut registry = Registry::new(vec![local_provider()], vec![template]);
+    registry
+        .clone_character(&mut store, "helper", "tiny", "Tiny", "local", "small", at())
+        .expect("Tiny joins the cast");
+    let mut kit = common::kit_with(Settings {
+        character: String::from("Tiny"),
+        registry: Arc::new(Mutex::new(registry)),
+        ..settings()
+    });
+    kit.ready();
+    kit
+}
+
+/// `RUN-about-itself`: a character's run is told its name and its role's
+/// one-line work, and that its model's maker is not its name.
+#[test]
+fn a_characters_run_is_told_its_name_and_its_roles_work() {
+    let mut kit = kit_with_tiny();
+    let card = kit.new_card("book the hall", DoerChoice::Character, &[]);
+    let system = kit.system_of(&run_id(card));
+    let first = format!(
+        "You are Tiny, a character in Thread Flow, working for one person. Your part is the doer, which {}.",
+        Role::Doer.work()
+    );
+    assert!(system.starts_with(&first), "{system}");
+    assert!(system.contains(context::NOT_ITS_MAKER), "{system}");
+}
+
+#[test]
+fn the_card_maker_is_told_its_characters_name_and_its_part() {
+    let mut kit = kit_with_tiny();
+    kit.intent(Intent::Say {
+        card: None,
+        text: String::from("book the hall"),
+        request: String::from("k1"),
+    });
+    let system = kit
+        .host
+        .records()
+        .into_iter()
+        .find_map(|record| match record {
+            ToHost::Run { system, .. } => Some(system),
+            _ => None,
+        })
+        .expect("a run");
+    assert!(system.starts_with("You are Tiny, a character"), "{system}");
+    assert!(system.contains("Your part is the card maker"), "{system}");
+}
+
+/// A run that is no character's, the explainer's, is told its role alone.
+#[test]
+fn an_explanation_is_told_its_role_and_no_name() {
+    let mut kit = kit_with_tiny();
+    let card = kit.new_card("Plan the gathering", DoerChoice::Person, &[]);
+    kit.intent(Intent::Explain { card });
+    let system = kit.system_of(&explain_id(card));
+    assert!(
+        system.starts_with(
+            "You are a character in Thread Flow, working for one person. Your part is the explainer"
+        ),
+        "{system}"
+    );
+    assert!(!system.contains("Tiny"), "{system}");
+}
+
+#[test]
+fn a_name_is_told_on_one_line() {
+    let told = context::about_itself(Some("  Tiny\n  Tim "), Role::Dealer, None);
+    assert!(told.starts_with("You are Tiny Tim, a character"), "{told}");
+    assert!(!told.contains('\n'), "{told}");
+}
+
 /// `RUN-today`: a run is told the date from the service's clock, since a
 /// model knows only the dates of its training.
 #[test]
@@ -104,7 +191,10 @@ fn a_run_is_told_todays_date_after_what_it_is() {
 #[test]
 fn a_run_whose_provider_the_registry_does_not_hold_is_told_the_date_still() {
     let system = first_system(vec![local_provider()], "gone");
-    assert!(system.starts_with(context::NOT_KNOWN), "{system}");
+    assert!(
+        system.starts_with("You are a character in Thread Flow"),
+        "{system}"
+    );
     assert!(
         system.contains("\nToday's date is 2026-11-21 (UTC).\n"),
         "{system}"

@@ -6,6 +6,7 @@
 
 use crate::cards;
 use crate::first::Offer;
+use crate::roles::Role;
 use serde_json::{Value, json};
 use std::time::SystemTime;
 use thread_flow_domain::commitment::State;
@@ -55,25 +56,37 @@ pub enum Where {
     Hosted(String),
 }
 
+/// What a run is told of its model's maker, so a small model does not
+/// answer to the name its training gave it (`RUN-about-itself`).
+pub const NOT_ITS_MAKER: &str = "Your model's maker and product name are not your name.";
+
 /// What a run is told about itself, which the model cannot know and would
-/// otherwise guess from its training: what it is, and where its model runs
-/// (`RUN-about-itself`). It names no character, person or device.
+/// otherwise guess from its training: who it is, the character's `name` when
+/// it is a character's run, its `role`'s one-line work, and where its model
+/// runs when the registry holds its provider (`RUN-about-itself`). It names
+/// no person and no device (`C-ai-unlinkable`).
 #[must_use]
-pub fn about_itself(at: &Where) -> String {
-    let runs = match at {
-        Where::ThisDevice => String::from(
-            "Your model runs on this device, not on a company's servers: \
-             what you read and write is not sent anywhere to be answered.",
-        ),
-        Where::Hosted(label) => format!(
-            "Your model runs at the hosted provider {label}: what you read and write is \
-             sent there to be answered."
-        ),
+pub fn about_itself(name: Option<&str>, role: Role, at: Option<&Where>) -> String {
+    let name = name
+        .map(|name| name.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|name| !name.is_empty());
+    let who = match name {
+        Some(name) => {
+            format!("You are {name}, a character in Thread Flow, working for one person.")
+        }
+        None => String::from("You are a character in Thread Flow, working for one person."),
     };
-    format!(
-        "You are a character in Thread Flow, working for one person. {runs} \
-         When asked what you are or where you run, say this, and nothing your training suggests instead."
-    )
+    let part = format!("Your part is the {}, which {}.", role.name(), role.work());
+    let runs = match at {
+        Some(Where::ThisDevice) => {
+            String::from(" Your model runs on this device, not on a company's servers.")
+        }
+        Some(Where::Hosted(label)) => format!(
+            " Your model runs at the hosted provider {label}: what you read and write is sent there."
+        ),
+        None => String::new(),
+    };
+    format!("{who} {part}{runs} {NOT_ITS_MAKER}")
 }
 
 /// The date `now` falls on, in UTC, as RFC 3339 writes a date, and nothing
@@ -94,12 +107,30 @@ pub const NOT_KNOWN: &str = "State as fact only what this request or your tools 
 
 /// What the program knows of one run and tells it before its role's rules,
 /// whatever its role (`RUN-told-order`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Told {
+    /// The character's name, when the run is a character's.
+    pub name: Option<String>,
+    /// The role the run plays.
+    pub role: Role,
     /// Where its model runs, when the registry holds its provider.
     pub at: Option<Where>,
     /// What its character's tools hold that cannot work on this device.
     pub off: Vec<Off>,
+}
+
+impl Told {
+    /// A run of `role` that is no character's, on a provider the registry
+    /// does not hold, with nothing off.
+    #[must_use]
+    pub fn of(role: Role) -> Told {
+        Told {
+            name: None,
+            role,
+            at: None,
+            off: Vec::new(),
+        }
+    }
 }
 
 /// What a run is told before its role's rules, one line each, what never
@@ -110,10 +141,7 @@ pub struct Told {
 /// device (`RUN-told-off`).
 #[must_use]
 pub fn told(run: &Told, now: SystemTime) -> String {
-    let mut lines = Vec::new();
-    if let Some(at) = &run.at {
-        lines.push(about_itself(at));
-    }
+    let mut lines = vec![about_itself(run.name.as_deref(), run.role, run.at.as_ref())];
     lines.push(NOT_KNOWN.to_owned());
     lines.push(today(now));
     lines.extend(run.off.iter().map(|one| one.line().to_owned()));

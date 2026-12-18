@@ -793,7 +793,10 @@ fn when_the_host_says_ready_the_characters_requested_card_starts() {
             cwd: String::from("/work"),
             system: format!(
                 "{}\n\n{}",
-                context::told(&context::Told::default(), at()),
+                context::told(
+                    &context::Told::of(thread_flow_service::roles::Role::Doer),
+                    at()
+                ),
                 context::system()
             ),
             prompt: String::from("The task: book the room"),
@@ -830,7 +833,10 @@ fn c_ai_unlinkable_the_system_prompt_of_a_run_does_not_name_the_working_folder()
                 system,
                 format!(
                     "{}\n\n{}",
-                    context::told(&context::Told::default(), at()),
+                    context::told(
+                        &context::Told::of(thread_flow_service::roles::Role::Doer),
+                        at()
+                    ),
                     context::system()
                 )
             );

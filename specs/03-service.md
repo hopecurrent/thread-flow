@@ -336,7 +336,7 @@ without a word.
 as the provider writes them, MUST be kept in memory alone, cut to 64 KiB, until the request's whole
 answer comes or the run ends. They MUST NOT be written to the session, the store, or a tape.
 
-**`RUN-about-itself`.** Every run's instructions MUST start by telling the model that it is a character in Thread Flow, working for one person, and where its model runs, from its provider's profile: on this device for a local provider, and at the provider by the name a person reads for a hosted one. They MUST NOT name the character, the person, or the device. A run whose provider the registry does not hold MUST be told nothing of where.
+**`RUN-about-itself`.** Every run's instructions MUST start by telling the model who it plays: a character in Thread Flow, working for one person; the character's name, from its `CharacterSpec`, on a character's run; its role's one-line work, from `roles.rs`; that its model's maker and product name are not its name; and where its model runs, from its provider's profile: on this device for a local provider, and at the provider by the name a person reads for a hosted one. The instructions of a run that no character makes, the explainer's, the dealer's, or one with no cast, MUST name its role alone. They MUST NOT name the person or the device (`C-ai-unlinkable`). The instructions of a run whose provider the registry does not hold MUST say nothing of where.
 
 **`RUN-today`.** Every run's instructions, whatever its role, MUST tell the model today's date, read from the service's clock when the run starts, in UTC and written as RFC 3339 writes a date, after `RUN-not-known`. They MUST NOT carry the time of day or anything else from the clock.
 
