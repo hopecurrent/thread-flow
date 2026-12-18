@@ -8,6 +8,7 @@
 //! profile states it, because a model guesses otherwise from its training,
 //! and a person who asks must not be told their words went to a company's
 //! servers when they did not, or the reverse. `RUN-today`: and the date.
+//! `RUN-not-known`: and that what it was not shown it does not assert.
 
 mod common;
 
@@ -20,7 +21,7 @@ use thread_flow_protocol::{DoerChoice, Intent};
 use thread_flow_service::context;
 use thread_flow_service::core::Settings;
 use thread_flow_service::resources::{ProviderProfile, Registry};
-use thread_flow_service::runs::explain_id;
+use thread_flow_service::runs::{explain_id, run_id};
 
 /// A hosted provider, by the name a person reads.
 fn hosted_provider() -> ProviderProfile {
@@ -104,7 +105,7 @@ fn a_run_is_told_todays_date_after_what_it_is() {
 fn a_run_whose_provider_the_registry_does_not_hold_is_told_the_date_still() {
     let system = first_system(vec![local_provider()], "gone");
     assert!(
-        system.starts_with("Today's date is 2026-11-21 (UTC).\n\n"),
+        system.starts_with("Today's date is 2026-11-21 (UTC).\n"),
         "{system}"
     );
 }
@@ -127,4 +128,45 @@ fn the_date_is_the_utc_day_the_clock_reads() {
     assert_eq!(context::today(late), "Today's date is 2026-11-21 (UTC).");
     let next = late + Duration::from_secs(60);
     assert_eq!(context::today(next), "Today's date is 2026-11-22 (UTC).");
+}
+
+/// `RUN-not-known`: a small model asked what it was not shown guesses,
+/// unless it is told that not knowing is an answer.
+#[test]
+fn the_card_maker_is_told_not_to_assert_what_it_was_not_shown_after_the_date() {
+    let system = first_system(vec![local_provider()], "local");
+    let today = system.find("Today's date is").expect("the date");
+    let rule = system.find(context::NOT_KNOWN).expect("the rule");
+    assert!(today < rule, "{system}");
+    assert_eq!(system.matches(context::NOT_KNOWN).count(), 1, "{system}");
+}
+
+#[test]
+fn a_doer_is_told_not_to_assert_what_it_was_not_shown() {
+    let mut kit = common::kit_up();
+    let card = kit.new_card("book the hall", DoerChoice::Character, &[]);
+    let system = kit.system_of(&run_id(card));
+    assert_eq!(system.matches(context::NOT_KNOWN).count(), 1, "{system}");
+}
+
+#[test]
+fn an_explanation_is_told_it_once_and_its_rules_do_not_say_it_again() {
+    let mut kit = common::kit_up();
+    let card = kit.new_card("Plan the gathering", DoerChoice::Person, &[]);
+    kit.intent(Intent::Explain { card });
+    let system = kit.system_of(&explain_id(card));
+    assert_eq!(system.matches(context::NOT_KNOWN).count(), 1, "{system}");
+    assert_eq!(system.matches("do not know").count(), 1, "{system}");
+}
+
+#[test]
+fn no_role_s_rules_say_it_again() {
+    for rules in [
+        context::RULES,
+        context::DRAFT_RULES,
+        context::EXPLAIN_RULES,
+        context::ADVICE_RULES,
+    ] {
+        assert!(!rules.contains("do not know"), "{rules}");
+    }
 }

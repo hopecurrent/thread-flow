@@ -87,15 +87,21 @@ pub fn today(now: SystemTime) -> String {
     format!("Today's date is {date} (UTC).")
 }
 
+/// What every run is told, whatever its role, so a model does not fill
+/// what it was not shown with a guess. Its one home: no role's rules say it
+/// again (`RUN-not-known`).
+pub const NOT_KNOWN: &str = "State as fact only what this request or your tools show you; for anything else, say you do not know.";
+
 /// What every run is told before its instructions, whatever its role: what
 /// it is and where its model runs, when the registry holds its provider
-/// (`RUN-about-itself`), and today's date (`RUN-today`).
+/// (`RUN-about-itself`), today's date (`RUN-today`), and that it does not
+/// assert what it was not shown (`RUN-not-known`).
 #[must_use]
 pub fn told(at: Option<&Where>, now: SystemTime) -> String {
     let date = today(now);
     match at {
-        Some(at) => format!("{}\n{date}", about_itself(at)),
-        None => date,
+        Some(at) => format!("{}\n{date}\n{NOT_KNOWN}", about_itself(at)),
+        None => format!("{date}\n{NOT_KNOWN}"),
     }
 }
 
@@ -204,8 +210,7 @@ pub const EXPLAIN_LOG_LINES: usize = 20;
 pub const EXPLAIN_RULES: &str = "\
 You explain one card to the person who owns it, and nothing else.
 You have no tools and change nothing. Answer in a few plain sentences, in this order:
-what the card holds, why it exists, where it stands, and what happens next.
-Use only what the request says. When it does not say, say you do not know.";
+what the card holds, why it exists, where it stands, and what happens next.";
 
 /// The system prompt for an explanation. It names no place on the device.
 #[must_use]
@@ -316,8 +321,7 @@ You put one piece of advice into words for the person who owns the board, and no
 You have no tools and change nothing. The order, the legal moves, the rules, and the waits in the
 request are the ledger's; you may not reorder, add, or remove a card, and you may not name a move
 that is not there. Write one short, plain sentence about the card first in the advice: what to do
-now, or what it waits on. Use only what the request says. When it does not say, say you do not
-know.";
+now, or what it waits on.";
 
 /// The system prompt for the dealer's sentence. It names no place on the
 /// device.
