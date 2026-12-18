@@ -50,6 +50,7 @@ own words follow.
 | turn | one thing the person says and everything the character does until it answers: one run, often many requests |
 | block | one part of a run's request, in the order `RUN-blocks` gives |
 | running summary | a short text that stands in a request for a card's earlier turns (`RUN-summary`) |
+| card's memory | the pointers to the passages a card's runs found (`RUN-memory-card`) |
 
 ## 2. Requirements
 
@@ -403,6 +404,24 @@ request MUST carry it in place of the turns it covers. The summary:
 *Informative.* The owner has not set how often a job makes the summary again (each turn, or each
 second or third), nor the summary's cap in tokens, nor which character does the job (the note's
 last section).
+
+**`RUN-memory-card`.** The core MUST keep a card's memory in the card's session, as entries of
+their own type, one for each passage found. An entry:
+
+- MUST hold its layer, `card`; the passage's pointer, its base, folder, path, revision, and lines;
+  what found it, the `look-up` tool, the push of the person's words, or the background search;
+  the query; and the turn that found it.
+- MUST NOT hold the passage's text: the core reads it again at the pointer's revision
+  (`KB-authority`).
+- MUST NOT hold a key, a `.env` or `*.pem` file, or a denied path (`KB-deny`); the person's name,
+  the device's name, or a path on the device (`C-ai-unlinkable`); or the words a model writes
+  while it streams (`RUN-partial`).
+
+A card MUST hold at most 50 entries; a new one past that MUST put out the oldest. The memory
+MUST last as long as the card's session, and deleting the card MUST delete it. The card's screen
+MUST list the memory beside the summary, each entry with its source's name and headings, and MUST
+offer to forget it: forgetting MUST write an entry that hides every earlier memory entry and
+summary from every later request.
 
 **`GATE-run`.** The folder's gate words MUST run in the card's place, through the service's `Runner`, on the head sha the run pushed. The outcome MUST be one entry, `Gate { card, folder, sha, outcome, log_tail }`, whose outcome is green or red, and whose log is the end of the gate's output bounded by `GATE_LOG_BYTES` and kept outside the folder. A gate that cannot start MUST be recorded red with the reason. A card whose gate is red MUST show the end of its output. The card MUST NOT be reported done by its run; a green gate MAY report it done, with the branch, the sha, and the gate as its result.
 
