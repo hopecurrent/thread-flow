@@ -42,7 +42,7 @@ pub fn known(id: u32) -> Option<Known> {
     }
     Some(Known {
         id,
-        started: start_time(process.start_time()),
+        started: this::started(id, process),
         command_line: process.cmd().to_vec(),
     })
 }
