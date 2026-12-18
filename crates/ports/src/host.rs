@@ -200,6 +200,10 @@ pub enum Outcome {
     Context {
         /// The messages.
         messages: Vec<Value>,
+        /// The tools this request offers, when fewer than the run was given;
+        /// none offers the run's own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tools: Option<Vec<Tool>>,
     },
     /// A file's bytes, base64.
     Bytes {

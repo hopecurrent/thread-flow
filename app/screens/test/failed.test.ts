@@ -21,6 +21,7 @@ const KINDS: ErrorKind[] = [
   "no-such-weave",
   "explain-failed",
   "draft-failed",
+  "draft-unfinished",
 ];
 
 const plainWords = (node: VNode): string => textOf(byTag(node, "p")[0]!);

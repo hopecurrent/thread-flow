@@ -127,8 +127,11 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
             .reads(&request.model)
             .await
             .map(|most| most.saturating_sub(fixed));
-        let context = match edges.request(session.kept(), room).await {
-            Ok(granted) => granted.messages,
+        let (context, offered) = match edges.request(session.kept(), room).await {
+            Ok(granted) => {
+                let offered = granted.offered(&request.tools);
+                (granted.messages, offered)
+            }
             Err(why) => return Ran::failed(why, spent),
         };
         // The instructions go first in every request, and the session keeps
@@ -141,7 +144,7 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
                 model: request.model.model.clone(),
             },
             messages,
-            tools: tools.clone(),
+            tools: steps::defs(&offered),
             shape: Shape::Text,
             sampling: Sampling::default(),
             preferences: Preferences::default(),
@@ -176,7 +179,7 @@ async fn ran(door: &ModelDoor, request: LoopRequest, edges: &dyn Edges, stop: &S
         }
         let mut ended = false;
         for call in &turn.tool_calls {
-            let result = one_call(edges, stop, &request.cwd, &request.tools, call).await;
+            let result = one_call(edges, stop, &request.cwd, &offered, call).await;
             ended |= result.ends_turn;
             let message = Message {
                 role: Role::Tool,

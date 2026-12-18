@@ -2779,7 +2779,13 @@ fn a_context_that_fits_goes_back_to_the_host_as_it_came() {
             room: None,
         },
     );
-    assert_eq!(outcome, Outcome::Context { messages });
+    assert_eq!(
+        outcome,
+        Outcome::Context {
+            messages,
+            tools: None
+        }
+    );
 }
 
 #[test]
@@ -2798,7 +2804,7 @@ fn a_context_over_context_bytes_goes_back_with_its_oldest_tool_result_left_out()
         },
     );
     match outcome {
-        Outcome::Context { messages: sent } => {
+        Outcome::Context { messages: sent, .. } => {
             assert_eq!(sent.len(), messages.len());
             assert_eq!(sent[0]["content"][0]["text"], LEFT_OUT);
             assert_eq!(sent[1..], messages[1..]);
@@ -2822,7 +2828,7 @@ fn a_context_within_a_small_room_leaves_out_its_old_results() {
         },
     );
     match outcome {
-        Outcome::Context { messages: sent } => {
+        Outcome::Context { messages: sent, .. } => {
             assert_eq!(sent[0]["content"][0]["text"], LEFT_OUT);
             assert_eq!(sent[1..], messages[1..]);
         }
@@ -2870,7 +2876,7 @@ fn a_context_longer_than_context_messages_passes_as_the_host_built_it() {
         },
     );
     match outcome {
-        Outcome::Context { messages: sent } => {
+        Outcome::Context { messages: sent, .. } => {
             assert!(sent == messages, "the context was changed");
         }
         other => panic!("a context, not {other:?}"),
@@ -2890,7 +2896,7 @@ fn a_context_of_exactly_context_messages_is_still_cut_to_fit() {
             room: None,
         },
     ) {
-        Outcome::Context { messages: sent } => {
+        Outcome::Context { messages: sent, .. } => {
             assert_eq!(sent.len(), CONTEXT_MESSAGES);
             assert_eq!(sent[0]["content"][0]["text"], LEFT_OUT);
         }

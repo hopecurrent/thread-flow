@@ -230,7 +230,9 @@ impl Edges for HostEdges {
     ) -> BoxFuture<'_, Result<Granted, String>> {
         Box::pin(async move {
             match self.asked(Question::Context { messages, room }).await? {
-                Outcome::Context { messages } => Ok(Granted::context(messages)),
+                Outcome::Context { messages, tools } => {
+                    Ok(Granted::context(messages).with_tools(tools))
+                }
                 other => Err(refusal(&other)),
             }
         })

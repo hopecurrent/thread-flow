@@ -81,6 +81,15 @@ pub const DRAFTS_MOST: usize = 4;
 /// call, and the answer after it, is one.
 pub const DRAFT_REQUESTS_MOST: u32 = 12;
 
+/// The tools the card maker's last request offers: the ones that end its
+/// work with a question or a draft (`CORE-maker-last`).
+pub const DRAFT_LAST_TOOLS: [Tool; 3] = [Tool::Ask, Tool::Draft, Tool::Ready];
+
+/// Why the card maker's run ended unfinished, for the log; the screens say it
+/// in their own words (`CORE-maker-last`).
+pub const DRAFT_UNFINISHED: &str =
+    "the card maker's last request ended with neither a question nor a draft";
+
 /// The most idempotency keys the core remembers.
 pub const REQUESTS_KEPT: usize = 256;
 
@@ -303,6 +312,12 @@ struct Drafting {
     /// The ids of the weaves it was told of, the only ones it may choose
     /// (`WEAVE-first-set`).
     weaves: Vec<String>,
+    /// Whether its run reached its last request (`CORE-maker-last`).
+    last: bool,
+    /// Whether its run asked for a request past its last, and was stopped.
+    bound: bool,
+    /// Whether its run asked the person, drafted, or said the draft is ready.
+    ended: bool,
 }
 
 /// The state one card's strand owns: the run on
@@ -472,10 +487,16 @@ fn explain_failed(why: &str) -> View {
 /// or refused in words when it cannot fit (`RUN-context`).
 fn fitted(messages: Vec<serde_json::Value>, room: Option<u64>) -> Outcome {
     if messages.len() > CONTEXT_MESSAGES {
-        return Outcome::Context { messages };
+        return Outcome::Context {
+            messages,
+            tools: None,
+        };
     }
     match context::fitted(messages, room) {
-        Ok(messages) => Outcome::Context { messages },
+        Ok(messages) => Outcome::Context {
+            messages,
+            tools: None,
+        },
         Err(reason) => Outcome::Refused { reason },
     }
 }
@@ -2467,6 +2488,9 @@ impl Core {
             requests: 0,
             read: false,
             weaves: weaves.into_iter().map(|weave| weave.id).collect(),
+            last: false,
+            bound: false,
+            ended: false,
         });
         // What the person says answers the open question, and the card
         // maker says again when it has enough.
@@ -3900,8 +3924,21 @@ impl Core {
                 let Some(card) = runs::draft_of(&run) else {
                     return Vec::new();
                 };
-                if self.card_mut(card).drafting.take().is_none() {
+                let Some(drafting) = self.card_mut(card).drafting.take() else {
                     return Vec::new();
+                };
+                // A card maker that used its last request ends there; the
+                // person is told when it left neither a question nor a draft
+                // (`CORE-maker-last`).
+                if drafting.bound || (drafting.last && matches!(ending, Ending::Done { .. })) {
+                    return if drafting.ended {
+                        vec![View::Changed]
+                    } else {
+                        vec![
+                            View::Changed,
+                            View::Failed(failed(ErrorKind::DraftUnfinished, DRAFT_UNFINISHED)),
+                        ]
+                    };
                 }
                 match ending {
                     Ending::Failed { text } => vec![
@@ -4049,6 +4086,9 @@ impl Core {
                     drafting.requests = requests;
                 }
                 if requests > DRAFT_REQUESTS_MOST {
+                    if let Some(drafting) = self.card_mut(card).drafting.as_mut() {
+                        drafting.bound = true;
+                    }
                     let _ = self.tell_host(
                         Some(card),
                         &ToHost::Stop {
@@ -4060,7 +4100,19 @@ impl Core {
                         "the card maker reached its bound and was stopped",
                     );
                 }
-                fitted(messages, room)
+                let last = requests == DRAFT_REQUESTS_MOST;
+                if let Some(drafting) = self.card_mut(card).drafting.as_mut() {
+                    drafting.last |= last;
+                }
+                match fitted(messages, room) {
+                    // Its last request ends its work: a question or a draft
+                    // (`CORE-maker-last`).
+                    Outcome::Context { messages, .. } if last => Outcome::Context {
+                        messages,
+                        tools: Some(DRAFT_LAST_TOOLS.to_vec()),
+                    },
+                    other => other,
+                }
             }
             q @ (Question::Access { .. }
             | Question::ReadFile { .. }
@@ -4136,20 +4188,41 @@ impl Core {
                 needs,
                 uses,
                 weave,
-            } => self.draft_tool(
-                card,
-                &Fields {
-                    title,
-                    brief,
-                    needs,
-                    uses,
-                    weave,
-                },
-            ),
-            Question::AskPerson { question } => self.ask_tool(card, &question),
+            } => {
+                let drafted = self.draft_tool(
+                    card,
+                    &Fields {
+                        title,
+                        brief,
+                        needs,
+                        uses,
+                        weave,
+                    },
+                );
+                self.ended_work(card, &drafted);
+                drafted
+            }
+            Question::AskPerson { question } => {
+                let asked = self.ask_tool(card, &question);
+                self.ended_work(card, &asked);
+                asked
+            }
             Question::Parts { parts } => self.parts_tool(card, parts),
-            Question::Ready => self.ready_tool(card),
+            Question::Ready => {
+                let ready = self.ready_tool(card);
+                self.ended_work(card, &ready);
+                ready
+            }
             _ => refused(HostError::Never, "the card maker has no such tool"),
+        }
+    }
+
+    /// Notes that the card maker's run ended its work with a question or a
+    /// draft, when `outcome` says its tool did what it asked.
+    fn ended_work(&mut self, card: u64, outcome: &Outcome) {
+        let done = !matches!(outcome, Outcome::Refused { .. } | Outcome::Failed { .. });
+        if let Some(drafting) = self.card_mut(card).drafting.as_mut() {
+            drafting.ended |= done;
         }
     }
 

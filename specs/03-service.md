@@ -319,6 +319,12 @@ A run whose character may change a file works in its card's place, not in the pe
 
 **`RUN-change-shown`.** A card's view MUST hold what the card's branch changes in its folder, as the folder seam's `diff` answers it, at most 50,000 bytes, and MUST say whether it was cut. It MUST hold none when the branch changes nothing that has not landed. The card's screen MUST show the text as it is, as text alone, and MUST say plainly where it was cut.
 
+**`CORE-maker-last`.** The card maker's run MUST make at most 12 model requests. Its last request
+MUST offer only the tools that end its work, `ask`, `draft` and `ready`, so it ends with a question
+or a draft. A run that reaches its last request and leaves neither a question, a draft, nor a
+ready mark MUST end with a failure of its own kind, which the screens tell the person in plain
+words; one that left any of them MUST end with no failure.
+
 **`RUN-context`.** The context the service answers for one request of a run MUST fit what the
 model reads: 100,000 tokens, or, when the host states the room the model has beside its
 instructions and tools, that room less 4,000 tokens for the answer, counting a token for every

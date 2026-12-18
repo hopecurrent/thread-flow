@@ -61,19 +61,43 @@ pub struct LoopRequest {
     pub entries: Vec<Value>,
 }
 
-/// What the core grants one model request: the context to send.
+/// What the core grants one model request: the context to send, and the
+/// tools it may offer when fewer than the run's.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Granted {
     /// The context, in the session's format.
     pub messages: Vec<Value>,
+    /// The tools the request offers, when fewer than the run was given.
+    pub tools: Option<Vec<Tool>>,
 }
 
 impl Granted {
-    /// A grant of `messages`, as the core answered them.
+    /// A grant of `messages`, with the run's own tools.
     #[must_use]
     pub fn context(messages: Vec<Value>) -> Granted {
-        Granted { messages }
+        Granted {
+            messages,
+            tools: None,
+        }
+    }
+
+    /// The same grant, offering `tools` when some are named.
+    #[must_use]
+    pub fn with_tools(mut self, tools: Option<Vec<Tool>>) -> Granted {
+        self.tools = tools;
+        self
+    }
+
+    /// The run's `tools` this request offers: those the grant names, in the
+    /// run's order, or all of them.
+    #[must_use]
+    pub fn offered(&self, tools: &[Tool]) -> Vec<Tool> {
+        tools
+            .iter()
+            .copied()
+            .filter(|tool| self.tools.as_ref().is_none_or(|fewer| fewer.contains(tool)))
+            .collect()
     }
 }
 

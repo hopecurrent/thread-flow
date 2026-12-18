@@ -2223,6 +2223,9 @@ pub enum ErrorKind {
     ExplainFailed,
     /// The card maker's run failed.
     DraftFailed,
+    /// The card maker used every request it may make and left neither a
+    /// question nor a draft.
+    DraftUnfinished,
     /// A settings change was refused.
     SettingsFailed,
     /// A mailbox could not be read.

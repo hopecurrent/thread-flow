@@ -135,6 +135,32 @@ impl Replied {
     }
 }
 
+impl Replied {
+    /// The names of the tools each request it was sent offered, in order.
+    #[allow(
+        dead_code,
+        reason = "not every test that shares this module reads the tools"
+    )]
+    pub fn tools(&self) -> Vec<Vec<String>> {
+        let sent = self.sent.lock().expect("the lock");
+        sent.iter()
+            .map(|asked| serde_json::from_str::<Value>(&asked.body).expect("a request is JSON"))
+            .map(|body| {
+                body["tools"]
+                    .as_array()
+                    .map(|tools| {
+                        tools
+                            .iter()
+                            .filter_map(|tool| tool["function"]["name"].as_str())
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
+}
+
 impl thread_flow_inference::Wire for Replied {
     fn post(
         &self,
