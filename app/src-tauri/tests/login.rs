@@ -14,7 +14,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use thread_flow_shell_lib::login::path_for;
-use thread_flow_testkit::program::program;
+use thread_flow_testkit::program::{gone, program, word};
 
 const FROM_FINDER: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 const LIMIT: Duration = Duration::from_secs(10);
@@ -74,6 +74,20 @@ fn a_login_shell_that_never_ends_is_left_after_the_limit() {
         "{path:?} after {:?}",
         started.elapsed()
     );
+}
+
+/// A login shell left at the limit is ended with what its start-up file
+/// started: nothing of it is left running.
+#[test]
+fn what_a_login_shell_left_at_the_limit_started_ends_with_it() {
+    let left = std::env::temp_dir().join(format!("thread-flow-login-left-{}", std::process::id()));
+    let shell = login_shell(
+        "starts",
+        &format!("sleep 30 & echo $! > {}\nwait", word(&left)),
+    );
+    let path = path_for(Some(FROM_FINDER), Some(&shell), Duration::from_secs(3));
+    let started = std::fs::read_to_string(&left).expect("the start-up file said what it started");
+    assert!(path.is_none() && gone(&started), "{path:?}, {started}");
 }
 
 #[test]
