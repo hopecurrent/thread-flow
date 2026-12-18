@@ -14,6 +14,7 @@ use rstest::rstest;
 use serde_json::json;
 use std::sync::{Arc, Mutex, PoisonError};
 use thread_flow_domain::resource::Source;
+use thread_flow_persistence::knowledge_index::{CoveredFolder, SqliteKnowledgeIndex};
 use thread_flow_ports::host::{HostError, Outcome, Question};
 use thread_flow_ports::knowledge::Knowledge as _;
 use thread_flow_protocol::{ActionKind, DoerChoice, Permission};
@@ -115,6 +116,64 @@ fn a_run_reads_the_passage_found_with_where_it_is_from() {
     );
     assert!(!said.contains(&scratch.join("").display().to_string()));
     assert!(kit.card(card).proposals.is_empty());
+}
+
+/// A glossary row and a guide whose code repeats the row's term, as Thread Flow's own words
+/// hold weavecode's `rests`.
+const ROW_AND_CODE: [(&str, &str); 2] = [
+    (
+        "glossary.md",
+        "# Glossary\n\n| word | meaning |\n|---|---|\n\
+         | weave | a shared recipe for a kind of work. |\n\
+         | rest | how a weave's record held in a state has come to rest, as the weave's `rests` \
+         says: `finished`, `failed`, `returned`, or `forwarded`. |\n",
+    ),
+    (
+        "weavecode.md",
+        "# Weavecode\n\n## Where a record rests\n\n```json\n\"review\": {\n  \"rests\": \"finished\",\n  \
+         \"move\": [\n    { \"rests\": \"failed\", \"when\": \"refused\" },\n    \
+         { \"rests\": \"returned\", \"when\": \"sent back\" },\n    \
+         { \"rests\": \"forwarded\", \"when\": \"handed on\" }\n  ]\n},\n\"sent-back\": {\n  \
+         \"rests\": \"returned\"\n}\n```\n",
+    ),
+];
+
+/// Asked what a term means, the answer gives the term's glossary row first and whole, ahead of
+/// the code that repeats the term: the real index ranks a code passage below prose
+/// (`CODE_WEIGHT`), and a word finds its other forms.
+#[test]
+fn a_definition_comes_first_and_whole_before_code() {
+    let scratch = Scratch::new("look-up-definition");
+    let (mut kit, _fake, card) = shipped(&scratch, Permissions::for_a_new_character());
+    let folder = scratch.join(OWN_WORDS);
+    for (name, text) in ROW_AND_CODE {
+        std::fs::write(folder.join(name), text).expect("write the document");
+        kit.files
+            .put(&folder.join(name).display().to_string(), text.as_bytes());
+    }
+    let root = folder.clone();
+    let mut index = SqliteKnowledgeIndex::open(&scratch.join("index.db"))
+        .expect("open the index")
+        .with_coverage(move |_: &str| -> std::io::Result<Vec<CoveredFolder>> {
+            Ok(vec![CoveredFolder {
+                folder: OWN_WORDS.to_owned(),
+                root: root.clone(),
+                rev: "r1".to_owned(),
+            }])
+        });
+    index.index(OWN_WORDS).expect("the index fills");
+    kit.core.set_knowledge(Arc::new(Mutex::new(index)));
+    let _ = kit.permit(card, "look-up", json!({"query": "rests"}));
+
+    let said = look_up(&mut kit, card, "what does rests mean");
+
+    let first = said.split("\n\n").next().expect("a passage");
+    assert!(
+        first.starts_with("From glossary.md, the term \"rest\":\n| rest |"),
+        "{said}"
+    );
+    assert!(!first.contains(CUT), "{said}");
+    assert!(said.contains("From weavecode.md"), "{said}");
 }
 
 /// A search with no passage says nothing was found, as an answer (`RUN-look-up`).
