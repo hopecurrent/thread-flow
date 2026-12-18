@@ -49,6 +49,7 @@ own words follow.
 | claim | the ledger's permission to take an offered card, or to start a claimed one |
 | turn | one thing the person says and everything the character does until it answers: one run, often many requests |
 | block | one part of a run's request, in the order `RUN-blocks` gives |
+| running summary | a short text that stands in a request for a card's earlier turns (`RUN-summary`) |
 
 ## 2. Requirements
 
@@ -378,6 +379,30 @@ clock and index MUST give the same request bytes.
 
 *Informative.* How much of the room each block may take is not set here: the owner has not set
 the shares the note proposes (its part 6).
+
+**`RUN-summary`.** The core MUST keep a running summary of each card's conversation, and the
+request MUST carry it in place of the turns it covers. The summary:
+
+- MUST hold, in a schema with one field for each, what the person wants on the card, what they
+  have decided, what the character has done, what stays open, and the facts the turns
+  established, such as names, numbers, and files. The model's answer MUST be JSON in that schema
+  (`DOOR-shape`), within a cap in tokens for the whole.
+- MUST come from a small job (`DOOR-job`) in the background, after a turn ends, at low reasoning
+  effort, and the job MUST NOT start before the answer to the person's words has started. Its
+  input MUST be the previous summary, the turns since it, and the card's title and brief.
+- MUST stay in the card's session as an entry of its own type that names the last message it
+  covers, and MUST replace those messages in a request, never in the session.
+- A request MUST carry the newest summary and, word for word, every turn after the message it
+  names, and no turn before that message.
+- A job that is slow or fails, or whose reply holds no text, MUST leave the previous summary
+  standing and the turns since it word for word, and MUST NOT fail a run.
+- The core MUST be able to make the summary again from the session's messages alone, by
+  summarizing them again in order; a request built after that MUST have the same blocks.
+- The card's screen MUST show the current summary.
+
+*Informative.* The owner has not set how often a job makes the summary again (each turn, or each
+second or third), nor the summary's cap in tokens, nor which character does the job (the note's
+last section).
 
 **`GATE-run`.** The folder's gate words MUST run in the card's place, through the service's `Runner`, on the head sha the run pushed. The outcome MUST be one entry, `Gate { card, folder, sha, outcome, log_tail }`, whose outcome is green or red, and whose log is the end of the gate's output bounded by `GATE_LOG_BYTES` and kept outside the folder. A gate that cannot start MUST be recorded red with the reason. A card whose gate is red MUST show the end of its output. The card MUST NOT be reported done by its run; a green gate MAY report it done, with the branch, the sha, and the gate as its result.
 

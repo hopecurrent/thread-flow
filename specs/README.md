@@ -30,7 +30,7 @@ requirements, and every question for the owner, go in a report.
 |---|---|---|
 | [01-domain.md](01-domain.md) | a task across thread-flow: its states, moves, links, and entries, and persistence | `TASK-` |
 | [02-cli.md](02-cli.md) | the command line that coding sessions run | `CLI-` |
-| [03-service.md](03-service.md) | the service: its door, the intents and views, and its guarantees (a request built from blocks is not built) | `CORE-` |
+| [03-service.md](03-service.md) | the service: its door, the intents and views, and its guarantees (a request built from blocks and the running summary are not built) | `CORE-` |
 | [04-server.md](04-server.md) | the server that hosts the service and serves the screens: command line, exit status, protocol, data folder, and log | `PROG-`, `LOG-` |
 | [05-inference.md](05-inference.md) | the part that calls a model host: the call, the turn, the reason a call failed, and the profile of a host | `INF-` |
 | [06-resources.md](06-resources.md) | resources, provider profiles, character templates and specs, the cast, roles, and the Settings screen | `RES-`, `PROV-`, `CHAR-`, `CAST-`, `SET-`, `BOOT-` |
