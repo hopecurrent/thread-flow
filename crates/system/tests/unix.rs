@@ -17,19 +17,15 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::Scratch;
+use common::{Scratch, env_of, ordinary_shared_file};
 use thread_flow_system::{Cause, NotPrivate, app_data_folder, open_private_file};
-use thread_flow_testkit::place::shared_folder;
 
 /// A file made the ordinary way, mode 0644, is refused as open to others,
 /// and the line that mends it is `chmod 600` and the file.
 #[test]
 fn a_file_others_can_open_is_open_to_others_and_mended_by_chmod() {
     let scratch = Scratch::new("unix-cause");
-    let shared = scratch.join("shared");
-    shared_folder(&shared);
-    let file = shared.join("env");
-    std::fs::write(&file, b"A_KEY=made-up").expect("written as any file is");
+    let file = ordinary_shared_file(&scratch);
 
     let err = open_private_file(&file).expect_err("the file is refused");
 
@@ -41,20 +37,6 @@ fn a_file_others_can_open_is_open_to_others_and_mended_by_chmod() {
             Some(format!("chmod 600 '{}'", file.display()))
         )
     );
-}
-
-/// The environment of `pairs`, as `app_data_folder` reads one.
-fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> {
-    let pairs: Vec<(String, String)> = pairs
-        .iter()
-        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-        .collect();
-    move |name| {
-        pairs
-            .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.into())
-    }
 }
 
 /// `APPDATA` does not stand in for `HOME`, which is the variable named

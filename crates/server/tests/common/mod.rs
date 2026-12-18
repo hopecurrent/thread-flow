@@ -25,9 +25,10 @@ use thread_flow_ports::ModelHost;
 use thread_flow_ports::host::{Model, ToHost, Tool};
 use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running, Weave, WeaveError};
 use thread_flow_server::log::{Level, Trace};
+use thread_flow_server::supervisor::Stops;
 use thread_flow_server::trace::{TracedHost, Tracer};
 use thread_flow_service::fakes::RecordingHost;
-use thread_flow_system::Tree;
+use thread_flow_system::{Known, Tree};
 
 /// The longest any test waits for anything.
 pub const WAIT: Duration = Duration::from_secs(10);
@@ -427,4 +428,21 @@ pub fn env_file(data: &Path, text: &str) -> PathBuf {
         .write_all(text.as_bytes())
         .expect("the env file is written");
     file
+}
+
+/// A system that refuses to ask and to end any process.
+pub struct Refuses;
+
+impl Stops for Refuses {
+    fn ask(&self, _tree: &mut Tree) -> std::io::Result<()> {
+        Err(std::io::Error::other("not permitted"))
+    }
+
+    fn end(&self, _tree: &mut Tree) -> std::io::Result<()> {
+        Err(std::io::Error::other("not permitted"))
+    }
+
+    fn end_left(&self, _left: &Known) -> std::io::Result<()> {
+        Err(std::io::Error::other("not permitted"))
+    }
 }

@@ -16,9 +16,9 @@
 
 mod common;
 
-use std::io::{ErrorKind, Read as _, Write as _};
+use std::io::{ErrorKind, Write as _};
 
-use common::Scratch;
+use common::{Scratch, made_then_read, ordinary_shared_file};
 use thread_flow_system::{
     NotPrivate, is_private, make_new_private_folder, make_private_file, make_private_folder,
     open_private_file,
@@ -169,16 +169,8 @@ fn a_new_private_folder_is_not_made_where_the_folder_above_is_missing() {
 fn a_private_file_is_opened_and_read() {
     let scratch = Scratch::new("private-open");
     let file = scratch.join("token");
-    make_private_file(&file)
-        .expect("the file is made")
-        .write_all(b"a made-up token")
-        .expect("written");
-    let mut read = String::new();
 
-    open_private_file(&file)
-        .expect("the file is opened")
-        .read_to_string(&mut read)
-        .expect("read");
+    let read = made_then_read(&file);
 
     assert_eq!(read, "a made-up token");
 }
@@ -199,10 +191,7 @@ fn opening_a_missing_private_file_is_not_found() {
 #[test]
 fn a_file_others_can_open_is_refused_with_the_line_that_mends_it() {
     let scratch = Scratch::new("private-open-refused");
-    let shared = scratch.join("shared");
-    shared_folder(&shared);
-    let file = shared.join("env");
-    std::fs::write(&file, b"A_KEY=made-up").expect("written as any file is");
+    let file = ordinary_shared_file(&scratch);
     let named = file.display().to_string();
 
     let err = open_private_file(&file).expect_err("the file is refused");
@@ -222,10 +211,7 @@ fn a_file_others_can_open_is_refused_with_the_line_that_mends_it() {
 #[test]
 fn a_refusal_says_its_reason_then_the_line_to_run() {
     let scratch = Scratch::new("private-said");
-    let shared = scratch.join("shared");
-    shared_folder(&shared);
-    let file = shared.join("env");
-    std::fs::write(&file, b"A_KEY=made-up").expect("written as any file is");
+    let file = ordinary_shared_file(&scratch);
 
     let err = open_private_file(&file).expect_err("the file is refused");
 

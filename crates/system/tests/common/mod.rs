@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What the part's test files share: a folder of a test's own, removed when
-//! it is dropped, and a bounded wait.
+//! it is dropped, a bounded wait, the files a test of a private file starts
+//! from, and an environment of its own.
 
 #![allow(
     dead_code,
     reason = "each test file uses its own part of these helpers"
 )]
 
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -63,5 +65,45 @@ pub fn once_said(file: &Path) -> String {
         }
         assert!(began.elapsed() < WAIT, "{} was never said", file.display());
         std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A file made the ordinary way, holding a made-up key, in a folder under
+/// `scratch` in which such a file is open to the other accounts
+/// (`thread_flow_testkit::place::shared_folder`).
+pub fn ordinary_shared_file(scratch: &Scratch) -> PathBuf {
+    let shared = scratch.join("shared");
+    thread_flow_testkit::place::shared_folder(&shared);
+    let file = shared.join("env");
+    std::fs::write(&file, b"A_KEY=made-up").expect("written as any file is");
+    file
+}
+
+/// Makes `file` private with a made-up token in it, opens it as a private
+/// file, and gives what it read.
+pub fn made_then_read(file: &Path) -> String {
+    thread_flow_system::make_private_file(file)
+        .expect("the file is made")
+        .write_all(b"a made-up token")
+        .expect("written");
+    let mut read = String::new();
+    thread_flow_system::open_private_file(file)
+        .expect("the file is opened")
+        .read_to_string(&mut read)
+        .expect("read");
+    read
+}
+
+/// The environment of `pairs`, as `app_data_folder` reads one.
+pub fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> {
+    let pairs: Vec<(String, String)> = pairs
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    move |name| {
+        pairs
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into())
     }
 }

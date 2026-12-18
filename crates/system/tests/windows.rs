@@ -25,7 +25,7 @@ use std::os::windows::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use common::Scratch;
+use common::{Scratch, env_of, made_then_read, ordinary_shared_file};
 use thread_flow_system::{
     Cause, NotPrivate, is_private, make_new_private_folder, make_private_file, make_private_folder,
     open_private_file,
@@ -165,10 +165,7 @@ fn a_file_written_plainly_into_a_private_folder_is_private() {
 #[test]
 fn a_file_made_the_ordinary_way_is_refused_for_entries_taken_from_above() {
     let scratch = Scratch::new("win-from-above");
-    let shared = scratch.join("shared");
-    shared_folder(&shared);
-    let file = shared.join("env");
-    std::fs::write(&file, b"A_KEY=made-up").expect("written as any file is");
+    let file = ordinary_shared_file(&scratch);
 
     let err = open_private_file(&file).expect_err("the file is refused");
 
@@ -209,10 +206,7 @@ fn another_accounts_own_entry_is_refused_and_its_line_removes_it() {
 #[test]
 fn the_line_of_a_refusal_makes_the_file_private() {
     let scratch = Scratch::new("win-line-mends");
-    let shared = scratch.join("shared");
-    shared_folder(&shared);
-    let file = shared.join("env");
-    std::fs::write(&file, b"A_KEY=made-up").expect("written as any file is");
+    let file = ordinary_shared_file(&scratch);
     let err = open_private_file(&file).expect_err("the file is refused");
     let (_, fix) = why(&err);
 
@@ -290,16 +284,8 @@ fn a_path_in_the_verbatim_form_works() {
     let folder = verbatim(&scratch.join("data"));
     make_private_folder(&folder).expect("the folder is made");
     let file = folder.join("token");
-    make_private_file(&file)
-        .expect("the file is made")
-        .write_all(b"a made-up token")
-        .expect("written");
-    let mut read = String::new();
 
-    open_private_file(&file)
-        .expect("the file is opened")
-        .read_to_string(&mut read)
-        .expect("read");
+    let read = made_then_read(&file);
 
     assert_eq!(
         (is_private(&folder).ok(), is_private(&file).ok(), read),
@@ -321,16 +307,8 @@ fn a_path_longer_than_260_characters_works() {
         .join("a-folder-name-of-sixty-characters-made-up-for-a-long-path-05");
     make_private_folder(&folder).expect("the folder is made");
     let file = folder.join("token");
-    make_private_file(&file)
-        .expect("the file is made")
-        .write_all(b"a made-up token")
-        .expect("written");
-    let mut read = String::new();
 
-    open_private_file(&file)
-        .expect("the file is opened")
-        .read_to_string(&mut read)
-        .expect("read");
+    let read = made_then_read(&file);
 
     assert_eq!(
         (file.as_os_str().len() > 260, is_private(&file).ok(), read),
@@ -352,20 +330,6 @@ fn a_process_whose_start_is_not_said_has_none_and_is_never_ended() {
     let ended = process.end().map_err(|err| err.kind());
 
     assert_eq!((process.started(), ended), (None, Err(ErrorKind::NotFound)));
-}
-
-/// The environment of `pairs`, as `app_data_folder` reads one.
-fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> {
-    let pairs: Vec<(String, String)> = pairs
-        .iter()
-        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-        .collect();
-    move |name| {
-        pairs
-            .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.into())
-    }
 }
 
 /// `PROG-data-default`: on Windows apps keep a person's data in `%APPDATA%`.

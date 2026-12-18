@@ -19,10 +19,9 @@
 mod common;
 
 use common::far::{Canned, Far, locked};
-use common::{AnswersHealth, HealthOnly, Scratch, WAIT, runs_with};
+use common::{AnswersHealth, HealthOnly, Refuses, Scratch, WAIT, runs_with};
 use serde_json::{Value, json};
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::Ordering;
@@ -40,11 +39,10 @@ use thread_flow_server::http::Sent;
 use thread_flow_server::leftover;
 use thread_flow_server::log::FileSlot;
 use thread_flow_server::run::{self, Door};
-use thread_flow_server::supervisor::{ASK_TO_STOP, STOP_WITHIN, Sleep, Stops, Supervisor};
+use thread_flow_server::supervisor::{ASK_TO_STOP, STOP_WITHIN, Sleep, Supervisor};
 use thread_flow_server::threading::{self, Run};
 use thread_flow_server::weave_runs::{Runner, Runs, sha256, start, wanted};
 use thread_flow_service::resources::{Registry, WeaveBody};
-use thread_flow_system::{Known, Tree};
 use thread_flow_testkit::program::{alive, ask_to_stop, gone, program, stoppable};
 use tokio::sync::broadcast::Receiver;
 
@@ -1008,23 +1006,6 @@ fn earlier_run(stol: &Path, data: &Path, id: &str) -> (common::StandIn, String) 
     leftover::write(&threading, child.id()).expect("the process is noted");
     child.input_closes();
     (child, said)
-}
-
-/// A system that refuses to ask and to end any process.
-struct Refuses;
-
-impl Stops for Refuses {
-    fn ask(&self, _tree: &mut Tree) -> io::Result<()> {
-        Err(io::Error::other("not permitted"))
-    }
-
-    fn end(&self, _tree: &mut Tree) -> io::Result<()> {
-        Err(io::Error::other("not permitted"))
-    }
-
-    fn end_left(&self, _left: &Known) -> io::Result<()> {
-        Err(io::Error::other("not permitted"))
-    }
 }
 
 /// Whether the process `id`, as a script's `sh` gave it, is gone within

@@ -19,10 +19,9 @@
 
 mod common;
 
-use common::{AnswersHealth, HealthOnly, Scratch, WAIT, runs, runs_with};
+use common::{AnswersHealth, HealthOnly, Refuses, Scratch, WAIT, runs, runs_with};
 use rstest::rstest;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -35,10 +34,9 @@ use thread_flow_server::leftover::{self, Note};
 use thread_flow_server::registry::Env;
 use thread_flow_server::supervisor::{
     ANSWER_WITHIN, ASK_EVERY, ASK_TO_STOP, ASKS_MOST, Fault, KILL_WITHIN, LOOKS_MOST, Pause,
-    SAID_BYTES, STOP_WITHIN, Sleep, Start, Stops, Supervisor, Why,
+    SAID_BYTES, STOP_WITHIN, Sleep, Start, Supervisor, Why,
 };
 use thread_flow_server::threading::{self, Run};
-use thread_flow_system::{Known, Tree};
 use thread_flow_testkit::program::{gone, program};
 use thread_flow_testkit::weave::FakeWeave;
 
@@ -908,23 +906,6 @@ fn weave_stop_ends_a_process_that_does_not_stop_when_asked_by_the_count_of_looks
         (notes, runs(process), its_child_is_gone(&start)),
         (Vec::new(), false, true)
     );
-}
-
-/// A system that refuses to ask and to end any process.
-struct Refuses;
-
-impl Stops for Refuses {
-    fn ask(&self, _tree: &mut Tree) -> io::Result<()> {
-        Err(io::Error::other("not permitted"))
-    }
-
-    fn end(&self, _tree: &mut Tree) -> io::Result<()> {
-        Err(io::Error::other("not permitted"))
-    }
-
-    fn end_left(&self, _left: &Known) -> io::Result<()> {
-        Err(io::Error::other("not permitted"))
-    }
 }
 
 /// `WEAVE-stop-bound`, `WEAVE-left`: a process the system does not stop does not
