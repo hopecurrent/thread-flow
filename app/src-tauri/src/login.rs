@@ -12,6 +12,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
+use thread_flow_system::Tree;
 
 /// The `PATH` launchd gives an app.
 const LAUNCHD: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
@@ -32,18 +33,21 @@ pub fn path_for(path: Option<&str>, shell: Option<&Path>, limit: Duration) -> Op
 }
 
 /// What `shell` says its `PATH` is, started as a login shell that reads
-/// every start-up file. It is stopped once it has said so, or at `limit`.
+/// every start-up file. It is stopped once it has said so, or at `limit`,
+/// with all that it started: it is started as a tree, so a start-up file
+/// that started a program leaves none running.
 fn asked(shell: &Path, limit: Duration) -> Option<String> {
-    let mut child = Command::new(shell)
+    let mut command = Command::new(shell);
+    command
         .arg("-ilc")
         .arg(format!("printf '\\n{MARK}%s\\n' \"$PATH\""))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
+        .stderr(Stdio::null());
+    let mut child = Tree::start(command)
         .inspect_err(|err| eprintln!("thread-flow: the login shell did not start: {err}"))
         .ok()?;
-    let out = child.stdout.take()?;
+    let out = child.take_output()?;
     let (tell, told) = mpsc::channel();
     // A thread of its own, since a read has no time limit.
     thread::spawn(move || {
@@ -55,7 +59,7 @@ fn asked(shell: &Path, limit: Duration) -> Option<String> {
         drop(tell.send(said));
     });
     let said = told.recv_timeout(limit).ok().flatten();
-    if let Err(err) = child.kill().and_then(|()| child.wait().map(drop)) {
+    if let Err(err) = child.end().and_then(|()| child.wait().map(drop)) {
         eprintln!("thread-flow: the login shell could not be stopped: {err}");
     }
     said

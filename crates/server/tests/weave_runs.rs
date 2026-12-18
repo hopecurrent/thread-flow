@@ -665,6 +665,9 @@ struct Served {
     /// The loopback stand-in's runtime: dropping it stops the stand-in.
     _far: tokio::runtime::Runtime,
     port: u16,
+    /// The Settings views asked for so far: each ask names a screen of its
+    /// own, so that its answer is not taken for an earlier one's.
+    asked: usize,
 }
 
 /// The options of a server in `scratch`.
@@ -712,6 +715,7 @@ impl Served {
             views,
             _far: far,
             port,
+            asked: 0,
         }
     }
 
@@ -751,9 +755,9 @@ impl Served {
         assert!(self.door.send(Intent::Settings { op }, None));
     }
 
-    /// The next view of `kind`, as JSON, waiting [`WAIT`] at most for each
-    /// view.
-    fn next_of(&mut self, kind: &str) -> Value {
+    /// The next view of `kind` sent to `screen`, or to every screen when
+    /// `screen` is none, as JSON, waiting [`WAIT`] at most for each view.
+    fn next_of(&mut self, kind: &str, screen: Option<&str>) -> Value {
         loop {
             let sent = self.door.runtime().block_on(async {
                 tokio::time::timeout(WAIT, self.views.recv())
@@ -762,7 +766,7 @@ impl Served {
                     .expect("the views are still going")
             });
             let view: Value = serde_json::from_str(&sent.view).expect("a view is JSON");
-            if view["kind"] == kind {
+            if view["kind"] == kind && sent.screen.as_deref() == screen {
                 return view;
             }
         }
@@ -770,17 +774,22 @@ impl Served {
 
     /// The weave's row in the Settings view, asked for after each change
     /// the server tells of, until `done` says the row is the one waited for.
+    /// Each ask is from a screen of its own, and only its answer is read:
+    /// the Settings view that answers a settings operation, or an earlier
+    /// ask, was made before what came since, and goes to every reader.
     fn row_once(&mut self, done: &dyn Fn(&Value) -> bool) -> Value {
         loop {
+            self.asked += 1;
+            let page = format!("page-{}", self.asked);
             let show = Intent::Show {
                 view: ViewRef::Settings,
             };
-            assert!(self.door.send(show, Some(String::from("page-1"))));
-            let row = self.next_of("settings")["weaves"][0].clone();
+            assert!(self.door.send(show, Some(page.clone())));
+            let row = self.next_of("settings", Some(&page))["weaves"][0].clone();
             if done(&row) {
                 return row;
             }
-            self.next_of("changed");
+            self.next_of("changed", None);
         }
     }
 

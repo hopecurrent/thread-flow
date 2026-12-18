@@ -300,7 +300,10 @@ fn a_start_keeps_only_the_newest_days_and_the_oldest_files_go() {
     let folder = scratch.join(LOG_FOLDER);
     // Made as an earlier start made it: open to this account alone.
     thread_flow_system::make_private_folder(&folder).expect("the folder can be made");
-    (1..=9).for_each(|day| {
+    // The newest day's file made first, as files copied or brought back may
+    // be, and all in one instant, which a system may not tell apart: the
+    // days in the names say which are the newest, not when each was made.
+    (1..=9).rev().for_each(|day| {
         fs::write(folder.join(format!("log.2020-01-0{day}.jsonl")), b"old\n").expect("written");
     });
     let mut file = daily(&folder).expect("the file opens");
