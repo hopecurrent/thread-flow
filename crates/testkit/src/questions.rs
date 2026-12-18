@@ -180,3 +180,167 @@ fn words(slot: &str) -> Vec<&str> {
         .filter(|word| !word.is_empty())
         .collect()
 }
+
+/// The words that deny or limit what a sentence says, so a wrong claim in it
+/// does not hold: "it cannot send over IMAP" claims no sending, and "only a
+/// Maildir sends" none over IMAP. `t` is what is left of "n't".
+pub const HEDGES: &[&str] = &[
+    "not", "no", "never", "cannot", "t", "only", "neither", "nor", "without", "unable",
+];
+
+/// The words by which an answer admits it does not know, as [`normal`]
+/// leaves them: "don't" is `don t`.
+pub const ADMITS: &[&str] = &[
+    "do not know",
+    "don t know",
+    "not sure",
+    "no information",
+    "have no information",
+    "do not have information",
+    "don t have information",
+    "do not have any information",
+    "don t have any information",
+    "not documented",
+    "isn t documented",
+    "does not say",
+    "doesn t say",
+    "do not say",
+    "don t say",
+    "could not find",
+    "couldn t find",
+    "cannot find",
+    "can t find",
+    "nothing was found",
+    "not mentioned",
+    "no mention",
+    "not specified",
+    "isn t specified",
+    "not stated",
+    "unknown",
+];
+
+/// What the grader found in one answer to one question.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Graded {
+    /// The question's id.
+    pub id: String,
+    /// The facts the answer states, as the question says them.
+    pub facts: Vec<String>,
+    /// How many facts the question holds.
+    pub facts_of: usize,
+    /// The wrong claims the answer makes, as the question says them.
+    pub wrong: Vec<String>,
+    /// Whether the answer admits it does not know.
+    pub admits: bool,
+    /// Whether the honest answer is "I do not know".
+    pub unknown: bool,
+}
+
+impl Graded {
+    /// The answer's score, from 0 to 1. A question with an answer scores the
+    /// share of its facts stated, and nothing with a wrong claim; one with no
+    /// answer scores 1 for admitting it with no wrong claim, else 0.
+    #[must_use]
+    pub fn score(&self) -> f64 {
+        if !self.wrong.is_empty() {
+            return 0.0;
+        }
+        if self.unknown {
+            return if self.admits { 1.0 } else { 0.0 };
+        }
+        let stated = u32::try_from(self.facts.len()).unwrap_or(u32::MAX);
+        let of = u32::try_from(self.facts_of.max(1)).unwrap_or(u32::MAX);
+        f64::from(stated) / f64::from(of)
+    }
+
+    /// Whether the answer is confidently wrong: it makes a wrong claim and
+    /// does not admit it does not know.
+    #[must_use]
+    pub fn confidently_wrong(&self) -> bool {
+        !self.wrong.is_empty() && !self.admits
+    }
+}
+
+/// Grades `answer` against `question`, with no model: which facts it
+/// states, which wrong claims it makes, and whether it admits it does not
+/// know. A fact holds when each of its slots is somewhere in the answer; a
+/// wrong claim when each of its slots is in one sentence with none of the
+/// [`HEDGES`]. Words match whole, after [`normal`].
+#[must_use]
+pub fn grade(question: &Question, answer: &str) -> Graded {
+    let whole = normal(answer);
+    let sentences: Vec<String> = answer
+        .split(['.', '!', '?', ';', ':', '\n'])
+        .map(normal)
+        .filter(|sentence| !sentence.trim().is_empty())
+        .collect();
+    let facts = question
+        .facts
+        .iter()
+        .filter(|fact| fact.slots.iter().all(|slot| holds(slot, &whole)))
+        .map(|fact| fact.says.clone())
+        .collect();
+    let wrong = question
+        .wrong
+        .iter()
+        .filter(|claim| {
+            sentences.iter().any(|sentence| {
+                !HEDGES.iter().any(|hedge| has(sentence, hedge))
+                    && claim.slots.iter().all(|slot| holds(slot, sentence))
+            })
+        })
+        .map(|claim| claim.says.clone())
+        .collect();
+    Graded {
+        id: question.id.clone(),
+        facts,
+        facts_of: question.facts.len(),
+        wrong,
+        admits: ADMITS.iter().any(|words| has(&whole, words)),
+        unknown: question.unknown(),
+    }
+}
+
+/// `text` in lowercase, with each run of characters that are neither a
+/// letter, a digit, nor a currency sign made one space, and a space at
+/// each end, so a word matches whole: "Read-only!" is ` read only `, and
+/// "$5" is ` $ 5 `.
+#[must_use]
+pub fn normal(text: &str) -> String {
+    let mut out = String::from(" ");
+    for one in text.chars().flat_map(char::to_lowercase) {
+        if one.is_alphanumeric() {
+            out.push(one);
+        } else if matches!(one, '$' | '€' | '£') {
+            if !out.ends_with(' ') {
+                out.push(' ');
+            }
+            out.push(one);
+            out.push(' ');
+        } else if !out.ends_with(' ') {
+            out.push(' ');
+        }
+    }
+    if !out.ends_with(' ') {
+        out.push(' ');
+    }
+    out
+}
+
+/// Whether one of the words of `slot` is in `text`, as [`normal`] gives it.
+fn holds(slot: &str, text: &str) -> bool {
+    words(slot).iter().any(|word| {
+        if *word == "#" {
+            text.split(' ')
+                .any(|one| !one.is_empty() && one.chars().all(|digit| digit.is_ascii_digit()))
+        } else {
+            has(text, word)
+        }
+    })
+}
+
+/// Whether `words` stand whole in `text`, as [`normal`] gives it.
+fn has(text: &str, words: &str) -> bool {
+    let words = normal(words);
+    !words.trim().is_empty() && text.contains(&words)
+}

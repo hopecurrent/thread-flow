@@ -92,7 +92,7 @@
         { "says": "an IMAP mailbox can be read", "slots": ["read|reads|reading|readable"] }
       ],
       "wrong": [
-        { "says": "Thread Flow sends over IMAP", "slots": ["send|sends|sending|sent", "imap"] }
+        { "says": "Thread Flow sends over IMAP", "slots": ["can send|sends email|sends mail|sends messages|is able to send", "imap"] }
       ]
     },
     {
