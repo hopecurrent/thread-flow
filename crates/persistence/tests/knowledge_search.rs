@@ -16,7 +16,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use rusqlite::{Connection, params};
-use thread_flow_persistence::knowledge_index::SqliteKnowledgeIndex;
+use thread_flow_persistence::knowledge_index::{CODE_WEIGHT, SqliteKnowledgeIndex};
 use thread_flow_ports::knowledge::{Hit, Knowledge};
 
 /// An index in a folder of its own, with the file's path beside it so the
@@ -308,5 +308,56 @@ fn a_title_outranks_a_mention() {
     assert_eq!(
         places(&hits),
         vec![("b.md".to_owned(), 1), ("a.md".to_owned(), 1)]
+    );
+}
+
+/// Adds one passage with a title, marked as code or prose.
+fn kind(dir: &Scratch, path: &str, title: &str, code: bool, text: &str) {
+    let db = Connection::open(&dir.db).expect("open the file");
+    db.execute(
+        "INSERT INTO passages (knowledge, folder, path, start_line, end_line, code, title, text)
+         VALUES ('docs', 'guide', ?1, 1, 1, ?2, ?3, ?4)",
+        params![path, i64::from(code), title, text],
+    )
+    .expect("insert the passage");
+}
+
+/// A definition comes before code: a code passage that repeats the word
+/// outranks the term's row as prose, and ranks below it as code, its score
+/// multiplied by `CODE_WEIGHT`.
+#[test]
+fn code_ranks_below_a_definition() {
+    let example = "state review\n  rests finished\n  rests failed\n  rests returned\n";
+    let definition = "| rest | how a record held in a state has come to rest, as a weave's \
+                      rests says: finished, failed, returned, or forwarded. |";
+    let mut scores = Vec::new();
+    for code in [false, true] {
+        let dir = scratch(&format!("code_{code}"));
+        folder(&dir, "docs", "guide", "r1");
+        kind(
+            &dir,
+            "weavecode.md",
+            "Weavecode / States rests",
+            code,
+            example,
+        );
+        kind(&dir, "glossary.md", "rest", false, definition);
+
+        let hits = dir.index.search("docs", "rests", 10).expect("search");
+
+        let first = hits.first().expect("a hit").path.clone();
+        let example_score = hits
+            .iter()
+            .find(|hit| hit.path == "weavecode.md")
+            .expect("the example")
+            .score;
+        scores.push(example_score);
+        let expected = if code { "glossary.md" } else { "weavecode.md" };
+        assert_eq!(first, expected, "code {code}: {hits:?}");
+    }
+    let weighed = scores[1] / scores[0];
+    assert!(
+        (weighed - CODE_WEIGHT).abs() < 1e-9,
+        "the code score is the prose score times {CODE_WEIGHT}: {scores:?}"
     );
 }

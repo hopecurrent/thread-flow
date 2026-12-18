@@ -129,6 +129,10 @@ pub fn limits() -> String {
     )
 }
 
+/// What a run handed `look-up` is told of it: that it can look Thread Flow up
+/// before it answers from memory (`RUN-told-look-up`).
+pub const LOOK_IT_UP: &str = "Before you answer from memory about Thread Flow, its cards, weaves or weavecode, look it up with the look-up tool.";
+
 /// What the program knows of one run and tells it before its role's rules,
 /// whatever its role (`RUN-told-order`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,6 +147,8 @@ pub struct Told {
     pub off: Vec<Off>,
     /// Whether the run is handed any tool.
     pub tools: bool,
+    /// Whether the run is handed `look-up`.
+    pub look_up: bool,
 }
 
 impl Told {
@@ -156,6 +162,7 @@ impl Told {
             at: None,
             off: Vec::new(),
             tools: false,
+            look_up: false,
         }
     }
 }
@@ -165,8 +172,9 @@ impl Told {
 /// longest start (`RUN-told-order`): what it is and where its model runs
 /// (`RUN-about-itself`), what Thread Flow is (`RUN-thread-flow`), that it does
 /// not assert what it was not shown (`RUN-not-known`), how much it reads at
-/// once when it has tools (`RUN-limits`), today's date (`RUN-today`), and what is off on this
-/// device (`RUN-told-off`).
+/// once when it has tools (`RUN-limits`), that it can look Thread Flow up when it has
+/// `look-up` (`RUN-told-look-up`), today's date (`RUN-today`), and what is off on this device
+/// (`RUN-told-off`).
 #[must_use]
 pub fn told(run: &Told, now: SystemTime, offset: i32) -> String {
     let mut lines = vec![
@@ -176,6 +184,9 @@ pub fn told(run: &Told, now: SystemTime, offset: i32) -> String {
     lines.push(NOT_KNOWN.to_owned());
     if run.tools {
         lines.push(limits());
+    }
+    if run.look_up {
+        lines.push(LOOK_IT_UP.to_owned());
     }
     lines.push(today(now, offset));
     lines.extend(run.off.iter().map(|one| one.line().to_owned()));

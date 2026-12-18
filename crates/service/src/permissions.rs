@@ -168,6 +168,18 @@ pub const CHECKED_BY: &str = "checked_by";
 /// takes `ls` of the working folder (`WEAVE-list-tool`).
 pub const WEAVES: &str = "weaves";
 
+/// The tool by which a character looks something up in Thread Flow's own
+/// words. The check takes it as it takes `ls` of the working folder
+/// (`RUN-look-up`).
+pub const LOOK_UP: &str = crate::look_up::LOOK_UP;
+
+/// Whether the tool reads what Thread Flow holds rather than a file, and so
+/// names no path: the check takes it as it takes `ls` of the working folder
+/// (`WEAVE-list-tool`, `RUN-look-up`).
+fn reads_no_path(tool: &str) -> bool {
+    matches!(tool, WEAVES | LOOK_UP)
+}
+
 /// The most needs one proposed weave may state (`WEAVE-propose-tool`).
 pub const NEEDS_MOST: usize = 32;
 
@@ -239,7 +251,7 @@ pub fn weave_summary(args: &Value) -> Result<String, String> {
 #[must_use]
 pub fn kind_of(tool: &str) -> Option<ActionKind> {
     match tool {
-        "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" | WEAVES => {
+        "read" | "edit" | "write" | "ls" | "find" | "grep" | "run" | WEAVES | LOOK_UP => {
             Some(ActionKind::ChangeFile)
         }
         "email" => Some(ActionKind::Send),
@@ -308,15 +320,15 @@ pub fn check(
     // A read-only file tool is a source read when the character may never
     // change a file but may read the source it was given. That is how the
     // auditor reads a folder without a tool that could write (`AUD-template`).
-    let source_read = matches!(tool, "read" | "ls" | "find" | "grep" | WEAVES)
+    let source_read = (matches!(tool, "read" | "ls" | "find" | "grep") || reads_no_path(tool))
         && permissions.get(action) == Permission::Never
         && permissions.get(ActionKind::ReadSource) != Permission::Never;
     if source_read {
         action = ActionKind::ReadSource;
     }
     let text = |key: &str| match (key, args.get(key).and_then(Value::as_str)) {
-        // The tool takes no argument, so a path given to it names nothing.
-        ("path", _) if tool == WEAVES => ".",
+        // The tool takes no path, so a path given to it names nothing.
+        ("path", _) if reads_no_path(tool) => ".",
         ("path", None | Some("")) if looks_in_a_folder(tool) => ".",
         (_, found) => found.unwrap_or(""),
     };
@@ -337,7 +349,7 @@ pub fn check(
         ActionKind::Send => {
             format!("{tool} {}: {}", recipients(), text("subject"))
         }
-        _ if tool == WEAVES => String::from(WEAVES),
+        _ if reads_no_path(tool) => tool.to_owned(),
         _ => format!("{tool} {}", text("path")),
     };
     // The person's yes covers the whole call, so the whole call must fit

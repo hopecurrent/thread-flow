@@ -15,6 +15,7 @@ use crate::doers::{Strategy, Weights};
 use crate::drafts::SentRef;
 use crate::drafts::{self, Fields, Notes};
 use crate::first::{self, Way};
+use crate::look_up;
 use crate::outside;
 use crate::permissions::{self, Lines, Permissions};
 use crate::probe::ProviderProbe;
@@ -27,7 +28,7 @@ use base64::Engine as _;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, SystemTime};
 use thread_flow_domain::assignment::{AssignmentState, WaitKind, WaitOn, WakeTo};
 use thread_flow_domain::commitment::{Move, Party, State, What};
@@ -45,8 +46,8 @@ use thread_flow_ports::host::{
     Tool, WeaveNeed,
 };
 use thread_flow_ports::{
-    Clock, DoerInfo, DoerSource, Draft, Files, Forge, Landed, Mail, MailAccount, ModelHost,
-    NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store, Weave,
+    Clock, DoerInfo, DoerSource, Draft, Files, Forge, Knowledge, Landed, Mail, MailAccount,
+    ModelHost, NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store, Weave,
 };
 use thread_flow_protocol::{
     Action, ActionKind, AdviceView, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault,
@@ -278,6 +279,10 @@ pub struct Core {
     /// Finds a port free on loopback for an approved weave the call gave no
     /// port. The server finds it, since the service holds no socket.
     free_port: FreePort,
+    /// The knowledge index the server opened at its start, shared with the
+    /// server's own index run; none until the server hands it over
+    /// (`KB-start`, `RUN-look-up`).
+    knowledge: Option<SharedKnowledge>,
     notify: Box<dyn Notify + Send>,
     settings: Settings,
     /// What wanted the person at the last wake, and every notice already
@@ -524,6 +529,10 @@ fn fitted(messages: Vec<serde_json::Value>, room: Option<u64>) -> Outcome {
 /// call gave no port, or says why it found none (`WEAVE-propose-apply`).
 pub type FreePort = Box<dyn Fn() -> Result<u16, String> + Send>;
 
+/// The knowledge index the core reads, shared with the program that fills
+/// it in the background (`KB-start`).
+pub type SharedKnowledge = Arc<Mutex<dyn Knowledge + Send>>;
+
 /// What the core finds until the server hands it a [`FreePort`]: no port.
 fn no_free_port() -> Result<u16, String> {
     Err(String::from("this program finds no free port"))
@@ -616,6 +625,7 @@ impl Core {
             mail,
             weave: Box::new(crate::weaves::NotWired),
             free_port: Box::new(no_free_port),
+            knowledge: None,
             weave_waits: None,
             notify,
             settings,
@@ -863,6 +873,13 @@ impl Core {
     /// server calls this, the core finds none, and such a weave is not added.
     pub fn set_free_port(&mut self, free_port: FreePort) {
         self.free_port = free_port;
+    }
+
+    /// Puts `knowledge` in place as the index over the program's own words,
+    /// which the server opened at its start and fills in the background
+    /// (`KB-start`). Until the server calls this, the core holds no index.
+    pub fn set_knowledge(&mut self, knowledge: SharedKnowledge) {
+        self.knowledge = Some(knowledge);
     }
 
     /// Lets the dealer put its advice into words, or stops it. The setting is
@@ -3939,6 +3956,7 @@ impl Core {
             .unwrap_or_else(|| self.settings.folder.clone());
         let proposing = tools.contains(&Tool::Propose);
         let handed = !tools.is_empty();
+        let look_up = tools.contains(&Tool::LookUp);
         let run = ToHost::Run {
             run: runs::run_id(card),
             cwd: cwd.display().to_string(),
@@ -3955,6 +3973,7 @@ impl Core {
             name: named,
             off,
             tools: handed,
+            look_up,
             ..context::Told::of(Role::Doer)
         };
         if !self.tell_run(card, &run, now, about) {
@@ -5200,6 +5219,7 @@ impl Core {
                 needs,
             } => Some(self.add_weave_tool(card, &name, &file, port, &needs)),
             Question::Weaves => Some(self.weaves_tool(card)),
+            Question::LookUp { query } => Some(self.look_up_tool(card, &query)),
             Question::Draft { .. } | Question::Parts { .. } | Question::Ready => {
                 Some(refused(HostError::Never, "this run has no such tool"))
             }
@@ -5226,6 +5246,84 @@ impl Core {
             let real = permissions::inside(self.files.as_ref(), &root, file).ok()?;
             Some(real.strip_prefix(&root).ok()?.display().to_string())
         }))
+    }
+
+    /// The `look-up` tool: the passages of Thread Flow's own words the index
+    /// finds for `query`, read from the laid-out documents at the hits'
+    /// lines, and fitted to what a small model holds (`RUN-look-up`). While
+    /// the start's index run holds the index, or before it ever filled it,
+    /// the answer says the index is not ready, and the call waits for nothing.
+    fn look_up_tool(&mut self, card: u64, query: &str) -> Outcome {
+        if let Err(outcome) = self.checked(card, Step::Read, ".") {
+            return outcome;
+        }
+        let said = |text: &str| lines(text.lines().map(str::to_owned).collect());
+        let Some(knowledge) = &self.knowledge else {
+            return said(look_up::NOT_READY);
+        };
+        // The index run holds the lock while it fills the index; the core
+        // waits for no run (`RUN-look-up`).
+        let index = match knowledge.try_lock() {
+            Ok(index) => index,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return said(look_up::NOT_READY),
+        };
+        let hits = index.state(look_up::OWN_WORDS).and_then(|state| {
+            if state.folders.is_empty() {
+                return Ok(None);
+            }
+            index
+                .search(look_up::OWN_WORDS, query, look_up::PASSAGES_MOST)
+                .map(Some)
+        });
+        drop(index);
+        let hits = match hits {
+            Ok(Some(hits)) => hits,
+            Ok(None) => return said(look_up::NOT_READY),
+            Err(_) => {
+                return refused(
+                    HostError::Device,
+                    "the index of Thread Flow's own words did not answer",
+                );
+            }
+        };
+        let folders: BTreeMap<String, PathBuf> = {
+            let registry = self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            hits.iter()
+                .filter_map(|hit| {
+                    let root = registry.document_set(&hit.folder)?;
+                    Some((hit.folder.clone(), root.to_path_buf()))
+                })
+                .collect()
+        };
+        let found: Vec<look_up::Found> = hits
+            .iter()
+            .filter_map(|hit| {
+                let file = folders.get(&hit.folder)?.join(&hit.path);
+                let text = String::from_utf8(self.files.read(&file).ok()?).ok()?;
+                let count = hit.lines.end.checked_sub(hit.lines.start)?.checked_add(1)?;
+                let passage: Vec<&str> = text
+                    .lines()
+                    .skip(hit.lines.start.checked_sub(1)?)
+                    .take(count)
+                    .collect();
+                // A hit whose lines the file no longer holds names nothing
+                // (`KB-resolve`).
+                (passage.len() == count).then(|| look_up::Found {
+                    document: hit.path.clone(),
+                    about: look_up::about(&text, hit.lines.start, hit.lines.end),
+                    text: passage.join(
+                        "
+",
+                    ),
+                })
+            })
+            .collect();
+        said(&look_up::answer(&found))
     }
 
     /// The `add-weave` tool: adds the weave only when the person said yes to

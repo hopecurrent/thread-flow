@@ -134,7 +134,8 @@ capability and the same tools. `weaver` MUST carry `coder`'s tools and permissio
 weaves capability, and the tool `add-weave` with a change of a definition it proposes
 (`WEAVE-propose-permit`), and the tool `weaves` (`WEAVE-list-tool`). Its prompt MUST hold the
 weavecode reference, MUST name the card's `check` and `test` scripts as what says a weave is right,
-and MUST tell the character never to run the gate.
+and MUST tell the character never to run the gate. Every built-in template MUST hold the tool
+`look-up`, by which a character learns Thread Flow from its own words (`RUN-look-up`).
 
 **`CHAR-spec`.** A character spec MUST hold an id, a name, its source, the template id and version
 it came from, a provider profile id, a model, a system prompt, capabilities, a tool kit,

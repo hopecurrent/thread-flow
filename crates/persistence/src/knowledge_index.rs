@@ -26,9 +26,17 @@ use crate::knowledge_passages::passages;
 /// revision it was last indexed at. `passages` is an FTS5 table of the lines
 /// indexed: the base, the folder, the path relative to the folder's root, the
 /// first and last line (numbered from 1, both included), the title (what the
-/// passage is about: its headings, or the term its table row defines), and
-/// the text. Only `title` and `text` are searched, the title weighing
-/// [`TITLE_WEIGHT`] to the text's [`TEXT_WEIGHT`].
+/// passage is about: its headings, or the term its table row defines),
+/// whether it is code (1, or 0 for prose), and the text. Only `title` and
+/// `text` are searched, the title weighing [`TITLE_WEIGHT`] to the text's
+/// [`TEXT_WEIGHT`].
+///
+/// The table reads words with `porter unicode61`: `unicode61` splits words
+/// the way [`crate::knowledge_query`] does and folds case and accents, and
+/// `porter` over it reduces each English word to its stem, so "rests" finds
+/// "rest" and "cards" finds "card". A word that is not English, as CJK or
+/// another script than Latin, is not stemmed and is found as written. A query's
+/// quoted word goes through the same tokenizer, so it is stemmed too.
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS indexed_folders (
     knowledge TEXT NOT NULL,
@@ -42,8 +50,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5(
     path UNINDEXED,
     start_line UNINDEXED,
     end_line UNINDEXED,
+    code UNINDEXED,
     title,
-    text
+    text,
+    tokenize = 'porter unicode61'
 );
 ";
 
@@ -51,7 +61,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5(
 /// another version (0 for one made before the version was kept) has its
 /// tables dropped and made again at open: the index is derived and rebuilt
 /// by the next index run (`KB-derived`), so it opens empty and stale.
-pub const SCHEMA_VERSION: i64 = 2;
+///
+/// Version 4 marks code passages; version 3 stems words (`porter`);
+/// version 2 matched only the form written.
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// How much a word in a passage's title counts, against [`TEXT_WEIGHT`]:
 /// what a passage is about weighs more than what it mentions.
@@ -59,6 +72,12 @@ pub const TITLE_WEIGHT: f64 = 5.0;
 
 /// How much a word in a passage's text counts.
 pub const TEXT_WEIGHT: f64 = 1.0;
+
+/// What a code passage's score is multiplied by: a passage that is mostly a
+/// fenced code block ranks below prose that matches as well, so a term's
+/// definition comes before an example that repeats the term
+/// (`crate::knowledge_passages::Passage::code`).
+pub const CODE_WEIGHT: f64 = 0.5;
 
 /// Drops the index's tables when the file holds another schema version, then
 /// makes the schema and records its version, in one transaction.
@@ -190,7 +209,8 @@ impl SqliteKnowledgeIndex {
     /// below zero for a match, so its negation is above zero and higher
     /// comes first, as a [`Hit`]'s score reads. Equal scores fall back to
     /// the path, then the first line, then the folder, so one index answers
-    /// one order. A query with no word asks nothing and answers no hit.
+    /// one order. A code passage's score is multiplied by [`CODE_WEIGHT`].
+    /// A query with no word asks nothing and answers no hit.
     fn run_search(&self, knowledge: &str, query: &str, most: usize) -> io::Result<Vec<Hit>> {
         let Some(expression) = crate::knowledge_query::match_expression(query) else {
             return Ok(Vec::new());
@@ -200,12 +220,14 @@ impl SqliteKnowledgeIndex {
         }
         let limit = i64::try_from(most).unwrap_or(i64::MAX);
         // `bm25` takes one weight per column in order, the unindexed ones
-        // included: knowledge, folder, path, start_line, end_line, title, text.
+        // included: knowledge, folder, path, start_line, end_line, code, title,
+        // text. `rank` is below zero, so a weight under 1 brings it nearer zero.
         let mut statement = self
             .db
             .prepare(
                 "SELECT p.folder, f.rev, p.path, p.start_line, p.end_line,
-                        bm25(passages, 0, 0, 0, 0, 0, ?4, ?5) AS rank
+                        bm25(passages, 0, 0, 0, 0, 0, 0, ?4, ?5)
+                          * CASE WHEN p.code = 1 THEN ?6 ELSE 1.0 END AS rank
                  FROM passages AS p
                  JOIN indexed_folders AS f
                    ON f.knowledge = p.knowledge AND f.folder = p.folder
@@ -216,7 +238,14 @@ impl SqliteKnowledgeIndex {
             .map_err(other)?;
         let rows = statement
             .query_map(
-                params![expression, knowledge, limit, TITLE_WEIGHT, TEXT_WEIGHT],
+                params![
+                    expression,
+                    knowledge,
+                    limit,
+                    TITLE_WEIGHT,
+                    TEXT_WEIGHT,
+                    CODE_WEIGHT
+                ],
                 |row| {
                     let folder = FolderRev {
                         folder: row.get(0)?,
@@ -399,8 +428,8 @@ fn index_folder(db: &mut Connection, knowledge: &str, one: &CoveredFolder) -> io
         let mut insert = tx
             .prepare(
                 "INSERT INTO passages \
-                 (knowledge, folder, path, start_line, end_line, title, text) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                 (knowledge, folder, path, start_line, end_line, code, title, text) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )
             .map_err(other)?;
         for (relative, path) in &files {
@@ -418,6 +447,7 @@ fn index_folder(db: &mut Connection, knowledge: &str, one: &CoveredFolder) -> io
                         relative,
                         start,
                         end,
+                        i64::from(passage.code),
                         passage.title,
                         passage.text,
                     ])

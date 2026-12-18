@@ -91,6 +91,9 @@ fn purpose(tool: Tool) -> &'static str {
             "List the weaves Thread Flow knows, one to a line: its id, its name, its address, \
              whether Thread Flow runs it, and whether it started or why it did not."
         }
+        Tool::LookUp => {
+            "Look something up in Thread Flow's own guides and glossary: what Thread Flow,              cards, characters, weaves and weavecode are, and how to use them. Give the              question or a few words to look for. Answers up to three passages, each with              where it is from."
+        }
     }
 }
 
@@ -160,6 +163,10 @@ fn schema(tool: Tool) -> Value {
             "required": ["parts"]
         }),
         Tool::Ready | Tool::Weaves => json!({"type": "object", "properties": {}}),
+        Tool::LookUp => json!({"type": "object",
+            "properties": {"query": {"type": "string",
+                                     "description": "The question, or the words to look for."}},
+            "required": ["query"]}),
         Tool::Propose => json!({
             "type": "object",
             "properties": {"cards": {"type": "array", "items": {
@@ -321,6 +328,16 @@ pub async fn call(edges: &dyn Edges, cwd: &Path, name: &str, args: &Value) -> (S
         }
         "ready" => Question::Ready,
         "weaves" => Question::Weaves,
+        "look-up" => {
+            let query = text("query");
+            if query.trim().is_empty() {
+                return (
+                    String::from("error: give the question or the words to look for"),
+                    true,
+                );
+            }
+            Question::LookUp { query }
+        }
         "propose" => {
             let Some(list) = args.get("cards").and_then(Value::as_array) else {
                 return (String::from("error: give the cards as an array"), true);

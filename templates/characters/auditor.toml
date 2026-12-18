@@ -10,7 +10,7 @@ opinion, and a pointer already on the board is a duplicate. Change no file, send
 nothing.
 """
 capabilities = ["read", "review", "propose"]
-tools = ["read", "ls", "find", "grep", "propose"]
+tools = ["read", "ls", "find", "grep", "propose", "look-up"]
 
 [permissions]
 call-ai = "alone"

@@ -280,7 +280,7 @@ fn no_role_s_rules_say_it_again() {
 /// where no script can run: a run told every line there is.
 fn doer_system() -> String {
     let mut kit: Kit = common::kit_with(common::on_a_local_provider(Settings {
-        tools: vec![Tool::Read, Tool::Run],
+        tools: vec![Tool::Read, Tool::Run, Tool::LookUp],
         scripts: false,
         ..settings()
     }));
@@ -304,6 +304,7 @@ fn what_a_run_is_told_keeps_what_never_changes_first() {
         context::THREAD_FLOW,
         context::NOT_KNOWN,
         "A tool result keeps its first 400 lines",
+        context::LOOK_IT_UP,
         "Today's date is",
         "You cannot run scripts on this device",
     ];
@@ -327,6 +328,16 @@ fn a_run_with_tools_is_told_a_long_result_is_cut() {
         "{}",
         context::limits()
     );
+}
+
+/// `RUN-told-look-up`: a run handed `look-up` is told to look Thread Flow up before it answers
+/// from memory, and a run with tools but not that one is told nothing of it.
+#[test]
+fn a_run_is_told_of_look_up_only_when_it_has_the_tool() {
+    assert!(doer_system().contains(context::LOOK_IT_UP));
+    let system = first_system(vec![local_provider()], "local");
+    assert!(system.contains(&context::limits()), "{system}");
+    assert!(!system.contains("look-up"), "{system}");
 }
 
 #[test]

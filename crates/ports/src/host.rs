@@ -134,6 +134,9 @@ pub enum Tool {
     /// List the weaves Thread Flow knows, and change nothing
     /// (`WEAVE-list-tool`).
     Weaves,
+    /// Look something up in Thread Flow's own words, and change nothing
+    /// (`RUN-look-up`).
+    LookUp,
 }
 
 impl Tool {
@@ -156,6 +159,7 @@ impl Tool {
             Tool::Propose => "propose",
             Tool::AddWeave => "add-weave",
             Tool::Weaves => "weaves",
+            Tool::LookUp => "look-up",
         }
     }
 
@@ -178,6 +182,7 @@ impl Tool {
             "propose" => Some(Tool::Propose),
             "add-weave" => Some(Tool::AddWeave),
             "weaves" => Some(Tool::Weaves),
+            "look-up" => Some(Tool::LookUp),
             _ => None,
         }
     }
@@ -423,6 +428,11 @@ pub enum Question {
     },
     /// List the weaves Thread Flow knows (`WEAVE-list-tool`).
     Weaves,
+    /// Look something up in Thread Flow's own words (`RUN-look-up`).
+    LookUp {
+        /// The question, or the words to look for.
+        query: String,
+    },
 }
 
 /// How a run ended.

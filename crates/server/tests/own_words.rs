@@ -111,3 +111,21 @@ fn a_stale_file_is_removed() {
     lay_out(&folder).expect("laid out");
     assert!(!folder.join("retired.md").exists());
 }
+
+/// `RUN-look-up`: what the look-up tool says a passage is about agrees with the title the
+/// index weighs, for every passage of every document the program ships.
+#[test]
+fn the_look_up_tool_names_each_passage_as_the_index_titles_it() {
+    use thread_flow_persistence::knowledge_passages::passages;
+    use thread_flow_service::look_up::about;
+    for document in documents().expect("the documents read") {
+        for passage in passages(&document.text, "md") {
+            let named = about(&document.text, passage.lines.start, passage.lines.end).words();
+            assert_eq!(
+                named, passage.title,
+                "{} at lines {}-{}",
+                document.name, passage.lines.start, passage.lines.end
+            );
+        }
+    }
+}

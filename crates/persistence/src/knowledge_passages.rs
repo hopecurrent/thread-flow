@@ -14,6 +14,10 @@
 //! for a table row that defines a term (a glossary's `word | meaning` row),
 //! that term. Such a row is a passage of its own, so each term is found by
 //! its own row.
+//!
+//! A passage is code when most of its words sit in fenced code blocks; the
+//! index ranks it below prose (`crate::knowledge_index::CODE_WEIGHT`), so a
+//! definition comes before an example.
 
 use thread_flow_ports::knowledge::Lines;
 
@@ -32,6 +36,10 @@ pub struct Passage {
     /// joined with ` / `, or the term its table row defines; empty when it
     /// has neither, as any file but Markdown.
     pub title: String,
+    /// Whether it is code: more than half its bytes, blank lines left out,
+    /// are lines of fenced code blocks, the fences included. Only Markdown
+    /// has fences, so any other file's passage is not code.
+    pub code: bool,
 }
 
 /// What joins a passage's headings in its title.
@@ -77,6 +85,7 @@ pub fn passages(content: &str, extension: &str) -> Vec<Passage> {
         .map(|cut| Passage {
             lines: Lines::new(cut.start + 1, cut.end),
             title: outline.title(&lines, cut.clone()),
+            code: outline.is_code(&lines, cut.clone()),
             text: lines[cut].concat(),
         })
         .collect()
@@ -92,6 +101,8 @@ struct Outline {
     under: Vec<Vec<String>>,
     /// Per line: the term its table row defines, when it is such a row.
     term: Vec<Option<String>>,
+    /// Per line: whether it is a fence or inside a fenced block.
+    fenced: Vec<bool>,
 }
 
 impl Outline {
@@ -101,6 +112,7 @@ impl Outline {
             heading: vec![None; count],
             under: vec![Vec::new(); count],
             term: vec![None; count],
+            fenced: vec![false; count],
         }
     }
 
@@ -111,6 +123,7 @@ impl Outline {
         let mut in_body = false;
         for (at, line) in lines.iter().enumerate() {
             let row = !fenced && is_row(line);
+            outline.fenced[at] = fenced || is_fence(line);
             if is_fence(line) {
                 fenced = !fenced;
             } else if !fenced && is_heading(line) {
@@ -135,6 +148,20 @@ impl Outline {
 
     fn is_heading(&self, at: usize) -> bool {
         self.heading[at].is_some()
+    }
+
+    /// Whether `cut` is code: its fenced lines hold more than half its
+    /// bytes, blank lines left out.
+    fn is_code(&self, lines: &[&str], cut: Cut) -> bool {
+        let (mut fenced, mut all) = (0_usize, 0_usize);
+        for at in cut {
+            let bytes = lines[at].trim().len();
+            all += bytes;
+            if self.fenced[at] {
+                fenced += bytes;
+            }
+        }
+        fenced * 2 > all
     }
 
     fn term(&self, at: usize) -> Option<&String> {
@@ -598,5 +625,47 @@ After.
         assert!(cut.iter().skip(1).enumerate().all(|(at, passage)| {
             passage.lines.count() == 1 && passage.title == format!("term{at}")
         }));
+    }
+
+    fn kinds(cut: &[Passage]) -> Vec<bool> {
+        cut.iter().map(|passage| passage.code).collect()
+    }
+
+    #[test]
+    fn a_passage_mostly_of_fenced_code_is_code() {
+        let content = [
+            "# Guide",
+            "A record rests when it leaves.",
+            "## States",
+            "```",
+            "state review",
+            "  rests finished when approved",
+            "```",
+            "## Prose",
+            "Most of this section is words, with `rests` in a sentence of its own.",
+            "```",
+            "x",
+            "```",
+            "## Words",
+            "| word | meaning |",
+            "|---|---|",
+            "| rest | how a record ends |",
+            "",
+        ]
+        .join("\n");
+        let cut = check(&content, "md");
+        assert_eq!(
+            titles(&cut),
+            vec![
+                "Guide",
+                "Guide / States",
+                "Guide / Prose",
+                "Guide / Words",
+                "rest"
+            ]
+        );
+        assert_eq!(kinds(&cut), vec![false, true, false, false, false]);
+        let plain = check("```\nnot a fence here\n```\n", "txt");
+        assert_eq!(kinds(&plain), vec![false]);
     }
 }
