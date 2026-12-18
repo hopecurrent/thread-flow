@@ -22,23 +22,54 @@ pub const WORDS_MOST: usize = 32;
 /// The bare words FTS5 reads as operators.
 const OPERATORS: [&str; 4] = ["AND", "OR", "NOT", "NEAR"];
 
-/// The FTS5 `MATCH` expression for `text`: its words, each quoted, joined
-/// with `OR`, at most [`WORDS_MOST`] of them. `None` when `text` holds no
-/// word, so the caller asks nothing rather than everything.
+/// English function words: question words, articles, auxiliaries, pronouns
+/// and common prepositions. They match nearly every passage, so with `OR`
+/// they rank filler over the passage the question is about. Compared without
+/// regard to case. English only: the documents the index holds today are
+/// Thread Flow's own, which are English; another language's words pass
+/// through untouched.
+pub const FUNCTION_WORDS: [&str; 36] = [
+    "what", "which", "who", "how", "why", "where", "when", "is", "are", "be", "do", "does", "can",
+    "a", "an", "the", "i", "my", "me", "it", "this", "that", "to", "of", "in", "on", "for", "and",
+    "or", "with", "from", "by", "at", "as", "about", "into",
+];
+
+/// Whether `word` is one of the [`FUNCTION_WORDS`].
+fn is_function_word(word: &str) -> bool {
+    FUNCTION_WORDS
+        .iter()
+        .any(|function| function.eq_ignore_ascii_case(word))
+}
+
+/// The FTS5 `MATCH` expression for `text`: its content words, each quoted,
+/// joined with `OR`, at most [`WORDS_MOST`] of them; its function words only
+/// when it has no other. `None` when `text` holds no word, so the caller asks
+/// nothing rather than everything.
 #[must_use]
 pub fn match_expression(text: &str) -> Option<String> {
-    let mut words: Vec<&str> = Vec::new();
+    let mut content: Vec<&str> = Vec::new();
+    let mut function: Vec<&str> = Vec::new();
     for word in text
         .split(|character: char| !character.is_alphanumeric())
         .filter(|word| !word.is_empty() && !OPERATORS.contains(word))
     {
-        if words.len() == WORDS_MOST {
+        if content.len() == WORDS_MOST {
             break;
         }
-        if !words.contains(&word) {
-            words.push(word);
+        let kept = if is_function_word(word) {
+            &mut function
+        } else {
+            &mut content
+        };
+        if kept.len() < WORDS_MOST && !kept.contains(&word) {
+            kept.push(word);
         }
     }
+    let words = if content.is_empty() {
+        function
+    } else {
+        content
+    };
     if words.is_empty() {
         return None;
     }

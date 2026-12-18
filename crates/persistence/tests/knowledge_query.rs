@@ -8,7 +8,7 @@
 //! text, the expression is quoted words joined with `OR`, and FTS5 runs it.
 
 use rusqlite::Connection;
-use thread_flow_persistence::knowledge_query::{WORDS_MOST, match_expression};
+use thread_flow_persistence::knowledge_query::{FUNCTION_WORDS, WORDS_MOST, match_expression};
 
 /// The words of `expression`, when it has the one shape the function
 /// promises: `"w" OR "w" OR ...`, each word alphanumeric and not empty.
@@ -94,8 +94,68 @@ fn bare_operators_are_dropped_but_words_holding_them_are_not() {
     assert_eq!(match_expression("AND OR NOT NEAR"), None);
     assert_eq!(
         match_expression("ANDROID ORDER NOTE NEARBY and or"),
-        Some("\"ANDROID\" OR \"ORDER\" OR \"NOTE\" OR \"NEARBY\" OR \"and\" OR \"or\"".to_owned())
+        Some("\"ANDROID\" OR \"ORDER\" OR \"NOTE\" OR \"NEARBY\"".to_owned())
     );
+    assert_eq!(
+        match_expression("and or"),
+        Some("\"and\" OR \"or\"".to_owned())
+    );
+}
+
+#[test]
+fn a_question_is_asked_by_its_content_words() {
+    for (question, words) in [
+        ("what is a card", &["card"][..]),
+        ("what is a weave", &["weave"]),
+        ("How do I share a weave?", &["share", "weave"]),
+        ("how do I add a mail account", &["add", "mail", "account"]),
+        ("What does THE card maker do", &["card", "maker"]),
+    ] {
+        let expression = match_expression(question).expect("there are words");
+        assert_eq!(words_of(&expression), words, "{question:?}");
+    }
+}
+
+#[test]
+fn a_question_of_only_function_words_keeps_them_all() {
+    assert_eq!(
+        match_expression("What is it?"),
+        Some("\"What\" OR \"is\" OR \"it\"".to_owned())
+    );
+    let all = FUNCTION_WORDS.join(" ");
+    let expression = match_expression(&all).expect("there are words");
+    assert_eq!(
+        words_of(&expression).len(),
+        FUNCTION_WORDS.len().min(WORDS_MOST)
+    );
+}
+
+#[test]
+fn other_languages_and_emoji_pass_the_function_words_untouched() {
+    assert_eq!(
+        match_expression("東京 の 天気"),
+        Some("\"東京\" OR \"の\" OR \"天気\"".to_owned())
+    );
+    assert_eq!(
+        match_expression("qué es una tarjeta"),
+        Some("\"qué\" OR \"es\" OR \"una\" OR \"tarjeta\"".to_owned())
+    );
+    assert_eq!(
+        match_expression("what is a 🚀 rocket"),
+        Some("\"rocket\"".to_owned())
+    );
+}
+
+#[test]
+fn function_words_do_not_count_against_the_cap() {
+    let fillers = "the a of to in ".repeat(100);
+    let text: String = format!(
+        "{fillers}{}",
+        (0..40).map(|n| format!("w{n} ")).collect::<String>()
+    );
+    let words = words_of(&match_expression(&text).expect("there are words"));
+    assert_eq!(words.len(), WORDS_MOST);
+    assert_eq!(words.first().map(String::as_str), Some("w0"));
 }
 
 #[test]
