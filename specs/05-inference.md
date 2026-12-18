@@ -55,6 +55,21 @@ does not ask, the crate MUST answer whole, with no stream asked for.
 model does. A whole reply and a streamed one MUST give the same thought. The crate MUST NOT give
 reasoning back as the turn's text, nor tell it as a piece of the words.
 
+**`INF-finish`.** The crate MUST read how a chat reply ended from its `finish_reason`, as the
+OpenAI OpenAPI document names the values:
+
+- `stop`, or none: the turn ends as stopped.
+- `length`: the turn MUST keep its text and say it reached the token limit, so a caller knows
+  the text stops short.
+- `tool_calls`, or the deprecated `function_call`: the turn ends with tool calls.
+- `content_filter`: the call MUST end refused.
+- `error`, which OpenRouter's errors page names for a fault met while the model answered: the
+  call MUST end retryable.
+- For any other value, the turn MUST end as an ending of its own, and MUST NOT fail.
+
+A reply whose `refusal` holds words MUST end refused, with those words, whatever its
+`finish_reason`, as the Vercel AI SDK's `openai-compatible` provider reads it.
+
 **`INF-usage`.** A turn MUST carry the usage the host stated, and MUST NOT guess one.
 
 **`INF-profile`.** A host MUST be data. The crate MUST hold in its base only what every host has.
@@ -80,8 +95,8 @@ for code MUST arrive as fields of the call.
 
 Each test's name or its doc comment holds the id it covers.
 
-`INF-call`, `INF-typed`, `INF-reason`, `INF-empty`, `INF-thought`, `INF-stop`, `INF-usage`, and
-`INF-contract` have a test in `crates/inference/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
+`INF-call`, `INF-typed`, `INF-reason`, `INF-empty`, `INF-finish`, `INF-thought`, `INF-stop`,
+`INF-usage`, and `INF-contract` have a test in `crates/inference/tests/`. A reader checks `INF-nopolicy` and `INF-apart` against the
 crate's dependencies and its imports, and `INF-nosocket` and `INF-nowire` against the tests, which
 pass no client of their own and read no network. `INF-usage` reads a recorded answer from each of
 three ways a host states its cached input.

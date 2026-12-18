@@ -441,3 +441,63 @@ fn a_reply_with_no_answer_text_is_an_empty_failure_that_says_why(
         "{why:?}"
     );
 }
+
+/// A reply of `gpt-oss:20b`, recorded from Ollama 0.35 on 2026-12-18 with
+/// `max_tokens` 60 and low effort: its story stops at the cap.
+const OLLAMA_CUT_OFF: &str = include_str!("recordings/ollama-cut-off.json");
+
+/// A reply that ended at its token limit comes back with its text, and the
+/// turn says it was cut off; a `finish_reason` the OpenAPI document does not
+/// name is an ending of its own and no failure (`INF-finish`).
+#[rstest]
+#[case::cut_off(OLLAMA_CUT_OFF, Ending::Length)]
+#[case::deprecated_function_call(
+    r#"{"choices":[{"index":0,"finish_reason":"function_call","message":{"role":"assistant","content":"Reading it."}}]}"#,
+    Ending::Tool
+)]
+#[case::unknown(
+    r#"{"id":"gen-1","provider":"Example","choices":[{"index":0,"finish_reason":"end_turn","native_finish_reason":"end_turn","message":{"role":"assistant","content":"Done."}}]}"#,
+    Ending::Other
+)]
+fn a_finish_reason_says_how_the_turn_ended(#[case] body: &str, #[case] ended: Ending) {
+    let (_wire, chat) = answering(200, body);
+
+    let got = futures::executor::block_on(chat.call(call(), Stop::new())).expect("a turn");
+
+    assert_eq!((got.ended, got.text.is_some()), (ended, true));
+}
+
+/// A refusal, a content filter, and a fault the host met while answering each
+/// end without a turn, as the kind a caller can act on (`INF-finish`).
+#[rstest]
+#[case::refusal(
+    r#"{"id":"chatcmpl-1","object":"chat.completion","created":1797614901,"model":"gpt-4o-2024-08-06","choices":[{"index":0,"message":{"role":"assistant","content":null,"refusal":"I'm sorry, I can't help with that.","annotations":[]},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":20,"completion_tokens":9,"total_tokens":29},"service_tier":"default"}"#,
+    Failed::Refused(String::new()),
+    "I'm sorry"
+)]
+#[case::content_filter(
+    r#"{"id":"chatcmpl-2","object":"chat.completion","created":1797614901,"model":"gpt-4o-2024-08-06","choices":[{"index":0,"message":{"role":"assistant","content":null,"refusal":null},"logprobs":null,"finish_reason":"content_filter"}],"usage":{"prompt_tokens":20,"completion_tokens":0,"total_tokens":20}}"#,
+    Failed::Refused(String::new()),
+    "content filter"
+)]
+#[case::error(
+    r#"{"id":"gen-2","provider":"Example","model":"example/model","choices":[{"index":0,"finish_reason":"error","native_finish_reason":"error","message":{"role":"assistant","content":"Half an ans"}}]}"#,
+    Failed::passing(""),
+    "fault"
+)]
+fn a_refusal_a_filter_or_a_fault_ends_without_a_turn(
+    #[case] body: &str,
+    #[case] want: Failed,
+    #[case] says: &str,
+) {
+    let (_wire, chat) = answering(200, body);
+
+    let got = futures::executor::block_on(chat.call(call(), Stop::new()));
+
+    let why = got.expect_err("a failure");
+    assert_eq!(
+        (std::mem::discriminant(&why), why.why().contains(says)),
+        (std::mem::discriminant(&want), true),
+        "{why:?}"
+    );
+}

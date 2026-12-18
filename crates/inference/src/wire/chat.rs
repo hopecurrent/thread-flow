@@ -167,6 +167,7 @@ pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed>
     }
     let mut words = String::new();
     let mut thought = String::new();
+    let mut refusal = String::new();
     let mut calls: std::collections::BTreeMap<u64, Gathered> = std::collections::BTreeMap::new();
     let mut finish: Option<String> = None;
     let mut stated = Value::Null;
@@ -193,6 +194,9 @@ pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed>
         }
         if let Some(thought_piece) = reasoning(&delta) {
             thought.push_str(thought_piece);
+        }
+        if let Some(refused) = delta.get("refusal").and_then(Value::as_str) {
+            refusal.push_str(refused);
         }
         for part in delta
             .get("tool_calls")
@@ -235,6 +239,7 @@ pub(crate) fn read_streamed(reply: Reply, shape: &Shape) -> Result<Turn, Failed>
     turn_of(
         Some(words),
         Some(thought),
+        Some(refusal),
         tool_calls,
         finish.as_deref(),
         usage(&stated),
@@ -264,20 +269,53 @@ fn reasoning(said: &Value) -> Option<&str> {
         .or_else(|| said.get("reasoning").and_then(Value::as_str))
 }
 
+/// The failure a reply's `finish_reason` or its `refusal` names, when it
+/// names one (`INF-finish`).
+fn finished_without_a_turn(finish: Option<&str>, refusal: Option<&str>) -> Option<Failed> {
+    // The OpenAI OpenAPI document's `ChatCompletionResponseMessage.refusal`
+    // holds the model's refusal; the Vercel AI SDK's
+    // `mapOpenAICompatibleFinishReason` reads a reply that has one as
+    // `content-filter` even when it ended `stop`.
+    if let Some(refused) = refusal.filter(|refused| !refused.is_empty()) {
+        return Some(Failed::Refused(format!(
+            "the model refused: {}",
+            squeak(refused)
+        )));
+    }
+    match finish {
+        // The OpenAPI document's `finish_reason`: "`content_filter` if
+        // content was omitted due to a flag from our content filters".
+        Some("content_filter") => Some(Failed::Refused(String::from(
+            "the host's content filter withheld the answer",
+        ))),
+        // OpenRouter's errors page, "Mid-stream errors": a fault met after
+        // the reply began ends it with `finish_reason: "error"`.
+        Some("error") => Some(Failed::passing(
+            "the host met a fault while the model answered",
+        )),
+        _ => None,
+    }
+}
+
 /// The turn of `text`, the model's `thought`, `tool_calls`, the reason it
 /// finished, and `usage`, its JSON read when the shape asks for JSON.
 ///
 /// # Errors
 ///
-/// [`Failed::Empty`] for a reply with no text and no tool call (`INF-empty`).
+/// The failure [`finished_without_a_turn`] names, and [`Failed::Empty`] for a
+/// reply with no text and no tool call (`INF-empty`).
 fn turn_of(
     text: Option<String>,
     thought: Option<String>,
+    refusal: Option<String>,
     tool_calls: Vec<ToolCall>,
     finish: Option<&str>,
     usage: Usage,
     shape: &Shape,
 ) -> Result<Turn, Failed> {
+    if let Some(failed) = finished_without_a_turn(finish, refusal.as_deref()) {
+        return Err(failed);
+    }
     let text = text.filter(|text| !text.is_empty());
     let thought = thought.filter(|thought| !thought.is_empty());
     // OpenRouter's errors page, "When no content is generated": a 200 with
@@ -293,10 +331,14 @@ fn turn_of(
             _ => String::from("the model gave no answer text"),
         }));
     }
+    // The OpenAPI document's `finish_reason` names `stop`, `length`,
+    // `tool_calls`, and the deprecated `function_call`; any other value ends
+    // as the Vercel AI SDK's `other` does, and no value as `stop`.
     let ended = match finish {
+        Some("stop") | None => Ending::Stop,
         Some("length") => Ending::Length,
-        Some("tool_calls") => Ending::Tool,
-        _ => Ending::Stop,
+        Some("tool_calls" | "function_call") => Ending::Tool,
+        Some(_) => Ending::Other,
     };
     let json = match shape {
         Shape::Text | Shape::Object | Shape::Typed { .. } => None,
@@ -404,6 +446,10 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
         .and_then(Value::as_str)
         .map(str::to_owned);
     let thought = reasoning(&message).map(str::to_owned);
+    let refusal = message
+        .get("refusal")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     let tool_calls = message
         .get("tool_calls")
         .and_then(Value::as_array)
@@ -412,6 +458,7 @@ pub(crate) fn read(reply: Reply, shape: &Shape) -> Result<Turn, Failed> {
     turn_of(
         text,
         thought,
+        refusal,
         tool_calls,
         choice.get("finish_reason").and_then(Value::as_str),
         usage(&body),
