@@ -70,6 +70,26 @@ impl Scratch {
             })
     }
 
+    /// Opens the index with a coverage of each folder id and revision
+    /// `covered` holds when the index asks, all over the one folder of files.
+    fn open_covering(&self, covered: &Rc<RefCell<Vec<(String, String)>>>) -> SqliteKnowledgeIndex {
+        let root = self.folder();
+        let covered = Rc::clone(covered);
+        SqliteKnowledgeIndex::open(&self.0.join("data").join("knowledge").join("index.db"))
+            .expect("open the index")
+            .with_coverage(move |_: &str| -> io::Result<Vec<CoveredFolder>> {
+                Ok(covered
+                    .borrow()
+                    .iter()
+                    .map(|(folder, rev)| CoveredFolder {
+                        folder: folder.clone(),
+                        root: root.clone(),
+                        rev: rev.clone(),
+                    })
+                    .collect())
+            })
+    }
+
     fn fill(&self) {
         self.write(
             "guide.md",
@@ -201,8 +221,6 @@ fn kb_contract_the_sqlite_index_answers_pointers_that_resolve_at_their_revision(
 
 /// `KB-state`: a base indexed at every folder's current revision is fresh.
 #[test]
-#[ignore = "KB-state: the adapter's state does not yet compare the indexed revisions with \
-            the coverage's current ones, so an indexed base still answers stale"]
 fn kb_state_an_index_at_the_current_revision_is_fresh() {
     let dir = Scratch::new("fresh");
     dir.fill();
@@ -212,4 +230,81 @@ fn kb_state_an_index_at_the_current_revision_is_fresh() {
     let state = index.state(BASE).expect("state");
     assert_eq!(state.condition(), IndexCondition::Fresh);
     assert_eq!(state.rev_of(FOLDER).map(String::as_str), Some("rev-one"));
+}
+
+/// A coverage's folders, each an id and its current revision.
+fn covering(folders: &[(&str, &str)]) -> Vec<(String, String)> {
+    folders
+        .iter()
+        .map(|(folder, rev)| (String::from(*folder), String::from(*rev)))
+        .collect()
+}
+
+/// The condition of the base, and each folder listed with its revision.
+fn standing(index: &SqliteKnowledgeIndex) -> (IndexCondition, Vec<(String, String)>) {
+    let state = index.state(BASE).expect("state");
+    let folders = state.folders.iter();
+    (
+        state.condition(),
+        folders.map(|f| (f.folder.clone(), f.rev.clone())).collect(),
+    )
+}
+
+/// Indexes a base over `before`, moves its coverage to `after`, and checks
+/// that it is stale at the revisions indexed until a run makes it fresh.
+fn stale_until_indexed(name: &str, before: &[(&str, &str)], after: &[(&str, &str)]) {
+    let dir = Scratch::new(name);
+    dir.fill();
+    let covered = Rc::new(RefCell::new(covering(before)));
+    let mut index = dir.open_covering(&covered);
+    index.index(BASE).expect("index");
+    assert_eq!(standing(&index), (IndexCondition::Fresh, covering(before)));
+
+    *covered.borrow_mut() = covering(after);
+    assert_eq!(standing(&index), (IndexCondition::Stale, covering(before)));
+
+    index.index(BASE).expect("index again");
+    assert_eq!(standing(&index), (IndexCondition::Fresh, covering(after)));
+}
+
+/// `KB-state`, `KB-stale`: one folder of two moved, so the base is stale at
+/// the revisions indexed.
+#[test]
+fn kb_state_a_folder_at_a_new_revision_makes_the_base_stale() {
+    stale_until_indexed(
+        "moved",
+        &[("docs", "rev-one"), ("guides", "rev-one")],
+        &[("docs", "rev-one"), ("guides", "rev-two")],
+    );
+}
+
+/// `KB-state`: a folder added to the base was never indexed, so the base is
+/// stale and lists no revision for it.
+#[test]
+fn kb_state_a_folder_added_to_the_base_makes_it_stale() {
+    stale_until_indexed(
+        "added",
+        &[("docs", "rev-one")],
+        &[("docs", "rev-one"), ("guides", "rev-one")],
+    );
+}
+
+/// `KB-state`: the index still holds a folder the base dropped, so the base
+/// is stale until a run forgets it.
+#[test]
+fn kb_state_a_folder_dropped_from_the_base_makes_it_stale() {
+    stale_until_indexed(
+        "dropped",
+        &[("docs", "rev-one"), ("guides", "rev-one")],
+        &[("docs", "rev-one")],
+    );
+}
+
+/// `KB-state`: a base the coverage answers no folder for was never indexed,
+/// so it is stale with no revision, not fresh for want of a difference.
+#[test]
+fn kb_state_a_base_with_no_covered_folder_is_stale_with_no_revision() {
+    let dir = Scratch::new("unknown");
+    let index = dir.open_covering(&Rc::new(RefCell::new(Vec::new())));
+    assert_eq!(standing(&index), (IndexCondition::Stale, Vec::new()));
 }
