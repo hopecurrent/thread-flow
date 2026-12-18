@@ -85,7 +85,10 @@ fn call(
             cmd: command.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().expect("a URL"),
+            // The window's own address, which is the app's own on every
+            // system (`tauri://localhost` on a Mac, `http://tauri.localhost`
+            // on Windows).
+            url: window.url().expect("the window has an address"),
             body: InvokeBody::Json(args),
             headers: tauri::http::HeaderMap::default(),
             invoke_key: INVOKE_KEY.into(),

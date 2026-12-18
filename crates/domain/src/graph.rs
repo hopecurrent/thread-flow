@@ -7,7 +7,7 @@ use crate::task::Task;
 
 /// A task's name inside one graph. The first task added has the smallest
 /// name, and each later task a larger one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct TaskId(usize);
 
 impl TaskId {
@@ -27,7 +27,8 @@ impl TaskId {
 }
 
 /// The kind of an edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Edge {
     /// From a smaller task to the larger one it came from.
     PartOf,

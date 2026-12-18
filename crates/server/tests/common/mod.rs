@@ -25,8 +25,10 @@ use thread_flow_ports::ModelHost;
 use thread_flow_ports::host::{Model, ToHost, Tool};
 use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running, Weave, WeaveError};
 use thread_flow_server::log::{Level, Trace};
+use thread_flow_server::supervisor::Stops;
 use thread_flow_server::trace::{TracedHost, Tracer};
 use thread_flow_service::fakes::RecordingHost;
+use thread_flow_system::{Known, Tree};
 
 /// The longest any test waits for anything.
 pub const WAIT: Duration = Duration::from_secs(10);
@@ -55,7 +57,8 @@ impl Scratch {
         fs::create_dir_all(&root).expect("the scratch folder can be made");
         // The temporary folder is itself behind a link on a Mac, so the
         // tests get the real place.
-        let root = fs::canonicalize(&root).expect("the scratch folder has a real place");
+        let root = thread_flow_testkit::place::real_place(&root)
+            .expect("the scratch folder has a real place");
         Scratch { root }
     }
 
@@ -267,81 +270,103 @@ pub fn started(most: Level) -> (TracedHost<RecordingHost>, Tracer, Captured, Str
     (host, tracer, kept, trace)
 }
 
-/// Starts the stand-in at `stol` as the supervisor starts `stol`, as `stol
-/// --host THREADING` with nothing to read and nowhere to write. With
-/// `leads` it leads a process group of its own, as a process the
-/// supervisor started does.
-pub fn started_as_stol(stol: &Path, threading: &Path, leads: bool) -> StandIn {
+/// Starts the stand-in at `stol` as the supervisor starts `stol`: as `stol
+/// --stop-with-stdin --host THREADING`, as a tree, with its standard input a
+/// pipe the test holds as the run that started it held it, and nowhere to
+/// write.
+pub fn started_as_stol(stol: &Path, threading: &Path) -> StandIn {
     let mut command = Command::new(stol);
     command
+        .arg("--stop-with-stdin")
         .arg("--host")
         .arg(threading)
-        .stdin(std::process::Stdio::null())
+        .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    if leads {
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    }
     StandIn {
-        child: command.spawn().expect("the stand-in starts"),
-        leads,
+        tree: Tree::start(command).expect("the stand-in starts"),
     }
 }
 
-/// A stand-in process a test started. When the test lets go of it, whether
-/// it passed or not, the stand-in and what it started are killed: a test
-/// that fails leaves no process behind.
+/// A stand-in process a test started as a tree. When the test lets go of
+/// it, whether it passed or not, the stand-in and what it started are
+/// ended: a test that fails leaves no process behind.
 pub struct StandIn {
-    child: std::process::Child,
-    leads: bool,
+    tree: Tree,
 }
 
 impl StandIn {
+    /// The stand-in's process id, as the system gave it.
+    pub fn id(&self) -> u32 {
+        self.tree.id()
+    }
+
+    /// The run that started it ends: the standard input it held closes,
+    /// which is how a `stol` is asked to stop (`WEAVE-stop-bound`).
+    pub fn input_closes(&mut self) {
+        self.tree
+            .ask_to_stop()
+            .expect("its standard input is a pipe the test holds");
+    }
+
+    /// How the stand-in ended, or none while it runs.
+    pub fn try_wait(&mut self) -> Option<std::process::ExitStatus> {
+        self.tree.try_wait().expect("the stand-in can be asked")
+    }
+
     /// How the stand-in ended, waiting [`ENDS_WITHIN`] at most; nothing
     /// when it still runs then, so a stand-in that nothing stopped fails
     /// its test and does not hang it.
     pub fn ends(&mut self) -> Option<std::process::ExitStatus> {
         let began = std::time::Instant::now();
         loop {
-            match self.child.try_wait().expect("the stand-in can be asked") {
+            match self.try_wait() {
                 Some(status) => return Some(status),
                 None if began.elapsed() >= ENDS_WITHIN => return None,
                 None => thread::sleep(Duration::from_millis(5)),
             }
         }
     }
+
+    /// Ends the stand-in with all it started, and waits for it.
+    pub fn end(mut self) {
+        self.tree.end().expect("the stand-in is ended");
+        self.tree.wait().expect("the stand-in ended");
+    }
 }
 
 /// How long a test waits for a stand-in that something else is to stop.
 pub const ENDS_WITHIN: Duration = Duration::from_secs(5);
 
-impl std::ops::Deref for StandIn {
-    type Target = std::process::Child;
-
-    fn deref(&self) -> &std::process::Child {
-        &self.child
-    }
-}
-
-impl std::ops::DerefMut for StandIn {
-    fn deref_mut(&mut self) -> &mut std::process::Child {
-        &mut self.child
-    }
-}
-
 impl Drop for StandIn {
     fn drop(&mut self) {
-        // It is the test's own child, by its id; one that is gone already
-        // is what the test wanted.
-        if self.leads {
-            let _ = Command::new("/bin/kill")
-                .args(["-KILL", "--", &format!("-{}", self.child.id())])
-                .stderr(std::process::Stdio::null())
-                .status();
-        }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // One that is gone already is what the test wanted.
+        let _ = self.tree.end();
+        let _ = self.tree.wait();
     }
+}
+
+/// Whether a process the system gave the id `id` runs: one the test or the
+/// server started, known by the system's own id (`thread_flow_system`). A
+/// process a script started is known by its `sh`'s id, through
+/// `thread_flow_testkit::program::alive`.
+pub fn runs(id: u32) -> bool {
+    thread_flow_system::known(id).is_some()
+}
+
+/// Whether a process runs whose command line holds `words`. Only a test
+/// looks a process up by its words; the server never does.
+pub fn runs_with(words: &std::ffi::OsStr) -> bool {
+    let mut system = sysinfo::System::new().expect("the system lists its processes");
+    system.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::All,
+        true,
+        sysinfo::ProcessRefreshKind::nothing().with_cmd(sysinfo::UpdateKind::Always),
+    );
+    system
+        .processes()
+        .values()
+        .any(|process| process.cmd().iter().any(|word| word == words))
 }
 
 /// What a double of a running weave's health answers.
@@ -394,12 +419,30 @@ impl<T: AnswersHealth + Send + Sync> Weave for HealthOnly<T> {
 
 /// Writes `text` as the file `env` of the data folder `data`, open to its own
 /// account alone.
-#[cfg(unix)]
 pub fn env_file(data: &Path, text: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::Write as _;
     fs::create_dir_all(data).expect("the data folder");
     let file = data.join("env");
-    fs::write(&file, text).expect("the env file is written");
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).expect("its mode");
+    thread_flow_system::make_private_file(&file)
+        .expect("the env file is made private")
+        .write_all(text.as_bytes())
+        .expect("the env file is written");
     file
+}
+
+/// A system that refuses to ask and to end any process.
+pub struct Refuses;
+
+impl Stops for Refuses {
+    fn ask(&self, _tree: &mut Tree) -> std::io::Result<()> {
+        Err(std::io::Error::other("not permitted"))
+    }
+
+    fn end(&self, _tree: &mut Tree) -> std::io::Result<()> {
+        Err(std::io::Error::other("not permitted"))
+    }
+
+    fn end_left(&self, _left: &Known) -> std::io::Result<()> {
+        Err(std::io::Error::other("not permitted"))
+    }
 }

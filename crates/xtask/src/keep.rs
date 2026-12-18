@@ -94,9 +94,7 @@ pub fn view_file(asked: &Asked, home: &Path) -> PathBuf {
 /// screens' rendered tests, which keep its HTML.
 pub fn keep(args: &[String]) -> Result<(), Failed> {
     let asked = parse(args)?;
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| Failed::new("xtask keep-dump: HOME is not set", 2))?;
+    let home = crate::live::home("keep-dump")?;
     let from = view_file(&asked, &home);
     let to = format!("{KEPT}/{}.json", asked.fixture);
     println!("== keep {} as {to}", from.display());
@@ -151,9 +149,7 @@ pub fn keep_tape(args: &[String]) -> Result<(), Failed> {
             failed.code,
         )
     })?;
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| Failed::new("xtask keep-tape: HOME is not set", 2))?;
+    let home = crate::live::home("keep-tape")?;
     let from = tape_folder(&asked, &home);
     let to = format!("{KEPT_TAPES}/{}", asked.fixture);
     println!("== keep {} as {to}", from.display());

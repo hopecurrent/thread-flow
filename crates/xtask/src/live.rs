@@ -8,6 +8,7 @@
 //! it and the trace shows on standard error. The provider keys reach the hub
 //! from the environment it inherits; this command neither reads nor sets one.
 
+use crate::machine::{self, Machine};
 use crate::run::Failed;
 use std::fs;
 use std::net::TcpListener;
@@ -123,7 +124,7 @@ pub fn parse(args: &[String]) -> Result<Options, Failed> {
             2,
         ));
     }
-    if options.name.is_empty() || options.name.contains('/') {
+    if !is_a_name(&options.name) {
         return Err(Failed::new(
             format!(
                 "xtask live: '{}' is not a name for a data folder",
@@ -133,6 +134,54 @@ pub fn parse(args: &[String]) -> Result<Options, Failed> {
         ));
     }
     Ok(options)
+}
+
+/// Whether `name` names one folder, and the same one, on every system:
+/// letters and digits of ASCII, `-`, `_`, and `.` inside it. So no name
+/// holds a separator of folders, a trailing one as in `a/` or `a/.`
+/// included, nor a `:`, which on Windows names a stream of a file, nor an
+/// ending `.`, which Windows drops; `.` and `..` are no names.
+#[must_use]
+pub fn is_a_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && !name.ends_with('.')
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+}
+
+/// The path of `relative`, written with `/` as the tree's files name one,
+/// under `root`, a part at a time, so it is written as this system writes
+/// a path.
+#[must_use]
+pub fn under(root: &Path, relative: &str) -> PathBuf {
+    relative
+        .split('/')
+        .fold(root.to_path_buf(), |path, part| path.join(part))
+}
+
+/// The program `name` in `folder`, by the file name this system gives it.
+#[must_use]
+pub fn executable_in(folder: &Path, name: &str) -> PathBuf {
+    folder.join(Machine::this().executable(name))
+}
+
+/// The program `name` that cargo builds, under the worktree `root`.
+#[must_use]
+pub fn built(root: &Path, name: &str) -> PathBuf {
+    executable_in(&under(root, "target/debug"), name)
+}
+
+/// The person's home folder, or a failure of `command` that says there is
+/// none.
+pub fn home(command: &str) -> Result<PathBuf, Failed> {
+    machine::home().ok_or_else(|| {
+        Failed::new(
+            format!("xtask {command}: no home folder: HOME is not set"),
+            2,
+        )
+    })
 }
 
 /// The instance's data folder under `home`.
@@ -163,7 +212,7 @@ pub fn hub_args(
         String::from("--port"),
         options.port.to_string(),
         String::from("--screens"),
-        root.join("app/screens/dist").display().to_string(),
+        under(root, "app/screens/dist").display().to_string(),
         String::from("--log"),
         options.log.clone(),
     ];
@@ -210,12 +259,10 @@ pub fn live(args: &[String]) -> Result<(), Failed> {
         ));
     }
     let root = root();
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| Failed::new("xtask live: HOME is not set", 2))?;
-    let sandbox = Some(root.join(SANDBOX)).filter(|path| path.is_file());
+    let home = home("live")?;
+    let sandbox = Some(under(&root, SANDBOX)).filter(|path| path.is_file());
     let words = hub_args(&options, &root, &home, sandbox.as_deref());
-    let binary = root.join("target/debug/thread-flow-hub");
+    let binary = built(&root, "thread-flow-hub");
 
     println!("== live {}", options.name);
     if options.plan {
@@ -337,11 +384,9 @@ pub fn app(args: &[String]) -> Result<(), Failed> {
         ));
     }
     let root = root();
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| Failed::new("xtask app: HOME is not set", 2))?;
+    let home = home("app")?;
     let env = app_env(&options, &root, &home);
-    let binary = root.join("target/debug/thread-flow-shell");
+    let binary = built(&root, "thread-flow-shell");
 
     println!("== app {}", options.name);
     let words: Vec<String> = env
@@ -383,5 +428,57 @@ pub fn app(args: &[String]) -> Result<(), Failed> {
                 .and_then(|code| u8::try_from(code).ok())
                 .unwrap_or(1),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A data folder's name is one folder on every system.
+    #[test]
+    fn a_name_is_one_folder_and_nothing_more() {
+        assert_eq!(
+            [
+                is_a_name("demo"),
+                is_a_name("demo-2"),
+                is_a_name(""),
+                is_a_name("a/b"),
+                is_a_name(".."),
+                is_a_name("."),
+                is_a_name("/abs"),
+            ],
+            [true, true, false, false, false, false, false]
+        );
+    }
+
+    /// A name with a trailing separator, a stream of a file, or a dot at
+    /// either end names no one folder on every system.
+    #[test]
+    fn a_name_that_some_system_reads_otherwise_is_refused() {
+        assert_eq!(
+            [
+                is_a_name("a/"),
+                is_a_name("a/."),
+                is_a_name(r"a\b"),
+                is_a_name("x:y"),
+                is_a_name("demo:stream"),
+                is_a_name("demo."),
+                is_a_name(".demo"),
+                is_a_name("v1.2"),
+                is_a_name("my_demo"),
+            ],
+            [false, false, false, false, false, false, false, true, true]
+        );
+    }
+
+    /// A path of the tree is joined a part at a time, as the system writes
+    /// one.
+    #[test]
+    fn a_path_of_the_tree_is_joined_a_part_at_a_time() {
+        assert_eq!(
+            under(Path::new("root"), "app/screens/dist"),
+            Path::new("root").join("app").join("screens").join("dist")
+        );
     }
 }

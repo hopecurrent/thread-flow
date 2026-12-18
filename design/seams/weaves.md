@@ -180,8 +180,12 @@ missing or empty variable is the error `NoToken`, an expected failure and not a 
 Thread Flow takes `stol` from one release, written in one place, `stol.pin` (`WEAVE-pin`, ADR
 0022): the release's tag, and the SHA-256 of each of its assets. `cargo xtask stol` downloads the
 asset for the machine's platform with the device's own `gh`, checks its SHA-256 against the pin
-before it unpacks it, and keeps the one file as `DATA/stol/TAG/stol`; it builds nothing, and an
-asset with another SHA-256 leaves nothing behind. The checksum is in the pin because the
+before it unpacks it, and keeps the one file as `DATA/stol/TAG/stol`, or `stol.exe` on Windows:
+the name `thread_flow_system::program_file_name` gives, which `thread_flow_server::stol::binary`
+asks once for the server, the sandbox and xtask. It builds nothing, and an asset with another
+SHA-256 leaves nothing behind. The pinned release must take `--stop-with-stdin`, which every weave
+is started with; a `stol` that ends at once and names that option in its words is a fault that
+says the pinned release may be older than Thread Flow needs, with its tag (`WEAVE-pin`). The checksum is in the pin because the
 release's own `SHA256SUMS` shows only that a download is whole, and the pin's shows it is the
 asset that was pinned. `thread_flow_server::stol` says where the binary is. It writes
 one threading under the data folder (`WEAVE-threading`), as `weaves/ID/threading.json`, with
@@ -204,19 +208,28 @@ is stopped, and that is the fault (`WEAVE-runs-same-weave`). A session that keep
 weave. At its stop the root stops the runner, which stops every process before the server ends; a
 start that still waits gives up at once. The health it asks goes through the weave port, so the
 root hands in the HTTP adapter and a test hands in a double. A process is asked to stop first and
-killed five seconds later, with everything it started, so none remains after ten. The interrupt,
-SIGTERM, and SIGHUP all begin that stop (`WEAVE-stop-signal`). The stop itself always ends
+killed five seconds later, with everything it started and the process itself, so none remains
+after ten. It is asked by closing its standard input, which it holds as a pipe from its start
+with `--stop-with-stdin`, the same on every system. Each request the system sends a program to
+stop begins that stop: on Unix the interrupt, SIGTERM and SIGHUP; on Windows Ctrl-C, Ctrl-Break,
+the console closing, and a log-off or a shut-down where Windows passes them on
+(`WEAVE-stop-signal`, `design/seams/system.md`). The stop itself always ends
 (`WEAVE-stop-bound`): its two waits count by the steady clock, which does not move while the
 device sleeps, and by a count of looks, and a process the system will not stop is given up on
 and said. The supervisor waits through `Pause`, tells the time of a start through the clock
-port, and sends signals through `Signal`, so a test stands in each.
+port, and asks and ends each process through `Stops`, so a test stands in each.
 
 Thread Flow is an app on a person's device, and an app is force-quit and crashes. A killed app
-stops nothing, so each started process is noted, as `weaves/ID/process.json`: its id and the time
+cannot stop its weaves itself: its end closes each weave's standard input, and a `stol` started
+with `--stop-with-stdin` stops then. What still runs, as a `stol` an earlier build started without
+that option, the next start stops, so each started process is noted, as `weaves/ID/process.json`: its id and the time
 the system says it started (`thread_flow_server::leftover`, `WEAVE-left`). The runner's thread
 reads the notes before its first look. A process is the app's own only when a process of that id
 runs, started at the noted time, and has a command line that ends with `--host` and that weave's
-threading under this data folder; it is then stopped by the same steps. Anything else is left
+threading under this data folder; it is then stopped by the same steps. A process whose start
+the system does not say is never taken as the app's own. A note written by an earlier build holds
+the start time as `ps` said it in UTC; it is still read, and matches a process that started in
+that second or the next, so a `stol` such a build left is still stopped. Anything else is left
 alone and its note removed: an id the system gave to another process fails the start time or the
 command line. No process is found by its name. The token is
 read from the server's environment and set in the process's environment under the name the weave
@@ -231,6 +244,22 @@ sandbox lets the script read and run that one file (`PROG-script-stol`). Nothing
 sandbox changes: both commands run their cases in process, and need no network and no write
 outside the working folder. When it is not there, the script gets the shell's own "not found",
 and the end of its output says to run `cargo xtask stol`.
+
+### What `cargo xtask stol` stands on
+
+`cargo xtask stol` takes the one file out of the asset in Rust, so no `tar` or `unzip` program
+need be on the device, and the bytes it unpacks are the bytes whose SHA-256 it checked (ADR 0025,
+point 5). Each library was checked on 2026-12-17 against crates.io and OSV
+(`decided-library-acceptance-criteria`).
+
+| library | what it does here | version | license | last release | use | warning |
+|---|---|---|---|---|---|---|
+| `tar` | reads the asset packed as a tar archive, for macOS and Linux, and gives the file its mode | 0.4.47 | MIT OR Apache-2.0 | 2026-12-14 | 335.7 million downloads | a version that starts at 0 |
+| `flate2` | takes the gzip off that tar archive | 1.1.11 | MIT OR Apache-2.0 | 2026-11-06 | 989.6 million downloads | none |
+| `zip` | reads the asset packed as a zip, for Windows | 9.9.0 | MIT | 2026-11-28 | 401.8 million downloads | none |
+
+None has a known vulnerability in OSV for its version, each is pure Rust and runs on every system
+the design names, and none sends anything anywhere. Each is the most used crate for its packing.
 
 ## No new table
 

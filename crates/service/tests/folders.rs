@@ -157,11 +157,15 @@ fn fold_body_reads_a_plain_path_branch_and_gate_line() {
     let (scratch, _folder) = body("plain-json");
     let repo = scratch.join("repo");
     let places = scratch.join("places");
-    let text = format!(
-        r#"{{"id":"repo","name":"Repo","location":"{}","default_branch":"main","gate":"cargo test","place_root":"{}"}}"#,
-        repo.display(),
-        places.display()
-    );
+    let text = serde_json::json!({
+        "id": "repo",
+        "name": "Repo",
+        "location": repo.display().to_string(),
+        "default_branch": "main",
+        "gate": "cargo test",
+        "place_root": places.display().to_string(),
+    })
+    .to_string();
     let folder = Folder::from_json(&text).expect("a plain folder");
     assert_eq!(folder.branch, "main");
     assert_eq!(folder.gate, ["cargo", "test"]);

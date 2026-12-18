@@ -149,12 +149,13 @@ pub fn release(args: &[String]) -> Result<(), Failed> {
         )));
     }
     crate::check::check(&[])?;
-    let (_, day) =
-        run::capture(&["date", "-u", "+%Y-%m-%d"]).map_err(|err| refuse(format!("date: {err}")))?;
+    // The day in UTC, as the first ten characters of RFC 3339 write it.
+    let now = humantime::format_rfc3339_seconds(std::time::SystemTime::now()).to_string();
+    let day = now.get(..10).unwrap_or(&now);
     if let Some(changelog) = &changelog {
         fs::write(
             "CHANGELOG.md",
-            released(changelog, &version, day.trim(), &following),
+            released(changelog, &version, day, &following),
         )
         .map_err(|err| refuse(format!("CHANGELOG.md: {err}")))?;
         run::run(&["git", "commit", "--quiet", "--all", "-m", &released_as])?;

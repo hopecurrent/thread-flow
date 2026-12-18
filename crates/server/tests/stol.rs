@@ -188,21 +188,29 @@ fn a_refusal_says_why_in_words(#[case] why: NotAPin, #[case] words: &str) {
 /// `WEAVE-pin`: the tree's one pin is a release's tag, with a checksum for
 /// the asset of each platform `stol` is fetched for.
 #[rstest]
-#[case("aarch64-apple-darwin")]
-#[case("x86_64-unknown-linux-musl")]
-#[case("aarch64-unknown-linux-musl")]
-fn the_pin_written_in_the_tree_holds_a_checksum_for_each_platform(#[case] platform: &str) {
+#[case("aarch64-apple-darwin", "tar.gz")]
+#[case("x86_64-unknown-linux-musl", "tar.gz")]
+#[case("aarch64-unknown-linux-musl", "tar.gz")]
+#[case("x86_64-pc-windows-msvc", "zip")]
+fn the_pin_written_in_the_tree_holds_a_checksum_for_each_platform(
+    #[case] platform: &str,
+    #[case] packed: &str,
+) {
     let pin = Pin::of_the_tree().expect("the tree's pin");
-    let asset = format!("stol-{}-{platform}.tar.gz", pin.id());
+    let asset = format!("stol-{}-{platform}.{packed}", pin.id());
     assert_eq!(pin.sum(&asset).map(str::len), Ok(64));
 }
 
-/// `WEAVE-pin`: the binary's path holds the tag, so a new pin is a new path.
+/// `WEAVE-pin`: the binary's path holds the tag, so a new pin is a new path;
+/// the binary's file is named as this system names a program's file.
 #[test]
 fn the_binary_is_kept_under_the_data_folder_at_a_path_that_holds_the_tag() {
     assert_eq!(
         binary(Path::new("/d"), &pin()),
-        Path::new("/d/stol/v0.1.0-rc.2/stol")
+        Path::new("/d")
+            .join("stol")
+            .join("v0.1.0-rc.2")
+            .join(thread_flow_system::program_file_name("stol"))
     );
 }
 

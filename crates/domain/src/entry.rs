@@ -15,7 +15,8 @@ use crate::task::{Doer, DoerId, DoneWhen, Needs, NotFree, Sort, Task};
 use crate::usage::ModelUse;
 
 /// Whose log an entry is in.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Writer {
     /// The person.
     Person,
@@ -80,7 +81,8 @@ pub fn gate_log(output: &str) -> String {
 
 /// One change to the task graph. Each kind does what one function of the
 /// graph or of a task does, with the same values.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Change {
     /// A new task: `Task::new` with these values, then `Graph::add`.
     Add {
@@ -329,7 +331,14 @@ impl Change {
 }
 
 /// One entry in a writer's log.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// Its written form is its `Serialize`, the same text on every system and
+/// owned here with the record, so a change to a field is a change to the form
+/// in one place (`design/seams/domain.md`, invariant 10). A time is written as
+/// whole seconds and nanoseconds since 1970, `{"secs_since_epoch": S,
+/// "nanos_since_epoch": N}`. It is only written, never read back: a record is
+/// made through its constructors, never from its text.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Entry {
     /// Whose log it is in.
     pub writer: Writer,

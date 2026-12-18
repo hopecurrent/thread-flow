@@ -48,8 +48,9 @@ pub const RECORDS_MOST: usize = 1_000;
 /// The most an error's text may be, in bytes (`WEAVE-bounds`, `WEAVE-error`).
 pub const ERROR_BYTES: usize = 2_000;
 
-/// The longest wait of every call (`WEAVE-timeout`). A call with no answer by
-/// then fails as [`Reason::TimedOut`].
+/// The longest wait of every call (`WEAVE-timeout`). A call with a connection
+/// and no answer by then fails as [`Reason::TimedOut`]; one with no
+/// connection by then, as [`Reason::Unreachable`].
 pub const LONGEST_WAIT: Duration = Duration::from_secs(10);
 
 /// A record's fields, and a patch: a JSON object.
@@ -278,9 +279,9 @@ fn within(what: &str, size: usize, most: usize) -> Result<(), WeaveError> {
 pub enum Reason {
     /// The token variable is not set, or is empty.
     NoToken,
-    /// No connection to the address.
+    /// No connection to the address within the longest wait.
     Unreachable,
-    /// No answer within the longest wait.
+    /// A connection, and no answer within the longest wait.
     TimedOut,
     /// The running weave refused the token.
     Unauthorized,

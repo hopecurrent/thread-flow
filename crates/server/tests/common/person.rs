@@ -15,11 +15,11 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use thread_flow_testkit::program::{ask_to_stop, program, stoppable};
 
 const TOKEN: &str = "a-persons-token-0123456789abcdef0123";
 
@@ -116,10 +116,24 @@ pub fn tiny_weave(scratch: &Scratch, title: &str, body: &str) {
     std::fs::write(folder.join("tiny.stol.json"), weave.to_string()).expect("the weave");
     let record = json!({ "title": title, "body": body }).to_string();
     std::fs::write(folder.join("record.json"), record).expect("the record it ends with");
-    let leaf = folder.join("leaves/work");
-    let script = "#!/bin/sh\nhere=$(dirname \"$0\")/..\ncat > \"$here/heard.json\"\ncat \"$here/record.json\"\n";
-    std::fs::write(&leaf, script).expect("the command");
-    std::fs::set_permissions(&leaf, std::fs::Permissions::from_mode(0o755)).expect("it may run");
+    let script =
+        "here=$(dirname \"$0\")/..\ncat > \"$here/heard.json\"\ncat \"$here/record.json\"\n";
+    drop(program(folder.join("leaves").join("work"), script));
+}
+
+/// Copies the folder `from` and all it holds to `to`, as the kept `stol`
+/// binaries are taken into a test's data folder.
+fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("the copy's folder");
+    for entry in std::fs::read_dir(from).expect("the folder can be listed") {
+        let entry = entry.expect("the entry can be read");
+        let to = to.join(entry.file_name());
+        if entry.file_type().expect("its kind").is_dir() {
+            copy_folder(&entry.path(), &to);
+        } else {
+            std::fs::copy(entry.path(), &to).expect("the file is copied");
+        }
+    }
 }
 
 /// The settings operation that makes the shipped coder one of the person's
@@ -160,10 +174,17 @@ pub fn doer() -> Vec<String> {
 }
 
 /// The words that give the program the sandbox the app's own source tree
-/// installs, as the app's shell does (`app/src-tauri/src/locate.rs`).
+/// installs, as the app's shell does (`app/src-tauri/src/locate.rs`). A
+/// desk without it cannot run such a test, and the test says so rather than
+/// wait for a program that refused to start.
 pub fn sandboxed() -> Vec<String> {
     let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js");
+    assert!(
+        runtime.is_file(),
+        "the sandbox runtime is installed (cargo xtask build packages): this desk has none at {}",
+        runtime.display()
+    );
     vec![String::from("--sandbox"), runtime.display().to_string()]
 }
 
@@ -182,8 +203,7 @@ impl Drop for Desk {
         // The screen is closed and the program asked to stop, so it stops
         // the weave it runs.
         drop(self.views.get_ref().shutdown(std::net::Shutdown::Both));
-        let pid = self.child.id().to_string();
-        drop(Command::new("kill").args(["-TERM", &pid]).status());
+        drop(ask_to_stop(&self.child));
         let until = Instant::now() + Duration::from_secs(10);
         while Instant::now() < until && matches!(self.child.try_wait(), Ok(None)) {
             std::thread::sleep(Duration::from_millis(50));
@@ -211,11 +231,11 @@ impl Desk {
         std::fs::create_dir_all(&data).expect("the data folder");
         // Only a test that runs a weave needs the binary.
         if let Some(kept) = std::env::var_os("THREAD_FLOW_STOL_DATA") {
-            std::os::unix::fs::symlink(PathBuf::from(kept).join("stol"), data.join("stol"))
-                .expect("the stol binary's folder");
+            copy_folder(&PathBuf::from(kept).join("stol"), &data.join("stol"));
         }
         let port = free_port();
-        let child = Command::new(env!("CARGO_BIN_EXE_thread-flow-hub"))
+        // Started so that it can be asked to stop as a person asks it.
+        let child = stoppable(env!("CARGO_BIN_EXE_thread-flow-hub"))
             .args(["--data", &data.display().to_string()])
             .args(["--folder", &folder.display().to_string()])
             .args(["--port", &port.to_string(), "--model", "llamacpp/replay"])
@@ -332,7 +352,7 @@ impl Desk {
         let mut last = Value::Null;
         while Instant::now() < until {
             self.intent(&json!({ "kind": "show", "view": wanted }));
-            last = self.next_view();
+            last = self.answer();
             if last["kind"] == wanted["kind"] && is(&last) {
                 return last;
             }
@@ -352,6 +372,22 @@ impl Desk {
     /// Card 0 as its screen shows it, once `is` holds of it.
     pub fn card_once(&mut self, is: impl Fn(&Value) -> bool) -> Value {
         self.view_once(&json!({ "kind": "card", "number": 0 }), &is)
+    }
+
+    /// The answer to the intent just sent: the next view on the stream that
+    /// is not the word that something changed, which goes to every screen
+    /// and answers no intent. Taking that word for the answer would send the
+    /// next ask while this one still waits, and on a system where a view
+    /// takes long to make, such as Windows, where each git a card's view
+    /// runs is a new process, the asks would pile up on the card's strand
+    /// ahead of the card's own work.
+    fn answer(&mut self) -> Value {
+        loop {
+            let view = self.next_view();
+            if view["kind"] != "changed" {
+                return view;
+            }
+        }
     }
 
     /// The next view on the stream, of any kind. An intent on a card may be

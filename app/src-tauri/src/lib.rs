@@ -8,6 +8,10 @@
 //! screen it answers (`CORE-door`, `CORE-screen`, `CORE-transport`). The
 //! shell holds no rule.
 //!
+//! What one system alone has is in `one_system`, and nowhere else: among
+//! it, where a phone or tablet starts the shell, and that the core does not
+//! run there (`design/seams/screens.md`, "On a phone or tablet").
+//!
 //! When the core cannot start, the window shows the shell's own page with
 //! the reason (`waiting`), since there are then no screens to show.
 //!
@@ -27,8 +31,10 @@ pub mod local;
 pub mod locate;
 pub mod login;
 pub mod notify;
+pub mod one_system;
 pub mod waiting;
 
+use notify::ShellNotify;
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
@@ -42,6 +48,7 @@ use thread_flow_server::dump::{Dump, Dumps};
 use thread_flow_server::http::{Seen, screen_name};
 use thread_flow_server::log::FileSlot;
 use thread_flow_server::run::{self, Door};
+use thread_flow_system::{Heard, StopRequests};
 use tokio::sync::broadcast::error::RecvError;
 
 /// What a screen that fell behind the views is sent in place of those it
@@ -158,7 +165,7 @@ fn options() -> Result<Options, String> {
         Path::new(env!("CARGO_MANIFEST_DIR")),
         &|path| path.exists(),
     );
-    match args::read(&words, std::env::consts::OS, &env)? {
+    match args::read(&words, &env)? {
         Asked::Run(options) => {
             let mut options = *options;
             // With no model named, start on a local one: setup should not ask
@@ -174,55 +181,43 @@ fn options() -> Result<Options, String> {
     }
 }
 
-/// How long the person's login shell may take to say its `PATH`.
-#[cfg(target_os = "macos")]
-const LOGIN_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// Starts this program again, in this process, with the `PATH` of the
-/// person's login shell when a Mac started it with none of its own
-/// (`login`). Comes back when there is nothing to change.
-#[cfg(target_os = "macos")]
-fn with_the_login_path() {
-    let path = login::path_for(
-        std::env::var("PATH").ok().as_deref(),
-        std::env::var_os("SHELL").as_deref().map(Path::new),
-        LOGIN_LIMIT,
-    );
-    let (Some(path), Ok(program)) = (path, std::env::current_exe()) else {
-        return;
-    };
-    let failed = std::os::unix::process::CommandExt::exec(
-        std::process::Command::new(program)
-            .args(std::env::args_os().skip(1))
-            .env("PATH", path),
-    );
-    eprintln!("thread-flow: the app could not start again with the login shell's PATH: {failed}");
-}
-
 /// Starts the core, opens the window on the screens, and runs until the
-/// window closes; then the core stops. When the core cannot start, the
-/// window shows why. A shell that cannot show either page prints why and
-/// ends with a failure status.
+/// window closes; then the core stops. When the core cannot start, or does
+/// not run on this device (`one_system::CORE`), the window shows why. A
+/// shell that cannot show either page prints why and ends with a failure
+/// status. A desktop calls this from `main.rs`, a phone or tablet through
+/// `one_system::phone::start`.
 pub fn run() -> ExitCode {
-    #[cfg(target_os = "macos")]
-    with_the_login_path();
+    let path = one_system::take_the_persons_path();
     let file = FileSlot::default();
-    let opened = options().and_then(|options| {
+    let here = match one_system::CORE {
+        one_system::Core::InTheShell => Ok(()),
+        one_system::Core::NotOnThisDevice => Err(String::from(one_system::Core::NOT_HERE)),
+    };
+    let opened = here.and_then(|()| options()).and_then(|options| {
         let lines = run::subscriber_of(&run::plan(&options), std::io::stderr, file.clone());
         if tracing::subscriber::set_global_default(lines).is_err() {
             tracing::debug!("the log was set up already");
         }
-        let door = run::open_with(&options, &file, Box::new(crate::notify::ShellNotify::new()))?;
+        tracing::debug!(
+            event = "shell.path",
+            file = file!(),
+            line = line!(),
+            persons_path = ?path,
+        );
+        log_what_this_system_lacks();
+        let notify = ShellNotify::new();
+        let door = run::open_with(&options, &file, Box::new(notify.clone()))?;
         let dumps = if dumping_on(std::env::var("THREAD_FLOW_DUMP").ok().as_deref()) {
             Some(Dumps::open(&options.data).map_err(|err| format!("the dumps' folder: {err}"))?)
         } else {
             None
         };
-        Ok((door, dumps))
+        Ok((door, dumps, notify))
     });
     let context = tauri::generate_context!();
     let shown = match opened {
-        Ok((door, dumps)) => show_screens(Arc::new(door), dumps, context),
+        Ok((door, dumps, notify)) => show_screens(Arc::new(door), dumps, &notify, context),
         Err(why) => show_why(&why, context),
     };
     match shown {
@@ -234,9 +229,40 @@ pub fn run() -> ExitCode {
     }
 }
 
-/// `builder` with the core behind `door` in its state and the two commands
-/// that carry the door: what the app runs with, and what a test drives
-/// through Tauri's own IPC.
+/// Says at start, once, what this build on this system cannot do that the
+/// person would otherwise meet only as a silence or a refusal: notices the
+/// device may drop, and card scripts the core refuses for want of a sandbox
+/// (`one_system`).
+fn log_what_this_system_lacks() {
+    let shown_as = one_system::notices_shown_as();
+    if shown_as.may_be_dropped() {
+        tracing::warn!(
+            event = "shell.notices_may_be_dropped",
+            file = file!(),
+            line = line!(),
+            shown_as = ?shown_as,
+        );
+    } else {
+        tracing::info!(
+            event = "shell.notices",
+            file = file!(),
+            line = line!(),
+            shown_as = ?shown_as,
+        );
+    }
+    if one_system::SCRIPT_SANDBOX != one_system::ScriptSandbox::Runtime {
+        tracing::warn!(
+            event = "shell.scripts_refused",
+            file = file!(),
+            line = line!(),
+            sandbox = ?one_system::SCRIPT_SANDBOX,
+        );
+    }
+}
+
+/// `builder` with the core behind `door` in its state, the two commands
+/// that carry the door, and the two that dump: what the app runs with, and
+/// what a test drives through Tauri's own IPC.
 pub fn wire<R: tauri::Runtime>(
     builder: tauri::Builder<R>,
     door: Arc<Door>,
@@ -251,15 +277,22 @@ pub fn wire<R: tauri::Runtime>(
         .invoke_handler(tauri::generate_handler![intent, views, dumping, dump])
 }
 
-/// The window on the screens, over the core behind `door`.
+/// The window on the screens, over the core behind `door`, whose
+/// notifications `notify` shows on the device once the app is up.
 fn show_screens(
     door: Arc<Door>,
     dumps: Option<Dumps>,
+    notify: &ShellNotify,
     context: tauri::Context,
 ) -> Result<(), String> {
     let closing = Arc::clone(&door);
+    let stopping = Arc::clone(&door);
+    let notify = notify.clone();
     wire(tauri::Builder::default(), door, dumps)
-        .setup(|app| {
+        .plugin(notify::plugin())
+        .setup(move |app| {
+            notify.attach(app.handle());
+            end_when_asked_to_stop(&stopping, app.handle().clone());
             tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -279,6 +312,83 @@ fn show_screens(
             }
         });
     Ok(())
+}
+
+/// Ends the app as closing its window does, so the core stops with it, once
+/// this program is asked to stop, by any request the system sends a program
+/// to stop (`thread_flow_system::asked_to_stop`; decision 0025, point 2).
+///
+/// The core's stop may take up to ten seconds (`WEAVE-stop`); a second
+/// request in that time ends the program at once, with a failure status,
+/// since the core did not finish its stop. Each request is logged. One
+/// listener hears both, so no request is lost between them.
+///
+/// When the system does not let the program listen, or passes no more
+/// requests on, the log says so and the app runs on: it then stops only
+/// when its window closes.
+fn end_when_asked_to_stop(door: &Door, app: tauri::AppHandle) {
+    door.runtime().spawn(async move {
+        let Some(mut requests) = listening() else {
+            return;
+        };
+        if !asked(&mut requests, 1).await {
+            return;
+        }
+        app.exit(0);
+        if asked(&mut requests, 2).await {
+            std::process::exit(1);
+        }
+    });
+}
+
+/// Waits for the next request to stop, logs it as the request `count`, and
+/// says whether one came; when listening ended instead, logs that once and
+/// says no.
+async fn asked(requests: &mut StopRequests, count: u8) -> bool {
+    match requests.next().await {
+        Heard::AskedToStop => {
+            if count == 1 {
+                tracing::info!(
+                    event = "shell.asked_to_stop",
+                    file = file!(),
+                    line = line!(),
+                    request = count,
+                );
+            } else {
+                tracing::warn!(
+                    event = "shell.asked_to_stop",
+                    file = file!(),
+                    line = line!(),
+                    request = count,
+                );
+            }
+            true
+        }
+        Heard::ListeningEnded => {
+            tracing::warn!(
+                event = "shell.stop_listening_ended",
+                file = file!(),
+                line = line!(),
+                request = count,
+            );
+            false
+        }
+    }
+}
+
+/// The requests to stop this program, heard from now on; nothing, and a log
+/// line, when the system does not let the program listen.
+fn listening() -> Option<StopRequests> {
+    thread_flow_system::asked_to_stop()
+        .inspect_err(|err| {
+            tracing::warn!(
+                event = "shell.stop_unheard",
+                file = file!(),
+                line = line!(),
+                error = %err,
+            );
+        })
+        .ok()
 }
 
 /// The window on the shell's own page, saying why the core did not start.

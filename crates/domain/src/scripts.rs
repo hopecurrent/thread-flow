@@ -16,7 +16,8 @@ pub const WORDS_MOST: usize = 32;
 pub const WORD_BYTES: usize = 1_000;
 
 /// Where a script runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum ScriptKind {
     /// In the card's scratch area, with no network: analysis such as a
     /// type check or a linter.
@@ -48,7 +49,7 @@ impl ScriptKind {
 
 /// One script: a name, where it runs, and the program and its arguments,
 /// run as they are, with no shell.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct Script {
     name: String,
     kind: ScriptKind,
@@ -141,7 +142,7 @@ impl Script {
 }
 
 /// A card's scripts, each name once, in the order given.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct Scripts(Vec<Script>);
 
 impl Scripts {

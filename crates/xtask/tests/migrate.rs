@@ -32,6 +32,12 @@ fn plan_over(test: &str, folders: &[(&str, bool)]) -> String {
     String::from_utf8_lossy(&output.stdout).replace(&home.display().to_string(), "~")
 }
 
+/// The folder `name` in the home the plan names `~`, as this system joins a
+/// path.
+fn in_home(name: &str) -> String {
+    std::path::Path::new("~").join(name).display().to_string()
+}
+
 #[test]
 fn every_data_folder_with_a_store_is_migrated_the_live_one_first() {
     let plan = plan_over(
@@ -45,7 +51,11 @@ fn every_data_folder_with_a_store_is_migrated_the_live_one_first() {
     );
     assert_eq!(
         plan,
-        "== migrate 2 data folder(s)\n   thread-flow-hub --data ~/thread-flow-data --migrate\n   thread-flow-hub --data ~/thread-flow-data-proto --migrate\n"
+        format!(
+            "== migrate 2 data folder(s)\n   thread-flow-hub --data {} --migrate\n   thread-flow-hub --data {} --migrate\n",
+            in_home("thread-flow-data"),
+            in_home("thread-flow-data-proto")
+        )
     );
 }
 

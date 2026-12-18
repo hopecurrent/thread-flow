@@ -16,7 +16,13 @@ use thread_flow_walk::settings::Settings;
 use thread_flow_walk::walk::Walk;
 
 pub const Q_FILE: &str = "Which file holds the weave? For example ~/work/tiny.stol.json.";
-pub const Q_NAME: &str = "What do you want to call the weave at ~/Desktop/tiny.stol.json?";
+/// What the walk asks once the file `~/Desktop/tiny.stol.json` is taken.
+pub fn q_name() -> String {
+    format!(
+        "What do you want to call the weave at {}?",
+        super::tilde("Desktop/tiny.stol.json")
+    )
+}
 pub const WHICH: &str = "Which of these do you want? 1. Add a folder Thread Flow works in. 2. Add a weave Thread Flow runs.";
 
 /// A wire that answers each request with the next of its bodies, the last

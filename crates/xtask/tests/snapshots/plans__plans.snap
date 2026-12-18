@@ -76,25 +76,6 @@ $ cargo xtask test --plan
 == done
 [exit 0]
 
-$ cargo xtask live --plan
-== live live
-   <repo>/target/debug/thread-flow-hub --data /home/p/thread-flow-data --folder <repo> --port 1421 --screens <repo>/app/screens/dist --log info --sandbox <repo>/app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js --script-read /home/p/.cargo --script-read /home/p/.rustup
-[exit 0]
-
-$ cargo xtask live --plan --name demo --port 1430 --model a/b --network
-== live demo
-   <repo>/target/debug/thread-flow-hub --data /home/p/thread-flow-data-demo --folder <repo> --port 1430 --screens <repo>/app/screens/dist --log info --sandbox <repo>/app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js --script-read /home/p/.cargo --script-read /home/p/.rustup --model a/b --network
-[exit 0]
-
-$ cargo xtask live --plan -- --character wren
-== live live
-   <repo>/target/debug/thread-flow-hub --data /home/p/thread-flow-data --folder <repo> --port 1421 --screens <repo>/app/screens/dist --log info --sandbox <repo>/app/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js --script-read /home/p/.cargo --script-read /home/p/.rustup --character wren
-[exit 0]
-
-$ cargo xtask live --plan --port 1420
-xtask live: 1420 is Vite's port; choose 1421 or above
-[exit 2]
-
 $ cargo xtask app --plan
 == app live
    THREAD_FLOW_DATA=/home/p/thread-flow-data THREAD_FLOW_FOLDER=<repo> THREAD_FLOW_LOG=info <repo>/target/debug/thread-flow-shell
@@ -127,33 +108,6 @@ $ cargo xtask migrate --plan --data /d/one --data /d/two
 == migrate 2 data folder(s)
    thread-flow-hub --data /d/one --migrate
    thread-flow-hub --data /d/two --migrate
-[exit 0]
-
-$ cargo xtask stol --plan
-== stol at <pin>
-   gh release download <pin> --repo hopecurrent/stol --pattern <asset> --dir /home/p/thread-flow-data/stol/<pin>.fetch
-   check the SHA-256 of /home/p/thread-flow-data/stol/<pin>.fetch/<asset> is <sha256>
-   tar -xzf /home/p/thread-flow-data/stol/<pin>.fetch/<asset> -C /home/p/thread-flow-data/stol/<pin>.fetch stol
-   keep /home/p/thread-flow-data/stol/<pin>.fetch/stol as /home/p/thread-flow-data/stol/<pin>/stol
-/home/p/thread-flow-data/stol/<pin>/stol
-[exit 0]
-
-$ cargo xtask stol --plan --name demo
-== stol at <pin>
-   gh release download <pin> --repo hopecurrent/stol --pattern <asset> --dir /home/p/thread-flow-data-demo/stol/<pin>.fetch
-   check the SHA-256 of /home/p/thread-flow-data-demo/stol/<pin>.fetch/<asset> is <sha256>
-   tar -xzf /home/p/thread-flow-data-demo/stol/<pin>.fetch/<asset> -C /home/p/thread-flow-data-demo/stol/<pin>.fetch stol
-   keep /home/p/thread-flow-data-demo/stol/<pin>.fetch/stol as /home/p/thread-flow-data-demo/stol/<pin>/stol
-/home/p/thread-flow-data-demo/stol/<pin>/stol
-[exit 0]
-
-$ cargo xtask stol --plan --data /d/one
-== stol at <pin>
-   gh release download <pin> --repo hopecurrent/stol --pattern <asset> --dir /d/one/stol/<pin>.fetch
-   check the SHA-256 of /d/one/stol/<pin>.fetch/<asset> is <sha256>
-   tar -xzf /d/one/stol/<pin>.fetch/<asset> -C /d/one/stol/<pin>.fetch stol
-   keep /d/one/stol/<pin>.fetch/stol as /d/one/stol/<pin>/stol
-/d/one/stol/<pin>/stol
 [exit 0]
 
 $ cargo xtask stol main

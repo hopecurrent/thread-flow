@@ -3,6 +3,7 @@
 //! words, so one reader of options serves both apps. Pure: the environment
 //! and the disk are handed in, so a test can say what is there.
 
+use crate::one_system::{self, ScriptSandbox};
 use std::path::{Path, PathBuf};
 
 /// The core's `--log` word for the shell's `THREAD_FLOW_LOG`; `verbose`,
@@ -25,8 +26,8 @@ fn core_log(word: Option<&str>) -> Option<&'static str> {
 ///
 /// A developer's build is a shell that runs from the source tree's own
 /// `target/` folder. Its card scripts run in the sandbox runtime the source
-/// tree installed; an installed app carries none yet, and its core then
-/// refuses scripts.
+/// tree installed, where this system runs it (`one_system`); an installed
+/// app carries none yet, and its core then refuses scripts.
 ///
 /// `THREAD_FLOW_DATA`, `THREAD_FLOW_FOLDER`, `THREAD_FLOW_LOG`,
 /// `THREAD_FLOW_NETWORK` and `THREAD_FLOW_TAPE` set the data folder, the
@@ -55,7 +56,7 @@ pub fn core_args(
     .iter()
     .fold(manifest.to_path_buf(), |path, part| path.join(part));
     let mut args = Vec::new();
-    if cfg!(unix) && developers && exists(&runtime) {
+    if one_system::SCRIPT_SANDBOX == ScriptSandbox::Runtime && developers && exists(&runtime) {
         args.extend([String::from("--sandbox"), runtime.display().to_string()]);
         // A folder's gate may be cargo's, and the sandbox closes the home
         // its toolchain is in.

@@ -1,0 +1,50 @@
+# thread-flow-system: the one part that names an operating system. It offers
+# what its callers need in their own words, with one file for each system
+# and one signature for each thing it offers.
+# `design/decisions/0025-what-differs-by-system-is-one-part.md`.
+[package]
+name = "thread-flow-system"
+description = "thread-flow's system part: what differs by operating system, behind one seam"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "thread_flow_system"
+
+# The workspace's lints, written out because this crate departs from one:
+# `unsafe_code` is `deny` here, not `forbid`, so the one module of the
+# Windows file that calls Windows can allow it, and no other module can
+# (`design/decisions/0026-the-windows-file-calls-windows-itself.md`). Cargo
+# takes no mix of `workspace = true` and a lint of the crate's own, so the
+# rest is copied from the root `Cargo.toml` and must move with it.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+let_underscore_must_use = "deny"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+
+[dependencies]
+process-wrap.workspace = true
+sysinfo.workspace = true
+tokio.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+process-wrap = { workspace = true, features = ["creation-flags"] }
+windows-sys.workspace = true
+
+[dev-dependencies]
+thread-flow-testkit.workspace = true
+tokio = { workspace = true, features = ["rt"] }

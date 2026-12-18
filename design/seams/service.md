@@ -61,6 +61,17 @@ resource and practice requirements in [`specs/06-resources.md`](../../specs/06-r
 12. **A practice imports and expands by the ledger's rules, or is refused with the step named**
     (`PRAC-import`, `PRAC-expand`). Held by `crates/service/tests/practice.rs` and the domain's
     practice property.
+13. **A tape reads the same whichever system wrote it.** A path the tape writes, in a call's
+    arguments, in an answer that is a path, and in the start's folders, is in its written form
+    (`tape::Written`): its parts separated by `/`, whatever separator the system uses, each part as
+    it is. The path the core uses is never that form; a replay reads it back as a path, and `/`
+    separates parts on every system. Held by `crates/service/tests/baselines.rs` and
+    `crates/server/tests/tapes.rs`. An entry the store takes is written in the domain's written
+    form of an entry, its `Serialize` (`domain.md`, invariant 10), never as `Debug` text: a time is
+    `{"secs_since_epoch": S, "nanos_since_epoch": N}`, as `clock.now`'s answer already is. An
+    error's kind is written by its name from one table that also reads it back, and a kind outside
+    the table is `Other` both ways. The text of an error the system gave is kept as the system
+    wrote it: it is an answer a replay hands back, never compared.
 
 ## Illegal states and their mechanism
 

@@ -37,7 +37,8 @@ pub enum State {
 }
 
 /// Which side of a commitment someone is on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Party {
     /// The one who asks for the work.
     Requester,
@@ -46,7 +47,8 @@ pub enum Party {
 }
 
 /// What a party does to a commitment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Move {
     /// The performer takes the request on.
     Promise,

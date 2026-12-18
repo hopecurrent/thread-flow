@@ -41,13 +41,25 @@ fn after(text: &str, flag: &str) -> Option<String> {
     words.get(at + 1).cloned()
 }
 
+/// `parts` joined under the made-up home `/home/p`, as this system joins a
+/// path.
+fn under_home(parts: &[&str]) -> String {
+    parts
+        .iter()
+        .fold(std::path::PathBuf::from("/home/p"), |path, part| {
+            path.join(part)
+        })
+        .display()
+        .to_string()
+}
+
 #[test]
 fn the_live_instance_keeps_its_data_in_the_plain_folder() {
     let (ok, text) = plan(&[]);
     assert!(ok);
     assert_eq!(
         after(&text, "--data").as_deref(),
-        Some("/home/p/thread-flow-data")
+        Some(under_home(&["thread-flow-data"]).as_str())
     );
 }
 
@@ -56,7 +68,7 @@ fn a_named_instance_keeps_its_data_in_its_own_folder() {
     let (_, text) = plan(&["--name", "demo"]);
     assert_eq!(
         after(&text, "--data").as_deref(),
-        Some("/home/p/thread-flow-data-demo")
+        Some(under_home(&["thread-flow-data-demo"]).as_str())
     );
 }
 

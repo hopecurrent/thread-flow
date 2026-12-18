@@ -10,7 +10,8 @@
 //! `Taped…` types here, each over the real port when recording and over
 //! nothing when replaying. The store is the one port a replay does not
 //! answer from the tape: it starts from a copy of the store the recording
-//! started from, so only its writes are on the tape, as readable text.
+//! started from, so only its writes are on the tape, each entry in the
+//! written form the domain gives it (`design/seams/service.md`, invariant 13).
 
 use crate::core::{Alarm, Core, Event, Ports, Settings};
 use crate::permissions::Permissions;
@@ -104,9 +105,11 @@ pub struct TapedSettings {
     pub model: Option<Model>,
     /// The tools a run is given.
     pub tools: Vec<Tool>,
-    /// The working folder.
+    /// The working folder, in its written form ([`Written`]).
+    #[serde(with = "written")]
     pub folder: PathBuf,
-    /// The data folder.
+    /// The data folder, in its written form ([`Written`]).
+    #[serde(with = "written")]
     pub data: PathBuf,
     /// The permissions, row by row.
     pub permissions: Vec<PermissionRow>,
@@ -197,22 +200,32 @@ impl Bytes {
     }
 }
 
-fn kind_name(kind: io::ErrorKind) -> String {
-    format!("{kind:?}")
+/// The kinds of error a tape names, each by its written name. A kind not
+/// here is written and read as `Other`, so a name reads back as the kind it
+/// was written from (`design/seams/service.md`, invariant 13).
+const KINDS: [(io::ErrorKind, &str); 8] = [
+    (io::ErrorKind::NotFound, "NotFound"),
+    (io::ErrorKind::PermissionDenied, "PermissionDenied"),
+    (io::ErrorKind::AlreadyExists, "AlreadyExists"),
+    (io::ErrorKind::InvalidInput, "InvalidInput"),
+    (io::ErrorKind::InvalidData, "InvalidData"),
+    (io::ErrorKind::Unsupported, "Unsupported"),
+    (io::ErrorKind::BrokenPipe, "BrokenPipe"),
+    (io::ErrorKind::TimedOut, "TimedOut"),
+];
+
+fn kind_name(kind: io::ErrorKind) -> &'static str {
+    KINDS
+        .iter()
+        .find(|(known, _)| *known == kind)
+        .map_or("Other", |(_, name)| name)
 }
 
 fn kind_of(name: &str) -> io::ErrorKind {
-    match name {
-        "NotFound" => io::ErrorKind::NotFound,
-        "PermissionDenied" => io::ErrorKind::PermissionDenied,
-        "AlreadyExists" => io::ErrorKind::AlreadyExists,
-        "InvalidInput" => io::ErrorKind::InvalidInput,
-        "InvalidData" => io::ErrorKind::InvalidData,
-        "Unsupported" => io::ErrorKind::Unsupported,
-        "BrokenPipe" => io::ErrorKind::BrokenPipe,
-        "TimedOut" => io::ErrorKind::TimedOut,
-        _ => io::ErrorKind::Other,
-    }
+    KINDS
+        .iter()
+        .find(|(_, known)| *known == name)
+        .map_or(io::ErrorKind::Other, |(kind, _)| *kind)
 }
 
 fn answer_of<T: Serialize>(result: &io::Result<T>) -> Value {
@@ -434,8 +447,68 @@ impl TapeDeck {
     }
 }
 
+/// A path as a tape writes it: its parts separated by `/`, whatever
+/// separator the system that wrote the tape uses, so the tape holds the
+/// same text on every system, and a replay on one system finds the answers a
+/// recording on another kept. Each part is written as it is, `.` and `..`
+/// among them; a name that is not UTF-8 is written with the replacement
+/// character. Read back, `/` separates parts on every system. The path actually used is
+/// never this form: it is only the record's (`design/seams/system.md`,
+/// "A path made real").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Written(pub PathBuf);
+
+impl Written {
+    /// The written form of `path`: its text, with each character this
+    /// system reads as a separator written as `/`.
+    #[must_use]
+    pub fn of(path: &Path) -> String {
+        path.to_string_lossy()
+            .chars()
+            .map(|c| if std::path::is_separator(c) { '/' } else { c })
+            .collect()
+    }
+}
+
+impl Serialize for Written {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&Written::of(&self.0))
+    }
+}
+
+impl<'de> Deserialize<'de> for Written {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Written, D::Error> {
+        String::deserialize(from).map(|text| Written(PathBuf::from(text)))
+    }
+}
+
+/// A path field of a tape's own records, in its written form ([`Written`]).
+mod written {
+    use super::Written;
+    use serde::{Deserialize as _, Deserializer, Serializer};
+    use std::path::{Path, PathBuf};
+
+    pub(super) fn serialize<S: Serializer>(path: &Path, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&Written::of(path))
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<PathBuf, D::Error> {
+        Written::deserialize(from).map(|written| written.0)
+    }
+}
+
 fn path(path: &Path) -> Value {
-    json!(path)
+    json!(Written::of(path))
+}
+
+/// Each of `paths` in its written form.
+fn written_all(paths: Vec<PathBuf>) -> Vec<Written> {
+    paths.into_iter().map(Written).collect()
+}
+
+/// Each of `paths` as the path it names.
+fn unwritten_all(paths: Vec<Written>) -> Vec<PathBuf> {
+    paths.into_iter().map(|written| written.0).collect()
 }
 
 /// The clock, taped.
@@ -476,8 +549,13 @@ impl TapedFiles {
 
 impl Files for TapedFiles {
     fn resolve(&self, at: &Path) -> io::Result<PathBuf> {
-        let real = self.real.as_ref().map(|real| move || real.resolve(at));
-        self.tape.through("files.resolve", path(at), real)
+        let real = self
+            .real
+            .as_ref()
+            .map(|real| move || real.resolve(at).map(Written));
+        self.tape
+            .through::<Written, _>("files.resolve", path(at), real)
+            .map(|written| written.0)
     }
 
     fn read(&self, at: &Path) -> io::Result<Vec<u8>> {
@@ -496,13 +574,13 @@ impl Files for TapedFiles {
     }
 
     fn write(&mut self, at: &Path, bytes: &[u8]) -> io::Result<()> {
-        let args = json!({ "path": at, "bytes": Bytes::of(bytes) });
+        let args = json!({ "path": Written::of(at), "bytes": Bytes::of(bytes) });
         let real = self.real.as_mut().map(|real| move || real.write(at, bytes));
         self.tape.through("files.write", args, real)
     }
 
     fn append(&mut self, at: &Path, bytes: &[u8]) -> io::Result<()> {
-        let args = json!({ "path": at, "bytes": Bytes::of(bytes) });
+        let args = json!({ "path": Written::of(at), "bytes": Bytes::of(bytes) });
         let real = self
             .real
             .as_mut()
@@ -511,8 +589,9 @@ impl Files for TapedFiles {
     }
 }
 
-/// The store, taped: its writes are on the tape as readable text, and it
-/// answers its reads itself, in a replay too.
+/// The store, taped: its writes are on the tape, each entry in its written
+/// form (`Entry`'s `Serialize`), and it answers its reads itself, in a replay
+/// too.
 pub struct TapedStore {
     tape: TapeDeck,
     real: Box<dyn Store + Send>,
@@ -529,11 +608,11 @@ impl TapedStore {
 impl Store for TapedStore {
     fn append(&mut self, entry: &Entry) -> io::Result<()> {
         let result = self.real.append(entry);
-        self.tape.keep(
-            "store.append",
-            json!(format!("{entry:?}")),
-            answer_of(&result),
-        );
+        // An entry the writer refuses (a time before 1970) is kept as the
+        // refusal, so the tape still holds the call.
+        let written = serde_json::to_value(entry)
+            .unwrap_or_else(|err| json!({ "unwritten": err.to_string() }));
+        self.tape.keep("store.append", written, answer_of(&result));
         result
     }
 
@@ -591,7 +670,7 @@ impl TapedRunner {
 
 impl Runner for TapedRunner {
     fn start(&mut self, card: u64, id: u64, folder: &Path, words: &[String]) -> io::Result<()> {
-        let args = json!({ "card": card, "id": id, "folder": folder, "words": words });
+        let args = json!({ "card": card, "id": id, "folder": Written::of(folder), "words": words });
         let real = self
             .real
             .as_mut()
@@ -632,48 +711,71 @@ impl Source for TapedSource {
         let real = self
             .real
             .as_ref()
-            .map(|real| move || real.read_place(card, rel));
-        self.tape.through(
-            "source.read-place",
-            json!({ "card": card, "rel": rel }),
-            real,
-        )
+            .map(|real| move || real.read_place(card, rel).map(Written));
+        self.tape
+            .through::<Written, _>(
+                "source.read-place",
+                json!({ "card": card, "rel": Written::of(rel) }),
+                real,
+            )
+            .map(|written| written.0)
     }
 
     fn write_place(&mut self, card: u64, rel: &Path) -> io::Result<PathBuf> {
         let real = self
             .real
             .as_mut()
-            .map(|real| move || real.write_place(card, rel));
-        self.tape.through(
-            "source.write-place",
-            json!({ "card": card, "rel": rel }),
-            real,
-        )
+            .map(|real| move || real.write_place(card, rel).map(Written));
+        self.tape
+            .through::<Written, _>(
+                "source.write-place",
+                json!({ "card": card, "rel": Written::of(rel) }),
+                real,
+            )
+            .map(|written| written.0)
     }
 
     fn list(&self, card: u64, rel: &Path) -> io::Result<Vec<String>> {
         let real = self.real.as_ref().map(|real| move || real.list(card, rel));
-        self.tape
-            .through("source.list", json!({ "card": card, "rel": rel }), real)
+        self.tape.through(
+            "source.list",
+            json!({ "card": card, "rel": Written::of(rel) }),
+            real,
+        )
     }
 
     fn files(&self, card: u64, rel: &Path) -> io::Result<Vec<PathBuf>> {
-        let real = self.real.as_ref().map(|real| move || real.files(card, rel));
+        let real = self
+            .real
+            .as_ref()
+            .map(|real| move || real.files(card, rel).map(written_all));
         self.tape
-            .through("source.files", json!({ "card": card, "rel": rel }), real)
+            .through::<Vec<Written>, _>(
+                "source.files",
+                json!({ "card": card, "rel": Written::of(rel) }),
+                real,
+            )
+            .map(unwritten_all)
     }
 
     fn workdir(&self, card: u64) -> Option<PathBuf> {
-        let real = self.real.as_ref().map(|real| move || real.workdir(card));
+        let real = self
+            .real
+            .as_ref()
+            .map(|real| move || real.workdir(card).map(Written));
         self.tape
-            .plain("source.workdir", json!({ "card": card }), real, None)
+            .plain::<Option<Written>, _>("source.workdir", json!({ "card": card }), real, None)
+            .map(|written| written.0)
     }
 
     fn changed(&self, card: u64) -> io::Result<Vec<PathBuf>> {
-        let real = self.real.as_ref().map(|real| move || real.changed(card));
+        let real = self
+            .real
+            .as_ref()
+            .map(|real| move || real.changed(card).map(written_all));
         self.tape
-            .through("source.changed", json!({ "card": card }), real)
+            .through::<Vec<Written>, _>("source.changed", json!({ "card": card }), real)
+            .map(unwritten_all)
     }
 
     fn land(&mut self, card: u64, what: &str) -> io::Result<Landed> {

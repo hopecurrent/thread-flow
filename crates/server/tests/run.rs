@@ -28,8 +28,9 @@ use thread_flow_server::http::{Seen, TOKEN_BYTES_LEAST};
 use thread_flow_server::log::{FileSlot, LOG_FOLDER, Level, Trace};
 use thread_flow_server::run::{
     BAD_COMMAND_LINE, CANNOT_START, STORE, TOKEN_FILE, keep_token, log_fault, log_seen, main,
-    new_token, start, stop_signals,
+    new_token, start,
 };
+use thread_flow_system::is_private;
 
 /// A port for options that must never get as far as listening.
 const NEVER_BOUND: u16 = 47_321;
@@ -594,48 +595,36 @@ fn keep_token_fails_when_a_folder_has_the_files_name() {
     assert!(keep_token(&scratch.join(TOKEN_FILE), "t").is_err());
 }
 
-#[cfg(unix)]
-mod token_rights {
-    //! Who may read the token's file.
+// Who may read the token's file (`PROG-token`): this account alone, as the
+// system part says (`thread_flow_system::is_private`).
 
-    use super::{Scratch, TOKEN_FILE, fs, keep_token};
-    use std::os::unix::fs::PermissionsExt;
-    use std::path::Path;
+#[test]
+fn a_new_token_file_is_for_the_persons_account_alone() {
+    let scratch = Scratch::new("run-token-private");
+    keep_token(&scratch.join(TOKEN_FILE), "t").expect("the token is kept");
+    assert_eq!(is_private(&scratch.join(TOKEN_FILE)).ok(), Some(true));
+}
 
-    fn mode(file: &Path) -> u32 {
-        fs::metadata(file)
-            .expect("the file is there")
-            .permissions()
-            .mode()
-            & 0o777
-    }
+#[test]
+fn an_older_files_wider_rights_do_not_stay() {
+    let scratch = Scratch::new("run-token-private-older");
+    let file = scratch.join(TOKEN_FILE);
+    fs::write(&file, b"older").expect("the file is written as any file is");
+    let before = is_private(&file).ok();
+    keep_token(&file, "t").expect("the token is kept");
+    assert_eq!((before, is_private(&file).ok()), (Some(false), Some(true)));
+}
 
-    #[test]
-    fn a_new_token_file_is_for_the_persons_account_alone() {
-        let scratch = Scratch::new("run-token-mode");
-        keep_token(&scratch.join(TOKEN_FILE), "t").expect("the token is kept");
-        assert_eq!(mode(&scratch.join(TOKEN_FILE)), 0o600);
-    }
-
-    #[test]
-    fn an_older_files_wider_rights_do_not_stay() {
-        let scratch = Scratch::new("run-token-mode-older");
-        let file = scratch.join(TOKEN_FILE);
-        fs::write(&file, b"older").expect("the file can be written");
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o666)).expect("widened");
-        keep_token(&file, "t").expect("the token is kept");
-        assert_eq!(mode(&file), 0o600);
-    }
-
-    #[test]
-    fn an_older_read_only_file_is_replaced() {
-        let scratch = Scratch::new("run-token-mode-read-only");
-        let file = scratch.join(TOKEN_FILE);
-        fs::write(&file, b"older").expect("the file can be written");
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o400)).expect("narrowed");
-        keep_token(&file, "newer").expect("the token is kept");
-        assert_eq!(fs::read(&file).expect("the file is there"), b"newer");
-    }
+#[test]
+fn an_older_read_only_file_is_replaced() {
+    let scratch = Scratch::new("run-token-read-only");
+    let file = scratch.join(TOKEN_FILE);
+    fs::write(&file, b"older").expect("the file can be written");
+    let mut rights = fs::metadata(&file).expect("its rights").permissions();
+    rights.set_readonly(true);
+    fs::set_permissions(&file, rights).expect("made read-only");
+    keep_token(&file, "newer").expect("the token is kept");
+    assert_eq!(fs::read(&file).expect("the file is there"), b"newer");
 }
 
 /// The token comes from the data folder's `protocol.token`, or from
@@ -681,7 +670,8 @@ fn empty_file(scratch: &Scratch, name: &str) -> PathBuf {
 /// given, so the start reaches the runner before it would listen.
 fn sandboxed(scratch: &Scratch) -> Options {
     let mut options = options(scratch.join("data"));
-    options.node = String::from("/bin/sh");
+    // A program every system here has on its `PATH`.
+    options.node = String::from("sh");
     options.sandbox = Some(empty_file(scratch, "runtime/cli.js"));
     options.token = Some(String::from("a-token-the-shell-chose-0123456789abcdef"));
     options
@@ -851,26 +841,4 @@ fn migrate_twice_says_the_store_is_at_the_newest_shape() {
         "{}",
         again.out
     );
-}
-
-/// `WEAVE-stop-signal`: the program hears each signal that tells it to
-/// stop: the interrupt, SIGTERM, and SIGHUP. The signal goes to this test's
-/// own process, which listens before it is sent.
-#[rstest::rstest]
-#[case("-INT")]
-#[case("-TERM")]
-#[case("-HUP")]
-fn weave_stop_signal_each_signal_that_tells_the_program_to_stop_is_heard(#[case] signal: &str) {
-    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
-
-    let heard = runtime.block_on(async {
-        let told = stop_signals().expect("the program listens");
-        Command::new("/bin/kill")
-            .args([signal, "--", &std::process::id().to_string()])
-            .status()
-            .expect("kill runs");
-        tokio::time::timeout(WAIT, told).await
-    });
-
-    assert_eq!(heard, Ok(()));
 }

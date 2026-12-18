@@ -15,6 +15,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use thread_flow_service::tape::{Start, Turn};
+use thread_flow_system::{make_new_private_folder, make_private_folder};
 
 /// The folder of the tapes, in the data folder.
 pub const TAPE_FOLDER: &str = "tapes";
@@ -29,17 +30,6 @@ pub const TAPE_FILE: &str = "tape.jsonl";
 #[derive(Debug)]
 pub struct Recorder {
     file: Mutex<File>,
-}
-
-fn close_to_others(folder: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
-    }
-    #[cfg(not(unix))]
-    let _ = folder;
-    Ok(())
 }
 
 /// The next tape's folder under `tapes`, numbered on from those there.
@@ -66,11 +56,11 @@ impl Recorder {
     /// When the device refuses a folder or a file.
     pub fn begin(data: &Path, store: &Path, start: &Start) -> io::Result<Recorder> {
         let tapes = data.join(TAPE_FOLDER);
-        fs::create_dir_all(&tapes)?;
-        close_to_others(&tapes)?;
+        make_private_folder(&tapes)?;
         let (number, folder) = next_folder(&tapes)?;
-        fs::create_dir(&folder)?;
-        close_to_others(&folder)?;
+        // A folder made there by another start since it was numbered is
+        // that start's tape, never taken over.
+        make_new_private_folder(&folder)?;
         if store.exists() {
             fs::copy(store, folder.join(START_STORE))?;
         }

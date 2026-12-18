@@ -393,10 +393,15 @@ async fn edit(edges: &dyn Edges, path: &Path, old: &str, new: &str) -> String {
         Ok(other) => return refusal(&other),
         Err(why) => return format!("error: {why}"),
     };
-    if !got.contains(old) {
+    let changed = if got.contains(old) {
+        got.replacen(old, new, 1)
+    } else if let Some((old, new)) = in_crlf(&got, old, new) {
+        // A model writes line feeds alone; a file checked out on Windows
+        // ends its lines in a carriage return too, and keeps them.
+        got.replacen(&old, &new, 1)
+    } else {
         return String::from("error: the text to change is not in the file");
-    }
-    let changed = got.replacen(old, new, 1);
+    };
     match edges
         .ask(Question::WriteFile {
             path: path.display().to_string(),
@@ -408,6 +413,17 @@ async fn edit(edges: &dyn Edges, path: &Path, old: &str, new: &str) -> String {
         Ok(other) => refusal(&other),
         Err(why) => format!("error: {why}"),
     }
+}
+
+/// `old` and `new` with each line feed after a carriage return, when the file
+/// `got` ends its lines so, `old` has line feeds alone, and it is there so.
+fn in_crlf(got: &str, old: &str, new: &str) -> Option<(String, String)> {
+    if !got.contains("\r\n") || !old.contains('\n') || old.contains('\r') {
+        return None;
+    }
+    let old = old.replace('\n', "\r\n");
+    got.contains(&old)
+        .then(|| (old, new.replace("\r\n", "\n").replace('\n', "\r\n")))
 }
 
 /// The needs a draft call states, when it states any.

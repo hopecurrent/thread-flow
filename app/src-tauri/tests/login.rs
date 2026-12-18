@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-#![cfg(unix)]
 #![allow(
     clippy::expect_used,
     reason = "a test fails loudly with expect; this crate is test code, not shipped source (ADR 0016)"
 )]
-//! The `PATH` the shell takes from the person's login shell. Each test's
-//! login shell is a script of its own, never the one of whoever runs it.
+//! The `PATH` the shell takes from the person's login shell. This is about a
+//! Mac: an app started from the Finder is handed launchd's bare `PATH`, and
+//! only a Mac's shell takes the person's own (`one_system::take_the_persons_path`).
+//! What decides it is the same code on every system, so it is run here on
+//! every system. Each test's login shell is a script of its own, made a
+//! program by the test kit, never the one of whoever runs it, and each sets
+//! its `PATH` whole, so what it says is the same on every system.
 
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use thread_flow_shell_lib::login::path_for;
+use thread_flow_testkit::program::{gone, program, word};
 
 const FROM_FINDER: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 const LIMIT: Duration = Duration::from_secs(10);
@@ -20,29 +23,21 @@ const LIMIT: Duration = Duration::from_secs(10);
 /// words after `-ilc` as any shell does.
 fn login_shell(test: &str, startup: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("thread-flow-login-{test}-{}", std::process::id()));
-    fs::create_dir_all(&dir).expect("a folder");
-    let file = dir.join("shell");
-    fs::write(
-        &file,
-        format!("#!/bin/sh\n[ \"$1\" = -ilc ] || exit 9\n{startup}\neval \"$2\"\n"),
+    program(
+        dir.join("shell"),
+        &format!("[ \"$1\" = -ilc ] || exit 9\n{startup}\neval \"$2\"\n"),
     )
-    .expect("the shell");
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("its mode");
-    file
 }
 
 #[test]
 fn an_app_from_finder_takes_the_login_shells_path() {
     let shell = login_shell(
         "takes",
-        "echo 'Welcome back.'; PATH=/opt/tools/bin:$PATH; export PATH",
+        "echo 'Welcome back.'; PATH=/opt/tools/bin:/usr/bin:/bin; export PATH",
     );
     assert_eq!(
         path_for(Some(FROM_FINDER), Some(&shell), LIMIT),
-        Some(format!(
-            "/opt/tools/bin:{}",
-            std::env::var("PATH").expect("a PATH")
-        ))
+        Some(String::from("/opt/tools/bin:/usr/bin:/bin"))
     );
 }
 
@@ -71,7 +66,7 @@ fn a_login_shell_that_fails_changes_nothing() {
 
 #[test]
 fn a_login_shell_that_never_ends_is_left_after_the_limit() {
-    let shell = login_shell("hangs", "exec sleep 30");
+    let shell = login_shell("hangs", "exec sleep 3");
     let started = Instant::now();
     let path = path_for(Some(FROM_FINDER), Some(&shell), Duration::from_millis(300));
     assert!(
@@ -79,6 +74,20 @@ fn a_login_shell_that_never_ends_is_left_after_the_limit() {
         "{path:?} after {:?}",
         started.elapsed()
     );
+}
+
+/// A login shell left at the limit is ended with what its start-up file
+/// started: nothing of it is left running.
+#[test]
+fn what_a_login_shell_left_at_the_limit_started_ends_with_it() {
+    let left = std::env::temp_dir().join(format!("thread-flow-login-left-{}", std::process::id()));
+    let shell = login_shell(
+        "starts",
+        &format!("sleep 30 & echo $! > {}\nwait", word(&left)),
+    );
+    let path = path_for(Some(FROM_FINDER), Some(&shell), Duration::from_secs(3));
+    let started = std::fs::read_to_string(&left).expect("the start-up file said what it started");
+    assert!(path.is_none() && gone(&started), "{path:?}, {started}");
 }
 
 #[test]

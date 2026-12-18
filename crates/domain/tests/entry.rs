@@ -430,3 +430,42 @@ fn replay_counts_the_first_entry_as_place_0() {
     let reason = Refused::Unknown(ghost);
     assert_eq!(replay(&entries).err(), Some((0, reason)));
 }
+
+/// An entry has one written form, its `Serialize`, and this fixed entry is
+/// written as exactly this line (`design/seams/domain.md`, invariant 10): a
+/// writer that is a character by its name, a time as whole seconds and
+/// nanoseconds since 1970 (700, as every system keeps a time to 100 ns), a
+/// change as an object named for its kind, an
+/// enum of two words in kebab-case, a doer tagged by `kind`, and a what as
+/// the bare text. A derive or an attribute that changes the form fails here,
+/// not only in a kept baseline or tape.
+#[test]
+fn a_fixed_entry_is_written_as_one_fixed_line() {
+    let fixed = Entry {
+        writer: Writer::Character("tiny".into()),
+        at: SystemTime::UNIX_EPOCH + Duration::new(1_795_262_400, 700),
+        change: Change::Add {
+            terms: Terms {
+                what: what("Water the plants"),
+                by: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_795_348_800)),
+            },
+            done_when: DoneWhen::LargerTask,
+            doer: Doer::Character {
+                model: "small".into(),
+            },
+        },
+    };
+    let written = serde_json::to_string(&fixed).expect("an entry is written");
+    assert_eq!(
+        written,
+        concat!(
+            r#"{"writer":{"character":"tiny"},"#,
+            r#""at":{"secs_since_epoch":1795262400,"nanos_since_epoch":700},"#,
+            r#""change":{"add":{"#,
+            r#""terms":{"what":"Water the plants","#,
+            r#""by":{"secs_since_epoch":1795348800,"nanos_since_epoch":0}},"#,
+            r#""done_when":"larger-task","#,
+            r#""doer":{"kind":"character","model":"small"}}}}"#,
+        )
+    );
+}

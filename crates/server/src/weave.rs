@@ -108,8 +108,10 @@ impl HttpWeave {
                 .body(body);
         }
         let wait = self.wait;
-        let answered = self.runtime.block_on(async move {
-            tokio::time::timeout(wait, async move {
+        self.runtime.block_on(async move {
+            let deadline = tokio::time::Instant::now() + wait;
+            reached(&url, deadline, wait).await?;
+            let answered = tokio::time::timeout_at(deadline, async move {
                 let answer = request.send().await.map_err(not_sent)?;
                 if answer.url() != &url {
                     return Err(WeaveError::new(
@@ -120,13 +122,13 @@ impl HttpWeave {
                 let status = answer.status().as_u16();
                 Ok((status, body_of(answer).await?))
             })
-            .await
-        });
-        answered.unwrap_or_else(|_| {
-            Err(WeaveError::new(
-                Reason::TimedOut,
-                &format!("no answer within {}", humantime::format_duration(wait)),
-            ))
+            .await;
+            answered.unwrap_or_else(|_| {
+                Err(WeaveError::new(
+                    Reason::TimedOut,
+                    &format!("no answer within {}", humantime::format_duration(wait)),
+                ))
+            })
         })
     }
 }
@@ -188,6 +190,43 @@ impl<'a> Ask<'a> {
 /// escaped (RFC 9651, a String).
 fn quoted(key: &str) -> String {
     format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// Whether a connection to the address of `url` is made by `deadline`,
+/// before the request is sent: `Unreachable` when none is, refused or not
+/// made in time, so the reason is the same on every system
+/// (`WEAVE-error`). A system may try a refused connection again before it
+/// says so: Windows does, for about two seconds, on the loopback address
+/// too, so a call with a shorter wait would otherwise run out of time
+/// without having had a connection, and fail as `TimedOut`. Once there is a
+/// connection, a call that runs out of time is `TimedOut`. The connection
+/// made here carries nothing, and is closed at once.
+async fn reached(
+    url: &Url,
+    deadline: tokio::time::Instant,
+    wait: Duration,
+) -> Result<(), WeaveError> {
+    // An IPv6 address is in brackets in a URL, and without them in a
+    // socket's address.
+    let host = url
+        .host_str()
+        .map(|host| host.trim_start_matches('[').trim_end_matches(']'))
+        .ok_or_else(|| WeaveError::new(Reason::Unreachable, "the weave's address names no host"))?;
+    let port = url.port_or_known_default().unwrap_or(80);
+    match tokio::time::timeout_at(deadline, tokio::net::TcpStream::connect((host, port))).await {
+        Ok(Ok(_connected)) => Ok(()),
+        Ok(Err(err)) => Err(WeaveError::new(
+            Reason::Unreachable,
+            &format!("no connection to the weave's address: {err}"),
+        )),
+        Err(_) => Err(WeaveError::new(
+            Reason::Unreachable,
+            &format!(
+                "no connection to the weave's address within {}",
+                humantime::format_duration(wait)
+            ),
+        )),
+    }
 }
 
 /// Why a request that got no answer's head failed: in time, or with no

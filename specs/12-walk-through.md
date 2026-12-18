@@ -167,8 +167,8 @@ value has one:
 | form | a value has it when | kept as |
 |---|---|---|
 | `text` | it is text of 1 to 200 bytes after trimming, on one line | the trimmed text |
-| `file` | it is text that, trimmed and with a leading `~` written out as the home folder, is at most 4,096 bytes on one line, starts with `/`, ends in the fact's `suffix` when it has one, and is the path of a file on this device | that path |
-| `folder` | it is text that, trimmed and with a leading `~` written out, is at most 4,096 bytes on one line, starts with `/`, and is the path of a folder on this device | that path |
+| `file` | it is text that, trimmed and with a leading `~` written out as the home folder, is at most 4,096 bytes on one line, is an absolute path as this system writes one, ends in the fact's `suffix` when it has one, and is the path of a file on this device | that path |
+| `folder` | it is text that, trimmed and with a leading `~` written out, is at most 4,096 bytes on one line, is an absolute path as this system writes one, and is the path of a folder on this device | that path |
 | `one-of` | it is text that, trimmed, is one of the fact's `choices`, letter case aside | the choice as the job lists it |
 | `port` | it is a whole number from 1 to 65535, as a number or as text | the number |
 
@@ -244,8 +244,8 @@ that has the form.
 
 **`WALK-questions`.** Code MUST build every question, from the job's own text and what code
 found, with no call for it. A name in braces MUST be written as that fact's value, a path under
-the home folder with `~`. When something was taken and the fact asked for is still missing, the
-question MUST say what was taken.
+the home folder with `~`, and the rest of the path as this system writes paths, in one form. When
+something was taken and the fact asked for is still missing, the question MUST say what was taken.
 
 *Informative.* A value shown in the next question is the confirmation of a job that is cheap to
 undo: "What do you want to call the weave at ~/work/tiny.stol.json?"

@@ -36,12 +36,13 @@ model. A new fact adds its row there first.
 | channels | `crates/channels` | email as the first channel: mailbox accounts, threads, messages, and the mail port. |
 | inference | `crates/inference` | how one call becomes one turn: the wire, profiles, the catalog, and the reason a call failed. |
 | protocol | `crates/protocol` | what the screens and the server agree on: intents down, views up. The only part that generates TypeScript. |
+| system | `crates/system` | what differs by operating system, and nothing else: a command started as a tree that ends together, the wait to be asked to stop, a file only this account reads, a process known again, a program on the `PATH`. The one part that names a system. |
 | server | `crates/server` | the process host, the data folder, the log, HTTP, and the served screens; the `thread-flow-hub` binary. |
 | cli | `crates/cli` | the command line, its order and its exit status; the `thread-flow-cli` binary. |
 | testkit | `crates/testkit` | how the tests see the world. A dev-dependency, never in the shipped binary. |
 | rubric | `crates/rubric` | the undertaking's pillars, rules, roles, signals, schema, and catalog |
 | screens | `app/screens` | TypeScript screens that draw whole views, bundled by Vite |
-| shell | `app/src-tauri` | the Tauri 2 shell, which holds the device and runs the server in its own process |
+| shell | `app/src-tauri` | the Tauri 2 shell, which holds the device and, on a desktop, runs the server in its own process; on a phone or tablet it runs none yet |
 
 `specs/` says what each part does and is the normative layer. `design/` explains the shape and why.
 `roadmap/` says what ships when. Keep those jobs separate.
@@ -52,8 +53,9 @@ model. A new fact adds its row there first.
 - `cargo xtask live [--name N] [--port P] [--model M]` builds the server and the screens and runs one
   server in the foreground, with its own port and data folder; `--plan` prints its command.
 - `cargo xtask app [--name N] [--model M]` builds and runs the Tauri shell with the server in its own
-  process. `cargo xtask build shell` makes `thread-flow.app` under
-  `target/debug/bundle/macos`; with `--dump`, each page the window draws goes to `DATA/dumps/`.
+  process. `cargo xtask build shell` makes this system's bundle under `target/debug/bundle/`:
+  an `app` on macOS, an NSIS installer on Windows, a `deb` on Linux; with `--dump`, each page the
+  window draws goes to `DATA/dumps/`.
 - `cargo xtask keep-dump [--name N] DUMP FIXTURE` keeps a dump's view as a regression fixture of
   the screens, whose drawn HTML the screens' tests then keep.
 - `cargo xtask app --tape` and `cargo xtask live --tape` keep a tape of the service's edge in
@@ -61,10 +63,15 @@ model. A new fact adds its row there first.
   tests to replay.
 - `cargo xtask stol [--name N] [--data DIR]` fetches the `stol` binary that runs weaves, from the
   one release in `stol.pin`, checks its SHA-256 against the pin, and keeps it as
-  `DATA/stol/TAG/stol`; `--plan` prints its steps.
+  `DATA/stol/TAG/stol` (`stol.exe` on Windows); `--plan`
+  prints its steps.
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
 - `cargo xtask setup` installs what lint and check need and would otherwise skip; `--check` only
   says what is here.
+- The pipeline: `.github/workflows/check.yml` runs on every pull request and on `main`, on macOS,
+  Linux and Windows; its header says what each system runs and why, and its job `check` is the
+  status branch protection requires. `.github/workflows/mobile.yml` builds the shell's library
+  for Android and iOS, weekly and when the shell changes, and blocks nothing.
 - `cargo xtask check` is the full run: lint, every test, coverage, the mutation check, and one JUnit
   record outside the tree. Every build step measures itself against it.
 - `TESTING.md` says how to write a test here. Read it before writing one.
@@ -107,6 +114,7 @@ every data folder on the desk.
 
 ## Working
 
+- Read `LANES.md` before taking work up: a row for each lane, with its state, its branch and its doc.
 - A run works until its goal holds and `cargo xtask check` passes, or until every step left waits
   on the owner. A commit is a checkpoint: commit, then take up the next step.
 - Before ending a turn, list every step left. While any step needs nothing from the owner, do it.

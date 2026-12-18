@@ -3,7 +3,7 @@
 # file and one target folder. `cargo xtask build` builds them in order.
 [workspace]
 resolver = "3"
-members = ["crates/domain", "crates/cli", "crates/server", "crates/protocol", "crates/channels", "crates/ports", "crates/persistence", "crates/service", "crates/testkit", "crates/inference", "crates/walk", "crates/rubric", "crates/xtask", "app/src-tauri"]
+members = ["crates/domain", "crates/cli", "crates/server", "crates/protocol", "crates/channels", "crates/ports", "crates/persistence", "crates/service", "crates/testkit", "crates/inference", "crates/walk", "crates/rubric", "crates/xtask", "crates/system", "app/src-tauri"]
 
 [workspace.package]
 version = "0.0.3"
@@ -33,6 +33,7 @@ thread-flow-ports = { path = "crates/ports" }
 thread-flow-persistence = { path = "crates/persistence" }
 thread-flow-service = { path = "crates/service" }
 thread-flow-testkit = { path = "crates/testkit" }
+thread-flow-system = { path = "crates/system" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 ts-rs = { version = "12.0.1", features = ["serde-json-impl"] }
@@ -45,6 +46,9 @@ tokio-stream = { version = "0.1.19", features = ["sync"] }
 tower = { version = "0.5", features = ["util"] }
 getrandom = "0.4.3"
 sha2 = "0.10.9"
+flate2 = "1.1.11"
+tar = { version = "0.4.47", default-features = false }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 globset = "0.4.21"
 regex = "1.13.2"
 tracing-appender = "0.2.5"
@@ -61,7 +65,24 @@ jsonschema = { version = "0.66.1", default-features = false }
 schemars = { version = "1.2.3", features = ["derive"] }
 toml = "1.2.3"
 tauri = { version = "2", features = [] }
+process-wrap = { version = "11.1.0", default-features = false, features = ["std", "process-group"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+nix = { version = "0.32.0", default-features = false, features = ["signal"] }
+# Microsoft's own bindings of Windows' interfaces, for the system part's
+# Windows file alone, with the features its calls need
+# (`design/decisions/0026-the-windows-file-calls-windows-itself.md`).
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
 tauri-build = { version = "2", features = [] }
+# 2.4 is the newest that takes the tauri the lock has (2.11); 2.5 asks 2.12, and the
+# CLI and `@tauri-apps/api` must move with tauri, so the plugin follows them, never leads.
+tauri-plugin-notification = "~2.4.0"
 
 # The dev build is the one made on every save, so it trades some debugger
 # depth for speed. `line-tables-only` keeps the line numbers a backtrace and a

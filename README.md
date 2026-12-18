@@ -12,7 +12,9 @@ install.
 
 ## Opening the app
 
-The app is the Tauri shell in `app/src-tauri`, which runs the server in its own process.
+The app is the Tauri shell in `app/src-tauri`, which on a desktop runs the server in its own
+process. On a phone or tablet it opens its window and runs no server yet
+(`design/seams/screens.md`, "On a phone or tablet").
 
 ```sh
 cargo xtask app            # build and run the app
@@ -51,7 +53,8 @@ Install these before the first build:
 `cargo xtask setup` installs what `cargo xtask lint` and `cargo xtask check` need besides these
 (`shfmt`, `shellcheck`, `jscpd`, the screens' packages, `cargo-nextest`, `cargo-llvm-cov`,
 `cargo-mutants`, and the browser the page's test opens); `cargo xtask setup --check` only says
-what is here.
+what is here. It installs with Homebrew, so on macOS only; on Linux and Windows it names each
+tool and its version to install by hand.
 
 `cargo xtask build` builds the parts in order (`packages`, `domain`, `cli`, `server`, `rubric`, `protocol`, `inference`,
 `walk`, `channels`, `ports`, `persistence`, `service`, `testkit`, `screens`, `shell`). Name parts to build only those. `npm ci` in `app/` installs the frontend
@@ -61,6 +64,9 @@ dependencies.
 
 - `cargo xtask check` is the full run: lint, every test, coverage, and the mutation check.
 - `cargo xtask test [PART...]` runs the parts' tests.
+- On GitHub, every pull request is checked on macOS, Linux and Windows
+  (`.github/workflows/check.yml`), and the shell's library is built for Android and iOS once a
+  week and when the shell changes (`.github/workflows/mobile.yml`).
 - `cargo xtask lint` runs the standards checks.
 - `cargo xtask migrate` brings every data folder on the desk forward to the current store shape.
 - `cargo xtask stol` fetches the `stol` binary that runs weaves, from the one release in

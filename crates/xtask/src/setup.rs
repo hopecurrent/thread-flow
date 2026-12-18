@@ -13,10 +13,15 @@
 //! check's own tools, `cargo-nextest`, `cargo-llvm-cov`, and
 //! `cargo-mutants`, come from `cargo install --locked` at exactly their
 //! versions. The browser the page's test opens is the one the Playwright in
-//! `app/package-lock.json` asks for, fetched by that Playwright. It asks
-//! no question, runs nothing as another user, and edits no shell profile. On
-//! another system it installs nothing and says what to install.
+//! `app/package-lock.json` asks for, fetched by that Playwright. All but the
+//! first two install the same way on every system. `shfmt` and `shellcheck`
+//! are the system's own packages: where xtask drives no package manager for
+//! them, on Linux and Windows or on macOS without Homebrew, they are left to
+//! the person, with the versions and the reason said ([`Machine::by_hand`]).
+//! It asks no question, runs nothing as another user, accepts no agreement,
+//! and edits no shell profile.
 
+use crate::machine::{Machine, PackageManager};
 use crate::run::{self, Failed};
 use std::path::Path;
 
@@ -102,12 +107,14 @@ const TOOLS: [Tool; 8] = [
 pub const BROWSER: &str = "playwright-chromium";
 
 /// The words that ask the screens' Playwright about its browser, or with
-/// no `--dry-run` fetch it.
-const PLAYWRIGHT: [&str; 7] = [
+/// no `--dry-run` fetch it. `--no` keeps npm from fetching a Playwright of
+/// its own, or asking whether to, when the screens' packages are not here.
+const PLAYWRIGHT: [&str; 8] = [
     "npm",
     "--prefix",
     "app",
     "exec",
+    "--no",
     "--",
     "playwright",
     "install",
@@ -134,39 +141,59 @@ pub fn installs(name: &str) -> bool {
 /// what is here; with `--check` it only says.
 pub fn setup(args: &[String]) -> Result<(), Failed> {
     let (check, tools) = chosen(args).ok_or_else(|| Failed::new(USAGE, 2))?;
-    let can_install = cfg!(target_os = "macos") && run::have("brew");
-    if !check && can_install {
-        for tool in &tools {
+    let machine = Machine::this();
+    let brew = machine.package_manager() == Some(PackageManager::Homebrew) && run::have("brew");
+    let installs = |tool: &Tool| tool.source != Source::Brew || brew;
+    if !check {
+        for tool in tools.iter().filter(|tool| installs(tool)) {
             if !matches!(state(tool), State::Here(_)) {
                 install(tool)?;
             }
         }
     }
-    let mut missing = Vec::new();
+    let (mut missing, mut left) = (Vec::new(), Vec::new());
     for tool in &tools {
         let found = state(tool);
         println!("{}", line(tool, &found));
         if !matches!(found, State::Here(_)) {
-            missing.push(tool.name);
+            if installs(tool) {
+                missing.push(tool.name);
+            } else {
+                left.push(tool.name);
+            }
         }
     }
-    if missing.is_empty() {
+    if missing.is_empty() && left.is_empty() {
         return Ok(());
     }
-    let named = missing.join(", ");
     Err(Failed::new(
-        if check {
-            format!("setup: missing: {named}; `cargo xtask setup` installs them")
-        } else if can_install {
-            format!("setup: still missing after installing: {named}")
-        } else {
-            format!(
-                "setup: this installs with Homebrew on macOS only; {}",
-                by_hand()
-            )
-        },
+        closing(check, &missing, &left, machine.by_hand()),
         1,
     ))
+}
+
+/// The last line when something is missing: what this command installs,
+/// or with `check` would install, of the tools `missing`, and the tools
+/// `left` to the person, for the reason `why`.
+fn closing(check: bool, missing: &[&str], left: &[&str], why: &str) -> String {
+    let mut said = Vec::new();
+    if !missing.is_empty() {
+        let named = missing.join(", ");
+        said.push(if check {
+            format!("missing: {named}; `cargo xtask setup` installs them")
+        } else {
+            format!("still missing after installing: {named}")
+        });
+    }
+    if !left.is_empty() {
+        said.push(format!(
+            "{} {} left to you: install {} by hand, since {why}",
+            left.join(", "),
+            if left.len() == 1 { "is" } else { "are" },
+            by_hand()
+        ));
+    }
+    format!("setup: {}", said.join("; "))
 }
 
 /// The command line's meaning: whether it only checks, and which tools.
@@ -187,24 +214,15 @@ fn chosen(args: &[String]) -> Option<(bool, Vec<Tool>)> {
     Some((check, tools))
 }
 
-/// The sentence that says what to install where this command installs
-/// nothing.
+/// The system's own packages this command may leave to the person, each
+/// with the oldest version that will do.
 fn by_hand() -> String {
-    let mut wanted = Vec::new();
-    let mut cargo = Vec::new();
-    for tool in TOOLS {
-        match tool.source {
-            Source::Brew | Source::Npm => wanted.push(format!("{} {}", tool.name, tool.version)),
-            Source::Cargo => cargo.push(format!("{}@{}", tool.name, tool.version)),
-            Source::Lockfile | Source::Browser => {}
-        }
-    }
-    format!(
-        "install {} with this system's own package manager, run `npm --prefix app ci`, \
-         `cargo install --locked {}`, and `npm --prefix app exec -- playwright install chromium`",
-        wanted.join(", "),
-        cargo.join(" ")
-    )
+    TOOLS
+        .iter()
+        .filter(|tool| tool.source == Source::Brew)
+        .map(|tool| format!("{} {} or newer", tool.name, tool.version))
+        .collect::<Vec<_>>()
+        .join(" and ")
 }
 
 /// Installs one tool from where it comes from.
@@ -254,11 +272,23 @@ fn browser_places(said: &str) -> Vec<&str> {
 /// Whether the browser the page's test opens is here: the screens'
 /// Playwright names each place it keeps a part of it, and each is a folder.
 fn browser() -> State {
+    browser_with(Path::new("app/node_modules"), &|words| {
+        run::capture(words)
+            .map(|(_, text)| text)
+            .unwrap_or_default()
+    })
+}
+
+/// Whether the browser is here, with the screens' packages at `packages`
+/// and `ask` to run a command and give what it said. With no packages there
+/// is no Playwright of the screens' to ask, and nothing is asked.
+fn browser_with(packages: &Path, ask: &dyn Fn(&[&str]) -> String) -> State {
+    if !packages.is_dir() {
+        return State::Missing;
+    }
     let mut words = PLAYWRIGHT.to_vec();
     words.extend(["--dry-run", "chromium"]);
-    let said = run::capture(&words)
-        .map(|(_, text)| text)
-        .unwrap_or_default();
+    let said = ask(&words);
     let places = browser_places(&said);
     if !places.is_empty() && places.iter().all(|place| Path::new(place).is_dir()) {
         State::Here(String::from("as the screens' Playwright asks"))
@@ -429,10 +459,64 @@ mod tests {
     fn the_sentence_for_another_system_names_each_tool_and_its_version() {
         assert_eq!(
             by_hand(),
-            "install shfmt 3.15.0, shellcheck 0.12.0, jscpd 5.4.3 with this system's own \
-             package manager, run `npm --prefix app ci`, `cargo install --locked \
-             cargo-nextest@0.9.152 cargo-llvm-cov@0.9.4 cargo-mutants@27.1.0`, and `npm \
-             --prefix app exec -- playwright install chromium`"
+            "shfmt 3.15.0 or newer and shellcheck 0.12.0 or newer"
+        );
+    }
+
+    /// `--check` says what this command would install, and what it leaves
+    /// to the person and why, so its last line is true on every system.
+    #[test]
+    fn the_last_line_parts_what_setup_installs_from_what_it_leaves() {
+        let why = "WHY";
+        assert_eq!(
+            [
+                closing(true, &["jscpd", "cargo-nextest"], &[], why),
+                closing(true, &["jscpd"], &["shellcheck"], why),
+                closing(false, &[], &["shfmt", "shellcheck"], why),
+                closing(false, &["jscpd"], &[], why),
+            ],
+            [
+                String::from(
+                    "setup: missing: jscpd, cargo-nextest; `cargo xtask setup` installs them"
+                ),
+                String::from(
+                    "setup: missing: jscpd; `cargo xtask setup` installs them; shellcheck is \
+                     left to you: install shfmt 3.15.0 or newer and shellcheck 0.12.0 or newer \
+                     by hand, since WHY"
+                ),
+                String::from(
+                    "setup: shfmt, shellcheck are left to you: install shfmt 3.15.0 or newer \
+                     and shellcheck 0.12.0 or newer by hand, since WHY"
+                ),
+                String::from("setup: still missing after installing: jscpd"),
+            ]
+        );
+    }
+
+    /// Each system says why its own packages are left to the person.
+    #[test]
+    fn each_system_says_why_its_own_packages_are_left_to_the_person() {
+        let why = |os| {
+            crate::machine::Machine::of(os, "x86_64")
+                .map(|machine| machine.by_hand())
+                .map_err(|unhandled| unhandled.to_string())
+        };
+        assert_eq!(
+            [why("macos"), why("linux"), why("windows")],
+            [
+                Ok(
+                    "on macOS xtask installs them with Homebrew, which is not here: \
+                    https://brew.sh"
+                ),
+                Ok(
+                    "on Linux a system package is installed as root, and xtask never runs as \
+                    another user"
+                ),
+                Ok(
+                    "on Windows the package manager, winget, installs them only once its \
+                    agreements are accepted, and xtask accepts no agreement for the person"
+                ),
+            ]
         );
     }
 
@@ -483,5 +567,24 @@ mod tests {
             browser_places("npm error could not determine executable"),
             [""; 0]
         );
+    }
+
+    /// With the screens' packages not here, the browser is missing and no
+    /// Playwright is asked, so npm neither fetches one nor waits on a
+    /// question.
+    #[test]
+    fn with_no_screens_packages_no_playwright_is_asked() {
+        let asked = std::cell::Cell::new(false);
+        let state = browser_with(Path::new("no-such-folder"), &|_| {
+            asked.set(true);
+            String::new()
+        });
+        assert_eq!((state, asked.get()), (State::Missing, false));
+    }
+
+    /// npm runs only the screens' own Playwright, never one it fetches.
+    #[test]
+    fn npm_is_told_to_fetch_no_playwright_of_its_own() {
+        assert_eq!(&PLAYWRIGHT[..5], ["npm", "--prefix", "app", "exec", "--no"]);
     }
 }

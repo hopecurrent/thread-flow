@@ -13,52 +13,76 @@ mod common;
 
 use common::Scratch;
 use rstest::rstest;
-use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
-use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use thread_flow_server::disk::DiskFiles;
 use thread_flow_server::threading::{
     FILE, FOLDER, LISTEN, NotWritten, RECORDS, Refused, Run, Threading, folder, of, path, records,
     write,
 };
 use thread_flow_service::fakes::{FileRequest, MemoryFiles};
+use thread_flow_testkit::place;
+
+/// `rest`, a path written with `/`, under the root of this system's
+/// absolute paths: `/` on Unix, the disk of the temporary folder on
+/// Windows. What a threading must hold is an absolute path, whichever
+/// system writes it.
+fn absolute(rest: &str) -> PathBuf {
+    let root: PathBuf = std::env::temp_dir()
+        .components()
+        .take_while(|part| matches!(part, Component::Prefix(_) | Component::RootDir))
+        .collect();
+    rest.split('/').fold(root, |path, part| path.join(part))
+}
+
+/// The data folder of these tests.
+fn data() -> PathBuf {
+    absolute("data")
+}
+
+/// The weave's file of [`run`].
+fn weave_file() -> PathBuf {
+    absolute("weaves/design loop.stol.json")
+}
 
 /// A weave with a token variable.
 fn run() -> Run {
     Run {
         id: String::from("design-loop"),
-        weave: PathBuf::from("/weaves/design loop.stol.json"),
+        weave: weave_file(),
         port: 4250,
         token_env: Some(String::from("DESIGN_LOOP_TOKEN")),
     }
 }
 
-/// The text of [`run`]'s threading with the data folder `/data`.
-const WITH_A_TOKEN: &str = r#"{
-  "weave": "/weaves/design loop.stol.json",
-  "listen": "127.0.0.1",
-  "port": 4250,
-  "data": "/data/weaves/design-loop/records.journal",
-  "token": { "env": "DESIGN_LOOP_TOKEN" }
+/// `path` as the threading writes it: its text, as a JSON string.
+fn json(path: &Path) -> String {
+    serde_json::to_string(&path.display().to_string()).expect("a path that is text is JSON")
 }
-"#;
+
+/// The text of [`run`]'s threading with the data folder [`data`].
+fn with_a_token() -> String {
+    format!(
+        "{{\n  \"weave\": {},\n  \"listen\": \"127.0.0.1\",\n  \"port\": 4250,\n  \"data\": {},\n  \"token\": {{ \"env\": \"DESIGN_LOOP_TOKEN\" }}\n}}\n",
+        json(&weave_file()),
+        json(&records(&data(), "design-loop"))
+    )
+}
 
 /// The same with no token variable.
-const WITH_NO_TOKEN: &str = r#"{
-  "weave": "/weaves/design loop.stol.json",
-  "listen": "127.0.0.1",
-  "port": 4250,
-  "data": "/data/weaves/design-loop/records.journal"
+fn with_no_token() -> String {
+    format!(
+        "{{\n  \"weave\": {},\n  \"listen\": \"127.0.0.1\",\n  \"port\": 4250,\n  \"data\": {}\n}}\n",
+        json(&weave_file()),
+        json(&records(&data(), "design-loop"))
+    )
 }
-"#;
 
-/// A path that is not text.
-fn not_text(start: &str) -> PathBuf {
-    let mut bytes = start.as_bytes().to_vec();
-    bytes.push(0xff);
-    PathBuf::from(OsStr::from_bytes(&bytes))
+/// An absolute path that is not text: `rest` under the root, and then a
+/// unit that is no text.
+fn not_text(rest: &str) -> PathBuf {
+    PathBuf::from(place::not_text(&absolute(rest).display().to_string()))
 }
 
 /// `WEAVE-threading`: the threading names the weave's file, a loopback
@@ -66,14 +90,14 @@ fn not_text(start: &str) -> PathBuf {
 /// variable.
 #[test]
 fn weave_threading_names_the_file_loopback_the_port_the_data_file_and_the_token_variable() {
-    let threading = of(Path::new("/data"), &run());
+    let threading = of(&data(), &run());
     assert_eq!(
         threading,
         Ok(Threading {
-            weave: String::from("/weaves/design loop.stol.json"),
+            weave: weave_file().display().to_string(),
             listen: "127.0.0.1",
             port: 4250,
-            data: String::from("/data/weaves/design-loop/records.journal"),
+            data: records(&data(), "design-loop").display().to_string(),
             token_env: Some(String::from("DESIGN_LOOP_TOKEN")),
         })
     );
@@ -83,8 +107,8 @@ fn weave_threading_names_the_file_loopback_the_port_the_data_file_and_the_token_
 /// `stol` reads, with the variable's name under `token` and no adapter.
 #[test]
 fn weave_threading_text_is_what_stol_reads_with_the_token_variables_name() {
-    let threading = of(Path::new("/data"), &run()).expect("a threading");
-    assert_eq!(threading.text(), WITH_A_TOKEN);
+    let threading = of(&data(), &run()).expect("a threading");
+    assert_eq!(threading.text(), with_a_token());
 }
 
 /// `WEAVE-threading`: a weave that names no token variable has no `token`
@@ -95,8 +119,8 @@ fn weave_threading_text_has_no_token_key_when_the_weave_names_no_variable() {
         token_env: None,
         ..run()
     };
-    let threading = of(Path::new("/data"), &open).expect("a threading");
-    assert_eq!(threading.text(), WITH_NO_TOKEN);
+    let threading = of(&data(), &open).expect("a threading");
+    assert_eq!(threading.text(), with_no_token());
 }
 
 /// `WEAVE-threading`: a path's quote and backslash are written as JSON
@@ -104,18 +128,19 @@ fn weave_threading_text_has_no_token_key_when_the_weave_names_no_variable() {
 #[test]
 fn weave_threading_text_reads_back_as_json_with_the_same_paths() {
     let odd = Run {
-        weave: PathBuf::from("/weaves/a \"b\" \\ c.json"),
+        weave: absolute("weaves/a \"b\" \\ c.json"),
         ..run()
     };
-    let text = of(Path::new("/da\"ta"), &odd).expect("a threading").text();
+    let odd_data = absolute("da\"ta");
+    let text = of(&odd_data, &odd).expect("a threading").text();
     let read: serde_json::Value = serde_json::from_str(&text).expect("the text is JSON");
     assert_eq!(
         read,
         serde_json::json!({
-            "weave": "/weaves/a \"b\" \\ c.json",
+            "weave": odd.weave.display().to_string(),
             "listen": "127.0.0.1",
             "port": 4250,
-            "data": "/da\"ta/weaves/design-loop/records.journal",
+            "data": records(&odd_data, "design-loop").display().to_string(),
             "token": { "env": "DESIGN_LOOP_TOKEN" },
         })
     );
@@ -132,7 +157,7 @@ fn weave_threading_listens_on_loopback() {
 /// folder under the data folder.
 #[test]
 fn weave_threading_and_the_records_are_in_the_weaves_folder_under_the_data_folder() {
-    let data = Path::new("/data");
+    let data = &data();
     assert_eq!(
         (folder(data, "a"), path(data, "a"), records(data, "a")),
         (
@@ -146,42 +171,46 @@ fn weave_threading_and_the_records_are_in_the_weaves_folder_under_the_data_folde
 /// `WEAVE-threading`: a run a threading cannot hold is refused, and says
 /// which part.
 #[rstest]
-#[case::an_id_with_a_slash(Run { id: String::from("a/b"), ..run() }, "/data", Refused::Id(String::from("a/b")))]
-#[case::an_id_that_climbs(Run { id: String::from(".."), ..run() }, "/data", Refused::Id(String::from("..")))]
-#[case::no_id(Run { id: String::new(), ..run() }, "/data", Refused::Id(String::new()))]
+#[case::an_id_with_a_slash(Run { id: String::from("a/b"), ..run() }, data(), Refused::Id(String::from("a/b")))]
+#[case::an_id_that_climbs(Run { id: String::from(".."), ..run() }, data(), Refused::Id(String::from("..")))]
+#[case::no_id(Run { id: String::new(), ..run() }, data(), Refused::Id(String::new()))]
 #[case::a_relative_weave(
     Run { weave: PathBuf::from("weaves/a.json"), ..run() },
-    "/data",
+    data(),
     Refused::WeaveNotAbsolute(PathBuf::from("weaves/a.json"))
 )]
-#[case::a_relative_data_folder(run(), "data", Refused::DataNotAbsolute(PathBuf::from("data")))]
-#[case::port_zero(Run { port: 0, ..run() }, "/data", Refused::NoPort)]
+#[case::a_relative_data_folder(
+    run(),
+    PathBuf::from("data"),
+    Refused::DataNotAbsolute(PathBuf::from("data"))
+)]
+#[case::port_zero(Run { port: 0, ..run() }, data(), Refused::NoPort)]
 #[case::an_empty_variable(
     Run { token_env: Some(String::new()), ..run() },
-    "/data",
+    data(),
     Refused::TokenEnv(String::new())
 )]
 #[case::a_lowercase_variable(
     Run { token_env: Some(String::from("token")), ..run() },
-    "/data",
+    data(),
     Refused::TokenEnv(String::from("token"))
 )]
 #[case::a_variable_with_a_value(
     Run { token_env: Some(String::from("A=b")), ..run() },
-    "/data",
+    data(),
     Refused::TokenEnv(String::from("A=b"))
 )]
 #[case::a_variable_one_byte_too_long(
     Run { token_env: Some("T".repeat(129)), ..run() },
-    "/data",
+    data(),
     Refused::TokenEnv("T".repeat(129))
 )]
 fn weave_threading_refuses_a_run_it_cannot_hold(
     #[case] run: Run,
-    #[case] data: &str,
+    #[case] data: PathBuf,
     #[case] why: Refused,
 ) {
-    assert_eq!(of(Path::new(data), &run), Err(why));
+    assert_eq!(of(&data, &run), Err(why));
 }
 
 /// `WEAVE-threading`: a token variable of the largest size is taken.
@@ -191,18 +220,18 @@ fn weave_threading_takes_a_token_variable_of_the_largest_size() {
         token_env: Some("T".repeat(128)),
         ..run()
     };
-    let threading = of(Path::new("/data"), &longest).expect("a threading");
+    let threading = of(&data(), &longest).expect("a threading");
     assert_eq!(threading.token_env, Some("T".repeat(128)));
 }
 
 /// `WEAVE-threading`: a path that is not text is refused, since a
 /// threading is JSON.
 #[rstest]
-#[case::the_weave(Run { weave: not_text("/weaves/a"), ..run() }, PathBuf::from("/data"), not_text("/weaves/a"))]
+#[case::the_weave(Run { weave: not_text("weaves/a"), ..run() }, data(), not_text("weaves/a"))]
 #[case::the_data_folder(
     run(),
-    not_text("/data"),
-    not_text("/data").join(FOLDER).join("design-loop").join(RECORDS)
+    not_text("data"),
+    not_text("data").join(FOLDER).join("design-loop").join(RECORDS)
 )]
 fn weave_threading_refuses_a_path_that_is_not_text(
     #[case] run: Run,
@@ -241,20 +270,15 @@ fn weave_threading_refusal_says_what_is_wrong(#[case] why: Refused, #[case] word
 #[test]
 fn weave_threading_is_written_with_one_write_of_the_files_port() {
     let mut files = MemoryFiles::new();
-    let written = write(&mut files, Path::new("/data"), &run()).expect("the write works");
+    let at = path(&data(), "design-loop");
+    let written = write(&mut files, &data(), &run()).expect("the write works");
     assert_eq!(
         (
             written,
             files.requests(),
-            files.text("/data/weaves/design-loop/threading.json")
+            files.text(&at.display().to_string())
         ),
-        (
-            PathBuf::from("/data/weaves/design-loop/threading.json"),
-            vec![FileRequest::Write(PathBuf::from(
-                "/data/weaves/design-loop/threading.json"
-            ))],
-            String::from(WITH_A_TOKEN),
-        )
+        (at.clone(), vec![FileRequest::Write(at)], with_a_token())
     );
 }
 
@@ -263,7 +287,7 @@ fn weave_threading_is_written_with_one_write_of_the_files_port() {
 fn weave_threading_of_a_refused_run_writes_nothing() {
     let mut files = MemoryFiles::new();
     let zero = Run { port: 0, ..run() };
-    let written = write(&mut files, Path::new("/data"), &zero);
+    let written = write(&mut files, &data(), &zero);
     assert!(matches!(written, Err(NotWritten::Refused(Refused::NoPort))));
     assert_eq!(files.requests(), Vec::new());
 }
@@ -272,18 +296,13 @@ fn weave_threading_of_a_refused_run_writes_nothing() {
 #[test]
 fn weave_threading_the_device_refuses_names_the_file() {
     let mut files = MemoryFiles::new();
-    files.refuse("/data/weaves/design-loop/threading.json");
-    let written = write(&mut files, Path::new("/data"), &run());
+    let at = path(&data(), "design-loop");
+    files.refuse(&at.display().to_string());
+    let written = write(&mut files, &data(), &run());
     let Err(NotWritten::Device(file, err)) = written else {
         panic!("the write was refused: {written:?}");
     };
-    assert_eq!(
-        (file, err.kind()),
-        (
-            PathBuf::from("/data/weaves/design-loop/threading.json"),
-            ErrorKind::PermissionDenied
-        )
-    );
+    assert_eq!((file, err.kind()), (at, ErrorKind::PermissionDenied));
 }
 
 /// `WEAVE-threading`: why a threading was not written, in words.

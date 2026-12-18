@@ -6,9 +6,10 @@
 //!
 //! Thread Flow is an app on a person's device: it is force-quit, and it
 //! crashes. A process it started then goes on, holding its port. The note
-//! is `DATA/weaves/ID/process.json`: the process's id, which is also its
-//! group's, and when the system says it started. A process is the one the
-//! note names only when all of these hold ([`is_own`]):
+//! is `DATA/weaves/ID/process.json`: the process's id, by which the system
+//! knows it and all it started again ([`thread_flow_system::known`]), and
+//! when the system says it started. A process is the one the note names only
+//! when all of these hold ([`own`]):
 //!
 //! - a process of that id runs now;
 //! - the system says it started at the time the note holds;
@@ -23,6 +24,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use thread_flow_system::{Known, known};
+
 use crate::threading;
 
 /// The note's file name, beside the weave's threading.
@@ -31,10 +34,13 @@ pub const FILE: &str = "process.json";
 /// What is noted of one started process.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Note {
-    /// The process's id. It leads a process group of its own, so this is
-    /// the group's id too.
+    /// The process's id. It was started as a tree
+    /// ([`thread_flow_system::Tree`]), so this id names all it started too.
     pub pid: u32,
-    /// When the process started, in the system's own words.
+    /// When the process started, as the system says: whole seconds since
+    /// the Unix epoch, in decimal. A note an earlier build wrote holds the
+    /// time as `ps -o lstart` said it in UTC, such as
+    /// `Thu Dec 17 21:33:33 2026`, and is still read ([`own`]).
     pub started: String,
 }
 
@@ -44,51 +50,87 @@ pub fn path(threading: &Path) -> PathBuf {
     threading.with_file_name(FILE)
 }
 
-/// One column of what the system says of the process `pid`, or none when
-/// no such process is there. The words do not depend on the person's
-/// language or time zone, so two runs read the same start time. Where
-/// there is no `ps`, nothing is known of a process, so none is ever taken
-/// for the supervisor's own.
-fn ps(pid: u32, column: &str) -> Option<String> {
-    if cfg!(not(unix)) {
-        return None;
-    }
-    let said = std::process::Command::new("/bin/ps")
-        .args(["-ww", "-p", &pid.to_string(), "-o", column])
-        .env("LC_ALL", "C")
-        .env("TZ", "UTC")
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    // Of a process that is not there `ps` says nothing.
-    let text = String::from_utf8_lossy(&said.stdout).trim().to_owned();
-    (!text.is_empty()).then_some(text)
-}
-
 /// Whether a process of this id runs now. One that has ended and waits
 /// only for its parent to ask holds nothing, and does not run.
 #[must_use]
 pub fn runs(pid: u32) -> bool {
-    ps(pid, "stat=").is_some_and(|state| !state.starts_with('Z'))
+    known(pid).is_some()
 }
 
 /// When the system says the process `pid` started, or none when no such
-/// process is there.
+/// process is there or the system does not say. Two looks at one process
+/// read the same words.
 #[must_use]
 pub fn started(pid: u32) -> Option<String> {
-    ps(pid, "lstart=")
+    known(pid)
+        .and_then(|process| process.started())
+        .map(|seconds| seconds.to_string())
 }
 
-/// Whether the process `note` names is still the one that was noted, the
-/// `stol` started from `threading`: it runs, it started when the note
-/// says, and its command line ends with `--host` and that threading.
+/// The seconds since the Unix epoch a note's start time allows, first and
+/// last. A note of this build holds one second. A note of an earlier build
+/// holds `ps -o lstart` in UTC, `Www Mmm dd hh:mm:ss yyyy`, which `ps` and
+/// the process table may round a second apart, so it allows the second
+/// after too. None for words of neither form.
+fn noted_seconds(started: &str) -> Option<(u64, u64)> {
+    if let Ok(seconds) = started.parse::<u64>() {
+        return Some((seconds, seconds));
+    }
+    let [_weekday, month, day, time, year] = started
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .try_into()
+        .ok()?;
+    let month = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .iter()
+    .position(|name| *name == month)?;
+    let [hours, minutes, seconds] = time
+        .split(':')
+        .map(str::parse::<u64>)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?
+        .try_into()
+        .ok()?;
+    let days = days_since_epoch(year.parse().ok()?, month, day.parse().ok()?)?;
+    let at = days * 86_400 + hours * 3_600 + minutes * 60 + seconds;
+    Some((at, at + 1))
+}
+
+/// The days from 1970-01-01 to the day `day` of the month `month`, counted
+/// from 0 for January, of the year `year`, by the Gregorian calendar.
+fn days_since_epoch(year: u64, month: usize, day: u64) -> Option<u64> {
+    const BEFORE: [u64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    let leap = |year: u64| {
+        year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+    };
+    if year < 1970 || !(1..=31).contains(&day) {
+        return None;
+    }
+    let years: u64 = (1970..year)
+        .map(|one| if leap(one) { 366 } else { 365 })
+        .sum();
+    let leap_day = u64::from(month > 1 && leap(year));
+    Some(years + BEFORE.get(month)? + leap_day + day - 1)
+}
+
+/// The process `note` names, when it is still the one that was noted, the
+/// `stol` started from `threading`: it runs, it started when the note says,
+/// and its command line ends with `--host` and that threading. None when
+/// any of them fails, or the system does not say when it started.
 #[must_use]
-pub fn is_own(note: &Note, threading: &Path) -> bool {
-    let host = format!(" --host {}", threading.display());
-    runs(note.pid)
-        && started(note.pid).as_deref() == Some(note.started.as_str())
-        && ps(note.pid, "command=").is_some_and(|command| command.ends_with(&host))
+pub fn own(note: &Note, threading: &Path) -> Option<Known> {
+    let (first, last) = noted_seconds(&note.started)?;
+    known(note.pid).filter(|process| {
+        process
+            .started()
+            .is_some_and(|seconds| (first..=last).contains(&seconds))
+            && matches!(
+                process.command_line(),
+                [.., host, path] if host == "--host" && Path::new(path) == threading
+            )
+    })
 }
 
 /// Notes the process `pid`, just started from `threading`. The note is

@@ -12,7 +12,7 @@ pub const EVIDENCE_BYTES: usize = 500;
 /// A pointer a person can open: a file at a revision and lines, a requirement
 /// or decision id present in a folder, or a command and the digest of its
 /// output.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct Evidence(String);
 
 /// Why a text is not evidence.

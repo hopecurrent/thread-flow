@@ -7,10 +7,10 @@
 
 use crate::registry::Env;
 use std::collections::BTreeMap;
-use std::fs::File;
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use thread_flow_system::NotPrivate;
 
 /// The file's name in the data folder.
 pub const ENV_FILE: &str = "env";
@@ -30,18 +30,6 @@ fn names_a_variable(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
-/// Whether an account other than the file's own may do anything with it.
-#[cfg(unix)]
-fn open_to_others(file: &File) -> std::io::Result<bool> {
-    use std::os::unix::fs::PermissionsExt;
-    Ok(file.metadata()?.permissions().mode() & 0o077 != 0)
-}
-
-#[cfg(not(unix))]
-fn open_to_others(_file: &File) -> std::io::Result<bool> {
-    Ok(false)
-}
-
 impl EnvFile {
     /// Reads the file in the folder `data`. No file is one with no names.
     ///
@@ -53,7 +41,9 @@ impl EnvFile {
         let path = data.join(ENV_FILE);
         let shown = path.display().to_string();
         let broken = |err: std::io::Error| format!("{shown} cannot be read: {err}");
-        let mut file = match File::open(&path) {
+        // The file that is read is the file that was checked
+        // (`thread_flow_system::open_private_file`).
+        let mut file = match thread_flow_system::open_private_file(&path) {
             Ok(file) => file,
             Err(err) if err.kind() == ErrorKind::NotFound => {
                 return Ok(EnvFile {
@@ -61,14 +51,18 @@ impl EnvFile {
                     names: BTreeMap::new(),
                 });
             }
-            Err(err) => return Err(broken(err)),
+            Err(err) => {
+                return Err(match NotPrivate::of(&err) {
+                    Some(not) => match not.fix() {
+                        Some(fix) => {
+                            format!("{}. The file may hold a key. Run: {fix}", not.reason())
+                        }
+                        None => format!("{}. The file may hold a key", not.reason()),
+                    },
+                    None => broken(err),
+                });
+            }
         };
-        if open_to_others(&file).map_err(broken)? {
-            return Err(format!(
-                "other accounts on this device can open {shown}, which may hold a key. \
-                 Run: chmod 600 '{shown}'"
-            ));
-        }
         let mut text = String::new();
         file.read_to_string(&mut text).map_err(broken)?;
         let mut names = BTreeMap::new();

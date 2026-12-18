@@ -29,6 +29,7 @@ thread-flow-persistence.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
+thread-flow-testkit.workspace = true
 rstest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

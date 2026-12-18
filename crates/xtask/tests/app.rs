@@ -35,13 +35,25 @@ fn value(text: &str, name: &str) -> Option<String> {
         .map(String::from)
 }
 
+/// `parts` joined under the made-up home `/home/p`, as this system joins a
+/// path.
+fn under_home(parts: &[&str]) -> String {
+    parts
+        .iter()
+        .fold(std::path::PathBuf::from("/home/p"), |path, part| {
+            path.join(part)
+        })
+        .display()
+        .to_string()
+}
+
 #[test]
 fn the_app_keeps_its_data_in_the_plain_folder() {
     let (ok, text) = plan(&[]);
     assert!(ok);
     assert_eq!(
         value(&text, "THREAD_FLOW_DATA").as_deref(),
-        Some("/home/p/thread-flow-data")
+        Some(under_home(&["thread-flow-data"]).as_str())
     );
 }
 
@@ -50,7 +62,7 @@ fn a_named_app_keeps_its_data_in_its_own_folder() {
     let (_, text) = plan(&["--name", "proto"]);
     assert_eq!(
         value(&text, "THREAD_FLOW_DATA").as_deref(),
-        Some("/home/p/thread-flow-data-proto")
+        Some(under_home(&["thread-flow-data-proto"]).as_str())
     );
 }
 

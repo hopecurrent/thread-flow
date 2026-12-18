@@ -45,6 +45,36 @@ Rules, which the program checks before every step you take:
 - When the task, or the brief, leaves a choice that is the person's, call ask with one question and end your turn. The person's answer starts you again. Ask only when going on would guess at something a person cares about.
 - When you are done, answer with the result in a few plain sentences.";
 
+/// Where a run's model runs, as its provider's profile states it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Where {
+    /// A provider on this device.
+    ThisDevice,
+    /// A hosted provider, by the name a person reads.
+    Hosted(String),
+}
+
+/// What a run is told about itself, which the model cannot know and would
+/// otherwise guess from its training: what it is, and where its model runs
+/// (`RUN-about-itself`). It names no character, person or device.
+#[must_use]
+pub fn about_itself(at: &Where) -> String {
+    let runs = match at {
+        Where::ThisDevice => String::from(
+            "Your model runs on this device, not on a company's servers: \
+             what you read and write is not sent anywhere to be answered.",
+        ),
+        Where::Hosted(label) => format!(
+            "Your model runs at the hosted provider {label}: what you read and write is \
+             sent there to be answered."
+        ),
+    };
+    format!(
+        "You are a character in Thread Flow, working for one person. {runs} \
+         When asked what you are or where you run, say this, and nothing your training suggests instead."
+    )
+}
+
 /// The system prompt for a run. It names no place on the device: a path
 /// there can hold the person's name (`C-ai-unlinkable`).
 #[must_use]

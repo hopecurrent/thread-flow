@@ -13,7 +13,6 @@
 //! Nothing a person or a model wrote goes in a line below
 //! [`Level::Verbose`]: such a field passes through [`words`].
 
-use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -235,19 +234,16 @@ pub const DAYS_KEPT: usize = 7;
 
 /// The log's files in `folder`: one for each day in UTC, named
 /// `log.YYYY-MM-DD.jsonl`, with the newest [`DAYS_KEPT`] kept
-/// (`tracing-appender`). A second start on the same day adds to that day's
-/// file. The folder is made, and closed to every account but the person's.
+/// (`LOG-stream`, `tracing-appender`). A second start on the same day adds
+/// to that day's file. The folder is made, and closed to every account but
+/// the person's.
 ///
 /// # Errors
 ///
 /// When the device refuses the folder or the file.
 pub fn daily(folder: &Path) -> io::Result<RollingFileAppender> {
-    fs::create_dir_all(folder)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
-    }
+    thread_flow_system::make_private_folder(folder)?;
+    keep_newest_days(folder);
     rolling::Builder::new()
         .rotation(rolling::Rotation::DAILY)
         .filename_prefix(LOG_PREFIX)
@@ -255,4 +251,51 @@ pub fn daily(folder: &Path) -> io::Result<RollingFileAppender> {
         .max_log_files(DAYS_KEPT)
         .build(folder)
         .map_err(io::Error::other)
+}
+
+/// Removes the log's files in `folder` but the newest [`DAYS_KEPT`] less
+/// one, the newest by the day in their names, before a start opens today's
+/// (`LOG-stream`). The appender removes the oldest by when the system says
+/// each file was made, which is the order of the days only while each file
+/// was made on its own day: files made in one instant, or copied, or
+/// brought back, are made in another order, or at a time no system tells
+/// apart, and the appender then keeps the wrong days. It keeps that order
+/// at each new day of a run, when the file it makes is the newest by both.
+/// A file that cannot be removed is left; the log goes on.
+fn keep_newest_days(folder: &Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    let mut days: Vec<std::path::PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(a_days_file)
+        })
+        .collect();
+    // `YYYY-MM-DD` sorts as the days do.
+    days.sort();
+    let gone = days.len().saturating_sub(DAYS_KEPT - 1);
+    for path in days.iter().take(gone) {
+        drop(std::fs::remove_file(path));
+    }
+}
+
+/// Whether `name` is a name the log gives a day's file:
+/// `log.YYYY-MM-DD.jsonl`.
+fn a_days_file(name: &str) -> bool {
+    name.strip_prefix(LOG_PREFIX)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .and_then(|rest| rest.strip_suffix(LOG_SUFFIX))
+        .and_then(|rest| rest.strip_suffix('.'))
+        .is_some_and(|day| {
+            day.len() == 10
+                && day.char_indices().all(|(at, one)| match at {
+                    4 | 7 => one == '-',
+                    _ => one.is_ascii_digit(),
+                })
+        })
 }

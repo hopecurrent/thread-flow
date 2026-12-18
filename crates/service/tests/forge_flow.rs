@@ -35,7 +35,8 @@ fn run_forge_flow_a_code_run_works_in_the_cards_place() {
     assert_eq!(
         cwd,
         scratch
-            .join(&format!("places/{card}"))
+            .join("places")
+            .join(card.to_string())
             .display()
             .to_string()
     );
@@ -76,13 +77,13 @@ fn run_forge_flow_a_finished_code_run_commits_pushes_and_waits_on_the_gate() {
 #[test]
 fn run_forge_flow_a_code_run_waits_on_a_gate_however_long_its_command_line() {
     let line = format!("cargo test # {}", "é".repeat(150));
-    let (_scratch, mut kit) = folder_kit("forge-long-gate", &["/bin/sh", "-c", &line]);
+    let (_scratch, mut kit) = folder_kit("forge-long-gate", &["sh", "-c", &line]);
     let card = the_card(&mut kit);
     kit.folders.change("repo", card);
     kit.settle_done(card, "I changed it");
     let wait = kit.card(card).wait.expect("the card waits");
     assert!(
-        wait.what.starts_with("/bin/sh -c cargo test # éé"),
+        wait.what.starts_with("sh -c cargo test # éé"),
         "{}",
         wait.what
     );

@@ -10,20 +10,19 @@
 //! `specs/11-weaves.md`.
 //!
 //! No test here starts the real `stol` or reaches the network. The process
-//! is a small shell script that stands in for `stol`: it is started as
-//! `stol` is, with `--host` and the threading, and writes what it was
+//! is a small shell script that stands in for `stol`, made a program by the
+//! test kit (`thread_flow_testkit::program`): it is started as `stol` is,
+//! with `--stop-with-stdin --host` and the threading, and writes what it was
 //! handed beside the threading. The time is a clock of the test's own, so
 //! thirty seconds pass at once; only the tests that say so use the real
 //! clock.
 
 mod common;
 
-use common::{AnswersHealth, HealthOnly, Scratch, WAIT};
+use common::{AnswersHealth, HealthOnly, Refuses, Scratch, WAIT, runs, runs_with};
 use rstest::rstest;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -34,42 +33,59 @@ use thread_flow_server::disk::DiskFiles;
 use thread_flow_server::leftover::{self, Note};
 use thread_flow_server::registry::Env;
 use thread_flow_server::supervisor::{
-    ANSWER_WITHIN, ASK_EVERY, ASK_TO_STOP, ASKS_MOST, Fault, KILL_WITHIN, Kill, LOOKS_MOST, Pause,
-    SAID_BYTES, STOP_WITHIN, Signal, Sleep, Start, Supervisor, Why,
+    ANSWER_WITHIN, ASK_EVERY, ASK_TO_STOP, ASKS_MOST, Fault, KILL_WITHIN, LOOKS_MOST, Pause,
+    SAID_BYTES, STOP_WITHIN, Sleep, Start, Supervisor, Why,
 };
 use thread_flow_server::threading::{self, Run};
+use thread_flow_testkit::program::{gone, program};
 use thread_flow_testkit::weave::FakeWeave;
 
-// The stand-ins for `stol`. Each is handed `--host THREADING`, and `here`
-// is the threading's folder. Each ends by itself in the end, so a test that
-// fails before its process is stopped leaves none behind for long.
+// The stand-ins for `stol`. Each is handed `--stop-with-stdin --host
+// THREADING`, and `here` is the threading's folder. Each ends by itself in
+// the end, so a test that fails before its process is stopped leaves none
+// behind for long.
 
-/// Says what it was handed, says it is ready, and then waits to be stopped.
-const WAITS: &str = r#"here=$(dirname "$2")
+/// Says what it was handed, says it is ready, and then waits to be ended:
+/// it never reads its standard input, so closing it asks nothing. It waits
+/// as itself, as `stol` does: a `sh` that gave its process over to `sleep`
+/// by `exec` would leave a command line that names no threading, and the
+/// system would not know it again as the weave's process (`WEAVE-left`).
+const WAITS: &str = r#"here=$(dirname "$3")
 printf '%s\n' "$*" > "$here/args"
 printf '%s\n' "${STAND_IN_TOKEN-unset}" > "$here/token"
 printf 'a record\n' >> "$here/records.journal"
 : > "$here/ready"
-exec sleep 600
+sleep 600
 "#;
 
-/// Ends by itself when asked to stop, and says it was asked.
-const POLITE: &str = r#"here=$(dirname "$2")
-trap ': > "$here/asked"; kill $!; exit 0' TERM
+/// Ends by itself when asked to stop, as `stol --stop-with-stdin` does
+/// once its standard input closes, and says it was asked.
+const POLITE: &str = r#"here=$(dirname "$3")
 : > "$here/ready"
-sleep 600 & wait $!
+cat > /dev/null
+: > "$here/asked"
+exit 0
 "#;
 
-/// Ignores the stop signal, as does the process it starts.
-const DEAF: &str = r#"here=$(dirname "$2")
-trap '' TERM
+/// Does not stop when asked, and starts a process that does not either; it
+/// says that process's id, as its `sh` gave it, in `child`.
+const DEAF: &str = r#"here=$(dirname "$3")
+sleep 120 &
+echo $! > "$here/child"
 : > "$here/ready"
-for _ in $(seq 120); do sleep 1; done
+wait $!
 "#;
 
 /// Ends at once with a status and words on its standard error.
 const ENDS: &str = r#"echo "the weave has a fault" >&2
 exit 3
+"#;
+
+/// Ends at once as a release of `stol` older than `--stop-with-stdin` ends
+/// when it is handed that option: words on its standard error that name
+/// it, and the status 2.
+const OLDER: &str = r#"echo "error: unexpected argument '--stop-with-stdin' found" >&2
+exit 2
 "#;
 
 /// Ends at once after more words than a fault keeps.
@@ -78,13 +94,10 @@ echo "the end" >&2
 exit 3
 "#;
 
-/// Writes the stand-in `body` in `scratch` as a program, and gives its
-/// place.
+/// Writes the stand-in `body` in `scratch` as a program, and gives the
+/// place the system starts it by.
 fn stand_in(scratch: &Scratch, body: &str) -> PathBuf {
-    let file = scratch.join("stand-in");
-    fs::write(&file, format!("#!/bin/sh\n{body}")).expect("the stand-in is written");
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("it may run");
-    file
+    program(scratch.join("stand-in"), body)
 }
 
 /// The start of the weave `id` in a folder of its own in `scratch`, with
@@ -215,20 +228,21 @@ fn unreachable() -> FakeWeave {
     fake
 }
 
-/// Whether the system still has a process, or with a `-` before it a
-/// process group, of this id.
-fn remains(id: &str) -> bool {
-    Command::new("/bin/kill")
-        .args(["-0", "--", id])
-        .stderr(Stdio::null())
-        .status()
-        .expect("kill runs")
-        .success()
-}
-
 /// What a file beside the threading of `start` holds.
 fn beside(start: &Start, name: &str) -> String {
     fs::read_to_string(start.threading.with_file_name(name)).unwrap_or_default()
+}
+
+/// Whether the process the deaf stand-in of `start` started is gone, or
+/// goes within a moment of being ended.
+fn its_child_is_gone(start: &Start) -> bool {
+    gone(&beside(start, "child"))
+}
+
+/// What the stand-in started from `start` is handed: `--stop-with-stdin`,
+/// and `--host` and its threading.
+fn handed(start: &Start) -> String {
+    format!("--stop-with-stdin --host {}\n", start.threading.display())
 }
 
 /// A supervisor on the test's clock that has started the stand-in that
@@ -255,11 +269,7 @@ fn weave_start_starts_one_process_from_the_threading_and_answers_its_health() {
     let ids: Vec<String> = supervisor.started().into_iter().map(|one| one.0).collect();
     assert_eq!(
         (answer, ids, beside(&start, "args")),
-        (
-            Ok(health()),
-            vec![String::from("a")],
-            format!("--host {}\n", start.threading.display())
-        )
+        (Ok(health()), vec![String::from("a")], handed(&start))
     );
 }
 
@@ -278,10 +288,7 @@ fn weave_start_hands_the_token_only_through_the_token_variable() {
     supervisor.start(&stub, &start).expect("the weave starts");
     assert_eq!(
         (beside(&start, "token"), beside(&start, "args")),
-        (
-            String::from("the-secret\n"),
-            format!("--host {}\n", start.threading.display())
-        )
+        (String::from("the-secret\n"), handed(&start))
     );
 }
 
@@ -393,6 +400,37 @@ fn weave_start_of_a_process_that_ends_is_a_fault_with_its_status_and_its_words()
                 why: Why::Ended {
                     code: Some(3),
                     said: String::from("the weave has a fault"),
+                },
+            }),
+            Vec::new()
+        )
+    );
+}
+
+/// `WEAVE-start`, `WEAVE-pin`: a `stol` that ends at once naming
+/// `--stop-with-stdin` is a fault that says the pinned release may be older
+/// than Thread Flow needs, with the tag `stol.pin` names and what it said.
+/// On the real clock, as the test before.
+#[test]
+fn weave_start_of_a_stol_older_than_the_option_is_a_fault_that_names_the_pin() {
+    let scratch = Scratch::new("supervisor-older");
+    let start = start_of(&scratch, "a", None);
+    let mut supervisor = real(stand_in(&scratch, OLDER));
+    let tag = thread_flow_server::stol::Pin::of_the_tree()
+        .expect("the tree's pin")
+        .id()
+        .to_owned();
+
+    let answer = supervisor.start(&unreachable(), &start);
+
+    assert_eq!(
+        (answer, supervisor.started()),
+        (
+            Err(Fault {
+                weave: String::from("a"),
+                why: Why::Older {
+                    tag,
+                    said: String::from("error: unexpected argument '--stop-with-stdin' found"),
                 },
             }),
             Vec::new()
@@ -546,7 +584,7 @@ fn weave_start_run_writes_the_threading_and_starts_the_process_from_it() {
         ),
         (
             Ok(health()),
-            format!("--host {}\n", start.threading.display()),
+            handed(&start),
             threading::of(&data, &run).expect("a threading").text()
         )
     );
@@ -612,11 +650,15 @@ fn weave_start_run_with_no_threading_is_a_fault_and_starts_nothing() {
 )]
 #[case(
     Why::Ended { code: None, said: String::from("words") },
-    "the weave a did not start: a signal ended stol: words"
+    "the weave a did not start: the system ended stol: words"
 )]
 #[case(
     Why::NoAnswer { last: Reason::Unreachable, said: String::from("words") },
     "the weave a did not start: its health did not answer within 30 seconds (Unreachable), and it was stopped: words"
+)]
+#[case(
+    Why::Older { tag: String::from("v0.1.0"), said: String::from("error: unexpected argument") },
+    "the weave a did not start: stol ended at once: error: unexpected argument; the stol Thread Flow pins, v0.1.0, may be older than Thread Flow needs: it must take --stop-with-stdin, so stol.pin must name a release that does"
 )]
 #[case(
     Why::Leaving,
@@ -641,12 +683,7 @@ fn weave_stop_asks_the_process_first_and_it_ends_by_itself() {
     let stub = Stub::of(&start, Ok(health()));
     let mut supervisor = real(stand_in(&scratch, POLITE));
     supervisor.start(&stub, &start).expect("the weave starts");
-    let process = supervisor
-        .started()
-        .first()
-        .expect("one process")
-        .1
-        .to_string();
+    let process = supervisor.started().first().expect("one process").1;
     let began = Instant::now();
     let notes = supervisor.stop();
     assert_eq!(
@@ -654,15 +691,15 @@ fn weave_stop_asks_the_process_first_and_it_ends_by_itself() {
             notes,
             supervisor.started(),
             start.threading.with_file_name("asked").exists(),
-            remains(&process)
+            runs(process)
         ),
         (Vec::new(), Vec::new(), true, false)
     );
     assert!(began.elapsed() < ASK_TO_STOP);
 }
 
-/// `WEAVE-stop-test`, `WEAVE-stop`: with two children that ignore the stop
-/// signal, every process started, and what each started, is gone within
+/// `WEAVE-stop-test`, `WEAVE-stop`: with two processes that do not stop when
+/// asked, every process started, and what each started, is gone within
 /// ten seconds of the stop's start. With real waits and real processes;
 /// the stop and this test both count by the steady clock, so a device that
 /// sleeps meanwhile changes nothing (`WEAVE-stop-bound`).
@@ -680,16 +717,20 @@ fn weave_stop_test_no_process_remains_ten_seconds_after_the_stop_began() {
     supervisor
         .start(&Stub::of(&two, Ok(health())), &two)
         .expect("the second weave starts");
-    let ids: Vec<String> = supervisor
-        .started()
-        .into_iter()
-        .flat_map(|one| [one.1.to_string(), format!("-{}", one.1)])
-        .collect();
+    let ids: Vec<u32> = supervisor.started().into_iter().map(|one| one.1).collect();
     let began = Instant::now();
     supervisor.stop();
     let took = began.elapsed();
-    let left: Vec<&String> = ids.iter().filter(|id| remains(id)).collect();
-    assert_eq!((left, supervisor.started()), (Vec::new(), Vec::new()));
+    let left: Vec<&u32> = ids.iter().filter(|id| runs(**id)).collect();
+    assert_eq!(
+        (
+            left,
+            supervisor.started(),
+            its_child_is_gone(&one),
+            its_child_is_gone(&two)
+        ),
+        (Vec::new(), Vec::new(), true, true)
+    );
     assert!(
         took >= ASK_TO_STOP && took < STOP_WITHIN,
         "it took {took:?}"
@@ -711,13 +752,9 @@ fn weave_stop_a_start_told_to_leave_gives_up_at_once_and_its_process_is_stopped(
     // The start gave up at once when no time passed before the stop: the
     // stop's own looks may move the test's clock.
     let waited = time.passed();
-    let ids: Vec<String> = supervisor
-        .started()
-        .into_iter()
-        .map(|one| one.1.to_string())
-        .collect();
+    let ids: Vec<u32> = supervisor.started().into_iter().map(|one| one.1).collect();
     supervisor.stop();
-    let left: Vec<&String> = ids.iter().filter(|id| remains(id)).collect();
+    let left: Vec<&u32> = ids.iter().filter(|id| runs(**id)).collect();
     assert_eq!(
         (fault, ids.len(), left, waited),
         (
@@ -748,16 +785,11 @@ fn weave_stop_of_one_weave_stops_that_process_and_leaves_the_others() {
     supervisor
         .start(&Stub::of(&two, Ok(health())), &two)
         .expect("the second weave starts");
-    let first = supervisor
-        .started()
-        .first()
-        .expect("the first process")
-        .1
-        .to_string();
+    let first = supervisor.started().first().expect("the first process").1;
     let notes = supervisor.stop_one("one");
     let still: Vec<String> = supervisor.started().into_iter().map(|one| one.0).collect();
     assert_eq!(
-        (notes, remains(&first), still),
+        (notes, runs(first), still),
         (Vec::new(), false, vec![String::from("two")])
     );
 }
@@ -785,14 +817,9 @@ fn weave_stop_leaves_the_records_in_the_data_file() {
 fn weave_stop_happens_when_the_supervisor_is_dropped() {
     let scratch = Scratch::new("supervisor-drop");
     let (supervisor, _start, _stub) = waiting(&scratch);
-    let process = supervisor
-        .started()
-        .first()
-        .expect("one process")
-        .1
-        .to_string();
+    let process = supervisor.started().first().expect("one process").1;
     drop(supervisor);
-    assert!(!remains(&process));
+    assert!(!runs(process));
 }
 
 /// `WEAVE-stop`: a stop with nothing started does nothing.
@@ -864,10 +891,10 @@ fn weave_stop_counts_by_the_steady_clock_whatever_the_wall_clock_says() {
 }
 
 /// `WEAVE-stop-bound`: on a clock of the test's own, where no time passes, a
-/// process that ignores the stop signal is still killed, with everything
+/// process that does not stop when asked is still ended, with everything
 /// it started: the count of looks ends the wait.
 #[test]
-fn weave_stop_kills_a_process_that_ignores_the_signal_by_the_count_of_looks() {
+fn weave_stop_ends_a_process_that_does_not_stop_when_asked_by_the_count_of_looks() {
     let scratch = Scratch::new("supervisor-deaf-quick");
     let start = start_of(&scratch, "a", None);
     let mut supervisor = quick(stand_in(&scratch, DEAF), &Quick::new(), no_env());
@@ -879,22 +906,9 @@ fn weave_stop_kills_a_process_that_ignores_the_signal_by_the_count_of_looks() {
     let notes = supervisor.stop();
 
     assert_eq!(
-        (
-            notes,
-            remains(&process.to_string()),
-            remains(&format!("-{process}"))
-        ),
-        (Vec::new(), false, false)
+        (notes, runs(process), its_child_is_gone(&start)),
+        (Vec::new(), false, true)
     );
-}
-
-/// A system that refuses every signal.
-struct Refuses;
-
-impl Signal for Refuses {
-    fn send(&self, _signal: &str, _target: &str) -> Result<(), String> {
-        Err(String::from("not permitted"))
-    }
 }
 
 /// `WEAVE-stop-bound`, `WEAVE-left`: a process the system does not stop does not
@@ -911,7 +925,7 @@ fn weave_stop_gives_up_on_a_process_the_system_does_not_stop_and_says_so() {
         running: Running::at("http://127.0.0.1:1", None),
     };
     let mut supervisor =
-        quick(stand_in(&scratch, DEAF), &Quick::new(), no_env()).signalling(Box::new(Refuses));
+        quick(stand_in(&scratch, DEAF), &Quick::new(), no_env()).stopping(Box::new(Refuses));
     supervisor
         .start(&Stub::of(&start, Ok(health())), &start)
         .expect("the weave starts");
@@ -926,8 +940,7 @@ fn weave_stop_gives_up_on_a_process_the_system_does_not_stop_and_says_so() {
         (
             vec![
                 String::from("the weave a was not asked to stop: not permitted"),
-                String::from("the process group of the weave a was not killed: not permitted"),
-                String::from("the weave a was not killed: not permitted"),
+                String::from("the weave a and what it started were not ended: not permitted"),
                 format!("the weave a was not stopped: its process {process} still runs"),
             ],
             Vec::new(),
@@ -1028,18 +1041,7 @@ fn weave_start_fault_tells_what_an_ended_process_said_inside_the_second_it_may_w
 // What an earlier run left behind.
 
 /// Waits, and says nothing.
-const ONLY_WAITS: &str = "for _ in $(seq 120); do sleep 1; done\n";
-
-/// Whether a process runs whose command line holds `words`. Only a test
-/// looks a process up by its words; the supervisor never does.
-fn runs_with(words: &str) -> bool {
-    Command::new("/usr/bin/pgrep")
-        .args(["-f", words])
-        .stdout(Stdio::null())
-        .status()
-        .expect("pgrep runs")
-        .success()
-}
+const ONLY_WAITS: &str = "sleep 120\n";
 
 /// The threading of the weave `id` under the data folder `data`, in its
 /// folder, which is made.
@@ -1048,11 +1050,10 @@ fn threading_under(data: &Path, id: &str) -> PathBuf {
     threading::path(data, id)
 }
 
-/// Starts the stand-in at `stol` as `stol --host THREADING`, and waits
-/// until it says it is ready. With `leads` it leads a process group of its
-/// own, as a process an earlier run started does.
-fn earlier_run(stol: &Path, threading: &Path, leads: bool) -> common::StandIn {
-    let child = common::started_as_stol(stol, threading, leads);
+/// Starts the stand-in at `stol` as an earlier run started `stol`, and
+/// waits until it says it is ready.
+fn earlier_run(stol: &Path, threading: &Path) -> common::StandIn {
+    let child = common::started_as_stol(stol, threading);
     common::within("the stand-in says ready", {
         let ready = threading.with_file_name("ready");
         move || {
@@ -1066,23 +1067,14 @@ fn earlier_run(stol: &Path, threading: &Path, leads: bool) -> common::StandIn {
 
 /// A process an earlier run left behind as the weave `a` under `data`,
 /// noted as the supervisor notes one: the stand-in `body`, its process, and
-/// its threading.
+/// its threading. The run that started it has ended, so its standard input
+/// has closed: it was asked to stop then.
 fn left_behind(scratch: &Scratch, data: &Path, body: &str) -> (common::StandIn, PathBuf) {
     let threading = threading_under(data, "a");
-    let child = earlier_run(&stand_in(scratch, body), &threading, true);
+    let mut child = earlier_run(&stand_in(scratch, body), &threading);
     leftover::write(&threading, child.id()).expect("the process is noted");
+    child.input_closes();
     (child, threading)
-}
-
-/// Ends `child` and everything it started, and waits for its end.
-fn ended(mut child: common::StandIn) {
-    let group = format!("-{}", child.id());
-    Command::new("/bin/kill")
-        .args(["-KILL", "--", &group])
-        .stderr(Stdio::null())
-        .status()
-        .expect("kill runs");
-    child.wait().expect("the stand-in ended");
 }
 
 /// The note beside `threading`, when one is there and reads.
@@ -1112,6 +1104,48 @@ fn weave_left_a_started_process_is_noted_beside_its_threading() {
             })
         )
     );
+}
+
+/// `seconds` since the Unix epoch as `ps -o lstart` wrote a start in UTC,
+/// as a note of an earlier build holds it: 1797543213 is
+/// `Thu Dec 17 21:33:33 2026`. The day of the week is not read, and is
+/// written as Thursday.
+fn as_ps_wrote_it(seconds: u64) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let at =
+        humantime::format_rfc3339_seconds(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
+            .to_string();
+    let month: usize = at[5..7].parse().expect("a month");
+    format!(
+        "Thu {} {} {} {}",
+        MONTHS[month - 1],
+        &at[8..10],
+        &at[11..19],
+        &at[0..4]
+    )
+}
+
+/// `WEAVE-left`: a note an earlier build wrote, with the start in the form
+/// `ps -o lstart` gave it, still names its process.
+#[test]
+fn weave_left_a_note_with_its_start_as_ps_wrote_it_still_names_its_process() {
+    let scratch = Scratch::new("left-ps-form");
+    let (supervisor, start, _stub) = waiting(&scratch);
+    let pid = supervisor.started().first().expect("one process").1;
+    let seconds: u64 = leftover::started(pid)
+        .expect("the process runs")
+        .parse()
+        .expect("whole seconds");
+    let note = Note {
+        pid,
+        started: as_ps_wrote_it(seconds),
+    };
+
+    let owned = leftover::own(&note, &start.threading).map(|process| process.id());
+
+    assert_eq!(owned, Some(pid));
 }
 
 /// `WEAVE-left`: the note goes when the process is stopped: nothing is left
@@ -1149,7 +1183,7 @@ fn weave_left_the_note_goes_when_the_process_ends_by_itself() {
 fn weave_left_a_process_that_ended_before_it_was_noted_is_a_fault_of_its_end() {
     let scratch = Scratch::new("left-ended-at-once");
     let start = start_of(&scratch, "a", None);
-    let mut supervisor = real(PathBuf::from("/usr/bin/true"));
+    let mut supervisor = real(stand_in(&scratch, "exit 0\n"));
 
     let answer = supervisor.start(&unreachable(), &start);
 
@@ -1187,17 +1221,15 @@ fn weave_left_a_process_that_cannot_be_noted_is_stopped_and_is_a_fault() {
         Err(Why::NotNoted(_))
     ));
     assert_eq!(
-        (
-            runs_with(&start.threading.display().to_string()),
-            supervisor.started()
-        ),
+        (runs_with(start.threading.as_os_str()), supervisor.started()),
         (false, Vec::new())
     );
 }
 
 /// `WEAVE-left`, `WEAVE-left-test`: a process an earlier run of this data
-/// folder left behind, which ends when asked, is asked to stop before any
-/// weave is started, and its note is removed.
+/// folder left behind, which ends when asked, as its standard input closed
+/// with that run, is gone before any weave is started, and its note is
+/// removed.
 #[test]
 fn weave_left_a_process_left_behind_is_asked_to_stop_and_its_note_removed() {
     let scratch = Scratch::new("left-polite");
@@ -1219,22 +1251,22 @@ fn weave_left_a_process_left_behind_is_asked_to_stop_and_its_note_removed() {
     );
 }
 
-/// `WEAVE-left`, `WEAVE-left-test`: a process left behind that ignores the
-/// stop signal is killed, with everything it started.
+/// `WEAVE-left`, `WEAVE-left-test`: a process left behind that does not
+/// stop when asked is ended, with everything it started.
 #[test]
-fn weave_left_a_process_left_behind_that_ignores_the_signal_is_killed_with_its_group() {
+fn weave_left_a_process_left_behind_that_does_not_stop_is_ended_with_all_it_started() {
     let scratch = Scratch::new("left-deaf");
     let data = scratch.join("data");
     let (mut child, threading) = left_behind(&scratch, &data, DEAF);
-    let group = format!("-{}", child.id());
     let supervisor = quick(scratch.join("stol"), &Quick::new(), no_env());
 
     let refused = supervisor.stop_left(&data);
 
     let ended = child.ends().is_some();
+    let started_by_it = fs::read_to_string(threading.with_file_name("child")).unwrap_or_default();
     assert_eq!(
-        (refused, ended, remains(&group), noted(&threading)),
-        (Vec::new(), true, false, None)
+        (refused, ended, gone(&started_by_it), noted(&threading)),
+        (Vec::new(), true, true, None)
     );
 }
 
@@ -1243,7 +1275,7 @@ fn weave_left_a_process_left_behind_that_ignores_the_signal_is_killed_with_its_g
 /// started at another time than the note says, and a process whose command
 /// line is not `--host` and this weave's threading.
 #[rstest]
-#[case::another_start_time("a", Some("Thu Jan  1 00:00:00 1970"))]
+#[case::another_start_time("a", Some("0"))]
 #[case::another_command_line("b", None)]
 fn weave_left_an_id_that_now_belongs_to_another_process_is_left_alone(
     #[case] started_for: &str,
@@ -1252,10 +1284,9 @@ fn weave_left_an_id_that_now_belongs_to_another_process_is_left_alone(
     let scratch = Scratch::new(&format!("left-other-{started_for}"));
     let data = scratch.join("data");
     let threading = threading_under(&data, "a");
-    let mut child = earlier_run(
+    let child = earlier_run(
         &stand_in(&scratch, DEAF),
         &threading_under(&data, started_for),
-        true,
     );
     let note = Note {
         pid: child.id(),
@@ -1275,26 +1306,11 @@ fn weave_left_an_id_that_now_belongs_to_another_process_is_left_alone(
 
     // A killed child the test has not asked about still holds its id: only
     // asking tells whether it still runs.
-    let ended_as = child.try_wait().expect("the stand-in can be asked");
+    let still = runs(child.id());
     assert_eq!(
-        (refused, ended_as, noted(&threading)),
-        (Vec::new(), None, None)
+        (refused, still, noted(&threading)),
+        (Vec::new(), true, None)
     );
-    ended(child);
-}
-
-/// `WEAVE-stop`: a signal the system refuses is an error with the system's
-/// words: here the signal goes to a process that has ended.
-#[test]
-fn weave_stop_a_signal_the_system_refuses_is_an_error() {
-    let mut gone = Command::new("/usr/bin/true")
-        .spawn()
-        .expect("the program starts");
-    gone.wait().expect("the program ended");
-
-    let sent = Kill.send("-TERM", &gone.id().to_string());
-
-    assert_eq!(sent, Err(String::from("exit status: 1")));
 }
 
 /// `WEAVE-left`: a note whose process is gone stops nothing and is removed.
@@ -1303,7 +1319,7 @@ fn weave_left_a_note_whose_process_is_gone_is_removed() {
     let scratch = Scratch::new("left-gone");
     let data = scratch.join("data");
     let (child, threading) = left_behind(&scratch, &data, DEAF);
-    ended(child);
+    child.end();
     let supervisor = quick(scratch.join("stol"), &Quick::new(), no_env());
 
     let refused = supervisor.stop_left(&data);
@@ -1345,16 +1361,14 @@ fn weave_left_a_data_folder_with_no_weaves_holds_nothing_left_behind() {
 
 /// `WEAVE-left`: a process left behind that the system does not stop is
 /// said so, by its weave and its process id, and its note stays for the
-/// next start. The stand-in leads no group of its own here, so the kill of
-/// its group reaches nothing.
+/// next start.
 #[test]
 fn weave_left_a_process_that_is_not_stopped_is_said_so_and_its_note_stays() {
     let scratch = Scratch::new("left-refused");
     let data = scratch.join("data");
-    let threading = threading_under(&data, "a");
-    let mut child = earlier_run(&stand_in(&scratch, DEAF), &threading, false);
-    leftover::write(&threading, child.id()).expect("the process is noted");
-    let supervisor = quick(scratch.join("stol"), &Quick::new(), no_env());
+    let (child, threading) = left_behind(&scratch, &data, DEAF);
+    let supervisor =
+        quick(scratch.join("stol"), &Quick::new(), no_env()).stopping(Box::new(Refuses));
 
     let refused = supervisor.stop_left(&data);
 
@@ -1368,8 +1382,6 @@ fn weave_left_a_process_that_is_not_stopped_is_said_so_and_its_note_stays() {
             Some(child.id())
         )
     );
-    child.kill().expect("the stand-in is killed");
-    child.wait().expect("the stand-in ended");
 }
 
 /// `WEAVE-left`: the notes of a data folder come in the order of the
@@ -1404,12 +1416,12 @@ fn weave_left_the_notes_come_in_the_order_of_the_ids() {
 fn weave_left_a_process_that_is_gone_is_not_noted() {
     let scratch = Scratch::new("left-write-gone");
     let threading = threading_under(&scratch.join("data"), "a");
-    let mut gone = Command::new("/usr/bin/true")
+    let mut ended = std::process::Command::new(stand_in(&scratch, "exit 0\n"))
         .spawn()
         .expect("the program starts");
-    gone.wait().expect("the program ended");
+    ended.wait().expect("the program ended");
 
-    let written = leftover::write(&threading, gone.id());
+    let written = leftover::write(&threading, ended.id());
 
     assert_eq!(
         (

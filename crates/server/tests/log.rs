@@ -298,8 +298,12 @@ fn a_second_start_on_the_same_day_adds_to_that_days_file() {
 fn a_start_keeps_only_the_newest_days_and_the_oldest_files_go() {
     let scratch = Scratch::new("log-daily-kept");
     let folder = scratch.join(LOG_FOLDER);
-    fs::create_dir_all(&folder).expect("the folder can be made");
-    (1..=9).for_each(|day| {
+    // Made as an earlier start made it: open to this account alone.
+    thread_flow_system::make_private_folder(&folder).expect("the folder can be made");
+    // The newest day's file made first, as files copied or brought back may
+    // be, and all in one instant, which a system may not tell apart: the
+    // days in the names say which are the newest, not when each was made.
+    (1..=9).rev().for_each(|day| {
         fs::write(folder.join(format!("log.2020-01-0{day}.jsonl")), b"old\n").expect("written");
     });
     let mut file = daily(&folder).expect("the file opens");
@@ -324,18 +328,39 @@ fn the_folder_cannot_be_made_where_a_file_has_its_name() {
     assert!(daily(&scratch.join(LOG_FOLDER)).is_err());
 }
 
-/// The `logs` folder is open to the person's account alone (`LOG-folder`).
-#[cfg(unix)]
+/// The `logs` folder is open to the person's account alone (`LOG-folder`)
+/// once the log's file is open in it. What the log writes in it is closed
+/// to others by the folder, on every system; the file's own rights are the
+/// system's (on Unix its mode, on Windows the entry it takes from the
+/// folder), and `LOG-folder` says nothing of them.
 #[test]
-fn the_folder_opens_to_the_persons_account_alone_even_when_it_was_open_before() {
-    use std::os::unix::fs::PermissionsExt;
+fn the_folder_is_made_open_to_the_persons_account_alone() {
     let scratch = Scratch::new("log-daily-rights");
     let folder = scratch.join(LOG_FOLDER);
-    fs::create_dir_all(&folder).expect("made");
-    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).expect("opened");
-    drop(daily(&folder).expect("the file opens"));
-    let mode = fs::metadata(&folder).expect("there").permissions().mode() & 0o777;
-    assert_eq!(mode, 0o700);
+
+    let opened = daily(&folder).map(drop).map_err(|err| err.to_string());
+
+    assert_eq!(
+        (opened, thread_flow_system::is_private(&folder).ok()),
+        (Ok(()), Some(true))
+    );
+}
+
+/// `LOG-folder`: a `logs` folder made before and open to the other
+/// accounts is made open to the person's account alone, on every system.
+#[test]
+fn a_folder_open_before_is_made_open_to_the_persons_account_alone() {
+    let scratch = Scratch::new("log-daily-rights-before");
+    let folder = scratch.join(LOG_FOLDER);
+    thread_flow_testkit::place::shared_folder(&folder);
+    let before = thread_flow_system::is_private(&folder).ok();
+
+    let opened = daily(&folder).map(drop).map_err(|err| err.to_string());
+
+    assert_eq!(
+        (before, opened, thread_flow_system::is_private(&folder).ok()),
+        (Some(false), Ok(()), Some(true))
+    );
 }
 
 /// rig's own events show at `warn` at most, whatever the level (`LOG-rig`).
