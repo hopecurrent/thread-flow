@@ -39,7 +39,8 @@ const KNOWN: &str = "macos, linux and windows";
 const THIS: System = match this_machine().system() {
     Some(system) => system,
     None => panic!(
-        "xtask does not know the system it is built for: the system part's System holds          macos, linux and windows"
+        "xtask does not know the system it is built for: the system part's System holds \
+         macos, linux and windows"
     ),
 };
 
