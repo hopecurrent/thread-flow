@@ -68,8 +68,16 @@ macOS it is `cargo xtask check --fast`, the lint and every test, each to the end
 (the nextest profile `ci` in `.config/nextest.toml`, which the pipeline selects for every
 system); on Linux and Windows it runs
 every Rust test with `cargo nextest` and the screens' tests, since `cargo xtask setup` installs
-the lint's shell tools only on macOS. Every system then runs the tests that need the pinned `stol` (`--run-ignored only`). A
-test that cannot run on a system fails there: no test yet says it did not run.
+the lint's shell tools only on macOS. Every system then runs the tests that need the pinned `stol` (`--run-ignored only`).
+
+**A test that cannot run on a system's runner is left out there by name, never passed.** Rust's
+test harness has no outcome for "not run": a test that returns early says it passed. So the leg's
+nextest profile leaves the test out, and nextest counts it as skipped in its summary and its
+record; the profile says beside the filter why each is left out. On Windows that is the profile
+`ci-windows`: the tests that run a script in the sandbox, which on Windows needs a setup of the
+whole machine that a runner does not have (the lane `sandbox-windows`), and the one test that
+holds only on an account that is not elevated, as its name says. Every other test that cannot
+run fails.
 
 ## The sources
 
