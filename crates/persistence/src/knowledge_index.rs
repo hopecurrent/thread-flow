@@ -207,18 +207,43 @@ impl Knowledge for SqliteKnowledgeIndex {
         self.run_index(knowledge)
     }
 
-    /// As [`Knowledge::state`]. A base that was never indexed answers
-    /// `stale` with no revision (`KB-state`). A base with indexed folders
-    /// answers `stale` at their revisions until the comparison with each
-    /// folder's head comes with the index run.
+    /// As [`Knowledge::state`], computed from the coverage (`KB-state`): a
+    /// base is `fresh` when the folders recorded are exactly the folders
+    /// covered, each at its current revision, and `stale` otherwise. Either
+    /// way the folders listed are those indexed, at the revision indexed; a
+    /// folder never indexed has none to list. A base never indexed, or one
+    /// the coverage answers no folder for, is `stale`, and so is every base
+    /// when the index has no coverage to compare with. An error of the
+    /// coverage's comes back as it is.
     fn state(&self, knowledge: &str) -> io::Result<IndexState> {
-        let folders = self.indexed(knowledge)?;
-        Ok(IndexState::stale(folders))
+        let held = self.indexed(knowledge)?;
+        let Some(coverage) = self.coverage.as_ref() else {
+            return Ok(IndexState::stale(held));
+        };
+        let covered = coverage.covered(knowledge)?;
+        Ok(if is_current(&held, &covered) {
+            IndexState::fresh(held)
+        } else {
+            IndexState::stale(held)
+        })
     }
 
     fn search(&self, knowledge: &str, query: &str, most: usize) -> io::Result<Vec<Hit>> {
         self.run_search(knowledge, query, most)
     }
+}
+
+/// Whether `held` records every folder of `covered` at its current revision
+/// and no other folder (`KB-state`). Nothing indexed is never current.
+fn is_current(held: &[FolderRev], covered: &[CoveredFolder]) -> bool {
+    !held.is_empty()
+        && covered.iter().all(|one| {
+            held.iter()
+                .any(|was| was.folder == one.folder && was.rev == one.rev)
+        })
+        && held
+            .iter()
+            .all(|was| covered.iter().any(|one| one.folder == was.folder))
 }
 
 /// A file larger than this many bytes is left out of the index: it is
