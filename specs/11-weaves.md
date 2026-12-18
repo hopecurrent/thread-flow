@@ -586,6 +586,17 @@ the person says no, the run MUST hear it, and for the rest of the run the core M
 words that say so and with nothing proposed, a new call that names the same weave or the same
 file.
 
+**`WEAVE-list-tool`.** A run's tool kit MAY hold the tool `weaves`, by which a character lists the
+weaves Thread Flow knows. Its call MUST take no argument and MUST change nothing. The answer MUST
+hold one line for each weave of the registry: its id, its name, its address, and either that
+Thread Flow does not run it, or its file and its state, started or faulted with the fault's words.
+The state MUST come from the weave's row of the `Settings` view. The answer MUST NOT hold a token,
+the name of a token's variable apart from a fault that names it, or an absolute path on the
+device: a file inside the working folder MUST be its path from that folder, any other file its
+name alone, and a fault's words MUST hold no such path. The permissions check MUST take the
+call as it takes `ls` of the working folder. A character MUST have the tool only by its own tool
+kit, and of the built-in templates only `weaver` MUST have it.
+
 ## 3. What is not protected
 
 This spec makes no security claim, so it names no attacker.

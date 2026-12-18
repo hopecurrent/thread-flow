@@ -131,6 +131,9 @@ pub enum Tool {
     /// Propose that a weave be added to Thread Flow, which happens only on
     /// the person's yes (`WEAVE-propose-tool`, `WEAVE-propose-yes`).
     AddWeave,
+    /// List the weaves Thread Flow knows, and change nothing
+    /// (`WEAVE-list-tool`).
+    Weaves,
 }
 
 impl Tool {
@@ -152,6 +155,7 @@ impl Tool {
             Tool::Parts => "parts",
             Tool::Propose => "propose",
             Tool::AddWeave => "add-weave",
+            Tool::Weaves => "weaves",
         }
     }
 
@@ -173,6 +177,7 @@ impl Tool {
             "parts" => Some(Tool::Parts),
             "propose" => Some(Tool::Propose),
             "add-weave" => Some(Tool::AddWeave),
+            "weaves" => Some(Tool::Weaves),
             _ => None,
         }
     }
@@ -416,6 +421,8 @@ pub enum Question {
         /// What it says it needs to reach.
         needs: Vec<WeaveNeed>,
     },
+    /// List the weaves Thread Flow knows (`WEAVE-list-tool`).
+    Weaves,
 }
 
 /// How a run ended.

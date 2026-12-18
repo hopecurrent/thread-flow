@@ -87,8 +87,8 @@ fn shipped(id: &str) -> CharacterTemplate {
 }
 
 /// `weaver` carries `coder`'s tools and permissions, and adds the weaves capability and the
-/// tool that proposes a weave, which it may propose and never do alone (`CHAR-builtin`,
-/// `WEAVE-propose-permit`).
+/// tools that propose a weave, which it may propose and never do alone, and that list the
+/// weaves (`CHAR-builtin`, `WEAVE-propose-permit`, `WEAVE-list-tool`).
 #[test]
 fn the_weaver_has_the_coders_kit_and_writes_weaves() {
     let coder = shipped("coder");
@@ -96,7 +96,7 @@ fn the_weaver_has_the_coders_kit_and_writes_weaves() {
     let weaver = shipped("weaver");
 
     let mut tools = coder.tools.clone();
-    tools.push(Tool::AddWeave);
+    tools.extend([Tool::AddWeave, Tool::Weaves]);
     assert_eq!(weaver.tools, tools);
     assert_eq!(
         weaver.permissions,
@@ -109,12 +109,13 @@ fn the_weaver_has_the_coders_kit_and_writes_weaves() {
 }
 
 /// Of the shipped templates, only `weaver` may propose that a weave be added; the
-/// others never change a definition (`WEAVE-propose-permit`).
+/// others never change a definition (`WEAVE-propose-permit`), and none of them lists the
+/// weaves (`WEAVE-list-tool`).
 #[rstest::rstest]
 #[case("assistant")]
 #[case("auditor")]
 #[case("coder")]
-fn no_other_template_proposes_a_weave(#[case] id: &str) {
+fn no_other_template_proposes_or_lists_a_weave(#[case] id: &str) {
     let template = shipped(id);
 
     assert_eq!(
@@ -122,6 +123,7 @@ fn no_other_template_proposes_a_weave(#[case] id: &str) {
         Permission::Never
     );
     assert!(!template.tools.contains(&Tool::AddWeave));
+    assert!(!template.tools.contains(&Tool::Weaves));
 }
 
 /// `weaver`'s prompt names the two scripts that say a weave is right, refuses the gate, and

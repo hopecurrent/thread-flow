@@ -85,6 +85,10 @@ fn purpose(tool: Tool) -> &'static str {
         Tool::AddWeave => {
             "Propose that a weave be added to Thread Flow, which runs it. Give its name, its              file in the working folder, its port or none for any free port, and each thing it              needs to reach: a program, a network address, or a setting's name, with where that              is stated: in the weave, in its threading, or by you alone. The person sees the              list and says yes or no; nothing is added before a yes."
         }
+        Tool::Weaves => {
+            "List the weaves Thread Flow knows, one to a line: its id, its name, its address, \
+             whether Thread Flow runs it, and whether it started or why it did not."
+        }
     }
 }
 
@@ -153,7 +157,7 @@ fn schema(tool: Tool) -> Value {
             }}},
             "required": ["parts"]
         }),
-        Tool::Ready => json!({"type": "object", "properties": {}}),
+        Tool::Ready | Tool::Weaves => json!({"type": "object", "properties": {}}),
         Tool::Propose => json!({
             "type": "object",
             "properties": {"cards": {"type": "array", "items": {
@@ -314,6 +318,7 @@ pub async fn call(edges: &dyn Edges, cwd: &Path, name: &str, args: &Value) -> (S
             Question::Parts { parts }
         }
         "ready" => Question::Ready,
+        "weaves" => Question::Weaves,
         "propose" => {
             let Some(list) = args.get("cards").and_then(Value::as_array) else {
                 return (String::from("error: give the cards as an array"), true);

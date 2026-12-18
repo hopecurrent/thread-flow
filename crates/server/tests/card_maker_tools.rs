@@ -24,7 +24,7 @@ use std::sync::Mutex;
 use thread_flow_domain::usage::ModelUse;
 use thread_flow_ports::host::{Ending, HostError, Outcome, Question, SaidIn, Tool, WeaveNeed};
 use thread_flow_server::inner::fake::Step;
-use thread_flow_server::inner::steps::place;
+use thread_flow_server::inner::steps::{defs, place};
 use thread_flow_server::inner::{Edges, Loop, LoopRequest, Stop};
 
 /// Edges that answer each question with `answer`, allow every tool call
@@ -431,4 +431,51 @@ fn add_weave_refuses_arguments_that_do_not_fit_and_asks_nothing(#[case] args: Va
             .iter()
             .all(|(text, failed)| *failed && text.starts_with("error:"))
     );
+}
+
+/// `weaves` is declared with no argument (`WEAVE-list-tool`).
+#[test]
+fn weaves_is_declared_with_no_arguments() {
+    let declared = defs(&[Tool::Weaves]);
+    assert_eq!(declared.len(), 1);
+    assert_eq!(declared[0].name, "weaves");
+    assert_eq!(
+        declared[0].arguments,
+        json!({ "type": "object", "properties": {} })
+    );
+}
+
+/// `weaves` asks the core for the list, and the model reads its lines (`WEAVE-list-tool`).
+#[test]
+fn weaves_reads_the_list_from_the_core() {
+    let core = Arc::new(Core::answering(Outcome::Lines {
+        lines: vec![String::from("one"), String::from("two")],
+        more: false,
+    }));
+    run(
+        &core,
+        vec![tool("weaves", json!({})), text("ok")],
+        vec![Tool::Weaves],
+    );
+    assert_eq!(core.asked(), [Question::Weaves]);
+    assert_eq!(core.results(), [(String::from("one\ntwo"), false)]);
+}
+
+/// A character without `weaves` is told what it is told of any tool it was not given
+/// (`WEAVE-list-tool`).
+#[test]
+fn weaves_is_refused_to_a_run_that_was_not_given_it() {
+    let told = |name: &str| {
+        let core = done();
+        run(
+            &core,
+            vec![tool(name, json!({})), text("ok")],
+            vec![Tool::Read],
+        );
+        assert!(core.asked().is_empty());
+        let (said, failed) = core.results()[0].clone();
+        assert!(failed, "{said}");
+        said.replace(name, "TOOL")
+    };
+    assert_eq!(told("weaves"), told("ready"));
 }

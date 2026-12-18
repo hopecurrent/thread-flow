@@ -217,7 +217,8 @@ pub fn parse_run(run: &str) -> Option<RunName> {
 /// A class of step on the device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// Looking at a file or reading it.
+    /// Looking at a file or reading it, or at the weaves Thread Flow knows
+    /// (`WEAVE-list-tool`).
     Read,
     /// Writing a file.
     Write,
@@ -241,7 +242,7 @@ pub enum Lasting {
 #[must_use]
 pub fn steps_of(tool: &str) -> &'static [Step] {
     match tool {
-        "read" | "ls" | "find" | "grep" => &[Step::Read],
+        "read" | "ls" | "find" | "grep" | "weaves" => &[Step::Read],
         "edit" | "write" | "run" => &[Step::Read, Step::Write],
         "email" => &[Step::Email],
         "add-weave" => &[Step::AddWeave],
