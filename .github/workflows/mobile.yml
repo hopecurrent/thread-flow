@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+# Whether the shell's library builds for a phone: Android on arm64 and iOS
+# on arm64 (`design/seams/screens.md`, "On a phone or tablet"). It builds
+# and runs nothing: no test, no emulator, no APK or app, no `tauri android
+# init`. Thread Flow is meant first for phones and tablets; this is the
+# check that says how far the product is from building for one.
+#
+# It is expected to fail, and that is its answer: on Android `openssl-sys`
+# (through `native-tls`, which the mail channel's IMAP uses) has no OpenSSL
+# to build against. Nothing here works around a part that cannot build for
+# a phone: the product changes, and this file stays as it is.
+#
+# A red result here blocks nothing. Branch protection requires the status
+# `check` alone (`check.yml`), and no job here is named so. It runs when
+# asked, once a week on main, and on a pull request only when the shell or
+# this file changes, since a full check of every pull request is
+# `check.yml`'s.
+#
+# Runner minutes: a Linux minute counts once and a macOS minute ten times
+# (GitHub's multipliers for private repositories, to be confirmed); this
+# repository is public, where standard runners cost nothing, but each run
+# still waits on the daily share of runners. To keep it small: the path
+# filter and the weekly schedule; a newer push to a pull request cancels the
+# run it replaces; only main writes the build cache, each target its own;
+# `--locked` refuses a lock file the build would have to change; one library
+# for one target, built once, with `--keep-going` so one run names every
+# part that cannot build.
+name: mobile
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Mondays, 04:17 UTC.
+    - cron: "17 4 * * 1"
+  pull_request:
+    paths:
+      - "app/src-tauri/**"
+      - ".github/workflows/mobile.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  android:
+    name: build (android)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TARGET: aarch64-linux-android
+      # The oldest Android the shell's C parts are built for: 24, Tauri's
+      # own minimum for an Android app.
+      ANDROID_API: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Add the Rust target
+        run: rustup target add "$TARGET"
+
+      # Only main writes the cache; a pull request reads it.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ env.TARGET }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The NDK is on GitHub's Ubuntu image. Its clang links the library
+      # and compiles the C parts (bundled SQLite, aws-lc); aws-lc's build
+      # finds the NDK by ANDROID_NDK_ROOT.
+      - name: Build the C parts and link with the NDK's clang
+        run: |
+          ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ ! -d "$ndk" ]; then
+            echo "no Android NDK on this runner: ANDROID_NDK_LATEST_HOME and ANDROID_NDK_HOME are unset or no folder" >&2
+            exit 1
+          fi
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          clang="$bin/$TARGET$ANDROID_API-clang"
+          {
+            echo "ANDROID_NDK_ROOT=$ndk"
+            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$clang"
+            echo "CC_aarch64_linux_android=$clang"
+            echo "CXX_aarch64_linux_android=$clang++"
+            echo "AR_aarch64_linux_android=$bin/llvm-ar"
+          } >>"$GITHUB_ENV"
+
+      - name: Build the shell's library
+        run: cargo build --locked --keep-going -p thread-flow-shell --lib --target "$TARGET"
+
+  ios:
+    name: build (ios)
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      TARGET: aarch64-apple-ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Add the Rust target
+        run: rustup target add "$TARGET"
+
+      # Only main writes the cache; a pull request reads it.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ env.TARGET }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Xcode on GitHub's macOS image holds the iOS SDK the C and Swift
+      # parts are built against.
+      - name: Build the shell's library
+        run: cargo build --locked --keep-going -p thread-flow-shell --lib --target "$TARGET"

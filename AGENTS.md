@@ -68,6 +68,10 @@ model. A new fact adds its row there first.
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
 - `cargo xtask setup` installs what lint and check need and would otherwise skip; `--check` only
   says what is here.
+- The pipeline: `.github/workflows/check.yml` runs on every pull request and on `main`, on macOS,
+  Linux and Windows; its header says what each system runs and why, and its job `check` is the
+  status branch protection requires. `.github/workflows/mobile.yml` builds the shell's library
+  for Android and iOS, weekly and when the shell changes, and blocks nothing.
 - `cargo xtask check` is the full run: lint, every test, coverage, the mutation check, and one JUnit
   record outside the tree. Every build step measures itself against it.
 - `TESTING.md` says how to write a test here. Read it before writing one.
