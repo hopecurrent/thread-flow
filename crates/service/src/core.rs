@@ -15,6 +15,7 @@ use crate::doers::{Strategy, Weights};
 use crate::drafts::SentRef;
 use crate::drafts::{self, Fields, Notes};
 use crate::first::{self, Way};
+use crate::look_up;
 use crate::outside;
 use crate::permissions::{self, Lines, Permissions};
 use crate::probe::ProviderProbe;
@@ -27,7 +28,7 @@ use base64::Engine as _;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, SystemTime};
 use thread_flow_domain::assignment::{AssignmentState, WaitKind, WaitOn, WakeTo};
 use thread_flow_domain::commitment::{Move, Party, State, What};
@@ -5216,6 +5217,7 @@ impl Core {
                 needs,
             } => Some(self.add_weave_tool(card, &name, &file, port, &needs)),
             Question::Weaves => Some(self.weaves_tool(card)),
+            Question::LookUp { query } => Some(self.look_up_tool(card, &query)),
             Question::Draft { .. } | Question::Parts { .. } | Question::Ready => {
                 Some(refused(HostError::Never, "this run has no such tool"))
             }
@@ -5242,6 +5244,84 @@ impl Core {
             let real = permissions::inside(self.files.as_ref(), &root, file).ok()?;
             Some(real.strip_prefix(&root).ok()?.display().to_string())
         }))
+    }
+
+    /// The `look-up` tool: the passages of Thread Flow's own words the index
+    /// finds for `query`, read from the laid-out documents at the hits'
+    /// lines, and fitted to what a small model holds (`RUN-look-up`). While
+    /// the start's index run holds the index, or before it ever filled it,
+    /// the answer says the index is not ready, and the call waits for nothing.
+    fn look_up_tool(&mut self, card: u64, query: &str) -> Outcome {
+        if let Err(outcome) = self.checked(card, Step::Read, ".") {
+            return outcome;
+        }
+        let said = |text: &str| lines(text.lines().map(str::to_owned).collect());
+        let Some(knowledge) = &self.knowledge else {
+            return said(look_up::NOT_READY);
+        };
+        // The index run holds the lock while it fills the index; the core
+        // waits for no run (`RUN-look-up`).
+        let index = match knowledge.try_lock() {
+            Ok(index) => index,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return said(look_up::NOT_READY),
+        };
+        let hits = index.state(look_up::OWN_WORDS).and_then(|state| {
+            if state.folders.is_empty() {
+                return Ok(None);
+            }
+            index
+                .search(look_up::OWN_WORDS, query, look_up::PASSAGES_MOST)
+                .map(Some)
+        });
+        drop(index);
+        let hits = match hits {
+            Ok(Some(hits)) => hits,
+            Ok(None) => return said(look_up::NOT_READY),
+            Err(_) => {
+                return refused(
+                    HostError::Device,
+                    "the index of Thread Flow's own words did not answer",
+                );
+            }
+        };
+        let folders: BTreeMap<String, PathBuf> = {
+            let registry = self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            hits.iter()
+                .filter_map(|hit| {
+                    let root = registry.document_set(&hit.folder)?;
+                    Some((hit.folder.clone(), root.to_path_buf()))
+                })
+                .collect()
+        };
+        let found: Vec<look_up::Found> = hits
+            .iter()
+            .filter_map(|hit| {
+                let file = folders.get(&hit.folder)?.join(&hit.path);
+                let text = String::from_utf8(self.files.read(&file).ok()?).ok()?;
+                let count = hit.lines.end.checked_sub(hit.lines.start)?.checked_add(1)?;
+                let passage: Vec<&str> = text
+                    .lines()
+                    .skip(hit.lines.start.checked_sub(1)?)
+                    .take(count)
+                    .collect();
+                // A hit whose lines the file no longer holds names nothing
+                // (`KB-resolve`).
+                (passage.len() == count).then(|| look_up::Found {
+                    document: hit.path.clone(),
+                    about: look_up::about(&text, hit.lines.start, hit.lines.end),
+                    text: passage.join(
+                        "
+",
+                    ),
+                })
+            })
+            .collect();
+        said(&look_up::answer(&found))
     }
 
     /// The `add-weave` tool: adds the weave only when the person said yes to

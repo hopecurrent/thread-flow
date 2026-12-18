@@ -106,6 +106,12 @@ fn steps_of_weaves_is_one_read() {
     assert_eq!(steps_of("weaves"), &[Step::Read]);
 }
 
+/// `RUN-look-up`.
+#[test]
+fn steps_of_look_up_is_one_read() {
+    assert_eq!(steps_of("look-up"), &[Step::Read]);
+}
+
 #[test]
 fn steps_of_edit_and_write_are_a_read_and_a_write() {
     assert_eq!(steps_of("edit"), &[Step::Read, Step::Write]);

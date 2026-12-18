@@ -41,6 +41,7 @@ pub mod folders {
 }
 pub mod fakes;
 pub mod knowledge;
+pub mod look_up;
 /// Knowledge bases under their plural name.
 pub mod knowledge_bases {
     pub use crate::knowledge::*;

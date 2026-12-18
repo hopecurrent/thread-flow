@@ -11,13 +11,14 @@ marked *Informative* is informative too, and so is every example.
 
 ## Summary
 
-**The server builds one index, and only a developer's command searches it.** The service keeps a
+**The server builds one index, and a character and a developer's command search it.** The service keeps a
 knowledge base as a resource (section 2.1), and no screen offers one yet. The program ships one base
 of its own, over its own words (section 2.4). At each start the server opens the SQLite index under
 the data folder and, in the background, indexes that base: passages cut at headings and at a
 glossary's rows, each passage's title weighing more than its text. A question's filler words stay out
 of the search. Sections 2.2 and 2.3 say what the index owes. `cargo xtask knowledge` asks it one
-question and prints the hits; no screen or character searches it yet.
+question and prints the hits. A character asks it with the tool `look-up` (`RUN-look-up` in
+[`specs/03-service.md`](03-service.md)); no screen searches it yet.
 
 A knowledge base is an indexed, rebuildable view over one or more folders: a codebase, a reference
 document set, or both together. The folders are the authority. The index is not a second truth and

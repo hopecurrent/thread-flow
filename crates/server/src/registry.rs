@@ -91,7 +91,7 @@ pub fn builtin_providers() -> Result<Vec<ProviderProfile>, String> {
 
 /// The id of the knowledge base over the program's own words, and of the
 /// document set it covers (`KB-builtin`).
-pub const OWN_WORDS: &str = "own-words";
+pub const OWN_WORDS: &str = thread_flow_service::look_up::OWN_WORDS;
 
 /// The folder under the data folder the program's own words are laid out in
 /// (`KB-builtin`).

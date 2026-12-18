@@ -632,3 +632,58 @@ fn weaves_is_refused_to_a_run_that_was_not_given_it() {
     };
     assert_eq!(told("weaves"), told("ready"));
 }
+
+/// `look-up` is declared with the one argument it needs (`RUN-look-up`).
+#[test]
+fn look_up_is_declared_with_its_query() {
+    let declared = defs(&[Tool::LookUp]);
+    assert_eq!(declared.len(), 1);
+    assert_eq!(declared[0].name, "look-up");
+    assert_eq!(declared[0].arguments["required"], json!(["query"]));
+}
+
+/// `look-up` asks the core with the query, and the model reads the passages (`RUN-look-up`).
+#[test]
+fn look_up_reads_the_passages_from_the_core() {
+    let core = Arc::new(Core::answering(Outcome::Lines {
+        lines: vec![String::from("From glossary.md:"), String::from("a weave")],
+        more: false,
+    }));
+    run(
+        &core,
+        vec![tool("look-up", json!({"query": "weave"})), text("ok")],
+        vec![Tool::LookUp],
+    );
+    assert_eq!(
+        core.asked(),
+        [Question::LookUp {
+            query: String::from("weave")
+        }]
+    );
+    assert_eq!(
+        core.results(),
+        [(
+            String::from(
+                "From glossary.md:
+a weave"
+            ),
+            false
+        )]
+    );
+}
+
+/// A `look-up` with no words to look for is refused before the core is asked (`RUN-look-up`).
+#[rstest::rstest]
+#[case(json!({}))]
+#[case(json!({"query": "  "}))]
+fn look_up_without_a_query_asks_nothing(#[case] args: Value) {
+    let core = done();
+    run(
+        &core,
+        vec![tool("look-up", args), text("ok")],
+        vec![Tool::LookUp],
+    );
+    assert!(core.asked().is_empty());
+    let (said, failed) = core.results()[0].clone();
+    assert!(failed && said.starts_with("error:"), "{said}");
+}
