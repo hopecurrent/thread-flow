@@ -87,17 +87,7 @@ pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
             })
             .collect(),
         mailboxes: registry.mailboxes().iter().map(mailbox_row).collect(),
-        weaves: registry
-            .weaves()
-            .iter()
-            .map(|one| {
-                weave_row(
-                    one,
-                    registry.weave_test(&one.id),
-                    registry.weave_fault(&one.id),
-                )
-            })
-            .collect(),
+        weaves: weave_rows(registry),
         folders: registry.folders().iter().map(folder_row).collect(),
         roles: Role::ALL
             .into_iter()
@@ -317,6 +307,23 @@ fn mail_account(input: MailboxInput) -> MailAccount {
         folder: input.folder,
         enabled: input.enabled,
     }
+}
+
+/// Every weave of the registry, with its last test and its fault: what the
+/// Settings view shows the person, and what a character's `weaves` tool reads
+/// (`WEAVE-settings`, `WEAVE-list-tool`).
+pub(crate) fn weave_rows(registry: &Registry) -> Vec<WeaveRow> {
+    registry
+        .weaves()
+        .iter()
+        .map(|one| {
+            weave_row(
+                one,
+                registry.weave_test(&one.id),
+                registry.weave_fault(&one.id),
+            )
+        })
+        .collect()
 }
 
 /// One weave as the Settings view holds it (`WEAVE-settings`): the name of

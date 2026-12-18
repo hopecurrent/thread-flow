@@ -608,7 +608,10 @@ fn compose(
             }
             sent
         }),
-    );
+    )
+    // A weave a character proposes is checked by the same `stol` the
+    // supervisor runs (`WEAVE-propose-check`).
+    .with_stol(crate::weave_check::KeptStol::of(&data));
     let link = host.clone();
     let mut script_reads = Vec::new();
     for read in &options.script_reads {
@@ -793,6 +796,7 @@ fn compose(
     if let Some(adapter) = &adapter {
         core.set_weave(Box::new(adapter.clone()));
     }
+    core.set_free_port(Box::new(crate::weave::free_port));
     // The weaves Thread Flow runs (`WEAVE-runs-start`): each is started
     // through the supervisor, on a thread of its own where a start may
     // block, so the server's start waits for none of them. A weave that
@@ -909,12 +913,7 @@ fn compose(
                     let views = views.clone();
                     let tracer = tracer.clone();
                     let taping = taping.clone();
-                    // A Settings operation may add or remove a weave Thread
-                    // Flow runs, so the runner looks again after each
-                    // (`WEAVE-runs-start`).
-                    let weaves = weaves
-                        .clone()
-                        .filter(|_| matches!(event, Event::Intent(Intent::Settings { .. })));
+                    let weaves = weaves.clone();
                     strands.submit(key, move || {
                         let handling = tracer.taken(&event);
                         let _inside = handling.enter();
@@ -932,8 +931,13 @@ fn compose(
                                 (shown, core.take_faults(), core.take_alarms())
                             }
                         };
+                        // A Settings operation may add or remove a weave
+                        // Thread Flow runs, the person's own or a run's
+                        // approved `add-weave`, so the runner looks again
+                        // after each (`WEAVE-runs-start`, `WEAVE-propose-apply`).
+                        let look = core.take_weaves_look();
                         drop(core);
-                        if let Some(weaves) = weaves {
+                        if let Some(weaves) = weaves.filter(|_| look) {
                             weaves.look();
                         }
                         for view in shown {

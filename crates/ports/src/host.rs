@@ -73,6 +73,30 @@ pub struct ProposalDraft {
     pub evidence: String,
 }
 
+/// Where a weave's need was stated: in the weave's file, in its threading,
+/// or by the character alone, which is then its claim and nothing more
+/// (`WEAVE-propose-tool`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SaidIn {
+    /// The weave's file states it.
+    Weave,
+    /// The weave's threading states it.
+    Threading,
+    /// Only the character says so.
+    Character,
+}
+
+/// One thing a proposed weave says it needs to reach: a program, a network
+/// address, or a setting's name, as plain text (`WEAVE-propose-tool`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WeaveNeed {
+    /// What it needs, in plain words.
+    pub what: String,
+    /// Where that was stated.
+    pub said_in: SaidIn,
+}
+
 /// The tools a run may be given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -104,6 +128,12 @@ pub enum Tool {
     Parts,
     /// The auditor's: propose cards for the person to agree.
     Propose,
+    /// Propose that a weave be added to Thread Flow, which happens only on
+    /// the person's yes (`WEAVE-propose-tool`, `WEAVE-propose-yes`).
+    AddWeave,
+    /// List the weaves Thread Flow knows, and change nothing
+    /// (`WEAVE-list-tool`).
+    Weaves,
 }
 
 impl Tool {
@@ -124,6 +154,8 @@ impl Tool {
             Tool::Ready => "ready",
             Tool::Parts => "parts",
             Tool::Propose => "propose",
+            Tool::AddWeave => "add-weave",
+            Tool::Weaves => "weaves",
         }
     }
 
@@ -144,6 +176,8 @@ impl Tool {
             "ready" => Some(Tool::Ready),
             "parts" => Some(Tool::Parts),
             "propose" => Some(Tool::Propose),
+            "add-weave" => Some(Tool::AddWeave),
+            "weaves" => Some(Tool::Weaves),
             _ => None,
         }
     }
@@ -375,6 +409,20 @@ pub enum Question {
         /// The cards, in the order proposed.
         cards: Vec<ProposalDraft>,
     },
+    /// Add the weave the person said yes to (`WEAVE-propose-yes`).
+    AddWeave {
+        /// The name a person reads.
+        name: String,
+        /// The weave's file, absolute, inside the card's place.
+        file: String,
+        /// The port it runs at; none for any free port.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        port: Option<u16>,
+        /// What it says it needs to reach.
+        needs: Vec<WeaveNeed>,
+    },
+    /// List the weaves Thread Flow knows (`WEAVE-list-tool`).
+    Weaves,
 }
 
 /// How a run ended.

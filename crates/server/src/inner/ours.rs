@@ -306,7 +306,17 @@ async fn one_call(
     if !tools.contains(&tool) {
         return Called::failed(format!("error: no tool named {}", call.name));
     }
-    match edges.permit(&call.name, &call.arguments).await {
+    // A proposed weave is checked by the program before the person is
+    // asked, and the core reads what the check found (`WEAVE-propose-check`).
+    let args = if tool == Tool::AddWeave {
+        match steps::weave_checked(edges, cwd, &call.arguments).await {
+            Ok(args) => args,
+            Err(said) => return Called::failed(said),
+        }
+    } else {
+        call.arguments.clone()
+    };
+    match edges.permit(&call.name, &args).await {
         Ok(None) => {}
         Ok(Some(reason)) | Err(reason) => {
             return Called::failed(format!("error: {reason}"));
@@ -315,7 +325,7 @@ async fn one_call(
     if stop.is_stopped() {
         return Called::failed(String::from("error: the run was stopped"));
     }
-    let (said, failed) = steps::call(edges, cwd, &call.name, &call.arguments).await;
+    let (said, failed) = steps::call(edges, cwd, &call.name, &args).await;
     Called {
         said,
         failed,

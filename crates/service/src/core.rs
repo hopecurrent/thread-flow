@@ -35,13 +35,14 @@ use thread_flow_domain::derived::{by_priority, ready};
 use thread_flow_domain::entry::{Change, GateOutcome, Writer, gate_log};
 use thread_flow_domain::evidence::Pointer;
 use thread_flow_domain::graph::TaskId;
+use thread_flow_domain::resource::id_from_name;
 use thread_flow_domain::scripts::{Script, ScriptKind};
 use thread_flow_domain::task::Doer;
 use thread_flow_domain::usage::ModelUse;
 pub use thread_flow_ports::folder::{OutsideEvent, OutsideKind};
 use thread_flow_ports::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
-    Tool,
+    Tool, WeaveNeed,
 };
 use thread_flow_ports::{
     Clock, DoerInfo, DoerSource, Draft, Files, Forge, Landed, Mail, MailAccount, ModelHost,
@@ -50,7 +51,7 @@ use thread_flow_ports::{
 use thread_flow_protocol::{
     Action, ActionKind, AdviceView, AttentionView, Decision, DoerPick, ErrorKind, Failed, Fault,
     HelpView, InboxRow, InboxView, Intent, LIMITS, Part, Permission, RunState, SettingsOp,
-    SettingsView, ThreadMessageView, ThreadView, View, ViewRef, cut, failed,
+    SettingsView, ThreadMessageView, ThreadView, View, ViewRef, WeaveInput, WeaveRuns, cut, failed,
 };
 
 /// The largest file a run reads or writes in one step, in bytes: what fits a
@@ -274,6 +275,9 @@ pub struct Core {
     probe: Box<dyn ProviderProbe + Send>,
     mail: Box<dyn Mail + Send>,
     weave: Box<dyn Weave + Send>,
+    /// Finds a port free on loopback for an approved weave the call gave no
+    /// port. The server finds it, since the service holds no socket.
+    free_port: FreePort,
     notify: Box<dyn Notify + Send>,
     settings: Settings,
     /// What wanted the person at the last wake, and every notice already
@@ -291,6 +295,9 @@ pub struct Core {
     untold: Vec<Fault>,
     /// The alarms nobody has taken yet, for the program to arm.
     alarms: Vec<Alarm>,
+    /// Whether a Settings operation ran since the program last took this, so
+    /// the weaves Thread Flow runs are looked at again (`WEAVE-runs-start`).
+    weaves_look: bool,
     /// The strategy dispatch works to, and `balanced`'s weights (`DSP-strategy`).
     strategy: Strategy,
     weights: Option<Weights>,
@@ -513,11 +520,40 @@ fn fitted(messages: Vec<serde_json::Value>, room: Option<u64>) -> Outcome {
     }
 }
 
+/// Finds a port free on loopback at this moment, for an approved weave the
+/// call gave no port, or says why it found none (`WEAVE-propose-apply`).
+pub type FreePort = Box<dyn Fn() -> Result<u16, String> + Send>;
+
+/// What the core finds until the server hands it a [`FreePort`]: no port.
+fn no_free_port() -> Result<u16, String> {
+    Err(String::from("this program finds no free port"))
+}
+
 fn refused(error: HostError, text: &str) -> Outcome {
     Outcome::Failed {
         error,
         text: text.to_owned(),
     }
+}
+
+/// What the person's yes to one proposed weave is bound to: its name, its
+/// file's real place, its port or any, and each need with where it is
+/// stated, one to a line (`WEAVE-propose-held`).
+fn weave_bound(name: &str, file: &str, port: Option<u16>, needs: &[WeaveNeed]) -> String {
+    let port = port.map_or_else(|| String::from("any"), |port| port.to_string());
+    let needs = serde_json::to_string(needs).unwrap_or_default();
+    format!("{name}\n{file}\n{port}\n{needs}")
+}
+
+/// Whether two bounds of [`weave_bound`] are of the same weave: the same
+/// name or the same file. Neither holds a line break, since a call that
+/// holds one is never proposed.
+fn same_weave(one: &str, other: &str) -> bool {
+    let mut one = one.lines();
+    let mut other = other.lines();
+    let (name, file) = (one.next(), one.next());
+    let (other_name, other_file) = (other.next(), other.next());
+    name.is_some() && (name == other_name || (file.is_some() && file == other_file))
 }
 
 /// The tools a doer's run gets: its own, and for every character but the
@@ -579,6 +615,7 @@ impl Core {
             probe,
             mail,
             weave: Box::new(crate::weaves::NotWired),
+            free_port: Box::new(no_free_port),
             weave_waits: None,
             notify,
             settings,
@@ -590,6 +627,7 @@ impl Core {
             faults: VecDeque::new(),
             untold: Vec::new(),
             alarms: Vec::new(),
+            weaves_look: false,
             strategy: Strategy::CapabilityFirst,
             weights: None,
             advice: None,
@@ -819,6 +857,14 @@ impl Core {
         self.weave = weave;
     }
 
+    /// Puts `free_port` in place of the way to find a port free on loopback
+    /// for an approved weave the call gave no port (`WEAVE-propose-apply`).
+    /// The service holds no socket, so the server finds the port. Until the
+    /// server calls this, the core finds none, and such a weave is not added.
+    pub fn set_free_port(&mut self, free_port: FreePort) {
+        self.free_port = free_port;
+    }
+
     /// Lets the dealer put its advice into words, or stops it. The setting is
     /// off when the core starts (`DEAL-speech`).
     pub fn set_dealer_speaks(&mut self, speaks: bool) {
@@ -829,6 +875,14 @@ impl Core {
     /// program around the core to arm or take back.
     pub fn take_alarms(&mut self) -> Vec<Alarm> {
         std::mem::take(&mut self.alarms)
+    }
+
+    /// Whether a Settings operation ran since the last call, the person's or
+    /// one a run's approved `add-weave` made: the program around the core
+    /// then looks again for the weaves to start or stop (`WEAVE-runs-start`,
+    /// `WEAVE-propose-apply`).
+    pub fn take_weaves_look(&mut self) -> bool {
+        std::mem::take(&mut self.weaves_look)
     }
 
     /// Ends every run, as when the host is gone, and takes back their
@@ -1277,7 +1331,12 @@ impl Core {
         self.seed_attention(&event);
         let asked = matches!(&event, Event::Host(FromHost::Ask { .. }));
         let told = self.untold.len();
+        let looked = self.weaves_look;
         let mut views = self.handled(event);
+        // A weave a run added changes the Settings view the screens show.
+        if asked && self.weaves_look && !looked && !views.contains(&View::Changed) {
+            views.push(View::Changed);
+        }
         // A question and a proposal live in the run, not in the store, so the
         // board is read after one to see what now wants the person.
         if asked {
@@ -3100,6 +3159,7 @@ impl Core {
     /// Applies one Settings operation and sends the screen the new snapshot.
     fn settings(&mut self, op: SettingsOp) -> Result<View, Failed> {
         let now = self.clock.now();
+        self.weaves_look = true;
         if let SettingsOp::RemoveFolder { id } = &op
             && let Some(card) = self.card_placed_in(id)?
         {
@@ -5063,6 +5123,16 @@ impl Core {
                                 reason: String::from("a question with this id already waits"),
                             });
                         }
+                        if tool == permissions::ADD_WEAVE
+                            && run.declined.iter().any(|no| same_weave(no, &bound))
+                        {
+                            return Some(Outcome::Refused {
+                                reason: String::from(
+                                    "the person said no to adding this weave in this run: do \
+                                     not propose it again",
+                                ),
+                            });
+                        }
                         // A kind the check knows, since only those can be proposed.
                         let action = checked.action?;
                         run.pending.push(Pending {
@@ -5123,11 +5193,112 @@ impl Core {
             | Question::Search { .. }) => self.look(card, q),
             Question::AskPerson { question } => Some(self.ask_doer(card, &question)),
             Question::Propose { cards } => Some(self.propose_tool(card, cards)),
+            Question::AddWeave {
+                name,
+                file,
+                port,
+                needs,
+            } => Some(self.add_weave_tool(card, &name, &file, port, &needs)),
+            Question::Weaves => Some(self.weaves_tool(card)),
             Question::Draft { .. } | Question::Parts { .. } | Question::Ready => {
                 Some(refused(HostError::Never, "this run has no such tool"))
             }
             Question::RunScript { name } => self.run_script(card, id, &name),
             Question::Email { to, subject, body } => Some(self.email(card, &to, &subject, &body)),
+        }
+    }
+
+    /// The `weaves` tool: the weaves of the registry, in the state the person
+    /// reads in the Settings view (`WEAVE-list-tool`).
+    fn weaves_tool(&mut self, card: u64) -> Outcome {
+        if let Err(outcome) = self.checked(card, Step::Read, ".") {
+            return outcome;
+        }
+        let rows = crate::settings::weave_rows(
+            &self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        let root = self.work_root(card);
+        lines(crate::weave_list::lines(&rows, |file| {
+            let real = permissions::inside(self.files.as_ref(), &root, file).ok()?;
+            Some(real.strip_prefix(&root).ok()?.display().to_string())
+        }))
+    }
+
+    /// The `add-weave` tool: adds the weave only when the person said yes to
+    /// this very call, whatever the character's permissions say, through the
+    /// person's own Settings add (`WEAVE-propose-yes`, `WEAVE-propose-held`,
+    /// `WEAVE-propose-apply`).
+    fn add_weave_tool(
+        &mut self,
+        card: u64,
+        name: &str,
+        file: &str,
+        port: Option<u16>,
+        needs: &[WeaveNeed],
+    ) -> Outcome {
+        let root = self.work_root(card);
+        let Ok(real) = permissions::inside(self.files.as_ref(), &root, file) else {
+            return refused(
+                HostError::Outside,
+                "the weave's file is outside the working folder",
+            );
+        };
+        let bound = weave_bound(name, &real.display().to_string(), port, needs);
+        if !self
+            .run_mut(card)
+            .is_some_and(|run| run.take_for(Step::AddWeave, &bound))
+        {
+            return refused(
+                HostError::Never,
+                "no weave is added without the person's yes",
+            );
+        }
+        // The person said yes: the weave is added through the person's own
+        // Settings add, with the id its name makes, the file's real place,
+        // and the port asked for or one free now (`WEAVE-propose-apply`).
+        let port = match port {
+            Some(port) => port,
+            None => match (self.free_port)() {
+                Ok(port) => port,
+                Err(err) => {
+                    return refused(
+                        HostError::Device,
+                        &format!("no free port was found for the weave: {err}"),
+                    );
+                }
+            },
+        };
+        let runs = WeaveRuns {
+            file: real.display().to_string(),
+            port,
+        };
+        let id = id_from_name(name);
+        let weave = WeaveInput {
+            id: id.clone(),
+            name: name.to_owned(),
+            address: String::new(),
+            token_env: None,
+            runs: Some(runs),
+        };
+        match self.settings(SettingsOp::AddWeave { weave }) {
+            Ok(_) => {
+                let address = self
+                    .settings
+                    .registry
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .weave(&id)
+                    .map(|weave| weave.address.clone())
+                    .unwrap_or_default();
+                lines(vec![format!(
+                    "the weave {id} is added and answers at {address}"
+                )])
+            }
+            Err(failed) => refused(HostError::Device, &failed.text),
         }
     }
 
@@ -5486,7 +5657,7 @@ impl Core {
         };
         let place = match step {
             Step::Write => self.source.write_place(card, rel),
-            Step::Read | Step::Email => self.source.read_place(card, rel),
+            Step::Read | Step::Email | Step::AddWeave => self.source.read_place(card, rel),
         };
         match place {
             Ok(place) => act(self.files.as_mut(), &place).unwrap_or_else(|err| device(&err)),
@@ -5503,6 +5674,22 @@ impl Core {
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("")
         };
+        if tool == permissions::ADD_WEAVE {
+            let root = self.work_root(card);
+            let Ok(real) = permissions::inside(self.files.as_ref(), &root, text("file")) else {
+                return String::new();
+            };
+            let port = args
+                .get("port")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|port| u16::try_from(port).ok());
+            let needs: Vec<WeaveNeed> = args
+                .get("needs")
+                .cloned()
+                .and_then(|needs| serde_json::from_value(needs).ok())
+                .unwrap_or_default();
+            return weave_bound(text("name"), &real.display().to_string(), port, &needs);
+        }
         if tool == "email" {
             let to: Vec<String> = args
                 .get("to")
@@ -5574,9 +5761,16 @@ impl Core {
                 }
                 Outcome::Allowed
             }
-            Ok(()) => Outcome::Refused {
-                reason: String::from("the person refused this"),
-            },
+            Ok(()) => {
+                if pending.tool == permissions::ADD_WEAVE
+                    && let Some(run) = self.run_mut(card)
+                {
+                    run.declined.push(pending.bound.clone());
+                }
+                Outcome::Refused {
+                    reason: String::from("the person refused this"),
+                }
+            }
         };
         self.reply(pending.id, outcome);
         Ok(())

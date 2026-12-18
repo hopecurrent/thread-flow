@@ -317,6 +317,29 @@ pub fn check_body(body: &[u8]) -> Result<(), BadResource> {
     }
 }
 
+/// The resource id made from a name a person reads: its ASCII letters and
+/// digits in lowercase, each other run of characters one `-`, beginning at
+/// the first letter, at most [`ID_BYTES`], and not ending with `-`. A name
+/// with no ASCII letter makes the empty id, which [`check_id`] refuses.
+#[must_use]
+pub fn id_from_name(name: &str) -> String {
+    let mut id = String::new();
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            if !id.is_empty() || c.is_ascii_alphabetic() {
+                id.push(c.to_ascii_lowercase());
+            }
+        } else if !id.is_empty() && !id.ends_with('-') {
+            id.push('-');
+        }
+        if id.len() >= ID_BYTES {
+            break;
+        }
+    }
+    id.truncate(ID_BYTES);
+    id.trim_end_matches('-').to_owned()
+}
+
 /// Whether `id` is a lowercase slug.
 fn slug(id: &str) -> bool {
     let bytes = id.as_bytes();
