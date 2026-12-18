@@ -65,6 +65,8 @@ model. A new fact adds its row there first.
   one release in `stol.pin`, checks its SHA-256 against the pin, and keeps it as
   `DATA/stol/TAG/stol` (`stol.exe` on Windows); `--plan`
   prints its steps.
+- `cargo xtask knowledge QUESTION... [--most N] [--data DIR]` asks the knowledge index over Thread
+  Flow's own words one question, with no model, and prints each hit's document, lines, and score.
 - `cargo xtask lint` runs every code, test, prose, and duplication check.
 - `cargo xtask setup` installs what lint and check need and would otherwise skip; `--check` only
   says what is here.

@@ -48,6 +48,7 @@ pub mod supervisor;
 pub mod tapes;
 pub mod threading;
 pub mod trace;
+pub mod try_knowledge;
 pub mod weave;
 pub mod weave_runs;
 pub mod writer;
