@@ -362,7 +362,8 @@ a tape.
 **`RUN-told-order`.** The lines a run's instructions carry before its role's rules MUST come in this order, one line each, what never changes first and what changes last, so a prompt's cache keeps the longest start byte for byte: `RUN-about-itself`, `RUN-thread-flow`, `RUN-not-known`, `RUN-limits`, `RUN-told-look-up`, `RUN-today`, then `RUN-told-off`. A blank line MUST part them from the role's rules. Together they MUST stay under 200 words, for a model that reads 16k tokens.
 
 *Informative.* The requirements from `RUN-blocks` on say how the core makes a run's request from
-the card's session so a prompt's cache holds. No code meets them yet; the order of the work is in
+the card's session so a prompt's cache holds. The core writes the entries of `RUN-memory-card` and
+`RUN-summary` to the card's session and reads them back, but no request reads them yet. The order of the work is in
 `design/notes/2026-12-18-working-memory.md`, and each one's test comes with its code
 (`CORE-tests-cover`).
 

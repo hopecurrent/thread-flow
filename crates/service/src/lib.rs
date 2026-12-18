@@ -21,6 +21,7 @@ pub mod auditor;
 /// The auditor under the seam's shorter name.
 pub use auditor as audit;
 pub mod calls;
+pub mod card_memory;
 pub mod cards;
 pub mod characters;
 pub mod context;
@@ -61,6 +62,7 @@ pub mod runs;
 pub mod search;
 pub mod sessions;
 pub mod settings;
+pub mod summary;
 pub mod tape;
 pub mod weave_list;
 pub mod weave_reading;
