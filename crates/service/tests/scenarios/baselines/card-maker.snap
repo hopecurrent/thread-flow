@@ -38,7 +38,27 @@ expression: turns
       },
       {
         "call": "store.append",
-        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Draft { terms: Terms { what: What(\"invite sixty guests to the gathering\"), by: None }, done_when: Person, doer: Nobody, evidence: None, author: None } }",
+        "args": {
+          "at": {
+            "nanos_since_epoch": 0,
+            "secs_since_epoch": 1795262400
+          },
+          "change": {
+            "draft": {
+              "author": null,
+              "doer": {
+                "kind": "nobody"
+              },
+              "done_when": "person",
+              "evidence": null,
+              "terms": {
+                "by": null,
+                "what": "invite sixty guests to the gathering"
+              }
+            }
+          },
+          "writer": "person"
+        },
         "answer": {
           "ok": null
         }

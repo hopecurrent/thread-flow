@@ -24,7 +24,25 @@ expression: turns
       },
       {
         "call": "store.append",
-        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Add { terms: Terms { what: What(\"Keep the build green\"), by: None }, done_when: Person, doer: Person } }",
+        "args": {
+          "at": {
+            "nanos_since_epoch": 0,
+            "secs_since_epoch": 1795262400
+          },
+          "change": {
+            "add": {
+              "doer": {
+                "kind": "person"
+              },
+              "done_when": "person",
+              "terms": {
+                "by": null,
+                "what": "Keep the build green"
+              }
+            }
+          },
+          "writer": "person"
+        },
         "answer": {
           "ok": null
         }
@@ -79,7 +97,37 @@ expression: turns
       },
       {
         "call": "store.append",
-        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Scripts { task: TaskId(0), scripts: Scripts([Script { name: \"check\", kind: Local, words: [\"cargo\", \"check\"] }, Script { name: \"test\", kind: Local, words: [\"cargo\", \"test\", \"--quiet\"] }]) } }",
+        "args": {
+          "at": {
+            "nanos_since_epoch": 0,
+            "secs_since_epoch": 1795262400
+          },
+          "change": {
+            "scripts": {
+              "scripts": [
+                {
+                  "kind": "local",
+                  "name": "check",
+                  "words": [
+                    "cargo",
+                    "check"
+                  ]
+                },
+                {
+                  "kind": "local",
+                  "name": "test",
+                  "words": [
+                    "cargo",
+                    "test",
+                    "--quiet"
+                  ]
+                }
+              ],
+              "task": 0
+            }
+          },
+          "writer": "person"
+        },
         "answer": {
           "ok": null
         }
@@ -225,14 +273,63 @@ expression: turns
       },
       {
         "call": "store.append",
-        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Add { terms: Terms { what: What(\"Check the build\"), by: None }, done_when: Person, doer: Character { model: \"helper\" } } }",
+        "args": {
+          "at": {
+            "nanos_since_epoch": 0,
+            "secs_since_epoch": 1795262400
+          },
+          "change": {
+            "add": {
+              "doer": {
+                "kind": "character",
+                "model": "helper"
+              },
+              "done_when": "person",
+              "terms": {
+                "by": null,
+                "what": "Check the build"
+              }
+            }
+          },
+          "writer": "person"
+        },
         "answer": {
           "ok": null
         }
       },
       {
         "call": "store.append",
-        "args": "Entry { writer: Person, at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Scripts { task: TaskId(1), scripts: Scripts([Script { name: \"check\", kind: Local, words: [\"cargo\", \"check\"] }, Script { name: \"test\", kind: Local, words: [\"cargo\", \"test\", \"--quiet\"] }]) } }",
+        "args": {
+          "at": {
+            "nanos_since_epoch": 0,
+            "secs_since_epoch": 1795262400
+          },
+          "change": {
+            "scripts": {
+              "scripts": [
+                {
+                  "kind": "local",
+                  "name": "check",
+                  "words": [
+                    "cargo",
+                    "check"
+                  ]
+                },
+                {
+                  "kind": "local",
+                  "name": "test",
+                  "words": [
+                    "cargo",
+                    "test",
+                    "--quiet"
+                  ]
+                }
+              ],
+              "task": 1
+            }
+          },
+          "writer": "person"
+        },
         "answer": {
           "ok": null
         }
@@ -298,7 +395,22 @@ expression: turns
       },
       {
         "call": "store.append",
-        "args": "Entry { writer: Character(\"helper\"), at: SystemTime { tv_sec: 1795262400, tv_nsec: 0 }, change: Make { task: TaskId(1), by: Performer, mv: Promise } }",
+        "args": {
+          "at": {
+            "nanos_since_epoch": 0,
+            "secs_since_epoch": 1795262400
+          },
+          "change": {
+            "make": {
+              "by": "performer",
+              "mv": "promise",
+              "task": 1
+            }
+          },
+          "writer": {
+            "character": "helper"
+          }
+        },
         "answer": {
           "ok": null
         }

@@ -11,7 +11,8 @@
 mod common;
 
 use common::Scratch;
-use common::walked::{Q_NAME, Talk, fact, home, home_of_two};
+use common::tilde;
+use common::walked::{Talk, fact, home, home_of_two, q_name};
 use serde_json::{Value, json};
 use thread_flow_walk::job::{Job, jobs};
 use thread_flow_walk::read::CONFIRM_PROMPT;
@@ -67,8 +68,11 @@ fn row_the_tiny_one_on_my_desktop_is_picked_among_the_files_code_lists_there() {
         ],
     );
     assert!(
-        ran.handed(1)
-            .contains("  1. ~/Desktop/loop.stol.json\n  2. ~/Desktop/tiny.stol.json\n"),
+        ran.handed(1).contains(&format!(
+            "  1. {}\n  2. {}\n",
+            tilde("Desktop/loop.stol.json"),
+            tilde("Desktop/tiny.stol.json")
+        )),
         "{}",
         ran.handed(1)
     );
@@ -76,7 +80,7 @@ fn row_the_tiny_one_on_my_desktop_is_picked_among_the_files_code_lists_there() {
         (ran.field("have"), ran.field("question"), ran.sent.len()),
         (
             json!({"file": home.here("HERE/Desktop/tiny.stol.json")}),
-            json!(Q_NAME),
+            json!(q_name()),
             2
         )
     );
@@ -117,9 +121,12 @@ fn row_no_the_other_one_replaces_the_file_and_is_not_the_name() {
         &[r#"{"slots": {"file": "~/Desktop/loop.stol.json", "name": null}}"#],
     );
     assert!(
-        ran.handed(0).contains(
-            "  Have: ~/Desktop/tiny.stol.json\n  1. ~/Desktop/loop.stol.json\n  2. ~/Desktop/tiny.stol.json\n"
-        ),
+        ran.handed(0).contains(&format!(
+            "  Have: {}\n  1. {}\n  2. {}\n",
+            tilde("Desktop/tiny.stol.json"),
+            tilde("Desktop/loop.stol.json"),
+            tilde("Desktop/tiny.stol.json")
+        )),
         "{}",
         ran.handed(0)
     );
@@ -127,7 +134,10 @@ fn row_no_the_other_one_replaces_the_file_and_is_not_the_name() {
         (ran.field("have"), ran.field("question"), ran.sent.len()),
         (
             json!({"file": home.here("HERE/Desktop/loop.stol.json")}),
-            json!("What do you want to call the weave at ~/Desktop/loop.stol.json?"),
+            json!(format!(
+                "What do you want to call the weave at {}?",
+                tilde("Desktop/loop.stol.json")
+            )),
             1
         )
     );
@@ -207,9 +217,11 @@ fn row_nothing_found_after_three_tries_lists_what_exists_and_offers_to_stop() {
             json!(
                 "The file that holds the weave. I still need the file: a file on this device ending in .stol.json. Give its path, for example ~/work/tiny.stol.json, or say where it is: on your desktop, in your documents or in your downloads. Not sure where? Say so. You can also change an earlier answer, or stop."
             ),
-            json!(
-                "I will not ask for the file again. I found ~/Desktop/loop.stol.json and ~/Desktop/tiny.stol.json in the places I can look. Give the file now, or say stop and nothing is done."
-            ),
+            json!(format!(
+                "I will not ask for the file again. I found {} and {} in the places I can look. Give the file now, or say stop and nothing is done.",
+                tilde("Desktop/loop.stol.json"),
+                tilde("Desktop/tiny.stol.json")
+            )),
         )
     );
     assert_eq!(
@@ -280,7 +292,10 @@ fn row_a_job_that_deletes_a_folders_work_asks_outright_and_waits() {
             yes.field("have"),
         ),
         (
-            json!("Delete everything in ~/work/old? This cannot be undone."),
+            json!(format!(
+                "Delete everything in {}? This cannot be undone.",
+                tilde("work/old")
+            )),
             json!(false),
             json!(true),
             json!(CONFIRM_PROMPT),

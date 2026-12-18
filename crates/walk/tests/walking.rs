@@ -11,7 +11,8 @@
 mod common;
 
 use common::host_says_at;
-use common::walked::{Given, Q_FILE, Q_NAME, Ran, WHICH, fact, home, kept_jobs, plain, wanted};
+use common::tilde;
+use common::walked::{Given, Q_FILE, Ran, WHICH, fact, home, kept_jobs, plain, q_name, wanted};
 use rstest::rstest;
 use serde_json::{Value, json};
 use thread_flow_walk::job::Job;
@@ -83,7 +84,7 @@ fn walk_order_the_questions_come_in_the_order_the_job_lists_its_facts() {
         .run(json!({"walk": {"wanted": wanted()}, "have": {"file": file}}));
     assert_eq!(
         (ran.working("asked"), ran.field("question"), ran.sent.len()),
-        (json!("name"), json!(Q_NAME), 0)
+        (json!("name"), json!(q_name()), 0)
     );
 }
 
@@ -135,7 +136,7 @@ fn walk_order_the_answer_is_cleared_and_the_record_is_complete_with_the_last_fac
     let file = home.here("HERE/Desktop/tiny.stol.json");
     let mut record = answered_for(wanted(), "name", "call it Tiny");
     record["have"] = json!({"file": file});
-    record["question"] = json!(Q_NAME);
+    record["question"] = json!(q_name());
     record["said"] = json!("An old sentence.");
     record["walk"]["misses"] = json!(2);
     record["walk"]["looked"] = json!({"file": "desktop"});
@@ -193,7 +194,10 @@ fn walk_prompt_the_model_is_told_what_was_taken_and_nothing_else_of_the_record()
         .run(record);
     assert_eq!(
         ran.handed(0),
-        "Job: Add a weave Thread Flow runs.\nSlots:\n- file: a file on this device ending in .stol.json. The file that holds the weave. Example: ~/work/tiny.stol.json\n  Have: ~/Desktop/tiny.stol.json\n- name: one line of text, at most 200 bytes. What to call the weave in Thread Flow. Example: Tiny\nPlaces: desktop, documents, downloads. When they do not know where: anywhere\nAsked for: name\nThe person's answer:\ncall it Tiny"
+        format!(
+            "Job: Add a weave Thread Flow runs.\nSlots:\n- file: a file on this device ending in .stol.json. The file that holds the weave. Example: ~/work/tiny.stol.json\n  Have: {}\n- name: one line of text, at most 200 bytes. What to call the weave in Thread Flow. Example: Tiny\nPlaces: desktop, documents, downloads. When they do not know where: anywhere\nAsked for: name\nThe person's answer:\ncall it Tiny",
+            tilde("Desktop/tiny.stol.json")
+        )
     );
 }
 

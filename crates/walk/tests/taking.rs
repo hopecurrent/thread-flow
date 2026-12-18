@@ -10,8 +10,9 @@
 
 mod common;
 
+use common::tilde;
 use common::walked::{
-    Given, Q_FILE, Q_NAME, Talk, fact, home, home_of_two, kept_jobs, plain, wanted,
+    Given, Q_FILE, Talk, fact, home, home_of_two, kept_jobs, plain, q_name, wanted,
 };
 use rstest::rstest;
 use serde_json::{Value, json};
@@ -46,7 +47,7 @@ fn walk_takes_all_the_statement_chooses_the_job_and_gives_the_file() {
         (
             json!("add-a-weave"),
             json!({"file": home.here("HERE/Desktop/tiny.stol.json")}),
-            (json!(Q_NAME), Value::Null),
+            (json!(q_name()), Value::Null),
             json!({"file": "desktop"}),
             (json!(JOB_PROMPT), json!(PROMPT)),
             2
@@ -67,7 +68,11 @@ fn walk_candidates_the_call_that_picks_is_shown_the_slot_and_what_was_found() {
     );
     assert_eq!(
         ran.handed(1),
-        "Job: Add a weave Thread Flow runs.\nSlots:\n- file: a file on this device ending in .stol.json. The file that holds the weave. Example: ~/work/tiny.stol.json\n  1. ~/Desktop/loop.stol.json\n  2. ~/Desktop/tiny.stol.json\nAsked for: file\nThe person's answer:\nadd the tiny weave on my desktop"
+        format!(
+            "Job: Add a weave Thread Flow runs.\nSlots:\n- file: a file on this device ending in .stol.json. The file that holds the weave. Example: ~/work/tiny.stol.json\n  1. {}\n  2. {}\nAsked for: file\nThe person's answer:\nadd the tiny weave on my desktop",
+            tilde("Desktop/loop.stol.json"),
+            tilde("Desktop/tiny.stol.json")
+        )
     );
 }
 
@@ -311,7 +316,10 @@ fn walk_corrects_an_earlier_file_is_picked_at_another_place() {
     );
     assert_eq!(
         ran.field("question"),
-        json!("What do you want to call the weave at ~/work/other.stol.json?")
+        json!(format!(
+            "What do you want to call the weave at {}?",
+            tilde("work/other.stol.json")
+        ))
     );
 }
 
@@ -383,7 +391,10 @@ fn walk_calls_no_run_makes_a_third_call() {
     assert_eq!(
         (ran.field("question"), ran.working("looked"), ran.sent.len()),
         (
-            json!("I found ~/Desktop on your desktop. Which one?"),
+            json!(format!(
+                "I found {} on your desktop. Which one?",
+                tilde("Desktop")
+            )),
             json!({"path": "desktop"}),
             2
         )
@@ -429,7 +440,7 @@ fn walk_calls_an_answer_about_the_files_listed_is_one_call() {
     );
     assert_eq!(
         (ran.field("question"), ran.working("misses"), ran.sent.len()),
-        (json!(Q_NAME), Value::Null, 1)
+        (json!(q_name()), Value::Null, 1)
     );
 }
 
@@ -509,7 +520,14 @@ fn walk_candidates_one_call_lists_no_more_than_its_cap_over_every_fact() {
         "answered": true,
         "answer": "those",
     }));
-    let listed = ran.handed(0).matches("~/Desktop/").count();
+    let listed = ran
+        .handed(0)
+        .matches(&format!(
+            "{}{}",
+            tilde("Desktop"),
+            std::path::MAIN_SEPARATOR
+        ))
+        .count();
     assert_eq!(
         (listed, ran.handed(0).matches("More were found").count()),
         (20, 1)

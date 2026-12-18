@@ -16,7 +16,8 @@
 //! so a name inside it is no code either, but a string that runs a program
 //! from a system's own folder is; and a form split over lines is one form.
 //! The forms are in [`form_of`]. The places allowed to name a system are
-//! [`ALLOWED`], each with its reason; nothing else is let through.
+//! [`ALLOWED`], each with its reason, and the one form in one file more is
+//! [`ALLOWED_FORMS`] (decision 0027); nothing else is let through.
 //!
 //! The companion tests plant each form in a text of their own and show it is
 //! caught, and plant what only looks like one and show it is not.
@@ -44,6 +45,28 @@ const ALLOWED: &[(&str, &str)] = &[
          text, made as each system makes them for a test, beside the program a test runs",
     ),
 ];
+
+/// The one form, in one file outside the places above, that may name a
+/// system, and why: the file, the form as the check tells it, and the
+/// reason. Any other form in that file is caught (decision 0027, point 3).
+const ALLOWED_FORMS: &[(&str, &str, &str)] = &[(
+    "app/src-tauri/src/main.rs",
+    "the attribute `windows_subsystem`",
+    "Rust takes it only at the root of the shell's binary crate, so it cannot move into the part \
+     (decision 0027, point 3)",
+)];
+
+/// Whether `found`, as [`named_in`] tells a place (`FILE:LINE: FORM`), is
+/// a form [`ALLOWED_FORMS`] lets through in its file.
+fn allowed_form(found: &str) -> bool {
+    ALLOWED_FORMS.iter().any(|(file, form, _)| {
+        found
+            .strip_prefix(file)
+            .and_then(|rest| rest.strip_prefix(':'))
+            .and_then(|rest| rest.split_once(": "))
+            .is_some_and(|(line, said)| line.parse::<usize>().is_ok() && said == *form)
+    })
+}
 
 /// The folders, under the root, whose Rust source is read.
 const READ: &[&str] = &["crates", "app/src-tauri", "tests"];
@@ -397,6 +420,7 @@ fn named_outside_the_part() -> Vec<String> {
             let text = std::fs::read_to_string(file).unwrap_or_default();
             named_in(&shown, &text)
         })
+        .filter(|found| !allowed_form(found))
         .collect()
 }
 
@@ -441,6 +465,60 @@ fn each_allowed_place_is_there() {
         .collect();
 
     assert_eq!(gone, Vec::<&str>::new());
+}
+
+/// Each file of an allowed form is there, and holds that form, so the list
+/// holds no form that went.
+#[test]
+fn each_allowed_form_is_there() {
+    let root = root();
+
+    let gone: Vec<&str> = ALLOWED_FORMS
+        .iter()
+        .filter(|(file, form, _)| {
+            let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
+            !named_in(file, &text)
+                .iter()
+                .any(|found| found.ends_with(&format!(": {form}")))
+        })
+        .map(|(file, _, _)| *file)
+        .collect();
+
+    assert_eq!(gone, Vec::<&str>::new());
+}
+
+/// Places as the check tells them, and whether [`ALLOWED_FORMS`] lets each
+/// through: the attribute in `main.rs`, and not elsewhere, not another form
+/// in `main.rs`, and not a file whose name only starts as `main.rs`.
+const FORMS_TOLD: &[(&str, bool)] = &[
+    (
+        "app/src-tauri/src/main.rs:5: the attribute `windows_subsystem`",
+        true,
+    ),
+    (
+        "app/src-tauri/src/lib.rs:5: the attribute `windows_subsystem`",
+        false,
+    ),
+    (
+        "app/src-tauri/src/main.rs:5: a configuration of `windows`",
+        false,
+    ),
+    (
+        "app/src-tauri/src/main.rs.bak:5: the attribute `windows_subsystem`",
+        false,
+    ),
+];
+
+/// Decision 0027, point 3: the allowed form passes in its own file alone,
+/// and another form in that file is still caught.
+#[test]
+fn only_the_allowed_form_passes_in_its_file() {
+    let wrong: Vec<&(&str, bool)> = FORMS_TOLD
+        .iter()
+        .filter(|(found, allowed)| allowed_form(found) != *allowed)
+        .collect();
+
+    assert_eq!(wrong, Vec::<&(&str, bool)>::new());
 }
 
 /// The forms the check must catch, each planted in a text of its own, and

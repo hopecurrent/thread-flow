@@ -147,3 +147,21 @@ fn a_known_process_that_has_ended_since_is_not_found_when_ended() {
 
     assert_eq!(ended, Err(std::io::ErrorKind::NotFound));
 }
+
+/// `design/seams/system.md`, "A process that has ended": a process known
+/// once that has ended since is not ended in its name, though this test
+/// still holds the tree it started (as a parent holds a child it has not
+/// let go): `Known::end` says `NotFound`.
+#[test]
+fn a_known_process_that_has_ended_but_is_still_held_is_not_found_when_ended() {
+    let scratch = Scratch::new("known-held");
+    let mut tree = waiting(&scratch, &[]);
+    let left = known(tree.id()).expect("the process is known");
+    tree.end().expect("ended");
+    tree.wait().expect("gone");
+
+    let ended = left.end().map_err(|err| err.kind());
+
+    drop(tree);
+    assert_eq!(ended, Err(std::io::ErrorKind::NotFound));
+}

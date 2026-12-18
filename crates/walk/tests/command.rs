@@ -11,7 +11,7 @@
 mod common;
 
 use common::walked::{fact, wanted};
-use common::{Host, Scratch, host_says, walk, walk_bytes, walk_in};
+use common::{Host, Scratch, host_says, tilde, walk, walk_bytes, walk_in};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use thread_flow_inference::Recorded;
@@ -83,19 +83,39 @@ fn walk_command_an_answer_is_read_by_the_model_over_http_with_the_key_from_the_e
     assert!(body.contains("deepseek/deepseek-v4-flash"), "{body}");
 }
 
+/// `folders`, each `HERE` in them the scratch folder, as one variable's
+/// list of folders, joined as this system joins one.
+fn listed(scratch: &Scratch, folders: &[&str]) -> String {
+    std::env::join_paths(folders.iter().map(|folder| scratch.here(folder)))
+        .expect("the folders can be listed")
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// What a request's `body` handed the model beside the prompt.
+fn handed(body: &str) -> String {
+    let body: Value = serde_json::from_str(body).expect("the request is JSON");
+    body["messages"][1]["content"]
+        .as_str()
+        .expect("the text")
+        .to_owned()
+}
+
 /// `WALK-places`: the home and the folders Thread Flow works in come from
 /// the environment, and what code found there is what the model is shown.
+/// A list of folders is joined as this system joins one, and the model is
+/// shown the text the request carries, not its JSON.
 #[rstest::rstest]
-#[case::the_home("HOME", "HERE", "desktop", "  1. ~/Desktop/tiny.stol.json\\n")]
+#[case::the_home("HOME", &["HERE"], "desktop", &format!("  1. {}\n", tilde("Desktop/tiny.stol.json")))]
 #[case::the_folders(
     "THREAD_FLOW_WALK_FOLDERS",
-    "/nowhere:HERE/work",
+    &["/nowhere", "HERE/work"],
     "work",
-    "  1. HERE/work/w.stol.json\\n"
+    "  1. HERE/work/w.stol.json\n"
 )]
 fn walk_places_the_home_and_the_folders_come_from_the_environment(
     #[case] variable: &str,
-    #[case] value: &str,
+    #[case] folders: &[&str],
     #[case] place: &str,
     #[case] shown: &str,
 ) {
@@ -110,12 +130,13 @@ fn walk_places_the_home_and_the_folders_come_from_the_environment(
         &[
             ("OPENROUTER_API_KEY", "sk-test"),
             ("THREAD_FLOW_WALK_BASE", &host.base),
-            (variable, &scratch.here(value)),
+            (variable, &listed(&scratch, folders)),
         ],
     );
     let heard = host.heard();
+    let handed = handed(&heard[1].1);
     assert_eq!((ended.code, heard.len()), (Some(0), 2));
-    assert!(heard[1].1.contains(&scratch.here(shown)), "{}", heard[1].1);
+    assert!(handed.contains(&scratch.here(shown)), "{handed}");
 }
 
 /// `WALK-places`: a home or a folder that is not an absolute path is none.

@@ -11,7 +11,8 @@
 
 mod common;
 
-use common::walked::{Given, Q_FILE, Q_NAME, Ran, Talk, WHICH, fact, home, kept_jobs, wanted};
+use common::tilde;
+use common::walked::{Given, Q_FILE, Ran, Talk, WHICH, fact, home, kept_jobs, q_name, wanted};
 use rstest::rstest;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -22,8 +23,8 @@ use thread_flow_walk::form;
 /// `WALK-questions`.
 #[rstest]
 #[case::no_name("Which?", "Which?")]
-#[case::one_name("Call {file} what?", "Call ~/a.txt what?")]
-#[case::two_names("{port} for {file}", "8080 for ~/a.txt")]
+#[case::one_name("Call {file} what?", &format!("Call {} what?", tilde("a.txt")))]
+#[case::two_names("{port} for {file}", &format!("8080 for {}", tilde("a.txt")))]
 #[case::a_value_with_braces("Is {odd} it?", "Is {file} it?")]
 #[case::a_name_with_no_value("Is {note} it?", "Is nothing it?")]
 fn walk_questions_a_name_in_braces_is_its_value(#[case] text: &str, #[case] asked: &str) {
@@ -110,7 +111,7 @@ fn walk_reprompt_each_miss_is_asked_with_more_help(
 #[rstest]
 #[case::some_found("desktop", &["/people/a/Desktop/x.txt", "/people/a/Desktop/b/y.txt"], false, "I found x.txt and b/y.txt on your desktop. Which one?")]
 #[case::more_found("desktop", &["/people/a/Desktop/x.txt"], true, "I found x.txt, and more, on your desktop. Which one?")]
-#[case::anywhere("anywhere", &["/people/a/Desktop/x.txt"], false, "I found ~/Desktop/x.txt in the places I can look. Which one?")]
+#[case::anywhere("anywhere", &["/people/a/Desktop/x.txt"], false, &format!("I found {} in the places I can look. Which one?", tilde("Desktop/x.txt")))]
 fn walk_reprompt_what_code_found_is_listed(
     #[case] place: &str,
     #[case] paths: &[&str],
@@ -231,7 +232,7 @@ fn walk_misses_are_counted_for_one_fact_at_a_time() {
             json!(1),
             Value::Null,
             json!(2),
-            json!(Q_NAME),
+            json!(q_name()),
             Value::Null,
             json!(1)
         )
@@ -268,9 +269,10 @@ fn walk_reprompt_the_last_time_lists_what_was_found_where_the_person_said() {
     }));
     assert_eq!(
         ran.field("question"),
-        json!(
-            "I will not ask for the file again. I found other.stol.json in ~/work. Give the file now, or say stop and nothing is done."
-        )
+        json!(format!(
+            "I will not ask for the file again. I found other.stol.json in {}. Give the file now, or say stop and nothing is done.",
+            tilde("work")
+        ))
     );
 }
 
@@ -458,7 +460,10 @@ fn walk_confirm_every_value_is_shown_and_the_record_is_not_complete() {
         ),
         (
             (
-                json!("Send ~/Desktop/tiny.stol.json to Kim? It cannot be taken back."),
+                json!(format!(
+                    "Send {} to Kim? It cannot be taken back.",
+                    tilde("Desktop/tiny.stol.json")
+                )),
                 Value::Null
             ),
             json!(false),
@@ -502,10 +507,16 @@ fn walk_confirm_a_changed_value_is_asked_about_anew() {
             given.field("complete"),
         ),
         (
-            json!("Send ~/Desktop/tiny.stol.json to Lee? It cannot be taken back."),
+            json!(format!(
+                "Send {} to Lee? It cannot be taken back.",
+                tilde("Desktop/tiny.stol.json")
+            )),
             json!("What who?"),
             Value::Null,
-            json!("Send ~/Desktop/tiny.stol.json to Ada? It cannot be taken back."),
+            json!(format!(
+                "Send {} to Ada? It cannot be taken back.",
+                tilde("Desktop/tiny.stol.json")
+            )),
             json!(false),
         )
     );
@@ -524,9 +535,10 @@ fn walk_confirm_without_a_yes_the_walk_ends_and_nothing_is_complete() {
         (first.asks(), asked),
         (
             (
-                json!(
-                    "Send ~/Desktop/tiny.stol.json to Kim? It cannot be taken back. Say yes to go on, say what to change, or say stop."
-                ),
+                json!(format!(
+                    "Send {} to Kim? It cannot be taken back. Say yes to go on, say what to change, or say stop.",
+                    tilde("Desktop/tiny.stol.json")
+                )),
                 json!("That was not a yes.")
             ),
             [json!(2), json!(3)]
@@ -553,7 +565,10 @@ fn walk_confirm_prompt_the_call_shows_the_values_and_asks_for_a_yes() {
     let ran = costly(&home).0.answer("go on then", &[r#"{"yes": true}"#]);
     assert_eq!(
         ran.handed(0),
-        "Job: Send a file.\nSlots:\n- file: a file on this device. The file of it. Example: Red\n  Have: ~/Desktop/tiny.stol.json\n- who: one line of text, at most 200 bytes. The who of it. Example: Red\n  Have: Kim\nPlaces: desktop, documents, downloads. When they do not know where: anywhere\nAsked for: a yes to going on with these values\nThe person's answer:\ngo on then"
+        format!(
+            "Job: Send a file.\nSlots:\n- file: a file on this device. The file of it. Example: Red\n  Have: {}\n- who: one line of text, at most 200 bytes. The who of it. Example: Red\n  Have: Kim\nPlaces: desktop, documents, downloads. When they do not know where: anywhere\nAsked for: a yes to going on with these values\nThe person's answer:\ngo on then",
+            tilde("Desktop/tiny.stol.json")
+        )
     );
 }
 
