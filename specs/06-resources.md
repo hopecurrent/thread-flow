@@ -94,7 +94,10 @@ and index resources by kind at shape 6, and MUST NOT rewrite an older migration 
 - hosted or local
 - enabled or disabled
 - serving preferences: only, first, and ZDR
-- quirks: streams, temperature, JSON schema, and serving preferences
+- quirks: streams, temperature, JSON schema, serving preferences, and the reasoning effort sent
+  for a call that states none with the field its host takes it in (`INF-effort` in
+  [`specs/05-inference.md`](05-inference.md)), or none; the built-in `ollama` profile states `low`
+  in `reasoning_effort`, and a profile kept before it had an effort states none
 - how long a host on the device keeps a model loaded after a call, or none for the host's own
   default; the built-in `ollama` profile keeps it 30 minutes
 - where a host on the device says how many tokens a model reads as it runs, or none; the built-in

@@ -108,6 +108,34 @@ fn opening_twice_keeps_the_schema() {
     assert_eq!(found, 1);
 }
 
+/// An open while another connection writes to the file waits for that write
+/// to end, and does not answer "database is locked" at once: a server opened
+/// again on its data folder while the last one's index run still writes.
+#[test]
+fn an_open_waits_for_another_connections_write() {
+    let dir = TempDir::new("busy");
+    let path = dir.file();
+    drop(SqliteKnowledgeIndex::open(&path).expect("open once"));
+    let (writing, written) = std::sync::mpsc::channel();
+    let held = path.clone();
+    let writer = std::thread::spawn(move || {
+        let db = Connection::open(&held).expect("open the file");
+        db.execute_batch(
+            "BEGIN IMMEDIATE;
+             INSERT INTO indexed_folders (knowledge, folder, rev) VALUES ('kb', 'notes', 'abc');",
+        )
+        .expect("start a write");
+        writing.send(()).expect("say the write started");
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        db.execute_batch("COMMIT").expect("end the write");
+    });
+    written.recv().expect("the write started");
+    let index = SqliteKnowledgeIndex::open(&path).expect("the open waits for the write");
+    writer.join().expect("the writer ends");
+    let state = index.state("kb").expect("state");
+    assert_eq!(state.rev_of("notes"), Some(&"abc".to_owned()));
+}
+
 /// `KB-state`: a base never indexed answers `stale` with no revision.
 #[test]
 fn an_unknown_base_is_stale_with_no_revision() {

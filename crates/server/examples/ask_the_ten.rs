@@ -10,7 +10,10 @@
 //! tool, and `look-up`, with only the `look-up` tool over Thread Flow's own
 //! words, answered as the core answers it (`RUN-look-up`). It needs the
 //! model running and reachable, so no test runs it. The answers go to
-//! standard error as they come; the table goes to standard output.
+//! standard error as they come; the table goes to standard output. The host
+//! is reached as the app reaches it, through the registry's profile
+//! (`PROV-fields`), and the table ends with the reasoning effort each request
+//! carried (`INF-effort`).
 
 use futures::future::BoxFuture;
 use serde_json::Value;
@@ -24,14 +27,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Instant, SystemTime};
 use thread_flow_domain::usage::ModelUse;
-use thread_flow_inference::{Adapters, Providers, profiles};
+use thread_flow_inference::{Lines, Reply, Request, Wire};
+use thread_flow_persistence::MemoryStore;
 use thread_flow_persistence::knowledge_index::{CoveredFolder, SqliteKnowledgeIndex};
 use thread_flow_ports::host::{Ending, Model, Outcome, Question, Tool};
 use thread_flow_ports::knowledge::Knowledge;
 use thread_flow_server::inference::Over;
 use thread_flow_server::inner::ours::Ours;
 use thread_flow_server::inner::{Edges, Loop, LoopRequest, Stop};
-use thread_flow_server::model_door::ModelDoor;
+use thread_flow_server::model_door::{self, ModelDoor};
 use thread_flow_server::{own_words, registry, try_knowledge};
 use thread_flow_service::context::{self, Told, Where};
 use thread_flow_service::look_up::{self, About, Found};
@@ -127,13 +131,18 @@ fn ask_all(data: &Path, model: &Model, modes: &[String]) -> Result<String, Strin
         .enable_all()
         .build()
         .map_err(|err| format!("a runtime: {err}"))?;
-    let wire = Arc::new(Over::new(reqwest::Client::new()));
-    let hosts = profiles::all().map_err(|err| format!("the profiles: {err:?}"))?;
-    let host: Arc<dyn Providers> = Arc::new(Adapters::new(wire, hosts, BTreeMap::new()));
-    let door = ModelDoor::new(
-        Arc::new(move |_| Ok(Arc::clone(&host))),
-        Arc::new(SystemTime::now),
+    let wire = Arc::new(Tallied {
+        over: Over::new(reqwest::Client::new()),
+        efforts: Mutex::new(BTreeMap::new()),
+    });
+    let registered = Arc::new(Mutex::new(registry::load(&MemoryStore::new())?));
+    let reach = model_door::registered(
+        registered,
+        Arc::clone(&wire) as Arc<dyn Wire>,
+        Arc::new(|name: &str| std::env::var(name).ok()),
+        data.join("env"),
     );
+    let door = ModelDoor::new(reach, Arc::new(SystemTime::now));
     let ours = Ours::new(door);
     let mut graded: Vec<(String, Vec<(Graded, usize)>)> = Vec::new();
     for mode in modes {
@@ -193,7 +202,58 @@ fn ask_all(data: &Path, model: &Model, modes: &[String]) -> Result<String, Strin
         }
         graded.push((mode.clone(), row));
     }
-    Ok(table(model, &graded))
+    let mut out = table(model, &graded);
+    let efforts = wire.efforts.lock().unwrap_or_else(PoisonError::into_inner);
+    let _written = write!(
+        out,
+        "
+reasoning effort per request:"
+    );
+    for (effort, count) in efforts.iter() {
+        let _written = write!(out, " {effort} {count}");
+    }
+    Ok(out)
+}
+
+/// The wire to the host, counting the reasoning effort each request carries,
+/// in either field a host takes it in (`INF-effort`).
+struct Tallied {
+    over: Over,
+    efforts: Mutex<BTreeMap<String, usize>>,
+}
+
+impl Tallied {
+    fn tally(&self, request: &Request) {
+        let body: Value = serde_json::from_str(&request.body).unwrap_or(Value::Null);
+        let effort = body
+            .get("reasoning_effort")
+            .or_else(|| body.pointer("/reasoning/effort"))
+            .and_then(Value::as_str)
+            .unwrap_or("(none)")
+            .to_owned();
+        *self
+            .efforts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(effort)
+            .or_default() += 1;
+    }
+}
+
+impl Wire for Tallied {
+    fn post(&self, request: Request) -> BoxFuture<'_, Result<Reply, String>> {
+        self.tally(&request);
+        self.over.post(request)
+    }
+
+    fn post_lines<'a>(
+        &'a self,
+        request: Request,
+        line: Lines<'a>,
+    ) -> BoxFuture<'a, Result<Reply, String>> {
+        self.tally(&request);
+        self.over.post_lines(request, line)
+    }
 }
 
 /// The table: a line for each question with its score in each mode, then a
