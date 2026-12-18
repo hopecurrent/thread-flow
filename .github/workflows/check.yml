@@ -32,13 +32,8 @@
 #   setup of the whole machine (the lane `sandbox-windows`), and the one
 #   that holds only on an account that is not elevated.
 #
-# Every leg then fetches the pinned `stol` and runs the tests that need it.
-# Known red, and no change here makes it green (design/notes/2026-12-17-every-system.md):
-# `stol.pin` holds no Windows asset, so Windows fails at the fetch and in
-# the tests that read the pin for this machine; and the
-# server starts `stol` with `--stop-with-stdin`, which the pinned release
-# predates, so the weave's tests fail on every leg until the pin moves to
-# the first stol release that takes it.
+# Every leg then fetches the pinned `stol` for its own system, Windows
+# included, and runs the tests that need it (`stol.pin`).
 #
 # `check`, the one status branch protection requires, passes only when every
 # leg passed. The phone builds are in `mobile.yml` and are not part of it.
