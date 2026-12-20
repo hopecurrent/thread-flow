@@ -98,6 +98,31 @@ fn out_merged_a_merge_an_accept_kept_is_not_kept_again() {
     assert_eq!(desk.merges(), [(card, String::from("main"), sha)]);
 }
 
+/// `OUT-wake`, `MERGE-after`, `FOLD-calls`: the character's own commit on its
+/// card's branch is not taken for a merge; the person's accept lands it on
+/// the folder's branch, and the poller that then sees `main` hold that commit
+/// keeps no second merge.
+#[test]
+fn out_merged_the_characters_own_commit_is_merged_by_the_accept_once() {
+    let (mut desk, card) = watched("out-own-commit-accepted");
+    let sha = desk.work(card);
+    desk.poll();
+    assert_eq!(
+        desk.merges(),
+        [],
+        "the character's own commit is not a merge"
+    );
+    desk.pass(card);
+    desk.accept(card);
+    assert_eq!(git(&desk.root, &["rev-parse", "main"]), sha);
+    assert_eq!(git(&desk.root, &["show", "main:notes.txt"]), "after");
+    assert_eq!(desk.merges(), [(card, String::from("main"), sha.clone())]);
+    let before = desk.entries().len();
+    desk.poll();
+    assert_eq!(desk.entries().len(), before);
+    assert_eq!(desk.merges(), [(card, String::from("main"), sha)]);
+}
+
 /// `OUT-card`: a card opened on a commit of the person's the poller has not
 /// seen yet stands on that commit, and did not make it.
 #[test]
