@@ -52,7 +52,7 @@ use thread_flow_testkit::folder::FakeFolders;
 use thread_flow_testkit::weave::FakeWeave;
 
 /// The model asked when the environment names none.
-const MODEL: &str = "qwen3.5:9b";
+const MODEL: &str = "gpt-oss:20b";
 
 /// The tokens the model may hold. Ollama's own default is smaller than a
 /// card maker's conversation, and it drops what does not fit without a word.

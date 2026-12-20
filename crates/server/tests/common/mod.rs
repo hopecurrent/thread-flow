@@ -279,6 +279,7 @@ pub fn started_as_stol(stol: &Path, threading: &Path, leads: bool) -> StandIn {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
     if leads {
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
     }
