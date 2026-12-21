@@ -18,6 +18,8 @@
 //! - [`find_program`], [`program_file_name`]: a `PATH` taken apart and a
 //!   program found on it, and the name of a program's file;
 //! - [`name_holds`]: whether a file's name can hold a mark;
+//! - [`mark_runnable`]: a file made a command, to run as this system runs
+//!   one;
 //! - [`this_machine`]: the system this program was built for, as a
 //!   [`System`], and its processor;
 //! - [`local_offset`]: how far this device's local time stands from UTC;
@@ -65,6 +67,7 @@ mod machine;
 mod path;
 mod private;
 mod real;
+mod runnable;
 mod stop;
 mod tree;
 
@@ -79,5 +82,6 @@ pub use private::{
     open_private_file,
 };
 pub use real::real_path;
+pub use runnable::mark_runnable;
 pub use stop::{Heard, StopRequests, asked_to_stop};
 pub use tree::Tree;
