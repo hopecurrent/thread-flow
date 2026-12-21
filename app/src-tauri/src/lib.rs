@@ -118,7 +118,9 @@ fn intent(
 
 /// Opens the stream of views for one screen of `window`: from now on each
 /// view for that screen, or for every screen, goes down `channel` as its
-/// JSON. A second stream from the same window ends the first.
+/// JSON. A second stream from the same window ends the first. The first
+/// view down the channel is the core answering that screen's first intent,
+/// which the log says once as `screen.connected`.
 #[tauri::command]
 fn views<R: tauri::Runtime>(
     shell: tauri::State<'_, Shell>,
@@ -129,7 +131,10 @@ fn views<R: tauri::Runtime>(
     let me = screen_name(screen.as_deref());
     let mut views = shell.door.views();
     let tell = me.clone();
+    let label = window.label().to_owned();
+    let whose = label.clone();
     let task = shell.door.runtime().spawn(async move {
+        let mut told = false;
         loop {
             let view = match views.recv().await {
                 Ok(sent) if goes_to(sent.screen.as_deref(), me.as_deref()) => sent.view.to_string(),
@@ -140,10 +145,14 @@ fn views<R: tauri::Runtime>(
             if channel.send(view).is_err() {
                 break;
             }
+            if !told {
+                told = true;
+                log_screen_connected(&whose, me.as_deref());
+            }
         }
     });
     let mut streams = shell.streams.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(before) = streams.insert(window.label().to_owned(), task.abort_handle()) {
+    if let Some(before) = streams.insert(label, task.abort_handle()) {
         before.abort();
         run::log_seen(&Seen::Closed {
             screen: None,
@@ -274,8 +283,135 @@ pub fn wire<R: tauri::Runtime>(
             streams: Mutex::new(HashMap::new()),
             dumps,
         })
-        .invoke_handler(tauri::generate_handler![intent, views, dumping, dump])
+        .invoke_handler(tauri::generate_handler![
+            intent,
+            views,
+            dumping,
+            dump,
+            webview_error
+        ])
 }
+
+/// Says in the log that `window` was made, as soon as its builder returned and
+/// before anything is drawn: the line that tells a window which never opened
+/// from one which opened and showed nothing.
+fn log_window_created<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, title: &str) {
+    let label = window.label().to_owned();
+    let size = window.inner_size().ok();
+    let url = window.url().map(|url| url.to_string()).ok();
+    tracing::info!(
+        event = "window.created",
+        file = file!(),
+        line = line!(),
+        window = label,
+        title,
+        size = ?size,
+        url = ?url,
+    );
+}
+
+/// Says in the log that `window`'s webview loaded (or began to load) `url`:
+/// the line that tells a window which painted its page from one which did
+/// not.
+fn log_webview_navigated<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    url: &tauri::Url,
+    event: tauri::webview::PageLoadEvent,
+) {
+    let label = window.label().to_owned();
+    let url = url.to_string();
+    match event {
+        tauri::webview::PageLoadEvent::Started => tracing::debug!(
+            event = "webview.navigated",
+            file = file!(),
+            line = line!(),
+            window = label,
+            url,
+            phase = "started",
+        ),
+        _ => tracing::info!(
+            event = "webview.navigated",
+            file = file!(),
+            line = line!(),
+            window = label,
+            url,
+            phase = "finished",
+        ),
+    }
+}
+
+/// Says in the log that the core answered `screen` of `window`, as the first
+/// view down its channel: the line that tells a page which reached the core
+/// from one which drew itself and stopped.
+fn log_screen_connected(window: &str, screen: Option<&str>) {
+    tracing::info!(
+        event = "screen.connected",
+        file = file!(),
+        line = line!(),
+        window,
+        screen = screen.map_or("", |name| name),
+    );
+}
+
+/// Says in the log that `window`'s webview faulted, as its page reports it
+/// through `webview_error` (a console error, a load error, or a promise no
+/// one caught). Nothing here stops the app: the line is what the window
+/// leaves when it shows nothing.
+fn log_webview_error(window: &str, kind: &str, message: &str) {
+    let shown: String = message.chars().take(2000).collect();
+    tracing::warn!(
+        event = "webview.error",
+        file = file!(),
+        line = line!(),
+        window,
+        kind,
+        message = shown,
+    );
+}
+
+/// What a page reports of its own faults: `kind` names which (a console
+/// error, a load error, a rejection no one caught), `message` its words, and
+/// `window` the window it came from. The shell's pages call this over
+/// `__TAURI_INTERNALS__` from the script `WEBVIEW_TELLS_ITS_ERRORS` installs.
+#[tauri::command]
+fn webview_error<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    kind: String,
+    message: String,
+) {
+    log_webview_error(window.label(), &kind, &message);
+}
+
+/// The script `show_screens` puts in the window before the page runs: it
+/// tells the shell when the page's script faults, since a webview that
+/// cannot draw its screen says so nowhere else (a console error, a script
+/// that throws, a promise no one caught).
+const WEBVIEW_TELLS_ITS_ERRORS: &str = r#"(function () {
+  function tell(kind, message) {
+    try {
+      var ipc = window.__TAURI_INTERNALS__;
+      if (!ipc || typeof ipc.invoke !== "function") { return; }
+      ipc.invoke("webview_error", { kind: String(kind), message: String(message) });
+    } catch (err) { /* the shell cannot be told: nothing else to do */ }
+  }
+  var said = console.error;
+  console.error = function () {
+    tell("console", Array.prototype.join.call(arguments, " "));
+    return said.apply(console, arguments);
+  };
+  window.addEventListener("error", function (event) {
+    var why = event && event.target;
+    if (event && event.message) {
+      tell("load", (event.filename || "") + ":" + (event.lineno || 0) + " " + event.message);
+    } else if (why && (why.src || why.href)) {
+      tell("load", "could not load " + (why.src || why.href));
+    }
+  }, true);
+  window.addEventListener("unhandledrejection", function (event) {
+    var why = event && event.reason;
+    tell("rejection", (why && (why.stack || why.message)) || String(why));
+  });
+})();"#;
 
 /// The window on the screens, over the core behind `door`, whose
 /// notifications `notify` shows on the device once the app is up.
@@ -301,7 +437,14 @@ fn show_screens(
             .title("Thread Flow")
             .inner_size(1280.0, 800.0)
             .min_inner_size(360.0, 480.0)
-            .build()?;
+            .initialization_script(WEBVIEW_TELLS_ITS_ERRORS)
+            .on_page_load(|window, loaded| {
+                log_webview_navigated(&window, loaded.url(), loaded.event());
+            })
+            .build()
+            .inspect(|window| {
+                log_window_created(window, "Thread Flow");
+            })?;
             Ok(())
         })
         .build(context)
@@ -412,7 +555,14 @@ fn show_why(why: &str, context: tauri::Context) -> Result<(), String> {
             tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(own))
                 .title("Thread Flow")
                 .inner_size(800.0, 600.0)
-                .build()?;
+                .initialization_script(WEBVIEW_TELLS_ITS_ERRORS)
+                .on_page_load(|window, loaded| {
+                    log_webview_navigated(&window, loaded.url(), loaded.event());
+                })
+                .build()
+                .inspect(|window| {
+                    log_window_created(window, "Thread Flow");
+                })?;
             Ok(())
         })
         .run(context)
