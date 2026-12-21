@@ -394,7 +394,8 @@ request MUST carry it in place of the turns it covers. The summary:
   person's words has started. Its input MUST be the previous summary, the turns since it, and the
   card's title and brief.
 - MUST come from the one job character that also writes the search queries, on a model on this
-  device, the one the characters run on, at low reasoning effort.
+  device, the one the characters run on, at low reasoning effort (`CHAR-job` in
+  [`specs/06-resources.md`](06-resources.md)).
 - MUST stay in the card's session as an entry of its own type that names the last message it
   covers, and MUST replace those messages in a request, never in the session.
 - A request MUST carry the newest summary and, word for word, every turn after the message it

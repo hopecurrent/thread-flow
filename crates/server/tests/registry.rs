@@ -14,7 +14,9 @@ use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Store;
 use thread_flow_ports::host::{Model, Tool};
 use thread_flow_protocol::{ActionKind, Permission};
-use thread_flow_server::registry::{builtin_providers, id_for, seed, templates};
+use thread_flow_server::registry::{
+    builtin_providers, id_for, job_character, job_template, seed, templates,
+};
 use thread_flow_service::model_table::Preferences;
 use thread_flow_service::resources::{
     BOOTSTRAP, CharacterTemplate, ProviderEffort, ProviderEffortField, ProviderProfile,
@@ -273,6 +275,59 @@ fn no_model_or_a_provider_that_is_not_builtin_seeds_nothing() {
     );
     assert!(registry.characters().is_empty());
     assert!(store.setting(BOOTSTRAP).expect("the marker").is_none());
+}
+
+/// At a fresh start on a model on this device, the job character is there, asks the seeded
+/// character's local model at low effort, and is neither a template a person clones nor a
+/// character a person gives work to (`CHAR-job`).
+#[test]
+fn the_job_character_runs_on_the_local_model_and_is_not_offered() {
+    let mut store = MemoryStore::new();
+    let mut registry = thread_flow_server::registry::load(&store).expect("a registry");
+    assert!(job_character(&registry).expect("the template").is_none());
+    seed(
+        &mut store,
+        &mut registry,
+        Some(&model("ollama", "gpt-oss:20b")),
+        "Example",
+        at(1),
+    )
+    .expect("the seed");
+
+    let job = job_character(&registry)
+        .expect("the template")
+        .expect("a job character");
+
+    assert_eq!(job.template.id, "keeper");
+    assert_eq!(job.model, model("ollama", "gpt-oss:20b"));
+    assert_eq!(job.effort, Reasoning::Low);
+    assert!(job.template.tools.is_empty());
+    assert_eq!(
+        job.template.permissions.get(ActionKind::Send),
+        Permission::Never
+    );
+    assert!(registry.templates().iter().all(|one| one.id != "keeper"));
+    assert!(registry.characters().iter().all(|one| one.name != "Keeper"));
+    assert!(registry.characters().iter().all(|one| one.id != "keeper"));
+}
+
+/// A person whose characters run on a hosted model has no job character, so no job goes to
+/// a hosted model (`CHAR-job`, `DOOR-job`).
+#[test]
+fn a_hosted_character_gives_no_job_character() {
+    let mut store = MemoryStore::new();
+    let mut registry = thread_flow_server::registry::load(&store).expect("a registry");
+    seed(
+        &mut store,
+        &mut registry,
+        Some(&model("openrouter", "small")),
+        "Example",
+        at(1),
+    )
+    .expect("the seed");
+
+    assert!(job_character(&registry).expect("the template").is_none());
+    assert_eq!(job_template().expect("the template").name, "Keeper");
 }
 
 /// A server on the loopback address that answers `GET /v1/models`, standing in for a

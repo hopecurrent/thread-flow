@@ -46,6 +46,64 @@ pub fn templates() -> Result<Vec<CharacterTemplate>, String> {
         .collect()
 }
 
+/// The template of the character that does the small jobs (`CHAR-job`).
+const KEEPER: &str = include_str!("../../../templates/characters/keeper.toml");
+
+/// The job character's template, checked as it loads. It is not among
+/// [`templates`], so no person clones it or gives it work (`CHAR-job`).
+///
+/// # Errors
+///
+/// Words for a template that does not read or does not fit.
+pub fn job_template() -> Result<CharacterTemplate, String> {
+    let template: CharacterTemplate =
+        toml::from_str(KEEPER).map_err(|err| format!("the job character's template: {err}"))?;
+    template.check()?;
+    Ok(template)
+}
+
+/// The character that does a small job: its template, the model it asks,
+/// and the reasoning effort it asks for (`CHAR-job`).
+#[derive(Clone, Debug)]
+pub struct JobCharacter {
+    /// Its prompt, purpose, and name.
+    pub template: CharacterTemplate,
+    /// The model a job of it asks, as `Job::new` takes it.
+    pub model: Model,
+    /// The effort it asks for: low.
+    pub effort: Reasoning,
+}
+
+/// The job character on the model the person's characters run on, on this
+/// device: the first enabled character, in name order, whose provider is
+/// enabled and not hosted (`CHAR-job`). None when no character runs on this
+/// device, so a job never goes to a hosted model.
+///
+/// # Errors
+///
+/// Words for a template that does not read or does not fit.
+pub fn job_character(registry: &Registry) -> Result<Option<JobCharacter>, String> {
+    let template = job_template()?;
+    let local = registry
+        .characters()
+        .iter()
+        .filter(|one| one.enabled)
+        .filter(|one| {
+            registry
+                .provider(&one.provider)
+                .is_some_and(|provider| provider.enabled && !provider.hosted)
+        })
+        .min_by(|a, b| a.name.cmp(&b.name));
+    Ok(local.map(|one| JobCharacter {
+        template,
+        model: Model {
+            provider: one.provider.clone(),
+            model: one.model.clone(),
+        },
+        effort: Reasoning::Low,
+    }))
+}
+
 /// The provider profiles the program ships, checked as they load. The typed
 /// decisions profile is not a run's host, so it is not a character's provider.
 ///
