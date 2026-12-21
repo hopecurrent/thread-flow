@@ -22,48 +22,23 @@
 //!   --ignored --test-threads 1 --nocapture
 //! ```
 //!
-//! `THREAD_FLOW_OLLAMA_MODEL` names another model than [`MODEL`]. The model
-//! must be pulled; a test that cannot reach it fails and says so.
+//! `THREAD_FLOW_OLLAMA_MODEL` names another model than [`ollama::MODEL`]. The
+//! model must be pulled; a test that cannot reach it fails and says so.
 
 #[path = "../../service/tests/common/mod.rs"]
 mod common;
 #[path = "common/mod.rs"]
 mod device;
+#[path = "common/ollama.rs"]
+mod ollama;
 #[path = "common/replay.rs"]
 mod replay;
 
-use common::SharedStore;
-use device::Scratch;
+use ollama::{Bench, WAIT, WEAVE, coder};
 use rstest::rstest;
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, Instant};
-use thread_flow_inference::{Adapters, profiles};
-use thread_flow_ports::host::{FromHost, Model};
-use thread_flow_ports::{DoerId, DoerInfo};
-use thread_flow_protocol::{ActionKind, CardView, Intent, Permission, View, ViewRef};
-use thread_flow_server::disk::DiskFiles;
-use thread_flow_server::inference::Over;
-use thread_flow_server::inner::ours::Ours;
-use thread_flow_server::model_host::InProcessHost;
-use thread_flow_server::source::FolderSource;
-use thread_flow_service::core::{Core, Event, Ports};
-use thread_flow_service::fakes::{
-    FakeDoers, FakeMail, FakeNotify, FakeProbe, FakeRunner, FixedClock,
-};
-use thread_flow_service::permissions::Permissions;
-use thread_flow_service::sessions;
-use thread_flow_testkit::folder::FakeFolders;
-use thread_flow_testkit::place::real_place;
-use thread_flow_testkit::weave::FakeWeave;
-
-/// The model asked when the environment names none.
-const MODEL: &str = "gpt-oss:20b";
-
-/// The longest one card may take on this device.
-const WAIT: Duration = Duration::from_secs(600);
+use std::time::Instant;
+use thread_flow_protocol::{CardView, Intent};
+use thread_flow_service::core::Event;
 
 /// A wish that names a rule and not a file, so a model is drawn to look round
 /// the folder before it writes the card. A card maker that only looks is
@@ -71,198 +46,37 @@ const WAIT: Duration = Duration::from_secs(600);
 const A_REAL_WISH: &str = "we should find a way to do without the settings dialog. as a rule the \
     app has no configuration and no technical fields";
 
-const WEAVE: &str = "design-loop";
-
-const WRITTEN: &[u8] = br#"{
-  "weavecode": 0.1,
-  "why": "Turns a request to change code in a folder into a checked issue that says what to change and how to know it is done.",
-  "start": "asked",
-  "state": {
-    "asked": { "move": [{ "completed": "written" }] },
-    "written": { "why": "The issue is written.", "rests": "finished" }
-  }
-}"#;
-
-/// The model this run asks, as Ollama serves it to the app: its context is
-/// the one the server was started with, since the app cannot set it through
-/// Ollama's OpenAI-compatible API either. Ollama is asked that it holds the
-/// model, so a test that cannot reach it fails and says so.
-async fn model() -> Model {
-    let name = std::env::var("THREAD_FLOW_OLLAMA_MODEL").unwrap_or_else(|_| MODEL.to_owned());
-    let shown = reqwest::Client::new()
-        .post("http://127.0.0.1:11434/api/show")
-        .body(json!({ "model": name }).to_string())
-        .send()
-        .await
-        .expect("Ollama answers on this device: start it, then run this again");
-    assert!(
-        shown.status().is_success(),
-        "no model {name} here: pull it, then run this again"
+/// Says `text` as the person and gives the card once the card maker has
+/// ended its turn, with what it did on the way, printed and as words for
+/// a failure.
+fn card_from(bench: &mut Bench, text: &str) -> (CardView, String) {
+    let began = Instant::now();
+    let views = bench.core.handle(Event::Intent(Intent::Say {
+        card: None,
+        text: text.to_owned(),
+        request: String::from("k1"),
+    }));
+    bench.hear(views);
+    let mut card = bench.card();
+    while card.draft.as_ref().is_some_and(|draft| draft.thinking) {
+        let left = WAIT.saturating_sub(began.elapsed());
+        let record = bench.records.recv_timeout(left).expect("the card in time");
+        let views = bench.core.handle(Event::Host(record));
+        bench.hear(views);
+        card = bench.card();
+    }
+    let did = format!(
+        "\n\"{text}\" ({}s)\n{}\ntold the person: {:?}\ncard: {:?}\nbrief: {}\nfirst: {:?}\ndraft: {:?}\n",
+        began.elapsed().as_secs(),
+        bench.steps(),
+        bench.told,
+        card.what,
+        card.brief,
+        card.first,
+        card.draft,
     );
-    Model {
-        provider: String::from("ollama"),
-        model: name,
-    }
-}
-
-/// The core, the model host, and a real model behind the door.
-struct Maker {
-    core: Core,
-    records: mpsc::Receiver<FromHost>,
-    /// What the person was told went wrong.
-    told: Vec<String>,
-    data: Scratch,
-    // Last, so the core lets go of the host before the runtime stops.
-    _runtime: tokio::runtime::Runtime,
-}
-
-impl Maker {
-    fn new() -> Maker {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .expect("a runtime");
-        let model = runtime.block_on(model());
-        let wire = Arc::new(Over::new(reqwest::Client::new()));
-        let hosts = profiles::all().expect("the built-in profiles read");
-        let door = replay::door(Arc::new(Adapters::new(wire, hosts, BTreeMap::new())));
-        let (tell, records) = mpsc::channel();
-        let tell = Mutex::new(tell);
-        let host = InProcessHost::start(
-            runtime.handle().clone(),
-            Arc::new(Ours::new(door)),
-            Arc::new(move |record| tell.lock().expect("the lock").send(record).is_ok()),
-        );
-        let data = Scratch::new("card-with-ollama");
-        // The plain real place: on Windows a canonical path starts with a
-        // verbatim prefix, and no path the model names is inside it.
-        let folder = real_place(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
-            .expect("the repository has a real place");
-        let ports = Ports {
-            store: Box::new(SharedStore::new()),
-            clock: Box::new(FixedClock::at_the_first_build()),
-            files: Box::new(DiskFiles),
-            host: Box::new(host),
-            source: Box::new(FolderSource::new(folder.clone())),
-            runner: Box::new(FakeRunner::new()),
-            forge: Box::new(FakeFolders::new()),
-            doers: vec![Box::new(FakeDoers::new(vec![coder()]))],
-            probe: Box::new(FakeProbe::new()),
-            mail: Box::new(FakeMail::new()),
-            notify: Box::new(FakeNotify::new()),
-        };
-        let mut settings = common::settings();
-        settings.model = Some(model);
-        settings.folder = folder;
-        settings.data = data.path().to_path_buf();
-        settings.permissions =
-            Permissions::for_a_new_character().with(ActionKind::WriteEntry, Permission::Alone);
-        let mut core = Core::new(ports, settings);
-        core.set_weave(Box::new(FakeWeave::following(WRITTEN)));
-        core.handle(Event::Intent(common::add_weave(
-            WEAVE,
-            "http://127.0.0.1:7733",
-            None,
-        )));
-        // The host's first message is its ready.
-        let ready = records.recv_timeout(WAIT).expect("the host is ready");
-        core.handle(Event::Host(ready));
-        Maker {
-            core,
-            records,
-            told: Vec::new(),
-            data,
-            _runtime: runtime,
-        }
-    }
-
-    /// Says `text` as the person and gives the card once the card maker has
-    /// ended its turn, with what it did on the way, printed and as words for
-    /// a failure.
-    fn card_from(&mut self, text: &str) -> (CardView, String) {
-        let began = Instant::now();
-        let views = self.core.handle(Event::Intent(Intent::Say {
-            card: None,
-            text: text.to_owned(),
-            request: String::from("k1"),
-        }));
-        self.hear(views);
-        let mut card = self.card();
-        while card.draft.as_ref().is_some_and(|draft| draft.thinking) {
-            let left = WAIT.saturating_sub(began.elapsed());
-            let record = self.records.recv_timeout(left).expect("the card in time");
-            let views = self.core.handle(Event::Host(record));
-            self.hear(views);
-            card = self.card();
-        }
-        let did = format!(
-            "\n\"{text}\" ({}s)\n{}\ntold the person: {:?}\ncard: {:?}\nbrief: {}\nfirst: {:?}\ndraft: {:?}\n",
-            began.elapsed().as_secs(),
-            self.steps(),
-            self.told,
-            card.what,
-            card.brief,
-            card.first,
-            card.draft,
-        );
-        println!("{did}");
-        (card, did)
-    }
-
-    fn hear(&mut self, views: Vec<View>) {
-        let failed = views.into_iter().filter_map(|view| match view {
-            View::Failed(failed) => Some(format!("{failed:?}")),
-            _ => None,
-        });
-        self.told.extend(failed);
-    }
-
-    fn card(&mut self) -> CardView {
-        let views = self.core.handle(Event::Intent(Intent::Show {
-            view: ViewRef::Card { number: 0 },
-        }));
-        match views.into_iter().next() {
-            Some(View::Card(card)) => *card,
-            other => panic!("a card, not {other:?}"),
-        }
-    }
-
-    /// Each thing the model said or called, a line each.
-    fn steps(&self) -> String {
-        sessions::entries(&DiskFiles, self.data.path(), 0)
-            .expect("the session reads")
-            .iter()
-            .map(|entry| &entry["message"])
-            .filter(|message| message["role"] != "user")
-            .filter_map(|message| message["content"].as_array())
-            .flatten()
-            .map(step)
-            .collect::<Vec<String>>()
-            .join("\n")
-    }
-}
-
-/// One part of a message, cut to a line.
-fn step(part: &Value) -> String {
-    let words = match part["type"].as_str() {
-        Some("toolCall") => format!("  call {} {}", part["name"], part["arguments"]),
-        _ => format!("    {}", part["text"]),
-    };
-    words.chars().take(240).collect()
-}
-
-fn coder() -> DoerInfo {
-    DoerInfo {
-        who: DoerId::Character {
-            name: String::from("Coder"),
-            model: String::from("model"),
-        },
-        capabilities: vec![String::from("write code")],
-        meets_every_need: false,
-        free_now: true,
-        cost: 1.0,
-    }
+    println!("{did}");
+    (card, did)
 }
 
 /// Whatever the model does on the way, the person ends with a card that is
@@ -274,7 +88,10 @@ fn coder() -> DoerInfo {
 #[case::not_about_code("remind me to buy milk on the way home")]
 #[ignore = "needs Ollama on this device, with the model pulled"]
 fn a_sentence_becomes_a_ready_card_or_a_question(#[case] sentence: &str) {
-    let (card, did) = Maker::new().card_from(sentence);
+    let (card, did) = card_from(
+        &mut Bench::open("card-with-ollama", vec![coder()]),
+        sentence,
+    );
 
     let draft = card.draft.expect("a draft");
     assert!(draft.ready || draft.asking.is_some(), "neither: {did}");
@@ -292,7 +109,10 @@ fn a_card_goes_through_the_design_loop_when_it_changes_code(
     #[case] sentence: &str,
     #[case] weave: Option<&str>,
 ) {
-    let (card, did) = Maker::new().card_from(sentence);
+    let (card, did) = card_from(
+        &mut Bench::open("card-with-ollama", vec![coder()]),
+        sentence,
+    );
 
     let first = card.first.map(|first| first.weave);
     assert_eq!(first.as_deref(), weave, "{did}");
