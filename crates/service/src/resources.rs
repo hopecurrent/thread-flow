@@ -2410,6 +2410,20 @@ impl Registry {
         };
     }
 
+    /// Refuses a weave that does not fit the registry, and one whose id or
+    /// name another weave already holds (`WEAVE-validate`, `WEAVE-builtin`).
+    /// Both adds ask this one place, so neither can drift from the other.
+    fn takes(&self, weave: &WeaveBody) -> Result<(), String> {
+        weave.check()?;
+        if self.weave(&weave.id).is_some() {
+            return Err(format!("the weave {} is already known", weave.id));
+        }
+        if self.weaves.iter().any(|one| one.name == weave.name) {
+            return Err(format!("the weave name {:?} is already taken", weave.name));
+        }
+        Ok(())
+    }
+
     /// Ships a weave the program holds itself, as it ships a knowledge base:
     /// the registry holds it beside the person's, and the store holds none of
     /// it, so each start brings it back (`WEAVE-builtin`). The person adds
@@ -2421,13 +2435,7 @@ impl Registry {
     /// Words for a weave that does not fit, or an id or name a weave already
     /// holds.
     pub fn ship_weave(&mut self, weave: WeaveBody) -> Result<(), String> {
-        weave.check()?;
-        if self.weave(&weave.id).is_some() {
-            return Err(format!("the weave {} is already known", weave.id));
-        }
-        if self.weaves.iter().any(|one| one.name == weave.name) {
-            return Err(format!("the weave name {:?} is already taken", weave.name));
-        }
+        self.takes(&weave)?;
         self.weaves.push(weave);
         self.weaves.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(())
@@ -2446,13 +2454,7 @@ impl Registry {
         weave: WeaveBody,
         now: SystemTime,
     ) -> Result<(), String> {
-        weave.check()?;
-        if self.weave(&weave.id).is_some() {
-            return Err(format!("the weave {} is already known", weave.id));
-        }
-        if self.weaves.iter().any(|one| one.name == weave.name) {
-            return Err(format!("the weave name {:?} is already taken", weave.name));
-        }
+        self.takes(&weave)?;
         let body = weave.to_json()?.into_bytes();
         let resource = Resource::new(Kind::Weave, &weave.id, &weave.name, Source::User, body, now)
             .map_err(|err| err.to_string())?;
