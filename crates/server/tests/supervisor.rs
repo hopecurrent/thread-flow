@@ -28,6 +28,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
+use thread_flow_domain::resource::Source;
+use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Clock;
 use thread_flow_ports::weave::{Health, Reason, Running, WeaveError};
 use thread_flow_server::disk::DiskFiles;
@@ -38,7 +40,8 @@ use thread_flow_server::supervisor::{
     Pause, SAID_BYTES, STOP_WITHIN, Sleep, Start, Supervisor, Why,
 };
 use thread_flow_server::threading::{self, Run};
-use thread_flow_service::resources::{SettingValue, WeaveSetting};
+use thread_flow_server::weave_runs::wanted;
+use thread_flow_service::resources::{Registry, SettingValue, WeaveBody, WeaveRuns, WeaveSetting};
 use thread_flow_system::kept_names;
 use thread_flow_testkit::program::{gone, program};
 use thread_flow_testkit::weave::FakeWeave;
@@ -583,6 +586,23 @@ fn said_env_of(scratch: &Scratch, start: &Start) -> String {
     beside(start, "env")
 }
 
+/// The start of the run `run` of `data`, started on the test's clock by a
+/// stand-in that says its environment, every secret and the token being
+/// `the-secret`.
+fn run_with_says_env(scratch: &Scratch, data: &Path, run: &Run) -> Start {
+    let start = Start::of(data, run);
+    let stub = Stub::of(&start, Ok(health()));
+    let mut supervisor = quick(
+        stand_in(scratch, SAYS_ENV),
+        &Quick::new(),
+        env_of("the-secret"),
+    );
+    supervisor
+        .run(&mut DiskFiles, &stub, data, run)
+        .expect("the weave starts");
+    start
+}
+
 /// Whether `said` holds the line `line`.
 fn holds(said: &str, line: &str) -> bool {
     said.lines().any(|one| one == line)
@@ -621,6 +641,63 @@ fn weave_start_env_the_process_gets_the_kept_names_the_token_and_its_settings() 
         !names.iter().any(|name| name.starts_with("CARGO_")),
         "{said}"
     );
+}
+
+/// `WEAVE-start-env`, `WEAVE-env`: a weave's settings and its token
+/// variable reach its process as the names it wrote, with no prefix, case
+/// change, or other transform. The names are the six the `design-loop`
+/// weave (`weave-design-loop`, `lib/settings` and `lib/ask-model`) reads:
+/// five settings and its token.
+#[test]
+fn weave_start_env_the_design_loop_names_are_the_names_its_process_gets() {
+    let scratch = Scratch::new("supervisor-env-design-loop");
+    let data = scratch.join("data");
+    let file = scratch.join("design-loop.stol.json");
+    fs::write(&file, b"{}").expect("the weave's file");
+    let body = WeaveBody {
+        id: String::from("design-loop"),
+        name: String::from("Design loop"),
+        address: String::from("http://127.0.0.1:4251"),
+        token_env: Some(String::from("STOL_TOKEN")),
+        source: Source::User,
+        runs: Some(WeaveRuns {
+            file: file.display().to_string(),
+            port: 4251,
+        }),
+        settings: vec![
+            WeaveSetting::typed("DESIGN_LOOP_SERVICE", "plain"),
+            WeaveSetting::typed("OPENROUTER_URL", "http://127.0.0.1:11434/v1"),
+            WeaveSetting::typed(
+                "DESIGN_LOOP_MODEL",
+                "mistralai/mistral-small-3.2-24b-instruct",
+            ),
+            WeaveSetting::typed("DESIGN_LOOP_REASONING", "low"),
+            WeaveSetting::typed("DESIGN_LOOP_DATA", "/var/lib/design-loop"),
+        ],
+    };
+    // The registry takes the weave as written, and the start of a run keeps
+    // each name and each value as they are.
+    let mut store = MemoryStore::new();
+    let mut registry = Registry::default();
+    registry
+        .add_weave(&mut store, body, SystemTime::UNIX_EPOCH)
+        .expect("the weave is added");
+    let mut runs = wanted(&registry, &AppModel::None);
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    let run = runs.remove(0);
+    let start = run_with_says_env(&scratch, &data, &run);
+
+    let said = beside(&start, "env");
+    for line in [
+        "DESIGN_LOOP_SERVICE=plain",
+        "OPENROUTER_URL=http://127.0.0.1:11434/v1",
+        "DESIGN_LOOP_MODEL=mistralai/mistral-small-3.2-24b-instruct",
+        "DESIGN_LOOP_REASONING=low",
+        "DESIGN_LOOP_DATA=/var/lib/design-loop",
+        "STOL_TOKEN=the-secret",
+    ] {
+        assert!(holds(&said, line), "{line} in {said}");
+    }
 }
 
 /// `WEAVE-start-env`: a setting wins over a name the system keeps.
@@ -761,17 +838,7 @@ fn weave_env_a_secret_is_in_no_threading() {
         settings: vec![WeaveSetting::secret("SERVICE_KEY", "STAND_IN_SECRET")],
         model: None,
     };
-    let start = Start::of(&data, &run);
-    let stub = Stub::of(&start, Ok(health()));
-    let mut supervisor = quick(
-        stand_in(&scratch, SAYS_ENV),
-        &Quick::new(),
-        env_of("the-secret"),
-    );
-
-    supervisor
-        .run(&mut DiskFiles, &stub, &data, &run)
-        .expect("the weave starts");
+    let start = run_with_says_env(&scratch, &data, &run);
 
     assert!(beside(&start, "env").contains("SERVICE_KEY=the-secret"));
     let threading = beside(&start, "threading.json");
