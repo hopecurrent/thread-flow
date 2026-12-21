@@ -558,6 +558,7 @@ fn compose(
         SystemTime::now(),
     )?;
     crate::registry::ship_own_words(&mut registry, &data)?;
+    crate::registry::ship_design_loop(&mut registry, &data)?;
     let registry = Arc::new(Mutex::new(registry));
     // The index is opened here, so one that cannot open stops the start, and
     // filled once the start is done: it waits for no index run (`KB-start`).

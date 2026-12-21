@@ -1,0 +1,42 @@
+#!/bin/sh
+# lib/day-spent — print what the model calls have cost today, UTC: the
+# sum of `cost` over the rows of $DESIGN_LOOP_DATA/costs.jsonl (brief 20)
+# whose `time` is today.
+#
+#     lib/day-spent
+#
+# lib/ask-model asks it before every call, to hold the day to DESIGN_LOOP_DAILY_LIMIT (brief 21). Not a command of the
+# weave.
+#
+# Today is the UTC day, as OpenRouter's own daily limit on a key resets
+# at midnight UTC. A row's `time` is RFC 3339 in UTC (lib/write-cost), so
+# today's rows are those whose `time` begins with today's date,
+# `2026-12-10`. A row with no `cost`, or one that is not a number, adds
+# 0; a line that is not a JSON object is skipped. No file is 0.
+#
+# stdout  One number, the dollars spent today: `0`, `0.0123`.
+# stderr  A line when it cannot read the file.
+# exit    0 with the number. 1 when DESIGN_LOOP_DATA is unset, there is
+#         no jq, or the file is there and cannot be read.
+#
+# env     DESIGN_LOOP_DATA   the folder of costs.jsonl; a leaf has
+#                              it from lib/settings.
+#
+# needs   jq: on the PATH.
+
+set -u
+
+say() { echo "day-spent: $*" >&2; }
+
+command -v jq >/dev/null 2>&1 || { say "no \`jq\` on the PATH; run scripts/setup"; exit 1; }
+[ -n "${DESIGN_LOOP_DATA:-}" ] || { say "DESIGN_LOOP_DATA is not set: it names the folder of costs.jsonl"; exit 1; }
+file=$DESIGN_LOOP_DATA/costs.jsonl
+
+[ -e "$file" ] || { echo 0; exit 0; }
+[ -r "$file" ] || { say "cannot read $file"; exit 1; }
+
+jq -nR '
+	(now | strftime("%Y-%m-%d")) as $day
+	| [inputs | fromjson? | objects
+		| select((.time | type) == "string" and .time[0:10] == $day)
+		| .cost | numbers] | add // 0' "$file" 2>/dev/null || { say "cannot read $file"; exit 1; }

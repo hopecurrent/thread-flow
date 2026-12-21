@@ -181,7 +181,7 @@ impl Woven {
             views,
             far,
             address,
-            added: answered["weaves"][0].clone(),
+            added: row(&answered),
         }
     }
 
@@ -191,8 +191,18 @@ impl Woven {
         self.door.send(test_weave(), Some(String::from("page-1")));
         let (_, answered) = next_of(&self.door, &mut self.views, "settings");
         self.door.close();
-        answered["weaves"][0]["lastTest"].clone()
+        row(&answered)["lastTest"].clone()
     }
+}
+
+/// The row of the stand-in weave in a `Settings` view, by its id: the view
+/// holds every weave the registry has, the builtin ones too.
+fn row(view: &Value) -> Value {
+    view["weaves"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|one| one["id"] == LOOP))
+        .cloned()
+        .expect("the stand-in weave's row")
 }
 
 impl Woven {

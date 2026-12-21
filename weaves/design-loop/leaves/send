@@ -1,0 +1,209 @@
+#!/bin/sh
+# leaves/send <kind> — send the record back to where it came from.
+#
+# needs   curl, jq
+#
+# A `run`: the record is on standard input. Where it goes is its `source`,
+# an object with one key, the kind of source:
+#
+#     "source": {"github": {"repository": "hopecurrent/stol", "number": 12}}
+#
+# A record with no `source`, or with a source of another kind
+# (`{"http": ...}`), did not come from a GitHub issue: another program
+# posted it. It passes through untouched: the record is printed back as
+# it came, nothing is sent, one line on stderr says so, and the exit is 0
+# (brief 45).
+#
+# Each kind is one to three calls to GitHub's REST API on that issue, for
+# a `github` source, the paths under /repos/{owner}/{repo}/issues/{number}:
+#
+#   refusal (brief 4)
+#     1. POST .../comments  {"body": ...}: one line saying the design loop
+#        refused the issue, the record's `reasons` as a Markdown list, one
+#        line each, and one line saying that editing the issue sends it
+#        again. A refusal of an issue already refused is a new comment,
+#        never an edit of the old.
+#     2. POST .../labels    {"labels": ["refused"]}
+#   work-item (brief 7): the label a coding agent picks up
+#     1. POST .../labels    {"labels": ["ready"]}
+#     2. DELETE .../labels/refused
+#   confirmation (brief 7)
+#     1. POST .../comments  saying CI passed on the pull request that
+#        closes the issue
+#   escape (brief 7)
+#     1. POST .../comments  saying this loop called the issue clean and CI
+#        then failed on the pull request that closes it
+#     2. POST .../labels    {"labels": ["escaped"]}
+#     3. DELETE .../labels/ready, so a coding agent does not pick the
+#        issue up again as it stands
+#
+# GitHub answers a DELETE of a label the issue does not have with 404:
+# that is not a failure.
+#
+# env     GITHUB_TOKEN    the token, sent as `Authorization: Bearer`; a
+#                         fine-grained one, "Issues" read and write on the
+#                         repository. Never read from a file.
+#         GITHUB_API_URL  the API's address, https://api.github.com when
+#                         unset (the name GitHub Actions uses)
+# stdout  nothing; for a record with no GitHub source, the record as it
+#         came
+# stderr  what was sent, or why nothing was
+# exit    0 when sent, and 0 for a record with no GitHub source, which is
+#         sent nowhere; 1 when not, and the issue waits in `unsent`: a
+#         kind it does not know, a record that is no JSON object, a
+#         `github` source beside another or not a repository and a number,
+#         no GITHUB_TOKEN, or GitHub answering anything but success (its
+#         status and the first line of its answer are on stderr). A call made before one that
+#         failed is left done; sent again, each call is made again.
+
+set -u
+
+kind=${1:-}
+say() { echo "send: $*" >&2; }
+
+case $kind in
+refusal | work-item | confirmation | escape) ;;
+*)
+	cat >/dev/null
+	what="the kind $kind is not one send knows"
+	[ -n "$kind" ] || what="no kind was given"
+	say "$what (it knows refusal, work-item, confirmation and escape); nothing sent"
+	exit 1
+	;;
+esac
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+. "$here/lib/settings"
+set_up
+
+record=$(cat)
+printf '%s' "$record" | jq -e 'type == "object"' >/dev/null 2>&1 || {
+	say "the record is not a JSON object; nothing sent"
+	exit 1
+}
+
+source_kind=$(printf '%s' "$record" | jq -r '
+	if (.source | type) != "object" then ""
+	elif (.source | length) == 1 then .source | keys[0]
+	elif .source | has("github") then "(" + (.source | keys | join(", ")) + ")"
+	else .source | keys | join(", ") end')
+# untouched WHY: the record did not come from a GitHub issue, so there is
+# nowhere to send it. It is printed back as it came, and that is not a
+# failure (brief 45).
+untouched() {
+	printf '%s\n' "$record"
+	say "$1, so the $kind goes nowhere: the record is passed on as it came; nothing sent"
+	exit 0
+}
+case $source_kind in
+github) ;;
+"") untouched "the record has no source" ;;
+"("*)
+	say "a source of kind $source_kind is not one send knows (it knows github alone); nothing sent"
+	exit 1
+	;;
+*) untouched "the source of the record is of kind $source_kind, not github" ;;
+esac
+
+# The repository and number, checked before they go in a path.
+issue=$(printf '%s' "$record" | jq -r '.source.github
+	| if (.repository | type) == "string"
+		and (.repository | test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))
+		and (.number | type) == "number" and .number == (.number | floor) and .number > 0
+	  then "\(.repository)#\(.number)" else "" end')
+[ -n "$issue" ] || {
+	say "the github source is not {\"repository\": \"owner/name\", \"number\": <a number>}; nothing sent"
+	exit 1
+}
+[ -n "${GITHUB_TOKEN:-}" ] || {
+	say "GITHUB_TOKEN is not set; nothing sent to $issue"
+	exit 1
+}
+
+api=${GITHUB_API_URL:-https://api.github.com}
+api=${api%/}
+path=$api/repos/${issue%#*}/issues/${issue##*#}
+
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+# call METHOD WHAT URL [BODY-FILE]: send it to GitHub; fail saying WHAT on
+# anything but a 2xx, or, for a DELETE, a 404 (the issue has no such
+# label). The token goes to curl on its standard input, as a config line,
+# so it is in no file and no process's arguments.
+call() {
+	method=$1 what=$2 url=$3 body=${4:-}
+	token=$(printf '%s' "$GITHUB_TOKEN" | sed 's/[\\"]/\\&/g')
+	status=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
+		curl --config - --silent --show-error --fail-with-body \
+			--request "$method" \
+			--header 'Accept: application/vnd.github+json' \
+			--header 'X-GitHub-Api-Version: 2022-11-28' \
+			${body:+--header} ${body:+'Content-Type: application/json'} \
+			${body:+--data-binary} ${body:+"@$body"} \
+			--output "$tmp/answer" --write-out '%{http_code}' \
+			"$url" 2>"$tmp/curl")
+	code=$?
+	case $method:$code:$status in
+	*:0:2??) return 0 ;;
+	DELETE:22:404) return 0 ;;
+	*:0:* | *:22:*)
+		say "GitHub answered $status to the $what on $issue: $(head -n 1 "$tmp/answer" 2>/dev/null)"
+		;;
+	*)
+		say "could not reach $api for the $what on $issue: $(head -n 1 "$tmp/curl")"
+		;;
+	esac
+	return 1
+}
+
+# comment TEXT-FILTER: the comment's body, a jq filter on the record.
+comment() { printf '%s' "$record" | jq -c "{body: ($1)}" > "$tmp/comment"; }
+# label NAME: add it. unlabel NAME: take it off; $absent says it was not on.
+label() {
+	printf '{"labels": ["%s"]}\n' "$1" > "$tmp/labels"
+	call POST "label $1" "$path/labels" "$tmp/labels"
+}
+unlabel() {
+	call DELETE "removal of the label $1" "$path/labels/$1" || return 1
+	absent=
+	[ "$status" = 404 ] && absent=" (it had none)"
+	return 0
+}
+
+case $kind in
+refusal)
+	comment '[
+		"The design loop refused this issue:",
+		"",
+		(.reasons // [] | if length == 0 then ["No reason was given."] else . end
+			| .[] | tostring | gsub("\\s*\\n\\s*"; " ") | "- " + .),
+		"",
+		"Edit the issue to send it to the design loop again."
+		] | join("\n")' || exit 1
+	call POST comment "$path/comments" "$tmp/comment" || exit 1
+	label refused || exit 1
+	say "refusal sent to $issue: a comment and the label refused"
+	;;
+work-item)
+	label ready || exit 1
+	unlabel refused || exit 1
+	say "work item sent to $issue: the label ready, and refused taken off$absent"
+	;;
+confirmation)
+	comment '"The design loop called this issue clean, and CI passed on the pull request that closes it."' || exit 1
+	call POST comment "$path/comments" "$tmp/comment" || exit 1
+	say "confirmation sent to $issue: a comment"
+	;;
+escape)
+	comment '[
+		"The design loop called this issue clean, and CI then failed on the pull request that closes it: an escape.",
+		"",
+		"The label `ready` is taken off, so a coding agent does not pick the issue up again as it stands."
+		] | join("\n")' || exit 1
+	call POST comment "$path/comments" "$tmp/comment" || exit 1
+	label escaped || exit 1
+	unlabel ready || exit 1
+	say "escape sent to $issue: a comment, the label escaped, and ready taken off$absent"
+	;;
+esac

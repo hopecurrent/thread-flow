@@ -16,6 +16,7 @@
 pub mod actor;
 pub mod args;
 pub mod asking;
+pub mod design_loop;
 pub mod disk;
 pub mod doers;
 pub mod dump;

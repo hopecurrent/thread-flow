@@ -1,0 +1,278 @@
+#!/bin/sh
+# leaves/read-angles — a small model reads what a person said and draws
+# out its eight angles, in one call.
+#
+# An angle is one question put to a statement; the eight are `wants`,
+# `claims`, `assumes`, `asks`, `refers`, `limits`, `prefers` and `does`
+# (prompts/read-angles.md holds the question of each). All eight come
+# from one call, never eight: cost is the most important thing there is
+# (work/README.md, "Cost").
+#
+# The state `reading-angles` of design-loop.stol.json runs it, a `take`
+# as leaves/read-issue is (brief 48): a record that arrives with a
+# `statement` and no `title` comes here first. It has never been run on
+# a real model.
+#
+# It asks OpenRouter's chat completions once, with the prompt in
+# prompts/read-angles.md, beside this file's folder, and the statement,
+# and asks for a JSON reply of the shape OpenRouter documents for
+# structured outputs (`response_format` of type `json_schema`). It checks
+# the reply's shape itself as well. The call goes through lib/ask-model,
+# which holds it to the caps and the daily limit and writes down what it
+# cost.
+#
+# Its caps: 2,000 tokens in (lib/ask-model's --max-in, estimated as the
+# request's bytes divided by 4), 500 out (`max_tokens`).
+#
+# The request, fixed text first (brief 22): the system message is the
+# prompt file's bytes as they are, nothing filled in; the user message,
+# last, is what changes, the record's `statement` as it is, and nothing
+# else of the record: not its `source`, not its `labels`. So
+# every request begins with the same bytes, which a provider that
+# caches a prompt can cache. Each request asks OpenRouter for its
+# cheapest endpoint (`provider.sort: "price"`) and no more expensive
+# than `provider.max_price`, dollars a million tokens; an endpoint more
+# expensive than that, or none at all, is an error.
+#
+#     leaves/read-angles < record.json
+#
+# stdin   The record, as JSON: an object with `statement`, a string, what
+#         the person said. Any other field is the record's own.
+#
+# stdout  The record back, every other field as it came:
+#           read       with `angles`, an object of exactly the eight
+#                      keys `wants`, `claims`, `assumes`, `asks`,
+#                      `refers`, `limits`, `prefers` and `does`, in that
+#                      order, each a list of short strings, empty when
+#                      the statement does not answer the angle. An
+#                      `angles` the record came with is replaced;
+#           refused    with "result": "refused" and "reasons", one
+#                      sentence, when the record has no `statement`, or
+#                      one that is not a string or holds nothing but
+#                      spaces: no call is made, and no `angles` set;
+#           waiting    with "result": "waiting", when the day's model
+#                      calls have reached DESIGN_LOOP_DAILY_LIMIT
+#                      (lib/ask-model's exit 3): no call is made (brief 21). And when OpenRouter's
+#                      rate limit stops the call (HTTP 429,
+#                      lib/ask-model's exit 3 too), as a free model's
+#                      often does. No `angles` is set
+#                      either way.
+#         A record that comes in with "result": "waiting" (sent back
+#         from waiting) has it taken off first, so it is never printed
+#         back unless the day is still over.
+#
+#         A record that comes in with "answered": true (from
+#         `sent-back`) has its `reasons` and its `answer` added to the
+#         end of its `statement`, and the four fields `answered`,
+#         `answer`, `result` and `reasons` taken off (brief 55).
+#
+#         Whatever the result, with what this run cost, every call summed,
+#         in `step_cost` and added to `cost` (lib/add-cost).
+#
+# stderr  One line for each record: the result (`read`, with how many
+#         meanings were drawn out, `refused` or `waiting`), `call`,
+#         the model, the tokens in and
+#         out, the cost when the reply gives it (OpenRouter's credits,
+#         its `usage.cost`), and the
+#         time the call took. When it could not do its work, a plain
+#         line saying why.
+#
+# exit    0 whatever the result, refused and waiting too. 1 when it
+#         cannot do its work: a setting is missing, the record is not a
+#         JSON object, OpenRouter answers other than 2xx or 429, the
+#         call times out, the reply cannot be read, or the request is
+#         over its cap. Handing the record in again asks again. An answer that is not the eight lists of
+#         strings (a key missing, a key that is not a list of strings)
+#         is a reply that cannot be read: exit 1, nothing printed, and
+#         never `angles` with a part missing.
+#
+# env     OPENROUTER_API_KEY   the key. Read from here only, never from a
+#                              file, and never written out. Not
+#                              needed with DESIGN_LOOP_SERVICE=plain
+#                              (lib/service).
+#         DESIGN_LOOP_MODEL    the model, by its OpenRouter name; its
+#                              default is lib/settings'.
+#         OPENROUTER_URL       default https://openrouter.ai/api/v1; the
+#                              call goes to $OPENROUTER_URL/chat/completions.
+#                              The tests point it at a stand-in.
+#         DESIGN_LOOP_TIMEOUT  seconds the whole call may take, default 60.
+#         DESIGN_LOOP_DATA     the folder of the cost file; its default
+#                              is lib/settings'.
+#         DESIGN_LOOP_DAILY_LIMIT  US dollars a UTC day's calls may cost,
+#                              default 1.00 (lib/ask-model).
+#         DESIGN_LOOP_MAX_PRICE_IN   the most expensive endpoint accepted, in
+#         DESIGN_LOOP_MAX_PRICE_OUT  dollars a million tokens in and out:
+#                              default 0.10 and 0.30. A number, as 0.1
+#                              or 2; anything else fails, with no call.
+#         DESIGN_LOOP_STRUCTURED  how the one JSON object is asked for:
+#                              `required`, the default, or `asked`, as
+#                              leaves/read-issue says: with `asked` the
+#                              request has no `response_format` and no
+#                              `provider.require_parameters`, and the
+#                              reply is taken when it is, or holds
+#                              exactly one, JSON object that passes the
+#                              check below. Anything else fails, with no
+#                              call.
+#         DESIGN_LOOP_READ_ANGLES_MAX_IN   the caps on the call's tokens
+#         DESIGN_LOOP_READ_ANGLES_MAX_OUT  in and out: default 2000 and
+#                              500. A request over the cap in is not
+#                              sent (lib/ask-model).
+#
+# needs   jq, at the version in the file `versions` (scripts/setup
+#         installs it, lib/settings finds it). lib/ask-model also needs curl.
+
+set -u
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+prompt=$here/prompts/read-angles.md
+# The caps on tokens in and out.
+max_in=${DESIGN_LOOP_READ_ANGLES_MAX_IN:-2000}
+max_out=${DESIGN_LOOP_READ_ANGLES_MAX_OUT:-500}
+
+say() { echo "read-angles: $*" >&2; }
+
+case $max_in$max_out in
+*[!0-9]*) say "DESIGN_LOOP_READ_ANGLES_MAX_IN and _MAX_OUT are '$max_in' and '$max_out', not numbers of tokens"; exit 1 ;;
+esac
+
+. "$here/lib/settings"
+set_up
+key_checked
+model=$DESIGN_LOOP_MODEL
+# How the one JSON object is asked for (the header's env).
+structured=${DESIGN_LOOP_STRUCTURED:-required}
+case $structured in
+required | asked) ;;
+*) say "DESIGN_LOOP_STRUCTURED is '$structured', neither 'required' nor 'asked'"; exit 1 ;;
+esac
+[ -r "$prompt" ] || { say "no prompt at $prompt"; exit 1; }
+# The most expensive endpoint accepted (brief 22), dollars a million tokens.
+max_price_in=${DESIGN_LOOP_MAX_PRICE_IN:-0.10}
+max_price_out=${DESIGN_LOOP_MAX_PRICE_OUT:-0.30}
+for price in "DESIGN_LOOP_MAX_PRICE_IN=$max_price_in" "DESIGN_LOOP_MAX_PRICE_OUT=$max_price_out"; do
+	case ${price#*=} in
+	'' | *[!0-9.]* | .* | *. | *.*.*) say "${price%%=*} is '${price#*=}', not a price in dollars a million tokens, as 0.10"; exit 1 ;;
+	esac
+done
+
+record=$(cat)
+printf '%s' "$record" | jq -e 'type == "object"' >/dev/null 2>&1 || {
+	say "the record is not a JSON object"
+	exit 1
+}
+# Back from waiting: the `waiting` of the last pass is taken off, or the
+# record would go back to waiting for ever.
+record=$(printf '%s' "$record" | jq -c 'if .result == "waiting" then del(.result) else . end') || {
+	say "could not read the record"
+	exit 1
+}
+# Back from `sent-back` with the person's answer (brief 55): the statement
+# gains what was asked and the answer, and the refusal is taken off, or
+# the record would be sent back for ever.
+record=$(printf '%s' "$record" | jq -c '
+	if .answered != true then . else
+		if all(.statement, .answer; type == "string") and (.answer | test("\\S"))
+		then .statement += "\n\nAsked: " + (.reasons // [] | join(" ")) + "\nAnswered: " + .answer
+		else . end
+	| del(.answered, .answer, .result, .reasons) end') || {
+	say "could not read the answer in the record"
+	exit 1
+}
+
+tmp=$(mktemp -d) || { say "could not make a folder in which to work"; exit 1; }
+trap 'rm -rf "$tmp"' EXIT
+# What this run costs: lib/write-cost appends each row to this file as
+# well, and lib/add-cost sums it into the record printed.
+DESIGN_LOOP_RUN_COSTS=$tmp/costs.jsonl
+export DESIGN_LOOP_RUN_COSTS
+
+# No statement, nothing to read: refused, with no call and no cost.
+if ! printf '%s' "$record" | jq -e '.statement | type == "string" and test("\\S")' >/dev/null 2>&1; then
+	say "refused; no statement; no call"
+	printf '%s' "$record" | jq -c '. + {result: "refused", reasons: ["The record has no `statement` to read. Give what the person said as `statement`, a string that is not empty."]}' |
+		"$here/lib/add-cost" "$DESIGN_LOOP_RUN_COSTS" || { say "could not print the record back"; exit 1; }
+	exit 0
+fi
+
+# The request: the prompt as it is first, then the statement, alone.
+jq -n --rawfile prompt "$prompt" --arg model "$model" --arg structured "$structured" --argjson record "$record" \
+	--argjson max_out "$max_out" --argjson price_in "$max_price_in" \
+	--argjson price_out "$max_price_out" '
+	["wants", "claims", "assumes", "asks", "refers", "limits", "prefers", "does"] as $angles
+	| {
+	model: $model,
+	messages: [
+		{role: "system", content: $prompt},
+		{role: "user", content: $record.statement}
+	],
+	temperature: 0,
+	max_tokens: $max_out,
+	response_format: {
+		type: "json_schema",
+		json_schema: {
+			name: "read_angles",
+			strict: true,
+			schema: {
+				type: "object",
+				properties: ([$angles[] | {key: ., value: {type: "array", items: {type: "string"}}}] | from_entries),
+				required: $angles,
+				additionalProperties: false
+			}
+		}
+	},
+	provider: {
+		require_parameters: true,
+		sort: "price",
+		max_price: {prompt: $price_in, completion: $price_out}
+	}
+} | if $structured == "asked" then del(.response_format, .provider.require_parameters) else . end' > "$tmp/request" || { say "could not write the request"; exit 1; }
+
+# The answer, checked: an object in which each of the eight keys is a
+# list of strings. A key missing, or one that is not a list of strings,
+# is no answer. What comes out is the eight alone, in their order, with
+# strings of nothing but spaces left out; a key of the model's own
+# beside the eight is dropped. A fence around the JSON, which some
+# models write anyway, is taken off. The same program is lib/ask-model's
+# --check, so an answer that cannot be read is exit 1.
+answer_of='.choices[0].message.content
+	| sub("^\\s*```(json)?\\s*"; "") | sub("\\s*```\\s*$"; "") | fromjson
+	| ["wants", "claims", "assumes", "asks", "refers", "limits", "prefers", "does"] as $angles
+	| if type == "object"
+		and (. as $a | all($angles[]; . as $k | $a | has($k) and (.[$k] | type == "array" and all(type == "string"))))
+	then . as $a | [$angles[] | {key: ., value: [$a[.][] | select(test("\\S"))]}] | from_entries
+	else error("no") end'
+
+# The call. lib/ask-model's last line on stderr (the model, the tokens,
+# the cost, the time) becomes the end of this command's own line.
+source=$(printf '%s' "$record" | jq -c '.source // null')
+"$here/lib/ask-model" --rung read-angles --source "$source" --max-in "$max_in" \
+	--structured "$structured" --check "$answer_of" < "$tmp/request" > "$tmp/reply" 2> "$tmp/asked"
+asked_exit=$?
+case $asked_exit in
+0) ;;
+3)
+	# Over the daily limit (no call was made) or stopped by OpenRouter's
+	# rate limit: the record waits.
+	sed '$d' "$tmp/asked" >&2
+	say "waiting; $(tail -n 1 "$tmp/asked" | sed 's/^read-angles: //')"
+	printf '%s' "$record" | jq -c '. + {result: "waiting"}' | "$here/lib/add-cost" "$DESIGN_LOOP_RUN_COSTS" || { say "could not print the record back"; exit 1; }
+	exit 0
+	;;
+*)
+	cat "$tmp/asked" >&2
+	exit 1
+	;;
+esac
+sed '$d' "$tmp/asked" >&2
+asked=$(tail -n 1 "$tmp/asked" | sed 's/^read-angles: //')
+
+answer=$(jq -c "$answer_of" "$tmp/reply" 2>/dev/null) || {
+	say "the answer of the model cannot be read ($asked)"
+	exit 1
+}
+
+out=$(printf '%s' "$record" | jq --argjson a "$answer" '. + {angles: $a}') || { say "could not print the record back"; exit 1; }
+
+meanings=$(printf '%s' "$answer" | jq -r '[.[] | length] | add')
+say "read, $meanings meanings; $asked"
+printf '%s' "$out" | "$here/lib/add-cost" "$DESIGN_LOOP_RUN_COSTS" || { say "could not print the record back"; exit 1; }

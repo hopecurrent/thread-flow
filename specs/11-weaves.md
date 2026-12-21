@@ -123,6 +123,18 @@ its token variable, the result of its last test or none, its `runs` or none, and
 its start or none (`WEAVE-runs-fault`). The `Settings` intent MUST take three operations on a
 weave: add, test, and remove.
 
+**`WEAVE-builtin`.** The server MUST hold the design-loop weave as a builtin, which the person need
+not add: id `design-loop`, name `Design Loop`, address `http://127.0.0.1:4251`, token variable
+`STOL_TOKEN`, and `runs` with its file and port 4251 (`WEAVE-runs`). The file MUST be a copy of the
+weave laid out under the data folder, with the commands it runs beside it, so a build carries the
+weave and needs no checkout. Its body MUST hold five settings, in this order and no others, each
+`typed` (`WEAVE-env`): `DESIGN_LOOP_SERVICE` `plain`, `OPENROUTER_URL`
+`http://127.0.0.1:11434/v1`, `DESIGN_LOOP_MODEL` `gpt-oss:20b`, `DESIGN_LOOP_REASONING` `low`, and
+`DESIGN_LOOP_DATA`, the folder `data` under the weave's folder under the data folder. The body's
+source MUST be `user`, as `WEAVE-kind` says. The `Settings` view MUST list it as it lists any weave,
+and the store MUST hold none of it, so each start brings it back. A weave the store already holds
+under that id or name MUST refuse the builtin's registration, and the builtin MUST NOT shadow it.
+
 ### 2.2 The port
 
 **`WEAVE-port`.** The service MUST reach a running weave only through one port. The port MUST be a
