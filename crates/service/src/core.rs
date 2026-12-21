@@ -263,6 +263,54 @@ pub struct Ports {
     pub notify: Box<dyn Notify + Send>,
 }
 
+/// What a card maker's start on a card would read, branch by branch, as the
+/// program's trace of it (`CORE-nowrite`: the core writes no log, so the
+/// wrapper asks for these values and writes the lines itself).
+///
+/// It is a reading, not a step: it changes nothing, sends no run, and does
+/// not probe `Source::open`, since probing it makes the card's scratch area.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardMakerTrace {
+    /// The card the start is for.
+    pub card: u64,
+    /// The role's name, as the undertaking says it.
+    pub role: &'static str,
+    /// The character named for the role in the registry's assignments, if one
+    /// is named, whether or not it is enabled.
+    pub role_assigned: Option<String>,
+    /// The character the role runs as: the named one when it is enabled, else
+    /// the registry's first enabled character.
+    pub role_character: Option<String>,
+    /// Whether the character the role runs as is enabled.
+    pub role_character_enabled: Option<bool>,
+    /// How many characters the registry holds, and how many of them enabled.
+    pub characters: usize,
+    /// How many of the registry's characters are enabled.
+    pub characters_enabled: usize,
+    /// The model `role_model(Role::CardMaker)` answers: the role character's
+    /// `provider/model`, else `settings.model`; none is the `NoModel` refusal.
+    pub role_model: Option<String>,
+    /// `settings.model`, the fallback `role_model` reads.
+    pub settings_model: Option<String>,
+    /// Whether the core holds this card's state at all.
+    pub card_known: bool,
+    /// Whether a card maker is already drafting this card.
+    pub drafting_already: bool,
+    /// How many card makers run now, against [`DRAFTS_MOST`].
+    pub drafting_count: usize,
+    /// The most card makers that run at once.
+    pub drafts_most: usize,
+    /// The failure `start_card_maker` refuses with, as `KIND: text`, when it
+    /// refuses before its first step; none when it would go on.
+    pub refusal: Option<String>,
+    /// `first_weave`'s answer, or its failure's words.
+    pub first_weave: Result<Option<String>, String>,
+    /// The session's entries, as a count, or the failure's words.
+    pub entries: Result<usize, String>,
+    /// How long the draft's system prompt would be, when the board reads.
+    pub draft_system_bytes: Option<usize>,
+}
+
 /// thread-flow's core.
 pub struct Core {
     store: Box<dyn Store + Send>,
@@ -2549,23 +2597,119 @@ impl Core {
         })
     }
 
+    /// The card maker's start refused before its first step, or none: the
+    /// three checks that only read, in the order [`Core::start_card_maker`]
+    /// makes them. It changes nothing, so the program's trace can ask it.
+    fn card_maker_refusal(&self, card: u64) -> Option<Failed> {
+        if self.role_model(Role::CardMaker).is_none() {
+            return Some(failed(ErrorKind::NoModel, "no character is set"));
+        }
+        if self
+            .card(card)
+            .is_some_and(|state| state.drafting.is_some())
+        {
+            return Some(failed(
+                ErrorKind::Refused,
+                "the card maker is working on this card already",
+            ));
+        }
+        if self.drafting_count() >= DRAFTS_MOST {
+            return Some(failed(ErrorKind::Refused, "too many card makers run now"));
+        }
+        None
+    }
+
+    /// Every weave that may be offered to a card: the registry's, each without
+    /// a fault.
+    fn sound_weaves(&self) -> Vec<crate::resources::WeaveBody> {
+        let registry = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        registry
+            .weaves()
+            .iter()
+            .filter(|weave| registry.weave_fault(&weave.id).is_none())
+            .cloned()
+            .collect()
+    }
+
+    /// What a card maker's start on `card` would read, branch by branch, for
+    /// the program's log. A reading only: no run is sent and nothing changes.
+    #[must_use]
+    pub fn card_maker_trace(&self, card: u64) -> CardMakerTrace {
+        let (assigned, characters, characters_enabled, character, enabled) = {
+            let registry = self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let character = registry.character_for(Role::CardMaker);
+            (
+                registry.roles().get(Role::CardMaker).map(str::to_owned),
+                registry.characters().len(),
+                registry
+                    .characters()
+                    .iter()
+                    .filter(|one| one.enabled)
+                    .count(),
+                character.map(|one| one.name.clone()),
+                character.map(|one| one.enabled),
+            )
+        };
+        let words = |model: &Model| format!("{}/{}", model.provider, model.model);
+        let id = TaskId::numbered(card);
+        let first_weave = self
+            .first_weave(id)
+            .map_err(|err| format!("{:?}: {}", err.error, err.text));
+        let entries = sessions::entries(self.files.as_ref(), &self.settings.data, card)
+            .map(|all| all.len())
+            .map_err(|err| err.to_string());
+        let draft_system_bytes = cards::load(self.store.as_ref()).ok().map(|board| {
+            let weaves = first::offers(self.weave.as_ref(), &self.sound_weaves());
+            context::draft_system(
+                &board.graph,
+                id,
+                &self.doers(),
+                &weaves,
+                first_weave.as_ref().ok().and_then(Option::as_deref),
+            )
+            .len()
+        });
+        CardMakerTrace {
+            card,
+            role: Role::CardMaker.name(),
+            role_assigned: assigned,
+            role_character: character,
+            role_character_enabled: enabled,
+            characters,
+            characters_enabled,
+            role_model: self.role_model(Role::CardMaker).as_ref().map(words),
+            settings_model: self.settings.model.as_ref().map(words),
+            card_known: self.card(card).is_some(),
+            drafting_already: self
+                .card(card)
+                .is_some_and(|state| state.drafting.is_some()),
+            drafting_count: self.drafting_count(),
+            drafts_most: DRAFTS_MOST,
+            refusal: self
+                .card_maker_refusal(card)
+                .map(|err| format!("{:?}: {}", err.error, err.text)),
+            first_weave,
+            entries,
+            draft_system_bytes,
+        }
+    }
+
     /// Starts a run of the card maker on a draft card's session, with the
     /// person's words as the prompt and the session as the history.
     fn start_card_maker(&mut self, card: u64, said: &str) -> Result<(), Failed> {
         let Some(model) = self.role_model(Role::CardMaker) else {
             return Err(failed(ErrorKind::NoModel, "no character is set"));
         };
-        if self
-            .card(card)
-            .is_some_and(|state| state.drafting.is_some())
-        {
-            return Err(failed(
-                ErrorKind::Refused,
-                "the card maker is working on this card already",
-            ));
-        }
-        if self.drafting_count() >= DRAFTS_MOST {
-            return Err(failed(ErrorKind::Refused, "too many card makers run now"));
+        if let Some(refusal) = self.card_maker_refusal(card) {
+            return Err(refusal);
         }
         let board = cards::load(self.store.as_ref())?;
         if let Err(err) = self.source.open(card) {
@@ -2578,19 +2722,7 @@ impl Core {
             .map_err(|err| failed(ErrorKind::BrokenStore, &err.to_string()))?;
         let id = TaskId::numbered(card);
         let first = self.first_weave(id)?;
-        let sound: Vec<crate::resources::WeaveBody> = {
-            let registry = self
-                .settings
-                .registry
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            registry
-                .weaves()
-                .iter()
-                .filter(|weave| registry.weave_fault(&weave.id).is_none())
-                .cloned()
-                .collect()
-        };
+        let sound = self.sound_weaves();
         let weaves = first::offers(self.weave.as_ref(), &sound);
         let maker = self.role_character(Role::CardMaker);
         let run = ToHost::Run {
