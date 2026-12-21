@@ -101,7 +101,7 @@ fn parent_of(entries: &[Value]) -> Value {
 /// prefix in the id, its data, and its time. It hangs on [`parent_of`], and
 /// its id is the session's length after `prefix`, so no two of a session's
 /// entries share one.
-fn custom(entries: &[Value], kind: &str, prefix: &str, data: Value, at: &str) -> Value {
+pub(crate) fn custom(entries: &[Value], kind: &str, prefix: &str, data: Value, at: &str) -> Value {
     json!({
         "type": "custom",
         "customType": kind,
