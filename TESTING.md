@@ -17,7 +17,7 @@ Audience: a session that writes or changes a test.
 - **An invariant over many inputs is a property test**, not a hand-rolled loop of cases.
 - **Each test record is one JUnit XML file** for the run, written to the store outside the tree.
 - **A covered line that changes fails a test**, so the mutation score measures the suite.
-- **The test of making a card uses a real model.** A stand-in does what its script says, so it cannot
+- **Making a card is tested with a real model.** A stand-in does what its script says, so it cannot
   show what a model does. `crates/server/tests/card_with_ollama.rs` runs the card maker against a
   model that Ollama serves on the device, with no app, key, or cost. Run it by hand after a change
   to the card maker's instructions, tools, or bounds; its first lines hold the command. A model's
