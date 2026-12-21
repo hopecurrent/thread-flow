@@ -529,6 +529,13 @@ pub fn kit_with(settings: Settings) -> Kit {
     kit_over(settings, &[])
 }
 
+/// A core with these settings over a store that already keeps these
+/// settings, so a core's start reads what another left there.
+pub fn kit_keeping(settings: Settings, kept: &[(String, Vec<u8>)]) -> Kit {
+    let source = InPlace::new(settings.folder.clone());
+    kit_from_doers_with(settings, &[], Box::new(source), Vec::new(), kept)
+}
+
 /// A core with the usual settings, with the registry it shares with the
 /// test.
 pub fn kit_sharing() -> (Kit, Arc<Mutex<thread_flow_service::resources::Registry>>) {

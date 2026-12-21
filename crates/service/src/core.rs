@@ -593,10 +593,27 @@ fn doer_tools(
     (tools, off)
 }
 
+/// The model the workspace's model table names, for a core the settings
+/// gave none: the model the person set for a run, or the one the table
+/// answers its calls with, since the store keeps the table a restart reads
+/// (`CHAR-model`). A store that cannot be read, or holds no table, names
+/// none, and then the workspace has no model until the person names one.
+fn model_of_the_table(store: &dyn Store) -> Option<Model> {
+    let kept = store.setting(crate::model_table::SETTING).ok().flatten()?;
+    let text = String::from_utf8(kept).ok()?;
+    crate::model_table::ModelTable::from_json(&text)
+        .ok()?
+        .model()
+}
+
 impl Core {
     /// A core over the ports the composition root picked. Each card works in
     /// a scratch area of `source`'s, its change lands when the person
     /// accepts it, and withdrawing it deletes the scratch area.
+    ///
+    /// A core handed no model still has the one the workspace's model table
+    /// names, so the card maker's role always has a model the workspace
+    /// already runs (`CHAR-model`, `C-ai-optional`).
     #[must_use]
     pub fn new(ports: Ports, settings: Settings) -> Core {
         let Ports {
@@ -612,6 +629,10 @@ impl Core {
             mail,
             notify,
         } = ports;
+        let mut settings = settings;
+        if settings.model.is_none() {
+            settings.model = model_of_the_table(store.as_ref());
+        }
         Core {
             store,
             clock,
@@ -787,6 +808,11 @@ impl Core {
             .cloned()
     }
 
+    /// The model a role's work runs on: the character the role names, else
+    /// the person's default character, else the model the settings name. The
+    /// settings name one even when the shell gave none, since the core takes
+    /// it from the workspace's model table (`Core::new`), so the card maker's
+    /// role has a model whenever the workspace has one at all.
     fn role_model(&self, role: Role) -> Option<Model> {
         self.role_character(role)
             .map(|one| Model {

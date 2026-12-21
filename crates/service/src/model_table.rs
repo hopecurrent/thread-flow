@@ -16,6 +16,9 @@ use thread_flow_ports::host::Model;
 /// The most fallbacks one job may hold.
 pub const FALLBACKS: usize = 8;
 
+/// The name the store keeps the model table under.
+pub const SETTING: &str = "model-table";
+
 /// Where a job's request may go, in rig's terms (`ProviderPreferences`,
 /// section 5.2 of the design's AI provider port).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -122,6 +125,17 @@ impl ModelTable {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// The model the table names, for a core whose settings named none: the
+    /// `run` row when the store keeps one, else the first row, so a table of
+    /// any shape names one model. None for a table with no row, and then the
+    /// workspace has no model until the person names one.
+    #[must_use]
+    pub fn model(&self) -> Option<Model> {
+        self.for_call(Call::Run)
+            .or_else(|| self.entries.first())
+            .map(|entry| entry.model.clone())
     }
 
     /// The rule of thumb that fills the table first. Every call takes the

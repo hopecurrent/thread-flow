@@ -253,7 +253,10 @@ MUST remain the way to add a provider and clone a character.
 ### 2.7 The model table
 
 **`CHAR-model`.** The model table MUST hold no row for a run. A run's model MUST come from its
-character. The model table MUST keep the calls that are not runs.
+character. The model table MUST keep the calls that are not runs. A core whose settings name no
+model MUST take the model the table names first — a `run` row an older store wrote, else the
+table's first row — so the card maker's role has a model the workspace already runs; a workspace
+whose table is empty too MUST refuse a run (`BOOT-none`).
 
 ### 2.8 Folders
 
