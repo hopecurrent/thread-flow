@@ -21,3 +21,6 @@ it does not settle.
 - `2026-12-14-weaves.md` — the weaves feature: how its items are checked (read first), its words,
   its items T1 to T33, and the lanes they run in. Resolves with `2026-11-30-exchange.md`,
   `2026-12-14-angles.md`, and `AGENTS.md`.
+- `2026-12-21-builtin-design-loop.md`: the design-loop weave held in the program, what it
+  vendors, and where its copy lives. Resolves with `specs/11-weaves.md` (`WEAVE-builtin`) and
+  `2026-12-14-weaves.md`.

@@ -7,7 +7,8 @@
 //! The program's registry: built-in profiles, templates, the first seed, and
 //! the id a character name makes (`specs/06-resources.md`).
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thread_flow_inference::{EffortField, Reasoning};
 use thread_flow_persistence::MemoryStore;
@@ -20,7 +21,7 @@ use thread_flow_server::registry::{
 use thread_flow_service::model_table::Preferences;
 use thread_flow_service::resources::{
     BOOTSTRAP, CharacterTemplate, ProviderEffort, ProviderEffortField, ProviderProfile,
-    ProviderQuirks, Registry,
+    ProviderQuirks, Registry, WeaveSetting,
 };
 use thread_flow_service::roles::Role;
 
@@ -414,4 +415,84 @@ fn prov_test_a_provider_test_asks_for_the_model_list_and_reads_a_2xx() {
     .expect("a test result");
     assert!(found.ok, "{}", found.text);
     assert!(found.text.contains("200"), "{}", found.text);
+}
+
+/// A fresh folder for `test`, outside the tree.
+fn folder(test: &str) -> PathBuf {
+    let folder =
+        std::env::temp_dir().join(format!("server-registry-{test}-{}", std::process::id()));
+    // A folder left from an earlier run goes first; none is no failure.
+    drop(fs::remove_dir_all(&folder));
+    fs::create_dir_all(&folder).expect("the folder");
+    folder
+}
+
+/// At its start the hub ships the design-loop weave (`WEAVE-builtin`): it is
+/// laid out under the data folder, held beside the person's weaves though the
+/// store holds none of it, and listed by the `Settings` view with its file, its
+/// port, its token variable, and its five settings (`WEAVE-settings`).
+#[test]
+fn weave_builtin_the_hub_start_registers_the_design_loop_weave() {
+    let store = MemoryStore::new();
+    let mut registry = thread_flow_server::registry::load(&store).expect("a registry");
+    let data = folder("design-loop");
+    thread_flow_server::registry::ship_design_loop(&mut registry, &data).expect("the weave");
+
+    // The body the registry holds: the person added nothing.
+    let weave = registry.weave("design-loop").expect("the design loop");
+    assert_eq!(weave.name, "Design Loop");
+    assert_eq!(weave.address, "http://127.0.0.1:4251");
+    assert_eq!(weave.token_env.as_deref(), Some("STOL_TOKEN"));
+    let runs = weave.runs.as_ref().expect("Thread Flow runs it");
+    assert_eq!(runs.port, 4251);
+    assert_eq!(
+        Path::new(&runs.file),
+        data.join("weaves/design-loop/design-loop.stol.json")
+    );
+    assert!(Path::new(&runs.file).is_file(), "{}", runs.file);
+    assert_eq!(
+        weave.settings,
+        vec![
+            WeaveSetting::typed("DESIGN_LOOP_SERVICE", "plain"),
+            WeaveSetting::typed("OPENROUTER_URL", "http://127.0.0.1:11434/v1"),
+            WeaveSetting::typed("DESIGN_LOOP_MODEL", "gpt-oss:20b"),
+            WeaveSetting::typed("DESIGN_LOOP_REASONING", "low"),
+            WeaveSetting::typed(
+                "DESIGN_LOOP_DATA",
+                &data
+                    .join("weaves")
+                    .join("design-loop")
+                    .join("data")
+                    .to_string_lossy(),
+            ),
+        ]
+    );
+
+    // The person's store holds no weave: a restart ships it again.
+    assert!(
+        store
+            .resources(thread_flow_domain::resource::Kind::Weave)
+            .expect("rows")
+            .is_empty()
+    );
+
+    // The `Settings` view lists it, as it lists any weave.
+    let settings = thread_flow_service::settings::view(
+        &registry,
+        thread_flow_protocol::AttentionView {
+            rows: Vec::new(),
+            working: 0,
+            more: 0,
+        },
+    );
+    let row = settings
+        .weaves
+        .iter()
+        .find(|one| one.id == "design-loop")
+        .expect("the design loop in Settings");
+    assert_eq!(row.name, "Design Loop");
+    assert_eq!(row.address, "http://127.0.0.1:4251");
+    assert_eq!(row.token_env.as_deref(), Some("STOL_TOKEN"));
+    assert_eq!(row.runs.as_ref().map(|runs| runs.port), Some(4251));
+    assert_eq!(row.settings.len(), 5);
 }
