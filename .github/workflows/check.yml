@@ -164,7 +164,7 @@ jobs:
         env:
           THREAD_FLOW_STOL_DATA: ${{ runner.temp }}/data
         # The runner has no Ollama, which the tests of a real model need.
-        run: cargo nextest run --workspace --run-ignored only --no-fail-fast -E 'not binary(card_with_ollama)'
+        run: cargo nextest run --workspace --run-ignored only --no-fail-fast -E 'not binary(card_with_ollama) and not binary(three_turns)'
 
   # The status branch protection requires. A matrix job's status carries
   # each system's name, so this job gives the one name, `check`, and passes
