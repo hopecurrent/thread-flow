@@ -8,8 +8,8 @@ owner had answered all three. The answers settle three things:
 - every model call stays on this device for now.
 
 Of all this, only the index and the look-up tool exist today. The note resolves when the owner
-settles the items under "What the owner still decides", and a decision records the request's
-order of blocks.
+settles the items under "What the owner still decides". Decision 0030 records what fills a
+request: contributors offer pieces, an allocator chooses, and a fixed layout orders them.
 
 ## The owner's words
 
@@ -320,37 +320,41 @@ character's turn stays at `low`, and one run of the ten questions is too few to 
 
 ## The order to build it in
 
-Each item takes about ten minutes. Items in one wave run in parallel; an item starts when its
-needs have landed.
+Recut on 2026-12-18 around decision 0030: contributors offer pieces, an allocator chooses, a fixed
+layout orders them. Landed or in review are A1 to A4 (the `RUN-blocks` family and the rows in
+`design/data.md`), A5 (`DOOR-job`), A6 (`shares()`), B1 (part 2), and R1's ten questions. Each item
+below takes about ten minutes. Items in one wave run in parallel and share no file; an item
+starts when its needs have landed.
 
-| wave | item | what | needs |
-|---|---|---|---|
-| 1 | A1 | spec id `RUN-blocks`: part 2's order, and the blocks fixed for a turn | nothing |
-| 1 | A2 | spec id `RUN-summary`: when, input, output, rebuilt, and the tail kept verbatim | nothing |
-| 1 | A3 | spec id `RUN-memory-card`: part 4's entry and its bound | nothing |
-| 1 | A4 | `design/data.md` rows: the summary entry and the memory entry in the card's session | nothing |
-| 1 | A5 | `Job::new` takes its model; `JOB_PROVIDER` and `JOB_MODEL` go; the door's tests follow | nothing |
-| 1 | A6 | `shares(R, blocks)` with its tests (part 6) | nothing |
-| 1 | B1 | measure two requests to Ollama at once on the desk, time to first words of each | done 2026-12-18 (part 2) |
-| 1 | R1 | the rubric's ten questions, its three conversations, its grader | nothing |
-| 2 | C1 | the memory entry type in the session, with its reader | A3, A4 |
-| 2 | C2 | the summary entry type in the session, with its reader | A2, A4 |
-| 2 | C3 | `blocks()`: a request from its blocks in order, pure; tests of order and prefix | A1, A6 |
-| 2 | Q1 | the job character's template: its prompt and purpose | A5 |
-| 3 | C4 | the core answers for context with summary and tail in place of the whole session | C2, C3 |
-| 3 | C5 | the core adds the knowledge and card blocks | C1, C3 |
-| 3 | C6 | push fills the card's memory, once per thing the person says | C1, A6 |
-| 3 | Q2 | the summary job's instructions and schema | Q1, C2 |
-| 3 | Q3 | the query job's instructions and schema | Q1 |
-| 4 | C7 | a turn's end starts the summary job every N turns; slow and failed leave the tail | Q2, C4, B1 |
-| 4 | C8 | the query job's findings land in the card's memory | Q3, C6, B1 |
-| 4 | C9 | rebuild the summary from the session | C7 |
-| 4 | E1 | the card's screen shows its summary and lists its memory | C1, C2 |
-| 5 | E2 | "Forget these" | E1 |
-| 5 | R2 | the rubric run: the whole session, then blocks with summary | R1, C7 |
+| wave | item | what | files | needs |
+|---|---|---|---|---|
+| 1 | I1 | decision 0030's types, `Allocator`, `estimate` and `lay_out`; tests of order and estimate | `crates/domain/src/room.rs`, `crates/domain/src/lib.rs`, `crates/domain/tests/room.rs` | nothing |
+| 1 | C1 | the memory entry type in the session, with its reader | `crates/service/src/sessions.rs` | A3, A4 |
+| 1 | Q1 | the job character's template: its prompt and purpose | the built-in characters | A5 |
+| 1 | R1 | the rubric's three conversations and its grader | `crates/testkit` | nothing |
+| 2 | I2 | `Shares` as the first allocator; `shares()` and its numbers move into it; tests every allocator must pass | `crates/domain/src/shares.rs`, `crates/domain/src/lib.rs`, `crates/service/src/context.rs`, `crates/service/tests/context.rs` | I1 |
+| 2 | I3 | `Contributor` and `Turn`; `contributors/` with one empty file for each contributor of wave 3 | `crates/service/src/request.rs`, `crates/service/src/contributors/`, `crates/service/src/lib.rs` | I1 |
+| 2 | C2 | the summary entry type in the session, with its reader | `crates/service/src/sessions.rs` | A2, A4 |
+| 2 | Q3 | the query job's instructions and schema | its own file under the jobs | Q1 |
+| 3 | K1 | the rules contributor: told lines, rules, the character's prompt, tools, as `must` pieces | `contributors/rules.rs` | I3 |
+| 3 | K2 | the world contributor: what is off, and today's date as a `Turn` piece; `RUN-told-order`, `RUN-today` follow | `contributors/world.rs`, `specs/03-service.md` | I3 |
+| 3 | K3 | the knowledge contributor: push search over the app's words, a piece for each passage, with relevance | `contributors/knowledge.rs` | I3 |
+| 3 | K4 | the card contributor: the card's facts, then its memory read again at its pointers | `contributors/card.rs` | I3, C1 |
+| 3 | K5 | the summary contributor: the newest summary as one piece | `contributors/summary.rs` | I3, C2 |
+| 3 | Q2 | the summary job's instructions and schema | its own file under the jobs | Q1, C2 |
+| 4 | W1 | the core answers for context through the contributors, `Shares` and `lay_out`; `fitted` on `Fill::newest` | `crates/service/src/core.rs` | I2, K1 to K5 |
+| 4 | P1 | the view of a fill: each piece's label, origin, tokens, choice, and reason | `crates/protocol` | I1 |
+| 4 | C6 | push fills the card's memory, once per thing the person says | `contributors/knowledge.rs` | K3, C1 |
+| 5 | W2 | the host loop stops subtracting the instructions and tools from the room | `crates/server/src/inner/ours.rs` | W1 |
+| 5 | E1 | the card's screen shows what went in and why, its summary, and its memory | `app/screens` | P1, W1 |
+| 5 | C7 | a turn's end starts the summary job every N turns; slow and failed leave the tail | `crates/service/src/core.rs` | Q2, W1 |
+| 5 | C8 | the query job's findings land in the card's memory | `crates/service/src/sessions.rs` | Q3, C6 |
+| 6 | C9 | rebuild the summary from the session | the summary job's file | C7 |
+| 6 | E2 | "Forget these" | `app/screens`, `sessions.rs` | E1 |
+| 6 | R2 | the rubric run: the whole session, then the pieces with the summary | `crates/testkit` | R1, C7 |
 
-Wave 1 needs nothing. B1 has finished, and its result sits in part 2; the other seven items can start
-today, all at once.
+Wave 1 can start now, all four at once. The person's layer, the character's layer and what is in
+view each become a contributor later, with no change to the allocator.
 
 ## What the owner still decides
 
