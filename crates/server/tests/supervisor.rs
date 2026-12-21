@@ -586,6 +586,23 @@ fn said_env_of(scratch: &Scratch, start: &Start) -> String {
     beside(start, "env")
 }
 
+/// The start of the run `run` of `data`, started on the test's clock by a
+/// stand-in that says its environment, every secret and the token being
+/// `the-secret`.
+fn run_with_says_env(scratch: &Scratch, data: &Path, run: &Run) -> Start {
+    let start = Start::of(data, run);
+    let stub = Stub::of(&start, Ok(health()));
+    let mut supervisor = quick(
+        stand_in(scratch, SAYS_ENV),
+        &Quick::new(),
+        env_of("the-secret"),
+    );
+    supervisor
+        .run(&mut DiskFiles, &stub, data, run)
+        .expect("the weave starts");
+    start
+}
+
 /// Whether `said` holds the line `line`.
 fn holds(said: &str, line: &str) -> bool {
     said.lines().any(|one| one == line)
@@ -668,17 +685,7 @@ fn weave_start_env_the_design_loop_names_are_the_names_its_process_gets() {
     let mut runs = wanted(&registry, &AppModel::None);
     assert_eq!(runs.len(), 1, "{runs:?}");
     let run = runs.remove(0);
-    let start = Start::of(&data, &run);
-    let stub = Stub::of(&start, Ok(health()));
-    let mut supervisor = quick(
-        stand_in(&scratch, SAYS_ENV),
-        &Quick::new(),
-        env_of("the-secret"),
-    );
-
-    supervisor
-        .run(&mut DiskFiles, &stub, &data, &run)
-        .expect("the weave starts");
+    let start = run_with_says_env(&scratch, &data, &run);
 
     let said = beside(&start, "env");
     for line in [
@@ -831,17 +838,7 @@ fn weave_env_a_secret_is_in_no_threading() {
         settings: vec![WeaveSetting::secret("SERVICE_KEY", "STAND_IN_SECRET")],
         model: None,
     };
-    let start = Start::of(&data, &run);
-    let stub = Stub::of(&start, Ok(health()));
-    let mut supervisor = quick(
-        stand_in(&scratch, SAYS_ENV),
-        &Quick::new(),
-        env_of("the-secret"),
-    );
-
-    supervisor
-        .run(&mut DiskFiles, &stub, &data, &run)
-        .expect("the weave starts");
+    let start = run_with_says_env(&scratch, &data, &run);
 
     assert!(beside(&start, "env").contains("SERVICE_KEY=the-secret"));
     let threading = beside(&start, "threading.json");
