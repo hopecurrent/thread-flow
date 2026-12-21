@@ -1011,15 +1011,18 @@ impl Served {
         while self.next_view().0["kind"] != "changed" {}
     }
 
-    /// The weave's row in the Settings view, asked for again after each
-    /// change the server tells of, until `done` says the row is the one
-    /// waited for. Each ask is from a screen of its own, and only its
-    /// answer is read: the Settings view that answers a settings operation,
+    /// The row of the weave `id` in the Settings view, asked for again after
+    /// each change the server tells of, until `done` says the row is the one
+    /// waited for; none when the view holds no row of that weave. The view
+    /// holds the builtin `design-loop` first (`WEAVE-builtin`), so the row
+    /// is found by its id and never by where it sits. Each ask is from a
+    /// screen of its own, and only its answer is read: the Settings view
+    /// that answers a settings operation,
     /// or an earlier ask, goes to every reader. A change told while an ask
     /// waits may be one its answer was made before, so the row is asked
     /// for again at once; it waits for the next change only when none was
     /// told since the ask.
-    fn row_once(&mut self, done: &dyn Fn(&Value) -> bool) -> Value {
+    fn row_once(&mut self, id: &str, done: &dyn Fn(&Value) -> bool) -> Value {
         loop {
             self.asked += 1;
             let page = format!("page-{}", self.asked);
@@ -1028,7 +1031,11 @@ impl Served {
             };
             assert!(self.door.send(show, Some(page.clone())));
             let (view, changed) = self.answer_to(&page);
-            let row = view["weaves"][0].clone();
+            let row = view["weaves"]
+                .as_array()
+                .and_then(|rows| rows.iter().find(|row| row["id"] == id))
+                .cloned()
+                .unwrap_or(Value::Null);
             if done(&row) {
                 return row;
             }
@@ -1065,7 +1072,7 @@ impl Served {
 fn weave_stop_test_the_server_leaves_no_child_ten_seconds_after_its_stop_began() {
     let mut served = Served::running("served-deaf");
     served.add();
-    served.row_once(&|row| row["runs"].is_object());
+    served.row_once("deaf-one", &|row| row["runs"].is_object());
     let child = served.child();
     let started_by_it = served.started_by("deaf-one");
     let began = Instant::now();
@@ -1087,7 +1094,7 @@ fn weave_stop_test_the_server_leaves_no_child_ten_seconds_after_its_stop_began()
 fn weave_stop_the_weaves_are_stopped_when_the_stop_begins_with_the_door_still_open() {
     let mut served = Served::running("served-leaves");
     served.add();
-    served.row_once(&|row| row["runs"].is_object());
+    served.row_once("deaf-one", &|row| row["runs"].is_object());
     let child = served.child();
 
     served.door.leave();
@@ -1105,7 +1112,7 @@ fn weave_runs_start_a_weave_added_while_the_server_is_up_is_started_then() {
 
     let child = served.child();
 
-    let row = served.row_once(&|row| row["runs"].is_object());
+    let row = served.row_once("deaf-one", &|row| row["runs"].is_object());
     assert_eq!(
         (alive(&child), &row["runs"]["port"], &row["fault"]),
         (true, &json!(served.port), &Value::Null)
@@ -1122,7 +1129,7 @@ fn weave_runs_start_a_weave_removed_while_the_server_is_up_is_stopped_then() {
     let child = served.child();
     served.remove();
 
-    served.row_once(&|row| row.is_null());
+    served.row_once("deaf-one", &|row| row.is_null());
 
     let ended = ends_within(&child, STOP_WITHIN);
     served.door.close();
@@ -1135,7 +1142,7 @@ fn weave_runs_start_a_weave_removed_while_the_server_is_up_is_stopped_then() {
 fn weave_runs_start_at_its_start_the_server_starts_each_weave_it_runs() {
     let mut served = Served::running("served-again");
     served.add();
-    served.row_once(&|row| row["runs"].is_object());
+    served.row_once("deaf-one", &|row| row["runs"].is_object());
     let first = served.child();
     served.door.close();
     fs::remove_file(threading::folder(&served.data, "deaf-one").join("pid")).expect("the old id");
@@ -1198,7 +1205,7 @@ fn weave_env_a_secret_reaches_the_weave_and_no_view_store_threading_or_log() {
     served.child();
 
     let key = threading::folder(&served.data, "deaf-one").join("key");
-    let row = served.row_once(&|row| row["runs"].is_object());
+    let row = served.row_once("deaf-one", &|row| row["runs"].is_object());
     served.door.close();
 
     assert_eq!(fs::read_to_string(&key).expect("the weave's note"), SECRET);
@@ -1228,7 +1235,7 @@ fn weave_runs_fault_with_no_stol_binary_the_server_runs_and_the_row_says_so() {
     let mut served = Served::up("served-no-binary", false, &sha256(WRITTEN), false);
     served.add();
 
-    let row = served.row_once(&|row| row["fault"].is_string());
+    let row = served.row_once("deaf-one", &|row| row["fault"].is_string());
 
     let fault = row["fault"].as_str().unwrap_or_default();
     assert!(
@@ -1245,13 +1252,13 @@ fn weave_runs_fault_with_no_stol_binary_the_server_runs_and_the_row_says_so() {
 fn weave_runs_fault_the_servers_test_of_a_weave_it_did_not_start_shows_the_fault() {
     let mut served = Served::up("served-test", false, &sha256(WRITTEN), false);
     served.add();
-    let fault = served.row_once(&|row| row["fault"].is_string())["fault"].clone();
+    let fault = served.row_once("deaf-one", &|row| row["fault"].is_string())["fault"].clone();
     let op = SettingsOp::TestWeave {
         id: String::from("deaf-one"),
     };
     assert!(served.door.send(Intent::Settings { op }, None));
 
-    let row = served.row_once(&|row| row["lastTest"].is_object());
+    let row = served.row_once("deaf-one", &|row| row["lastTest"].is_object());
 
     assert_eq!(
         (&row["lastTest"]["ok"], &row["lastTest"]["text"]),
@@ -1268,7 +1275,7 @@ fn weave_runs_same_weave_in_the_server_another_weave_at_the_port_is_a_fault() {
     let mut served = Served::up("served-other", true, &sha256(b"another"), false);
     served.add();
 
-    let row = served.row_once(&|row| row["fault"].is_string());
+    let row = served.row_once("deaf-one", &|row| row["fault"].is_string());
 
     assert_eq!(
         (runs_from_threading(&served.data, "deaf-one"), &row["fault"]),
@@ -1288,7 +1295,7 @@ fn weave_runs_start_a_session_that_keeps_a_tape_starts_no_weave() {
     let mut served = Served::up("served-tape", true, &sha256(WRITTEN), true);
     served.add();
 
-    let row = served.row_once(&|row| row["runs"].is_object());
+    let row = served.row_once("deaf-one", &|row| row["runs"].is_object());
 
     served.door.close();
     assert_eq!(
@@ -1423,7 +1430,7 @@ fn hub(served: &Served, port: u16, id: &str) -> (std::process::Child, String) {
 fn holding_a_weave(test: &str, id: &str) -> Served {
     let mut served = Served::running(test);
     served.add_as(id);
-    served.row_once(&|row| row["runs"].is_object());
+    served.row_once(id, &|row| row["runs"].is_object());
     served.child_of(id);
     served.door.close();
     fs::remove_file(threading::folder(&served.data, id).join("pid")).expect("the old id");

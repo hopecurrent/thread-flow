@@ -21,7 +21,7 @@ only what those wires leave open:
 | `quirks.preferences` | whether it takes the serving preferences, as OpenRouter does |
 
 A host that departs in some other way gets a file of its own under `profiles/`, and the base stays
-small. That is the lesson from Hermes Agent's base class: it holds 20+ fields and every host
+small. That is the lesson from the agent framework's base class: it holds 20+ fields and every host
 inherits the lot.
 
 ## Where the socket lives
