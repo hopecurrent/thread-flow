@@ -162,7 +162,10 @@ person's and the system's, and MUST NOT let a script read theirs: git ends with 
 configuration is there that it may not read.
 
 **`PROG-env`.** The server MUST read the model's name from `--model`, and without it from
-`THREAD_FLOW_MODEL`. It MUST read the protocol's token from `--data`'s `protocol.token`, or from
+`THREAD_FLOW_MODEL`, in the process's environment or in the data folder's `env` file
+(`PROG-env-file`); a name neither holds leaves the model the person's default character runs on,
+if there is one, and otherwise none, and then no character runs (`BOOT-none`). It MUST read the
+protocol's token from `--data`'s `protocol.token`, or from
 `THREAD_FLOW_TOKEN` when that holds 32 characters or more of letters, digits, `-`, and `_`. It
 MUST take an empty variable as not given.
 
@@ -170,9 +173,10 @@ MUST take an empty variable as not given.
 there is one, once. A line is `NAME=value`, a comment that starts with `#`, or empty; the space
 around the name and around the value is not part of them, and everything else of the value is
 taken as it is written, quotes too. A name in the file MUST win over the same name in the
-process's environment, wherever the server reads a provider's key or address, a weave's token, or a
-weave's secret setting; a weave the server starts MUST have a name of the file in its environment
-only as its token variable or a setting of its own takes it (`WEAVE-start-env`). A card's script
+process's environment, wherever the server reads a provider's key or address, the model's name, a
+weave's token, or a weave's secret setting; a weave the server starts MUST have a name of the file
+in its environment only as its token variable or a setting of its own takes it
+(`WEAVE-start-env`). A card's script
 MUST NOT have them. The server MUST NOT start while an account other than the person's can read or
 write the file, and MUST then say so with the command that closes it; nor while a line is none of
 the three, and MUST then name the line by its number and not show it. No value of the file may be

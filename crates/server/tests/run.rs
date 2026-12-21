@@ -22,14 +22,16 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::thread;
+use thread_flow_ports::host::Model;
 use thread_flow_protocol::{Fault, Part};
 use thread_flow_server::args::{HELP, Options, VERSION};
 use thread_flow_server::http::{Seen, TOKEN_BYTES_LEAST};
 use thread_flow_server::log::{FileSlot, LOG_FOLDER, Level, Trace};
 use thread_flow_server::run::{
     BAD_COMMAND_LINE, CANNOT_START, STORE, TOKEN_FILE, keep_token, log_fault, log_seen, main,
-    new_token, start,
+    model_for_the_run, new_token, start,
 };
+use thread_flow_service::resources::CharacterSpec;
 use thread_flow_system::is_private;
 
 /// A port for options that must never get as far as listening.
@@ -221,6 +223,75 @@ fn main_reads_the_model_from_the_environment_it_is_handed() {
         !scratch.join("data").exists(),
         "a bad command line made a folder"
     );
+}
+
+/// The model a run uses comes from the options, else the data folder's `env`
+/// file, else the person's default character, so a core the shell starts
+/// without a name still has the one the workspace runs (`PROG-env-file`,
+/// `CHAR-model`).
+#[test]
+fn the_runs_model_is_the_options_then_the_files_then_the_characters() {
+    let named = Model {
+        provider: String::from("ollama"),
+        model: String::from("named"),
+    };
+    let from_the_file =
+        |name: &str| (name == "THREAD_FLOW_MODEL").then(|| String::from("openrouter/from-file"));
+    let character = a_character("llamacpp", "the-character");
+    assert_eq!(
+        model_for_the_run(Some(&named), &from_the_file, Some(&character)).expect("a model"),
+        Some(named.clone())
+    );
+    assert_eq!(
+        model_for_the_run(None, &from_the_file, Some(&character)).expect("a model"),
+        Some(Model {
+            provider: String::from("openrouter"),
+            model: String::from("from-file"),
+        })
+    );
+    assert_eq!(
+        model_for_the_run(None, &|_| None, Some(&character)).expect("a model"),
+        Some(Model {
+            provider: String::from("llamacpp"),
+            model: String::from("the-character"),
+        })
+    );
+}
+
+#[test]
+fn the_runs_model_with_nothing_named_is_none() {
+    assert_eq!(
+        model_for_the_run(None, &|_| None, None).expect("no model"),
+        None
+    );
+}
+
+#[test]
+fn an_empty_name_in_the_file_is_no_name() {
+    let empty = |name: &str| (name == "THREAD_FLOW_MODEL").then(String::new);
+    assert_eq!(
+        model_for_the_run(None, &empty, None).expect("no model"),
+        None
+    );
+}
+
+#[test]
+fn a_name_in_the_file_that_is_not_provider_model_is_refused() {
+    let nonsense = |name: &str| (name == "THREAD_FLOW_MODEL").then(|| String::from("nonsense"));
+    let why = model_for_the_run(None, &nonsense, None).expect_err("a refused name");
+    assert_eq!(why, "the model \"nonsense\" is not PROVIDER/MODEL");
+}
+
+/// A character as the store keeps one, for the model its runs use.
+fn a_character(provider: &str, model: &str) -> CharacterSpec {
+    serde_json::from_value(serde_json::json!({
+        "id": "example",
+        "name": "Example",
+        "provider": provider,
+        "model": model,
+        "prompt": "say what is true",
+    }))
+    .expect("a character")
 }
 
 #[test]

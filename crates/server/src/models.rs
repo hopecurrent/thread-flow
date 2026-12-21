@@ -9,7 +9,7 @@ use thread_flow_service::model_table::{ModelTable, Offered};
 use crate::doers::{CODE, PRICE};
 
 /// The name the store keeps the model table under.
-pub const SETTING: &str = "model-table";
+pub const SETTING: &str = thread_flow_service::model_table::SETTING;
 
 /// The model the settings offer, with its price and its code mark. No model
 /// named leaves nothing to offer, and then the table holds no row.

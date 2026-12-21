@@ -32,13 +32,13 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 use thread_flow_persistence::knowledge_index::SqliteKnowledgeIndex;
 use thread_flow_persistence::sqlite::SqliteStore;
-use thread_flow_ports::host::Tool;
+use thread_flow_ports::host::{Model, Tool};
 use thread_flow_ports::knowledge::Knowledge as _;
 use thread_flow_ports::{Clock, Files, Notify, Runner, Source};
 use thread_flow_protocol::{Fault, Intent, View};
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::permissions::Permissions;
-use thread_flow_service::resources::Registry;
+use thread_flow_service::resources::{CharacterSpec, Registry};
 use thread_flow_service::tape::{Start, TapeDeck, TapedSettings};
 use thread_flow_system::{Heard, find_program, make_private_folder};
 use tokio::sync::{broadcast, watch};
@@ -189,6 +189,34 @@ pub fn plan(options: &Options) -> Plan {
             Trace::Events
         },
     }
+}
+
+/// The model a run uses: the one the options name, else the one the data
+/// folder's env file names under `THREAD_FLOW_MODEL`, else the one the
+/// person's default character runs on. The shell starts from the desktop,
+/// whose environment may hold no name at all, and the file beside the keys
+/// is where a person names a model (`PROG-env`, `PROG-env-file`), so a core
+/// the shell starts without a name in its options still has the model the
+/// workspace runs (`CHAR-model`, `C-ai-optional`).
+///
+/// # Errors
+///
+/// Words for a name in the file that is not `PROVIDER/MODEL`.
+pub fn model_for_the_run(
+    named: Option<&Model>,
+    env: &dyn Fn(&str) -> Option<String>,
+    character: Option<&CharacterSpec>,
+) -> Result<Option<Model>, String> {
+    if let Some(model) = named {
+        return Ok(Some(model.clone()));
+    }
+    if let Some(name) = env("THREAD_FLOW_MODEL").filter(|name| !name.is_empty()) {
+        return crate::args::model(&name).map(Some);
+    }
+    Ok(character.map(|one| Model {
+        provider: one.provider.clone(),
+        model: one.model.clone(),
+    }))
 }
 
 /// The log's subscriber a plan asks for, writing to `out` and to `file`.
@@ -513,10 +541,19 @@ fn compose(
         told_migrated(migrated);
     }
     let mut registry = crate::registry::load(&opened)?;
+    // The core is handed the model the options name, else the one the data
+    // folder's env file names, else the one the person's default character
+    // runs on, so the card maker's role always has a model the workspace
+    // runs (`CHAR-model`, `C-ai-optional`).
+    let run_model = model_for_the_run(
+        plan.model.as_ref(),
+        env.as_ref(),
+        registry.default_character(),
+    )?;
     crate::registry::seed(
         &mut opened,
         &mut registry,
-        plan.model.as_ref(),
+        run_model.as_ref(),
         &options.character,
         SystemTime::now(),
     )?;
@@ -531,7 +568,7 @@ fn compose(
             .map_err(|err| made("the knowledge index", err))?
             .with_coverage(coverage),
     ));
-    let offered = crate::models::offered(plan.model.as_ref(), &|name| std::env::var(name).ok())?;
+    let offered = crate::models::offered(run_model.as_ref(), env.as_ref())?;
     // The prices come from a catalog the store keeps, read again when it is
     // stale: a price is a list price, and the reply's own bill always wins. A
     // read that fails leaves the last catalog.
@@ -570,16 +607,6 @@ fn compose(
     // character takes it from there.
     crate::models::load(&mut opened, &offered, catalog.as_ref())?;
     drop(opened);
-    let run_model = plan.model.clone().or_else(|| {
-        registry
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .default_character()
-            .map(|one| thread_flow_ports::host::Model {
-                provider: one.provider.clone(),
-                model: one.model.clone(),
-            })
-    });
     // A model that cannot run says so at the start, before a card finds out.
     if let Some(model) = &run_model {
         let registry = registry.lock().unwrap_or_else(PoisonError::into_inner);

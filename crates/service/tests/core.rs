@@ -14,8 +14,8 @@ mod common;
 use base64::Engine as _;
 use common::{
     AUDIT_FILE, CHARACTER, Kit, Op, a_model, access, added, assistant_entry, at, character,
-    character_writer, email, email_args, failure, kit, kit_over, kit_up, kit_with, priority,
-    read_file, settings, settings_with, settings_with_no_model, tool_result, user_entry,
+    character_writer, email, email_args, failure, kit, kit_keeping, kit_over, kit_up, kit_with,
+    priority, read_file, settings, settings_with, settings_with_no_model, tool_result, user_entry,
     user_message, waits, what, write_file,
 };
 use proptest::prelude::*;
@@ -38,6 +38,7 @@ use thread_flow_protocol::{
 use thread_flow_service::context::{self, CONTEXT_BYTES, LEFT_OUT};
 use thread_flow_service::core::{Core, Event, FILE_BYTES, NAME_BYTES, REQUESTS_KEPT, Settings};
 use thread_flow_service::fakes::FileRequest;
+use thread_flow_service::model_table::{ModelTable, Offered};
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::runs::{CHARACTERS_MOST, PROPOSALS_MOST, run_id};
 
@@ -752,6 +753,30 @@ fn c_ai_optional_with_no_model_nothing_starts_and_the_card_says_no_model() {
     assert_eq!(view.run, RunState::NoModel);
     assert_eq!(view.state, StateName::Requested);
     assert_eq!(kit.store.appended().len(), 1, "no promise was written");
+}
+
+/// A core the shell handed no model still runs on the one the workspace's
+/// model table keeps, so the card maker's role has a model the workspace
+/// already runs (`CHAR-model`, `C-ai-optional`).
+#[test]
+fn a_settings_with_no_model_runs_on_the_model_the_workspace_table_names() {
+    let table = ModelTable::first_fill(&[Offered {
+        model: a_model(),
+        input: 0.0,
+        output: 0.0,
+        hosted: false,
+        code: false,
+    }]);
+    let kept = [(
+        String::from(thread_flow_service::model_table::SETTING),
+        table.to_json().expect("the table as JSON").into_bytes(),
+    )];
+    let mut kit = kit_keeping(settings_with_no_model(), &kept);
+    kit.ready();
+    let card = character_card(&mut kit, "book the room");
+    assert_eq!(kit.started().len(), 1, "the card maker started");
+    assert_eq!(row(&mut kit, card).run, RunState::Working);
+    assert_ne!(kit.card(card).run, RunState::NoModel);
 }
 
 #[test]
