@@ -650,6 +650,14 @@ pub(crate) fn app_data_folder(
     set("APPDATA").ok_or("APPDATA")
 }
 
+// A command made runnable ----------------------------------------------
+
+/// Windows runs a file by its name's ending, not by a mark on the file, so
+/// nothing is asked of it and nothing changes.
+pub(crate) fn mark_runnable(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 // What a program started here needs of the environment -----------------
 
 /// The search path and the endings of a program on it; `SystemRoot`,

@@ -229,6 +229,22 @@ pub(crate) fn app_data_folder(
     }
 }
 
+// A command made runnable ----------------------------------------------
+
+/// A file whose name holds no dot is a command, and is given mode 0755, so
+/// this account writes it and every account runs it; a file whose name holds
+/// a dot is data, and its mode is left as it is.
+pub(crate) fn mark_runnable(path: &Path) -> io::Result<()> {
+    let command = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| !name.contains('.'));
+    if command {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
 // What a program started here needs of the environment -----------------
 
 /// The search path, the home, the language, and the folder for temporary

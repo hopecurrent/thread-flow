@@ -206,31 +206,12 @@ pub fn lay_out(data: &Path) -> io::Result<PathBuf> {
         if !same {
             fs::write(&path, file.text.as_bytes())?;
         }
-        executable(&path)?;
+        // A file whose name holds no dot is a command `stol` runs,
+        // `leaves/read-issue` and `lib/ask-model` say, and the system makes
+        // it runnable as that system runs a command.
+        thread_flow_system::mark_runnable(&path)?;
     }
     Ok(folder)
-}
-
-/// Makes a command of the weave runnable: a file whose name is no file with an
-/// extension is a command `stol` runs, `leaves/read-issue` or `lib/ask-model`
-/// say, and a system asks it to be executable. On a Windows copy the system
-/// asks nothing, and a `stol` there runs in a container of its own.
-#[cfg(unix)]
-fn executable(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let command = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| !name.contains('.'));
-    if command {
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
-    }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn executable(_path: &Path) -> io::Result<()> {
-    Ok(())
 }
 
 /// The weave's body, running from `folder`, the folder [`lay_out`] answers
