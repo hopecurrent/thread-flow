@@ -258,7 +258,7 @@ fn attn_blocked_a_card_no_one_can_do_names_its_rule_and_need() {
 #[test]
 fn notify_transition_a_gate_pass_that_needs_a_review_is_one_wait_ended() {
     use common::{code_card, folder_kit};
-    use thread_flow_ports::folder::{OutsideEvent, OutsideKind};
+    use thread_flow_ports::place::{OutsideEvent, OutsideKind};
     use thread_flow_service::core::Event;
 
     let (_scratch, mut kit) = folder_kit("notify-gate-review", &["cargo", "test"]);

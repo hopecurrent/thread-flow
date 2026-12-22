@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use thread_flow_domain::resource::Source;
-use thread_flow_ports::folder::{Committed, Folder, Location, Merge, OutsideEvent, OutsideKind};
+use thread_flow_ports::place::{Committed, Folder, Location, Merge, OutsideEvent, OutsideKind};
 use thread_flow_service::resources::{Folder as FolderBody, MergePolicy};
 use thread_flow_testkit::folder::{FakeFolders, Trouble};
 use thread_flow_testkit::folder_contract::a_merge_lands_on_the_branch_it_names;

@@ -53,7 +53,7 @@ pub mod outside;
 pub mod permissions;
 
 /// The outside's event type, as the core takes it (`OUT-event`).
-pub use thread_flow_ports::folder::{OutsideEvent, OutsideKind};
+pub use thread_flow_ports::place::{OutsideEvent, OutsideKind};
 pub mod practice;
 pub mod probe;
 pub mod resources;

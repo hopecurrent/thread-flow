@@ -3,7 +3,7 @@
 //! `FOLD-tests`): written once, and run over the fake and over the git
 //! adapter.
 
-use thread_flow_ports::folder::{Folder, Merge};
+use thread_flow_ports::place::{Folder, Merge};
 
 /// `FOLD-calls`: a merge lands on the branch it names and on no other, so
 /// work that landed on one branch has not landed on the next.

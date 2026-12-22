@@ -40,11 +40,11 @@ use thread_flow_domain::resource::id_from_name;
 use thread_flow_domain::scripts::{Script, ScriptKind};
 use thread_flow_domain::task::Doer;
 use thread_flow_domain::usage::ModelUse;
-pub use thread_flow_ports::folder::{OutsideEvent, OutsideKind};
 use thread_flow_ports::host::{
     CONTEXT_MESSAGES, Ending, FromHost, HostError, LINE_BYTES, Model, Outcome, Question, ToHost,
     Tool, WeaveNeed,
 };
+pub use thread_flow_ports::place::{OutsideEvent, OutsideKind};
 use thread_flow_ports::{
     Clock, DoerInfo, DoerSource, Draft, Files, Forge, Knowledge, Landed, Mail, MailAccount,
     ModelHost, NOTICES_MOST, Notice, Notify, PartDraft, Runner, Slots, Source, Store, Weave,
@@ -1291,7 +1291,7 @@ impl Core {
         }
         match self.forge.merge(&folder.id, &branch, &head) {
             Ok(
-                thread_flow_ports::folder::Merge::Done | thread_flow_ports::folder::Merge::Already,
+                thread_flow_ports::place::Merge::Done | thread_flow_ports::place::Merge::Already,
             ) => {
                 let now = self.clock.now();
                 cards::write(
@@ -1315,7 +1315,7 @@ impl Core {
                 }
                 Ok(())
             }
-            Ok(thread_flow_ports::folder::Merge::Conflict(files)) => {
+            Ok(thread_flow_ports::place::Merge::Conflict(files)) => {
                 let files: Vec<String> = files
                     .iter()
                     .map(|file| file.display().to_string())
