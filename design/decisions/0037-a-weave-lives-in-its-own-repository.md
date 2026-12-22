@@ -1,7 +1,9 @@
-# 0037, a weave lives in its own repository
+# 0037. A weave lives in its own repository
 
-Date: 2026-12-22
-Status: accepted
+- Status: Accepted
+- Date: 2026-12-22
+- Affects: where a weave may live, this app's tree, this app's tests, `stol`
+- Specs: `specs/11-weaves.md`
 
 ## The decision
 
@@ -31,7 +33,7 @@ The tests that came with it now compile the weave's own words into the app's bin
     crates/server/src/design_loop.rs:64   include_str!("../../../weaves/design-loop/leaves/draft-issue")
     crates/server/src/design_loop.rs:68   include_str!("../../../weaves/design-loop/leaves/mechanical")
 
-Every leaf follows the same way. So the app can run that weave from nowhere but its own source
+Every leaf follows the same way. The app can run that weave from nowhere but its own source
 tree, and a person cannot point it at their copy of the weave at all. The app also cannot ship
 a weave's newer version without shipping a new app.
 
@@ -41,7 +43,7 @@ the app, so they belong in the repository of what they are.
 ## Consequences
 
 - `weaves/design-loop` and `weaves/walk-through` leave this repository for their own. The app
-  loads a weave from where it is, at run time, and stops compiling a weave's words in.
+  loads a weave from wherever it sits, at run time, and stops compiling a weave's words in.
 - The first target, `targets/first-page`, leaves for its own repository. The app never learns
   what a target is.
 - The app's tests hold at most what a test needs to load and run a weave: a fixture, and no
