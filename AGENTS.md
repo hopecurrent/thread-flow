@@ -98,7 +98,10 @@ every data folder on the desk.
 - **Specs, design, roadmap.** A change to behaviour updates `specs/`. A shape or decision updates
   `design/`. A release plan updates `roadmap/`. Do not make one document do another's job.
 - **Decisions are ADRs.** A decision is a numbered file in `design/decisions/`, append-only. A
-  changed decision gets a new ADR that supersedes the old one.
+  changed decision gets a new ADR that supersedes the old one. A decision's header carries its
+  fields without colons: `- Status Accepted`, `- Date 2026-12-22`, `- Affects …`, `- Specs …`.
+  A colon after a field name fails the prose check either way, since `Google.Colons` wants a
+  lowercase word after it and `Voices.ColonReveal` refuses one, so no header with colons can pass.
 - **Design explains; specs require.** Every requirement in a spec has an id and says MUST, MUST
   NOT, or SHOULD. RFC 2119 and RFC 8174 define those words.
 - **Comments point at the design or a spec, never at a removed document.** If a comment needs a
