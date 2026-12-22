@@ -18,9 +18,10 @@ use replay::text;
 use rstest::rstest;
 use std::sync::{Arc, Mutex};
 use thread_flow_persistence::MemoryStore;
+use thread_flow_ports::host::{Ending, Model};
 use thread_flow_server::inner::ours::Ours;
 use thread_flow_server::inner::scripted::Scripted;
-use thread_flow_server::inner::{Loop, Stop};
+use thread_flow_server::inner::{Loop, Ran, Stop};
 use thread_flow_server::model_door::{loaded_context, ollama_loaded};
 use thread_flow_server::registry;
 
@@ -61,6 +62,67 @@ async fn a_host_that_says_nothing_states_no_room() {
     let rooms = rooms_told(None).await;
 
     assert_eq!(rooms, vec![None]);
+}
+
+/// The ending of one run of one text answer, over a door whose host says its
+/// model reads `reads` and was built to read `declared`, and the rooms the
+/// run told the core.
+async fn ran_over(reads: Option<u64>, declared: Option<u64>) -> (Ran, Vec<Option<u64>>) {
+    let door = replay::door(Arc::new(Scripted::new(vec![text("done")])))
+        .reading(Arc::new(move |_, _| Box::pin(async move { reads })))
+        .declaring(Arc::new(move |_, _| Box::pin(async move { declared })));
+    let edges = Arc::new(Kept::default());
+    let ran = Ours::new(door)
+        .run(
+            request(Model {
+                provider: String::from("ollama"),
+                model: String::from("gpt-oss:20b"),
+            }),
+            Arc::clone(&edges) as _,
+            Stop::new(),
+        )
+        .await;
+    (ran, edges.rooms())
+}
+
+/// A model its provider runs with less context than a run needs is named
+/// once, before the run's first request, with the context read and what the
+/// run needs; no request is made (`DOOR-context`).
+#[tokio::test]
+async fn a_model_that_reads_too_little_is_named_once_before_the_first_request() {
+    let (ran, rooms) = ran_over(Some(1_000), Some(16_384)).await;
+
+    let Ending::Failed { text } = ran.ending else {
+        panic!("the run failed: {ran:?}");
+    };
+    assert!(text.contains("ollama/gpt-oss:20b"), "{text}");
+    assert!(text.contains("1000"), "{text}");
+    assert!(text.contains("OLLAMA_CONTEXT_LENGTH"), "{text}");
+    assert!(rooms.is_empty(), "no request was made: {rooms:?}");
+}
+
+/// A model that itself reads too little is named with what to do instead: no
+/// context to set would be enough (`DOOR-context`).
+#[tokio::test]
+async fn a_model_that_itself_reads_too_little_says_to_choose_another() {
+    let (ran, _rooms) = ran_over(Some(1_000), Some(2_000)).await;
+
+    let Ending::Failed { text } = ran.ending else {
+        panic!("the run failed: {ran:?}");
+    };
+    assert!(text.contains("reads 2000 tokens"), "{text}");
+    assert!(text.contains("reads more"), "{text}");
+}
+
+/// A model that reads enough is not refused: the run goes on and the core is
+/// told the room beside the instructions and tools (`DOOR-context`,
+/// `DOOR-reads`).
+#[tokio::test]
+async fn a_model_that_reads_enough_is_not_refused() {
+    let (ran, rooms) = ran_over(Some(16_384), Some(16_384)).await;
+
+    assert!(matches!(ran.ending, Ending::Done { .. }), "{ran:?}");
+    assert_eq!(rooms.len(), 1);
 }
 
 #[rstest]

@@ -21,7 +21,9 @@ use thread_flow_inference::{
     Call, Ending, Failed, FakeProviders, Reply, Request, Sampling, Shape, Stop, Turn, Usage, Wire,
 };
 use thread_flow_persistence::MemoryStore;
-use thread_flow_server::model_door::{Job, ModelDoor, Refusal, registered};
+use thread_flow_server::model_door::{
+    Job, ModelDoor, Refusal, declared_context, ollama_declared, registered, too_small,
+};
 use thread_flow_server::registry;
 
 /// The time now, in every test.
@@ -516,4 +518,99 @@ async fn a_turn_hears_the_words_as_they_come_and_gets_the_whole_turn() {
             vec![String::from("Hi"), String::from(" there")]
         )
     );
+}
+
+/// What `/api/show` says `gpt-oss:20b` was built to read.
+const SHOWN: &str = r#"{"model_info":{"gptoss.context_length":131072}}"#;
+
+#[rstest]
+#[case::one(r#"{"model_info":{"llama.context_length":8192}}"#, Some(8_192))]
+#[case::largest(
+    r#"{"model_info":{"llama.context_length":8192,"general.context_length":131072}}"#,
+    Some(131_072)
+)]
+#[case::none(r#"{"model_info":{}}"#, None)]
+#[case::no_info(r#"{"details":{"family":"llama"}}"#, None)]
+#[case::not_json("not json", None)]
+/// The context Ollama's `/api/show` says a model was built to read is the
+/// largest number any `<architecture>.context_length` key names, and nothing
+/// is guessed (`DOOR-reads`).
+fn ollama_show_names_the_context_a_model_was_built_to_read(
+    #[case] body: &str,
+    #[case] want: Option<u64>,
+) {
+    assert_eq!(ollama_declared(body), want);
+}
+
+/// A host on the loopback address that answers one request as Ollama's
+/// `/api/show` does, and gives back the request's first line.
+fn ollama_show() -> (u16, std::thread::JoinHandle<String>) {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    let served = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("a request");
+        let mut asked = [0_u8; 4096];
+        let read = std::io::Read::read(&mut stream, &mut asked).expect("the request");
+        let answer = format!(
+            "HTTP/1.1 200 OK\ncontent-length: {}\nconnection: close\n\n{SHOWN}",
+            SHOWN.len()
+        );
+        std::io::Write::write_all(&mut stream, answer.as_bytes()).expect("the answer");
+        String::from_utf8_lossy(&asked[..read])
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    });
+    (port, served)
+}
+
+/// The built-in Ollama profile's model's own context is read from the host it
+/// names, beside its OpenAI-compatible address (`DOOR-reads`).
+#[tokio::test]
+async fn the_ollama_profile_reads_the_context_its_model_was_built_to_read() {
+    let (port, served) = ollama_show();
+    let held = registry::load(&MemoryStore::new()).expect("the shipped profiles");
+    let reads = declared_context(
+        Arc::new(Mutex::new(held)),
+        reqwest::Client::new(),
+        Arc::new(move |name| {
+            (name == "OLLAMA_HOST").then(|| format!("http://127.0.0.1:{port}/v1"))
+        }),
+    );
+
+    let read = reads("ollama", "gpt-oss:20b").await;
+
+    let asked = served.join().expect("the host answered");
+    assert_eq!(
+        (read, asked.as_str()),
+        (Some(131_072), "POST /api/show HTTP/1.1")
+    );
+}
+
+/// A model its provider runs with less context than a run needs is named with
+/// the model, the context read, and what to set (`DOOR-context`).
+#[test]
+fn too_small_names_the_model_the_context_and_what_to_set() {
+    let model = character("ollama", "gpt-oss:20b");
+
+    let said = too_small(&model, 4_096, 12_000, Some(131_072));
+
+    assert!(said.contains("ollama/gpt-oss:20b"), "{said}");
+    assert!(said.contains("4096"), "{said}");
+    assert!(said.contains("12000"), "{said}");
+    assert!(said.contains("OLLAMA_CONTEXT_LENGTH"), "{said}");
+}
+
+/// A model that itself reads too little is named with what to do instead, not
+/// a context to set (`DOOR-context`).
+#[test]
+fn too_small_for_a_model_that_itself_reads_too_little_says_to_choose_another() {
+    let model = character("ollama", "gpt-oss:20b");
+
+    let said = too_small(&model, 4_096, 12_000, Some(8_192));
+
+    assert!(said.contains("reads 8192 tokens"), "{said}");
+    assert!(said.contains("reads more"), "{said}");
+    assert!(!said.contains("OLLAMA_CONTEXT_LENGTH"), "{said}");
 }

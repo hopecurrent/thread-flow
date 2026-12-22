@@ -228,6 +228,33 @@ where
     crate::log::subscriber(plan.log, plan.trace, out, file)
 }
 
+/// The least a card maker's run needs beside its conversation: its own
+/// instructions, its eight tool schemas, and room for its answer
+/// (`DOOR-context`). The character's own words and the open cards are not
+/// counted, so a run may need more; a model that reads less than this can
+/// answer nothing.
+#[must_use]
+pub fn card_maker_needs() -> u64 {
+    let tools = [
+        Tool::Draft,
+        Tool::Parts,
+        Tool::Ask,
+        Tool::Ready,
+        Tool::Read,
+        Tool::Ls,
+        Tool::Find,
+        Tool::Grep,
+    ];
+    let schemas = serde_json::to_string(&crate::inner::steps::defs(&tools)).unwrap_or_default();
+    let instructions = thread_flow_service::context::DRAFT_RULES;
+    u64::try_from(
+        (instructions.len() + schemas.len())
+            .div_ceil(thread_flow_service::context::BYTES_PER_TOKEN),
+    )
+    .unwrap_or(u64::MAX)
+    .saturating_add(thread_flow_service::context::ANSWER_TOKENS)
+}
+
 /// A fault as the log says it: one `fault` event, an error, with where and
 /// on which card, and its words, which a person or a model may have
 /// written, only in a verbose log.
@@ -680,11 +707,17 @@ fn compose(
             Arc::clone(&env),
             env_file.path().to_path_buf(),
         );
-        ModelDoor::new(reach, Arc::new(SystemTime::now)).reading(crate::model_door::loaded_context(
-            Arc::clone(&registry),
-            client.clone(),
-            Arc::clone(&env),
-        ))
+        ModelDoor::new(reach, Arc::new(SystemTime::now))
+            .reading(crate::model_door::loaded_context(
+                Arc::clone(&registry),
+                client.clone(),
+                Arc::clone(&env),
+            ))
+            .declaring(crate::model_door::declared_context(
+                Arc::clone(&registry),
+                client.clone(),
+                Arc::clone(&env),
+            ))
     };
     // A model on the device loads before the person's first request, not
     // inside it; the window does not wait for it (`DOOR-warm`).
@@ -710,6 +743,13 @@ fn compose(
                     let why = why.to_string();
                     wrote!(warn, target: PROGRAM, event = "model.warm.failed", model = named.as_str(), ms = ms, why = why.as_str());
                 }
+            }
+            // Once, before the person's first sentence: a model the host runs
+            // with less context than a card maker's run needs can answer
+            // nothing, and the app says so by name instead of leaving every
+            // sentence to be refused (`DOOR-context`).
+            if let Err(why) = door.fits(&model, card_maker_needs()).await {
+                wrote!(warn, target: PROGRAM, event = "model.context.small", model = named.as_str(), why = why.as_str());
             }
         });
     }

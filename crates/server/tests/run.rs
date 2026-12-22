@@ -28,8 +28,8 @@ use thread_flow_server::args::{HELP, Options, VERSION};
 use thread_flow_server::http::{Seen, TOKEN_BYTES_LEAST};
 use thread_flow_server::log::{FileSlot, LOG_FOLDER, Level, Trace};
 use thread_flow_server::run::{
-    BAD_COMMAND_LINE, CANNOT_START, STORE, TOKEN_FILE, keep_token, log_fault, log_seen, main,
-    model_for_the_run, new_token, start,
+    BAD_COMMAND_LINE, CANNOT_START, STORE, TOKEN_FILE, card_maker_needs, keep_token, log_fault,
+    log_seen, main, model_for_the_run, new_token, start,
 };
 use thread_flow_service::resources::CharacterSpec;
 use thread_flow_system::is_private;
@@ -280,6 +280,19 @@ fn a_name_in_the_file_that_is_not_provider_model_is_refused() {
     let nonsense = |name: &str| (name == "THREAD_FLOW_MODEL").then(|| String::from("nonsense"));
     let why = model_for_the_run(None, &nonsense, None).expect_err("a refused name");
     assert_eq!(why, "the model \"nonsense\" is not PROVIDER/MODEL");
+}
+
+/// A card maker's run needs its own instructions, its eight tool schemas, and
+/// room for its answer, so the least it needs is more than the answer's room
+/// alone; the number is counted, never hard-coded (`DOOR-context`).
+#[test]
+fn a_card_makers_run_needs_more_than_room_for_its_answer() {
+    let needs = card_maker_needs();
+
+    assert!(
+        needs > thread_flow_service::context::ANSWER_TOKENS,
+        "the instructions and tools count for nothing: {needs}"
+    );
 }
 
 /// A character as the store keeps one, for the model its runs use.
