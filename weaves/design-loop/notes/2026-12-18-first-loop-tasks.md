@@ -4,7 +4,7 @@ For the session that builds the first working design loop: thread-flow developin
 itself on the local GPU, with weave-design-loop as the weave in front. It breaks the
 work into tasks sized XXS and XS, ordered in waves, each self-contained so a cheap
 model can take one against the specs. It resolves when the path in
-[`2026-12-15-mvp.md`](2026-12-15-mvp.md) has run once on `gpt-oss:20b` served by
+[`2026-12-15-mvp.md`](../../../design/notes/2026-12-15-mvp.md) has run once on `gpt-oss:20b` served by
 Ollama on this desk, with weave-design-loop as the weave.
 
 ## Verified done on main (do not redo; verify only if a task says so)
@@ -19,7 +19,7 @@ Ollama on this desk, with weave-design-loop as the weave.
   `INF-stream`), context budgeting to what Ollama really reads (`DOOR-reads`), 30-minute
   keep-alive in the Ollama profile, and the card maker's last request
   (`CORE-maker-last`), each measured 2026-12-17 in
-  [`2026-12-17-local-model.md`](2026-12-17-local-model.md).
+  [`2026-12-17-local-model.md`](../../../design/notes/2026-12-17-local-model.md).
 - The person sees the change a branch makes, accepting a folder just added works, and a
   long gate no longer leaves a finished run stuck.
 - The key in the env file, character self-knowledge (`RUN-*`), the look-up tool (#79),
@@ -55,13 +55,13 @@ A lane a task comes from is named. `cargo xtask test` on this machine is Windows
 
 | # | size | lane | task |
 |---|---|---|---|
-| T7 | XS | card-maker-finishes, local-model | One full run of the Ollama card-maker test. With Ollama running and the branch merged (T1): `cargo nextest run -p thread-flow-server --test card_with_ollama --run-ignored only --test-threads 1 --no-capture`. Twenty card-makes at temperature 0 (level 1). Record each run's seconds and whether the answer was in shape. Acceptance: no wrong-shape answer, every card made under 60 seconds. Write the results into [`2026-12-17-local-model.md`](2026-12-17-local-model.md) under a dated results section. |
+| T7 | XS | card-maker-finishes, local-model | One full run of the Ollama card-maker test. With Ollama running and the branch merged (T1): `cargo nextest run -p thread-flow-server --test card_with_ollama --run-ignored only --test-threads 1 --no-capture`. Twenty card-makes at temperature 0 (level 1). Record each run's seconds and whether the answer was in shape. Acceptance: no wrong-shape answer, every card made under 60 seconds. Write the results into [`2026-12-17-local-model.md`](../../../design/notes/2026-12-17-local-model.md) under a dated results section. |
 
 ### Wave 3, after T2 and T4
 
 | # | size | lane | task |
 |---|---|---|---|
-| T8 | XS | first-design-loop piece 3 (integration, no app) | Write the weave file settings for design-loop as a documented runbook: the `design-loop.stol.json` path, the port, and the settings names and values thread-flow must hold — `DESIGN_LOOP_SERVICE=plain`, `OPENROUTER_URL` (the relayed Ollama `/v1`), `DESIGN_LOOP_MODEL=gpt-oss:20b`, `DESIGN_LOOP_REASONING=low`, `DESIGN_LOOP_DATA` in the data folder — plus the ordering the threading file needs. Put it in `design/notes/2026-12-18-design-loop-in-thread-flow.md` in thread-flow. Everything in it must be checked against `crates/server/src/supervisor.rs` and weave-design-loop's README "Run by Thread Flow", never from memory. Output is the note only; no code. |
+| T8 | XS | first-design-loop piece 3 (integration, no app) | Write the weave file settings for design-loop as a documented runbook: the `design-loop.stol.json` path, the port, and the settings names and values thread-flow must hold — `DESIGN_LOOP_SERVICE=plain`, `OPENROUTER_URL` (the relayed Ollama `/v1`), `DESIGN_LOOP_MODEL=gpt-oss:20b`, `DESIGN_LOOP_REASONING=low`, `DESIGN_LOOP_DATA` in the data folder — plus the ordering the threading file needs. Put it in `2026-12-18-design-loop-in-thread-flow.md` in thread-flow. Everything in it must be checked against `crates/server/src/supervisor.rs` and weave-design-loop's README "Run by Thread Flow", never from memory. Output is the note only; no code. |
 
 ### Wave 4, after T8 and the owner is back (needs the app and the owner's yes)
 
@@ -78,7 +78,7 @@ A lane a task comes from is named. `cargo xtask test` on this machine is Windows
 - The ten-issue cost measurement and the five-model comparison (weave-design-loop
   briefs 6, 23, 34).
 - weave-tells, the core's lock off the network, walk-through door, secrets scrubbed:
-  the lanes named in [`2026-12-15-mvp.md`](2026-12-15-mvp.md) "Paused"; none blocks the path.
+  the lanes named in [`2026-12-15-mvp.md`](../../../design/notes/2026-12-15-mvp.md) "Paused"; none blocks the path.
 
 ## How a task is run
 
@@ -154,7 +154,7 @@ blocking today but worth tracking.
 
 ### Wave 3
 
-T8 — done. Wrote `design/notes/2026-12-18-design-loop-in-thread-flow.md` (352 lines):
+T8 — done. Wrote `2026-12-18-design-loop-in-thread-flow.md` (352 lines):
 a runbook to register design-loop as a weave with every name traced to source.
 Key finding: the Settings screen offers 3 setting rows, so the 5-setting design-loop
 must be added via programmatic `add-weave` intent, documented. Two placement options:

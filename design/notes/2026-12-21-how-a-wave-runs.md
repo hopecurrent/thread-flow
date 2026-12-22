@@ -96,7 +96,7 @@ text — never the whole wave.
 ## Where the state is written
 
 The wave's plan is a dated note in `design/notes/`, the same as
-`2026-12-18-first-loop-tasks.md`, and `LANES.md` points at it. When a task closes,
+`weaves/design-loop/notes/2026-12-18-first-loop-tasks.md`, and `LANES.md` points at it. When a task closes,
 the result goes into that note's Results section with its commit and pull request
 number. The main checkout stays at `origin/main`; every edit, code or docs, travels
 through a worktree and a pull request.
