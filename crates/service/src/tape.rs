@@ -28,8 +28,9 @@ use thread_flow_domain::entry::Entry;
 use thread_flow_ports::Store;
 use thread_flow_ports::folder::{Committed, Cursor, Folder, Head, Merge, OutsideEvent, Place};
 use thread_flow_ports::host::{Model, ToHost, Tool};
+use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running};
 use thread_flow_ports::{
-    Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source,
+    Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source, Weave, WeaveError,
 };
 use thread_flow_protocol::{Fault, PermissionRow, View};
 
@@ -280,6 +281,43 @@ fn result_of<T: DeserializeOwned>(answer: Value) -> io::Result<T> {
     Err(io::Error::new(kind_of(kind), text.to_owned()))
 }
 
+/// A weave call's answer as a tape keeps it: the value itself, or the one
+/// error with its reason's word and its text (`WEAVE-error`).
+fn weave_answer_of<T: Serialize>(result: &Result<T, WeaveError>) -> Value {
+    match result {
+        Ok(value) => json!({ "ok": value }),
+        Err(err) => json!({ "err": { "reason": err.reason().word(), "text": err.text() } }),
+    }
+}
+
+/// The answer a replay hands back as a weave call's result.
+fn weave_result_of<T: DeserializeOwned>(answer: Value) -> Result<T, WeaveError> {
+    if let Some(ok) = answer.get("ok") {
+        return serde_json::from_value(ok.clone()).map_err(|err| {
+            WeaveError::new(Reason::Unreadable, &format!("the tape's answer: {err}"))
+        });
+    }
+    let reason = answer
+        .pointer("/err/reason")
+        .and_then(Value::as_str)
+        .unwrap_or("Refused");
+    let text = answer
+        .pointer("/err/text")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    Err(WeaveError::new(reason_of(reason), text))
+}
+
+/// The reason a tape's word names; a word not one of [`Reason::ALL`] is
+/// [`Reason::Refused`], so a tape reads back as a reason it was written from.
+fn reason_of(word: &str) -> Reason {
+    Reason::ALL
+        .iter()
+        .copied()
+        .find(|reason| reason.word() == word)
+        .unwrap_or(Reason::Refused)
+}
+
 /// The answers a replay hands out, by call and arguments, each in the order
 /// the recording took them.
 #[derive(Debug, Default)]
@@ -448,6 +486,29 @@ impl TapeDeck {
         let answer = serde_json::to_value(&value).unwrap_or(Value::Null);
         self.keep(call, args, answer);
         value
+    }
+
+    /// A weave call: through `real` when recording, from the tape when
+    /// replaying, and kept either way. The one error is kept with its
+    /// reason's word and its text, so a replay answers the same failure.
+    fn through_weave<T, F>(&self, call: &str, args: Value, real: Option<F>) -> Result<T, WeaveError>
+    where
+        T: Serialize + DeserializeOwned,
+        F: FnOnce() -> Result<T, WeaveError>,
+    {
+        let (result, answer) = match (self.is_replay(), real) {
+            (false, Some(real)) => {
+                let result = real();
+                let answer = weave_answer_of(&result);
+                (result, answer)
+            }
+            _ => {
+                let answer = self.answer(call, &args);
+                (weave_result_of(answer.clone()), answer)
+            }
+        };
+        self.keep(call, args, answer);
+        result
     }
 
     /// The core takes `event`, and the turn holds everything that crossed
@@ -940,6 +1001,73 @@ impl DoerSource for TapedDoers {
     }
 }
 
+/// The port to a running weave, taped: every one of its six calls lands on
+/// the tape with its answer, and a replay answers each from the tape
+/// (`WEAVE-port`, `WEAVE-calls`). A session that keeps a tape has no adapter,
+/// so the recording is over whatever the composition root gave the core, and
+/// a replay is over nothing.
+pub struct TapedWeave {
+    tape: TapeDeck,
+    real: Option<Box<dyn Weave + Send>>,
+}
+
+impl TapedWeave {
+    /// The weave over `real`, or over the tape alone when none.
+    #[must_use]
+    pub fn new(tape: TapeDeck, real: Option<Box<dyn Weave + Send>>) -> TapedWeave {
+        TapedWeave { tape, real }
+    }
+}
+
+impl Weave for TapedWeave {
+    fn health(&self, at: &Running) -> Result<Health, WeaveError> {
+        let args = serde_json::to_value(at).unwrap_or(Value::Null);
+        let real = self.real.as_ref().map(|real| move || real.health(at));
+        self.tape.through_weave("weave.health", args, real)
+    }
+
+    fn weave(&self, at: &Running) -> Result<Vec<u8>, WeaveError> {
+        let args = serde_json::to_value(at).unwrap_or(Value::Null);
+        let real = self
+            .real
+            .as_ref()
+            .map(|real| move || real.weave(at).map(|bytes| Bytes::of(&bytes)));
+        self.tape
+            .through_weave::<Bytes, _>("weave.weave", args, real)
+            .map(|bytes| bytes.bytes())
+    }
+
+    fn post(&self, at: &Running, post: &Post) -> Result<String, WeaveError> {
+        let args = json!({ "at": at, "post": post });
+        let real = self.real.as_ref().map(|real| move || real.post(at, post));
+        self.tape.through_weave("weave.post", args, real)
+    }
+
+    fn record(&self, at: &Running, id: &str) -> Result<Record, WeaveError> {
+        let args = json!({ "at": at, "id": id });
+        let real = self.real.as_ref().map(|real| move || real.record(at, id));
+        self.tape.through_weave("weave.read", args, real)
+    }
+
+    fn patch(&self, at: &Running, id: &str, patch: &Fields) -> Result<Record, WeaveError> {
+        let args = json!({ "at": at, "id": id, "patch": patch });
+        let real = self
+            .real
+            .as_ref()
+            .map(|real| move || real.patch(at, id, patch));
+        self.tape.through_weave("weave.patch", args, real)
+    }
+
+    fn records(&self, at: &Running, state: &str) -> Result<Vec<Record>, WeaveError> {
+        let args = json!({ "at": at, "state": state });
+        let real = self
+            .real
+            .as_ref()
+            .map(|real| move || real.records(at, state));
+        self.tape.through_weave("weave.records", args, real)
+    }
+}
+
 impl TapeDeck {
     /// The same ports, each taped on this deck, over the real ones: recording.
     #[must_use]
@@ -1002,6 +1130,9 @@ impl TapeDeck {
         let deck = TapeDeck::replaying(turns);
         let ports = deck.replaying_ports(store, start.doers);
         let mut core = Core::new(ports, Settings::from(&start.settings));
+        // The weave port is set beside the ports, not among them, so a replay
+        // answers its calls from the tape as the recording kept them.
+        core.set_weave(Box::new(TapedWeave::new(deck.clone(), None)));
         turns
             .iter()
             .map(|turn| deck.handle(&mut core, turn.event.clone()))

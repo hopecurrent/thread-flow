@@ -58,8 +58,9 @@ pub type Fields = Map<String, Value>;
 
 /// Which running weave a call goes to: its address, and the name of the
 /// environment variable that holds its token, never the token
-/// (`WEAVE-token`).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// (`WEAVE-token`). It is written as it is on a tape, so a replay finds the
+/// same answers.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Running {
     /// The `http` or `https` URL the running weave answers at.
     pub address: String,
@@ -79,7 +80,7 @@ impl Running {
 }
 
 /// What a running weave says of itself: that it runs, and what it is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Health {
     /// The build of the binary that runs the weave.
     pub build: String,
@@ -111,7 +112,7 @@ impl Health {
 
 /// One post: the record, its idempotency key, and optionally the state it
 /// is sent to (`WEAVE-calls`, `WEAVE-key`).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Post {
     /// The record's fields.
     pub record: Fields,
@@ -168,7 +169,7 @@ impl Post {
 }
 
 /// One record as a running weave holds it now.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Record {
     /// The id the running weave holds the record under.
     pub id: String,
