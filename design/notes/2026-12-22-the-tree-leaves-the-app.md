@@ -37,114 +37,186 @@ weave's own words in the app's design notes. This note moves the tree out, and n
 - The words still describe a tree. The glossary keeps a `folder` row at `design/glossary.md:66`, and
   `design/seams/folder.md` describes the tree as a resource the person registers.
 
+## How this cut splits the work
+
+The first cut gave each task a theme, and a task that spans four files takes one agent a long
+sitting and collides with every task that names one of its files. This cut gives each task one
+file, or one file and its own test, so a task is one sitting and one reviewable diff. A task that
+touched N files became N tasks, except where two files must move together to compile: those stay
+one task, and this note names the pair below. A task keeps only the dependencies that are real (the
+code does not compile, or a check cannot pass, until the other lands), and this cut drops the rest,
+with the reason. The tasks sit in lanes, and a lane holds tasks that can run at once without
+touching one file. The batches at the end group the tasks into pull requests whose files are
+disjoint, so one CI cycle carries many tasks.
+
 ## The tasks
 
-A task is one change, one sitting, one reviewable diff. Each task names what changes, the files it
-touches, what it depends on, what holds it afterwards, and its size. The tasks sit in lanes. A lane
-is a set of tasks that can run at once without touching the same file, and the person runs one agent
-per lane in its own worktree. Two tasks that touch one file sit in different lanes, and the order
-below says which goes first.
+A task is one file, or one file and its own test, one sitting, one reviewable diff. Each task names
+its file, its change in one line, what it depends on, what holds it afterwards, and its size. Where
+a task changed, this note quotes the plan's own words.
 
 ### Lane A, the core stops holding a tree (0034)
 
-**A1. The accept's refusal keeps a home without a tree.** 0034 point 7 keeps the refusal: an accept
-whose gate evidence is absent, red, or for another sha is still refused, and how to express that
-once the core has no tree to ask about is the first thing to design here. Files: a new
-`design/decisions/` entry, and `specs/03-service.md:431-439` (`GATE-fresh`). Depends on the working
-example. The accept tests hold it. Size M.
+**A1. The accept's refusal keeps a home without a tree.** The plan's A1 said the refusal stays, and
+that "how to express that once the core has no tree to ask about is the first thing to design
+here." File: a new `design/decisions/` entry. Depends on the working example. The accept tests hold
+it. Size S.
 
-**A2. The core stops choosing a tree.** `folder_for` at `crates/service/src/core.rs:3729-3772`,
-`open_place` at `:3774-3816`, `start_with` at `:3859-4047`, `land_through_merge` at `:1214-1342`, and
-`audit_folder` at `:4448-4478` go, with their callers at `:1186`, `:1762`, `:1989`, `:3379`,
-`:3834-3844`, and `:3961`. The gate-fresh refusal A1 designed stays. File: `crates/service/src/core.rs`.
-Depends on A1. R1 holds it. Size L.
+**A2. The core stops choosing a tree.** `folder_for` at `crates/service/src/core.rs:3734-3772`,
+`open_place` at `:3777-3816`, `start_with` at `:3859-4047`, `land_through_merge` at `:1214-1342`,
+and `audit_folder` at `:4448-4480` go, with their callers at `:1186`, `:1762`, `:1989`, `:3379`,
+`:3834`, `:3844`, `:3961`, and the folder list at `:1835`. File: `crates/service/src/core.rs`.
+Depends on A1, because the accept tests cannot pass until the refusal is re-homed. Held by F1.
+Size L. One file, so it stays one task.
 
-**A3. The folder registry leaves the service.** `Registry::folders`, `folder`, `folder_named`,
-`add_folder`, and `remove_folder` at `crates/service/src/resources.rs:1863-1983`, the `folders` field
-at `:1512`, and the load at `:1685-1697` go, with the Settings operations at
-`crates/service/src/settings.rs:91` and `:211`, and the adapter's `.following(...)` at
-`crates/server/src/run.rs:901`. Files: `crates/service/src/resources.rs`,
-`crates/service/src/settings.rs`, `crates/server/src/run.rs`. Depends on A2. R1 holds it. Size M.
+**A3a. The Settings folder operations leave.** `SettingsOp::AddFolder` and
+`SettingsOp::RemoveFolder` at `crates/service/src/settings.rs:211-221`, and the `folders` row at
+`:91`, go. File: `crates/service/src/settings.rs`. Starts at once. Held by A3c, which lands after
+it. Size XS.
+
+**A3b. The adapter stops following the registry.** The `.following(...)` at
+`crates/server/src/run.rs:902` and the folder loop at `:905` go. File: `crates/server/src/run.rs`.
+Starts at once. Held by A3c. Size XS.
+
+**A3c. The folder registry leaves the service.** `Registry::folders`, `folder`, `folder_named`,
+`add_folder`, and `remove_folder` at `crates/service/src/resources.rs:1863-1983`, the `folders`
+field at `:1512`, and the load at `:1685-1697` go. File: `crates/service/src/resources.rs`.
+Depends on A2, A3a, A3b, and B2a, because the code does not compile until every caller stops using
+the registry. Held by F1. Size S.
 
 ### Lane B, the domain holds no tree (0034)
 
-**B1. `Kind::Folder` leaves the resource kind.** `crates/domain/src/resource.rs:21-63`, and the
-service's use of it at `crates/service/src/resources.rs:1687`, `:1905`, `:1948`, and `:1981`.
-Depends on A3. R2 holds it. Size S.
+**B1. `Kind::Folder` leaves the resource kind.** `crates/domain/src/resource.rs:21-63`. The
+service's use of it sits in the folder methods A3c removes, so this task names one file. Depends on
+A3c, because the code does not compile until the kind's last use goes. Held by F2. Size XS.
 
-**B2. `RequiredKind::Folder` leaves the practice.** `crates/domain/src/practice.rs:55-76`, and the
-read at `:501`, with `crates/service/src/practice.rs:241-248`. Depends on B1. R2 holds it. Size S.
+**B2a. The practice stops asking for a folder.** The `RequiredKind::Folder` arm of `present` at
+`crates/service/src/practice.rs:241-248` goes. File: `crates/service/src/practice.rs`. Starts at
+once. Held by B2b. Size XS.
 
-**B3. The `folder` fields leave `Gate` and `Merge`.** `crates/domain/src/entry.rs:288-311`, the
-writes and reads at `crates/persistence/src/sqlite.rs:330-350` and `:539-556`, and each site that
-builds or reads the field: `crates/service/src/cards.rs:386-416`, `crates/service/src/attention.rs:156`,
-and `crates/service/src/core.rs:5110-5120`. Depends on A2. R2 holds it. Size M.
+**B2b. `RequiredKind::Folder` leaves the practice.** `crates/domain/src/practice.rs:55-76` and the
+read at `:501`. Depends on B2a, because the code does not compile until the arm goes. Held by F2.
+Size XS.
+
+**B3a. The `folder` field leaves `Gate` and `Merge`.** `crates/domain/src/entry.rs:288-311`. Starts
+at once. Held by F2. Size XS.
+
+**B3b. The store stops keeping the field.** `crates/persistence/src/sqlite.rs:330-350` and
+`:539-556`. Depends on B3a, because the code does not compile until the field goes. Held by F2.
+Size XS.
+
+**B3c. The card view stops reading the field.** `crates/service/src/cards.rs:386-416`. Depends on
+B3a. Held by F2. Size XS.
+
+**B3d. The attention view stops reading the field.** `crates/service/src/attention.rs:150-160`.
+Depends on B3a. Held by F2. Size XS.
+
+**B3e. The core stops writing the field.** `crates/service/src/core.rs:5110-5120`. Depends on B3a.
+Held by F2. Size XS. This file also carries A2, so the two tasks sit in different batches.
 
 **B4. `Pointer.folder` leaves the name.** `crates/domain/src/evidence.rs:166-185`. 0034 leaves this
 open: evidence cites `folder/path@rev:lines`, and the decision says that sense belongs to knowledge,
-settled when the process moves. Depends on the process's move. R2 holds it. Size S.
+settled when the process moves. Depends on the process's move. Held by F2. Size S.
 
 ### Lane C, the specs stop describing the tree process (0034)
 
-**C1. The `FOLD-*` family leaves the spec.** `specs/06-resources.md:261-388`, and the folder seam in
-the run's prose at `specs/03-service.md:318`. Depends on A3. R3 holds it. Size M.
+**C1. The `FOLD-*` family leaves the spec.** `specs/06-resources.md:261-388`. Depends on A3c. Held
+by F3. Size S.
 
-**C2. `GATE-*` and `MERGE-*` leave the spec.** `specs/03-service.md:431-439`. Depends on A1. R3 holds
-it. Size S.
+**C2. The tree-process lines leave `specs/03-service.md`.** The `GATE-*` and `MERGE-*` lines at
+`specs/03-service.md:431-439`, the folder seam in the run's prose at `:318`, and the `GATE-fresh`
+refusal A1 designs. Depends on A1 and A3c. Held by F3. Size S. This task absorbs the spec half of
+the plan's A1 and the second file of the plan's C1: all three edit one file, so they are one task.
 
 ### Lane D, one adapter, one name (0036)
 
-**D1. The place adapter gets one name.** `crates/ports/src/lib.rs:7-30` exports the seam as `folder`,
-`forge`, `folders`, and `places`; one name stays. `crates/server/src/folder.rs:52-60` holds the same
-adapter under four type aliases. Files: `crates/ports/src/lib.rs`, `crates/server/src/folder.rs`.
-Starts at once. R4 holds it. Size M.
+**D1a. The ports crate hands the seam out under one name.** The `place` re-export list at
+`crates/ports/src/lib.rs:26-29` and the aliases at `crates/ports/src/place.rs:507-513`. Depends on
+D1b, because the code does not compile until the adapter's aliases go. Held by F4. Size S.
+
+**D1b. The adapter's aliases leave.** `crates/server/src/folder.rs:52` and the aliases beside it.
+Starts at once. Held by F4. Size XS.
 
 ### Lane E, the words follow (0034, 0036)
 
 **E1. The glossary's `folder` row leaves.** `design/glossary.md:66`, and the resource row at `:36`
-that names a folder. Depends on A3 and B1. R5 holds it. Size S.
+that names a folder. Depends on A3c and B1. Held by review. Size XS.
 
 **E2. The folder seam is rewritten.** `design/seams/folder.md` describes the tree as a resource; it
-becomes the place adapter's one name and the ability it answers for. Depends on D1. R5 holds it.
-Size M.
+becomes the place adapter's one name and the ability it answers for. Depends on D1a. Held by
+review. Size S.
 
 ### Lane F, the checks for each boundary (r1 to r4)
 
-**F1. The R1 check.** A new test reads `crates/service/src/core.rs` for the tree policy, in the style
-of `crates/system/tests/one_part.rs`. File: a new `crates/xtask/tests/tree.rs`. Depends on A3. The
-check holds it. Size S.
+**F1. The R1 check.** A new test reads `crates/service/src/core.rs` for the tree policy, in the
+style of `crates/system/tests/one_part.rs`. File: a new `crates/xtask/tests/tree.rs`. Depends on
+A2, because the check cannot pass until the policy goes. The check holds it. Size S.
 
 **F2. The R2 check.** A new test reads `crates/domain/` for a tree. File: a new
-`crates/xtask/tests/domain_tree.rs`. Depends on B3. The check holds it. Size S.
+`crates/xtask/tests/domain_tree.rs`. Depends on B3a, because the check cannot pass until the field
+goes. The check holds it. Size S.
 
 **F3. The R3 check.** A new test reads `specs/` for `FOLD-*`, `GATE-*`, and `MERGE-*`. File: a new
-`crates/xtask/tests/tree_words.rs`. Depends on C2. The check holds it. Size S.
+`crates/xtask/tests/tree_words.rs`. Depends on C1 and C2, because the check cannot pass until the
+ids go. The check holds it. Size S.
 
-**F4. The R4 check.** A new test reads `crates/ports/` for the four names. File: a new
-`crates/xtask/tests/one_name.rs`. Depends on D1. The check holds it. Size XS.
+**F4. The R4 check.** A test reads `crates/ports/` for the aliases. File:
+`crates/xtask/tests/one_name.rs`, which already holds this boundary on `main`; this task confirms
+it still reads the place seam under one name. Depends on D1a. The check holds it. Size XS.
+
+## The compile-sets
+
+Two sets of files must move together to compile. Each set is one batch, and the tasks in it are one
+file each.
+
+- **The folder field.** `crates/domain/src/entry.rs` (B3a) removes the field, and the code does not
+  compile until `crates/persistence/src/sqlite.rs` (B3b), `crates/service/src/cards.rs` (B3c),
+  `crates/service/src/attention.rs` (B3d), and `crates/service/src/core.rs` (B3e) stop reading and
+  writing it.
+- **The folder registry.** `crates/service/src/resources.rs` (A3c) removes the methods, and the code
+  does not compile until `crates/service/src/settings.rs` (A3a), `crates/server/src/run.rs` (A3b),
+  `crates/service/src/core.rs` (A2), and `crates/service/src/practice.rs` (B2a) stop calling them.
+  A3a and A3b can land first, because a method with no caller still compiles.
+
+## The batches
+
+A batch is one pull request whose files are disjoint, so one CI cycle carries every task in it. No
+two tasks in a batch touch one file.
+
+| batch | tasks | files | size |
+|---|---|---|---|
+| 1 | A1, A2, A3a, A3b, B2a, B4, C1, D1b, E1, E2, F1 | the decision, `crates/service/src/core.rs`, `crates/service/src/settings.rs`, `crates/server/src/run.rs`, `crates/service/src/practice.rs`, `crates/domain/src/evidence.rs`, `specs/06-resources.md`, `crates/server/src/folder.rs`, `design/glossary.md`, `design/seams/folder.md`, `crates/xtask/tests/tree.rs` | 11 |
+| 2 | A3c, B1, B2b, B3a, B3b, B3c, B3d, B3e, C2, D1a, F2, F3, F4 | `crates/service/src/resources.rs`, `crates/domain/src/resource.rs`, `crates/domain/src/practice.rs`, `crates/domain/src/entry.rs`, `crates/persistence/src/sqlite.rs`, `crates/service/src/cards.rs`, `crates/service/src/attention.rs`, `crates/service/src/core.rs`, `specs/03-service.md`, `crates/ports/src/lib.rs`, `crates/xtask/tests/domain_tree.rs`, `crates/xtask/tests/tree_words.rs`, `crates/xtask/tests/one_name.rs` | 13 |
+
+The plan needed seven cycles before, one per step of its order. This cut needs two.
+
+## Tasks that cannot split further
+
+- **A2** is one file, `crates/service/src/core.rs`, and its functions call each other, so it stays
+  one task.
+- **B3a** removes a struct field, and a struct literal names every field, so the five files of the
+  folder field land together. They are five one-file tasks in one batch, not one task.
 
 ## The lanes
 
-- **Lane A** holds A1, A2, and A3, the core stops holding a tree.
-- **Lane B** holds B1 to B4, the domain holds no tree.
+- **Lane A** holds A1, A2, A3a, A3b, and A3c, the core stops holding a tree.
+- **Lane B** holds B1, B2a, B2b, B3a to B3e, and B4, the domain holds no tree.
 - **Lane C** holds C1 and C2, the specs stop describing the tree process.
-- **Lane D** holds D1, one adapter, one name.
+- **Lane D** holds D1a and D1b, one adapter, one name.
 - **Lane E** holds E1 and E2, the words follow.
 - **Lane F** holds F1 to F4, the checks for each boundary.
 
-**D1 starts at once**, because it moves no process and names no tree. An agent can write the four
-checks at once as tests that fail until their fix lands. Everything else waits on the working example
-that 0034 requires, or on a task that does.
+**D1b starts at once**, because it moves no process and names no tree. An agent can write the four
+checks at once as tests that fail until their fix lands. Everything else waits on the working
+example that 0034 requires, or on a task that does.
 
 ## The collision surface
 
-Two files sit in more than one task. Each pair sits in two lanes, and the order below says which
-goes first.
+One file sits in two tasks, and the pair sits in two batches.
 
-- `crates/service/src/core.rs` sits in A2 (Lane A) and B3 (Lane B). A2 goes first: it removes the
-  functions that build `Gate` and `Merge`, so B3 then removes the field from the sites that remain.
-- `specs/03-service.md` sits in A1 (Lane A) and C2 (Lane C). A1 goes first: it designs the refusal
-  and rewrites `GATE-fresh`, and C2 then removes the `GATE-*` and `MERGE-*` lines that remain.
+- `crates/service/src/core.rs` sits in A2 (batch 1) and B3e (batch 2). A2 goes first: it removes
+  the functions that build `Gate` and `Merge`, so B3e then removes the field from the sites that
+  remain.
 
 ## The rules
 
@@ -161,24 +233,22 @@ that needs it, so a rule arrives before the drift it prevents.
   `start_with`, `land_through_merge`, and `audit_folder`. Lands with A2.
 - **R2.** The domain holds no notion of a tree: no `Kind::Folder`, no `RequiredKind::Folder`, and no
   `folder` field on `Gate`, `Merge`, or `Pointer`. A test reads `crates/domain/` for a tree. Lands
-  with B3.
+  with B3a.
 - **R3.** The specs describe no tree process: no `FOLD-*`, `GATE-*`, or `MERGE-*`. A test reads
   `specs/` for those ids. Lands with C2.
 - **R4.** One adapter has one name: `crates/ports/` exports the place seam under one name, not
   `folder`, `forge`, `folders`, and `places`. A test reads `crates/ports/` for the aliases. Lands
-  with D1.
+  with D1a.
 - **R5.** The glossary's `folder` row leaves the design: no `folder` concept stands in the app's code
   or its specs, except the ability's one name. Lands with E1.
 
 ## Order
 
-1. **D1**, the adapter's one name, and the four checks, which can start now.
-2. **A1**, the accept's refusal designed without a tree, once the working example exists.
-3. **A2**, the core stops choosing a tree, with **R1**.
-4. **A3**, the folder registry leaves the service.
-5. **B1** to **B4**, the domain, with **R2**.
-6. **C1** and **C2**, the specs, with **R3**.
-7. **E1** and **E2**, the words.
+1. **Batch 1**, the tasks that wait for nothing but the working example: the decision, the core's
+   policy, the registry's callers, the practice's arm, the evidence pointer, the `FOLD-*` spec, the
+   adapter's aliases, the words, and the R1 check.
+2. **Batch 2**, the tasks that follow: the registry, the domain's kind and field, the store, and the
+   views, the `specs/03-service.md` lines, the ports crate, and the R2, R3, and R4 checks.
 
 **Where 0034 puts this work.** 0034's own words defer the process: "The process moves after one real
 run has gone through it end to end (tasks B1 and B3 in `2026-12-21-what-to-build-first.md`)." The
