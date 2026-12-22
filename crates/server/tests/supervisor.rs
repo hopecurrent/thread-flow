@@ -1265,7 +1265,22 @@ fn weave_stop_gives_up_on_a_process_the_system_does_not_stop_and_says_so() {
             Some(process)
         )
     );
-    assert_eq!((left, leftover::runs(process)), (Vec::new(), false));
+    assert_eq!(left, Vec::<String>::new());
+    // `stop_left` stops a process only while it can still name it by its
+    // command line. A process the system has just ended is, for a moment,
+    // neither running nor a zombie: on Linux `/proc/PID/cmdline` is empty
+    // and `/proc/PID/exe` unreadable while `/proc/PID/stat` still says `R`,
+    // so `leftover::own` cannot name it and `leftover::runs` still says it
+    // runs. The stop has happened; wait, as the tests of a process left
+    // behind do, for it to go.
+    let began = Instant::now();
+    while leftover::runs(process) {
+        assert!(
+            began.elapsed() < Duration::from_secs(5),
+            "the process {process} the next start stopped still runs"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// `WEAVE-start`: a start ends by its count of asks whatever a clock says:
