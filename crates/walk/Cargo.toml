@@ -1,5 +1,5 @@
 # thread-flow-walk: the one command of the walk-through weave
-# (`weaves/walk-through/`, `specs/12-walk-through.md`). It is handed a record,
+# (`specs/12-walk-through.md`). It is handed a record,
 # has a small model choose the record's job and read the person's last answer
 # for one fact, checks what the model gave, and prints the record with the
 # next question.
