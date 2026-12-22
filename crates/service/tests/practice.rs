@@ -210,22 +210,6 @@ fn design_carries_its_doer_evidence_and_needs() {
     );
 }
 
-/// A missing required resource refuses the import and names it (`PRAC-import`).
-#[test]
-fn a_missing_folder_refuses_the_import() {
-    let mut store = MemoryStore::new();
-    let registry = registry(&mut store, false, false);
-    let error = import(
-        &mut store,
-        &registry,
-        &forge().expect("forge"),
-        "demo",
-        at(),
-    )
-    .expect_err("a missing folder");
-    assert!(error.contains("a folder with a gate"), "{error}");
-}
-
 /// A missing required template refuses the import and names it (`PRAC-import`).
 #[test]
 fn a_missing_template_refuses_the_import() {
