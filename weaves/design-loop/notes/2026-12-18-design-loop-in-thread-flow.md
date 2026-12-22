@@ -118,7 +118,7 @@ translated: `supervisor.rs` 581–609 walks `start.settings` and calls
 `DESIGN_LOOP_SERVICE` arrives as the environment variable `DESIGN_LOOP_SERVICE`.
 That is `WEAVE-start-env` ("each typed value as typed", `specs/11-weaves.md`
 462–468) and it is what T2 confirmed for exactly these five names plus
-`STOL_TOKEN` (`design/notes/2026-12-18-first-loop-tasks.md`, T2's result).
+`STOL_TOKEN` (`2026-12-18-first-loop-tasks.md`, T2's result).
 
 | setting (`kind: typed`) | value | what the loop does with it | source |
 |---|---|---|---|

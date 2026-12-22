@@ -31,14 +31,14 @@ not (
 
 # The pipeline's (`.github/workflows/check.yml`, which selects it with
 # `NEXTEST_PROFILE`): every test to the end, whatever fails, so one run
-# names every failure. Each leg runs with it, and on macOS it is the one way
+# names every failure. Each system's job runs with it, and on macOS it is the one way
 # in: `cargo xtask check --fast` runs `cargo nextest run` with no option to
 # go on past a failure, and on Dec 17 macOS stopped at its first, with 2,999
 # of its 5,573 tests not run.
 [profile.ci]
 fail-fast = false
 
-# The pipeline's Windows leg: `ci`, less the tests that cannot run on its
+# The pipeline's Windows job: `ci`, less the tests that cannot run on its
 # runner. nextest counts each one left out as skipped, in its summary and
 # its record, so a run says how many did not run; a test that returned early
 # would say it passed. Why each is left out, in the filter's order:
@@ -63,5 +63,89 @@ not (
     or (binary(one_card) and test(/^weave_first_one_card_goes_from_the_first_sentence_/))
   ))
   or (package(thread-flow-system) and binary(windows) and test(/^on_an_account_not_elevated_/))
+)
+"""
+
+# The two tiers of the Rust suite, by what a test's binary does rather than
+# where it lives. A binary that starts a process — a script, the sandbox,
+# git, the `stol` binary, or a built `thread-flow-cli`, `thread-flow-hub`,
+# `thread-flow-walk` or `xtask` — is the heavy tier; every other test is the
+# cheap tier. A process costs seconds on Linux and minutes on Windows and
+# macOS (TESTING.md, "What the suite costs"), so a pull request runs the
+# heavy tier on Linux alone and the cheap tier everywhere. Both inherit
+# `ci`, so a run goes on past a failure. A binary is named whole, from the
+# tree rather than test by test, so the count can be checked against the
+# files; the few binaries that mix the two — the server's `run` and
+# `source`, the system's `path` — are counted heavy, so the tier is an upper
+# bound. `cheap` is the complement of `heavy`: the two are disjoint and
+# together are the whole suite, so keep the two filters in step.
+#
+# Why each binary is heavy:
+# - `thread-flow-cli::main` runs the built CLI.
+# - the server's `accept`, `end_to_end`, `folder`, `folder_merge`,
+#   `one_card`, `outside`, `run`, `runner`, `sandbox`, `source`,
+#   `supervisor` and `weave_runs` start a script, the sandbox, git, or the
+#   built hub.
+# - the system's `asked_to_stop`, `known`, `one_part`, `path`, `runnable`,
+#   `tree` and `windows` start a program to see what the system does.
+# - `thread-flow-testkit::program` starts the built program under test.
+# - the walk's `asking`, `command`, `policy`, `taking`, `walking` and
+#   `weave` start a program or git.
+# - `xtask`'s `app`, `build`, `keep`, `knowledge`, `live`, `migrate`,
+#   `plans`, `questions`, `release`, `stol` and `story` run a command or a
+#   built binary; its own `bin/xtask` unit tests start nothing and are cheap.
+[profile.heavy]
+inherits = "ci"
+default-filter = """
+(package(thread-flow-cli) and binary(main))
+or (package(thread-flow-server) and (
+  binary(accept) or binary(end_to_end) or binary(folder) or binary(folder_merge)
+  or binary(one_card) or binary(outside) or binary(run) or binary(runner)
+  or binary(sandbox) or binary(source) or binary(supervisor) or binary(weave_runs)
+))
+or (package(thread-flow-system) and (
+  binary(asked_to_stop) or binary(known) or binary(one_part) or binary(path)
+  or binary(runnable) or binary(tree) or binary(windows)
+))
+or (package(thread-flow-testkit) and binary(program))
+or (package(thread-flow-walk) and (
+  binary(asking) or binary(command) or binary(policy) or binary(taking)
+  or binary(walking) or binary(weave)
+))
+or (package(xtask) and (
+  binary(app) or binary(build) or binary(keep) or binary(knowledge)
+  or binary(live) or binary(migrate) or binary(plans) or binary(questions)
+  or binary(release) or binary(stol) or binary(story)
+))
+"""
+
+# The cheap tier: every test that starts no process. It carries the
+# platform's own tests — the server's `disk` and `files_contract` among
+# them — and it is the whole of the Rust suite a pull request runs on
+# Windows and macOS.
+[profile.cheap]
+inherits = "ci"
+default-filter = """
+not (
+  (package(thread-flow-cli) and binary(main))
+  or (package(thread-flow-server) and (
+    binary(accept) or binary(end_to_end) or binary(folder) or binary(folder_merge)
+    or binary(one_card) or binary(outside) or binary(run) or binary(runner)
+    or binary(sandbox) or binary(source) or binary(supervisor) or binary(weave_runs)
+  ))
+  or (package(thread-flow-system) and (
+    binary(asked_to_stop) or binary(known) or binary(one_part) or binary(path)
+    or binary(runnable) or binary(tree) or binary(windows)
+  ))
+  or (package(thread-flow-testkit) and binary(program))
+  or (package(thread-flow-walk) and (
+    binary(asking) or binary(command) or binary(policy) or binary(taking)
+    or binary(walking) or binary(weave)
+  ))
+  or (package(xtask) and (
+    binary(app) or binary(build) or binary(keep) or binary(knowledge)
+    or binary(live) or binary(migrate) or binary(plans) or binary(questions)
+    or binary(release) or binary(stol) or binary(story)
+  ))
 )
 """

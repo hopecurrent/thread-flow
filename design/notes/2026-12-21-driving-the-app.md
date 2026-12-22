@@ -7,7 +7,7 @@ path would not run on the local model: the model-side work (the prompts, the loc
 harness) was set aside, and the work moved to the app's own proof.
 
 Not normative. `specs/04-server.md` (§2.5 the log, §2.6 the events, §4 the tests) and
-`specs/05-inference.md` are. It resolves with `2026-12-18-first-loop-tasks.md` (the wave
+`specs/05-inference.md` are. It resolves with `weaves/design-loop/notes/2026-12-18-first-loop-tasks.md` (the wave
 method) and `2026-12-15-mvp.md` (the path this note would prove).
 
 ## What the owner asked for
@@ -107,10 +107,9 @@ the same plumbing for every test — and for every agent, which is the point.
 ### 3. A story reader
 
 `cargo xtask story <tape> [--json]` reads a tape and prints the run's story, one line for each
-step: what the person said; the card drafted, with its title, brief and weave; the card made
-ready; the weave started; the record's rungs; the branch; the change landed or discarded; the
-person's answer. It names only what the tape holds, and says so where the tape is silent — the
-same discipline `LOG-words` keeps.
+step — the loop's own eight, kept with the weave at
+`weaves/design-loop/notes/2026-12-21-the-loops-own-steps.md`. It names only what the tape holds,
+and says so where the tape is silent — the same discipline `LOG-words` keeps.
 
 An agent's loop with it is three moves:
 
@@ -123,12 +122,11 @@ An agent's loop with it is three moves:
 A model will not repeat a trajectory, so a single golden file either rots or gets weakened until
 it proves nothing. The expected story is therefore two artifacts:
 
-- **the spine** — the steps that must appear, in order, as assertions. For the design-loop story:
-  one sentence → a card drafted with weave `design-loop` → the card made ready → the weave
-  started → the record reached a finished state → a branch was made → the change landed → the
-  person accepted. It is a spec of behaviour, not a recording, and it is handed to whoever takes
-  the work **before they start** — that is the owner's question answered: yes, give them the
-  expected story first.
+- **the spine** — the steps that must appear, in order, as assertions. For the design-loop story,
+  the steps are the loop's own eight, kept with the weave at
+  `weaves/design-loop/notes/2026-12-21-the-loops-own-steps.md`. It is a spec of behaviour, not a
+  recording, and it is handed to whoever takes the work **before they start** — that is the owner's
+  question answered: yes, give them the expected story first.
 - **the envelope** — what legitimately varies: how many exploratory calls, how many seconds, how
   many tokens. Kept as a baseline with a range (the T7 run, for instance: 116 of 120 card-makes
   under 11 s), never as an equality.
@@ -144,6 +142,12 @@ A run must match the spine exactly, and stay inside the envelope.
   times, gated on a pass rate and the envelope — not in CI, because CI has no GPU.
 - **what a person reviews in a pull request:** the recording's diff, beside the diff of whatever
   changed the prompt or the tools.
+- **where the line is drawn is a measurement, not a taste.** Taken on one pull request's run,
+  2026-12-21: the `Test` step was 1m36s on Linux, 11m07s on Windows, and 7m40s on macOS for the
+  same tests, and one macOS job was abandoned rather than run. What costs is what spawns a
+  process — the sandbox, a card's scripts, git, `stol` — and that is the tier that leaves pull
+  request CI for the desk. GitHub will not run every end-to-end test on every system, and it
+  should not be asked to.
 
 ## What other projects do, so the shapes are not invented here
 
@@ -213,7 +217,8 @@ is named. `cargo xtask test` on this machine is Windows.
 | # | size | lane | task |
 |---|---|---|---|
 | `A5` | XS | `app-tests` | **The spine of the design-loop story, as a test.** Waits on `A8`: the tape cannot hold a weave's start or its record until the weave port is on it. Using A2's fixture and A3's recording: replay a recorded run of one sentence through the design loop, run the app's own code live, and assert the spine of section 4 in order. The recording is made once on this desk with the app and committed beside the test — and made with a **real** weave adapter in place, never the taped session's own recorder: that one wraps `NotWired`, so every call it records is a refusal, the card's send fails, no wait is entered and no read follows. The tape A8 added is hand-written for exactly this reason. Acceptance: the test fails when one step of the spine is removed from the recording's expectation and passes otherwise; `cargo xtask test server testkit` green. |
-| `A6` | XS | `app-tests` | **The two tiers in the green light.** Add the CI tier of section 5 to `cargo xtask check` and `.github/workflows/check.yml` (the replay-and-spine suite, no GPU), and the desk tier to the same command behind a flag or an ignored-by-default test, with its pass-rate and envelope thresholds written down. Acceptance: `cargo xtask check` runs the CI tier, a branch with a deliberately broken spine fails it, and the desk tier is named in `TESTING.md`. |
+| `A6` | S | `app-tests` | **The two tiers, for the whole suite.** Measured 2026-12-21 on one pull request: the `Test` step is 1m36s on Linux and 11m07s on Windows for the same tests, macOS takes 7m40s, and one macOS job was *abandoned* rather than run — because the tests that spawn a process (the sandbox, a card's scripts, git, `stol`) dominate everywhere but Linux. So the tier is not only about the model path: split the `Test` step into the tests that spawn nothing and the tests that do; put the replay-and-spine suite of section 5 in the first; keep in CI only what is deterministic and cheap, with the heavy tier on the desk at a pass rate and its thresholds written down. Acceptance: `cargo xtask check` runs the CI tier; a branch with a deliberately broken spine fails it; the desk tier is named in `TESTING.md`; and each system's job reports the two parts of `Test` separately. |
+| `A9` | XS | `app-tests` | **Measure the suite, so the split is by data and not by feeling.** For a green run, take each step's times from the GitHub API (each step has `started_at` and `completed_at`) and the slowest tests from nextest's own timings, and write them into `TESTING.md`: the step, the system, the seconds, and the count of tests that spawn a process against the count that do not. Output is the numbers, not a change: `A6` decides the split from them. |
 | `A8` | S | `app-tests` | **The weave port on the tape.** A session that keeps a tape can run no weave at all: `Ports` (`crates/service/src/core.rs:241`) has no `weave` field, `Core::new` holds `NotWired` (`core.rs:647`; `crates/service/src/weaves.rs:673`, "item T10"), and `crates/server/src/tapes.rs` gives a taped session no adapter — so no `weave.post` and no `weave.read` ever reaches a tape, and a replay could not answer one. Found by `A1` on 2026-12-21; it is why `A5` waits. Give the tape a weave: a `weave` on `Ports` (or a setter beside the one that takes `free_port`), and a recording adapter beside the other taped ports, so every call through the weave port lands on the tape with its answer, exactly as the other ports do. Read `crates/server/src/tapes.rs` in full first, and `crates/server/tests/tapes.rs` for how a replay is held to its recording. Do not wire a real weave, do not change `NotWired`'s refusals, and do not change what the other ports record. Acceptance: `cargo xtask test server service` green; a tape made over a card that waits holds a `weave.post` with its answer and a `weave.read`, and `crates/server/tests/tapes.rs` replays it. |
 
 ### Wave 4, its own lane, nothing waits on it

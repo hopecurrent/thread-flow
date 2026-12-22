@@ -40,7 +40,7 @@ use thread_flow_protocol::{Fault, Intent, View};
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::{CharacterSpec, Registry};
-use thread_flow_service::tape::{Start, TapeDeck, TapedSettings};
+use thread_flow_service::tape::{Start, TapeDeck, TapedSettings, TapedWeave};
 use thread_flow_system::{Heard, find_program, make_private_folder};
 use tokio::sync::{broadcast, watch};
 use tracing::Subscriber;
@@ -226,6 +226,33 @@ where
     W: for<'a> MakeWriter<'a> + Send + Sync + 'static,
 {
     crate::log::subscriber(plan.log, plan.trace, out, file)
+}
+
+/// The least a card maker's run needs beside its conversation: its own
+/// instructions, its eight tool schemas, and room for its answer
+/// (`DOOR-context`). The character's own words and the open cards are not
+/// counted, so a run may need more; a model that reads less than this can
+/// answer nothing.
+#[must_use]
+pub fn card_maker_needs() -> u64 {
+    let tools = [
+        Tool::Draft,
+        Tool::Parts,
+        Tool::Ask,
+        Tool::Ready,
+        Tool::Read,
+        Tool::Ls,
+        Tool::Find,
+        Tool::Grep,
+    ];
+    let schemas = serde_json::to_string(&crate::inner::steps::defs(&tools)).unwrap_or_default();
+    let instructions = thread_flow_service::context::DRAFT_RULES;
+    u64::try_from(
+        (instructions.len() + schemas.len())
+            .div_ceil(thread_flow_service::context::BYTES_PER_TOKEN),
+    )
+    .unwrap_or(u64::MAX)
+    .saturating_add(thread_flow_service::context::ANSWER_TOKENS)
 }
 
 /// A fault as the log says it: one `fault` event, an error, with where and
@@ -680,11 +707,17 @@ fn compose(
             Arc::clone(&env),
             env_file.path().to_path_buf(),
         );
-        ModelDoor::new(reach, Arc::new(SystemTime::now)).reading(crate::model_door::loaded_context(
-            Arc::clone(&registry),
-            client.clone(),
-            Arc::clone(&env),
-        ))
+        ModelDoor::new(reach, Arc::new(SystemTime::now))
+            .reading(crate::model_door::loaded_context(
+                Arc::clone(&registry),
+                client.clone(),
+                Arc::clone(&env),
+            ))
+            .declaring(crate::model_door::declared_context(
+                Arc::clone(&registry),
+                client.clone(),
+                Arc::clone(&env),
+            ))
     };
     // A model on the device loads before the person's first request, not
     // inside it; the window does not wait for it (`DOOR-warm`).
@@ -710,6 +743,13 @@ fn compose(
                     let why = why.to_string();
                     wrote!(warn, target: PROGRAM, event = "model.warm.failed", model = named.as_str(), ms = ms, why = why.as_str());
                 }
+            }
+            // Once, before the person's first sentence: a model the host runs
+            // with less context than a card maker's run needs can answer
+            // nothing, and the app says so by name instead of leaving every
+            // sentence to be refused (`DOOR-context`).
+            if let Err(why) = door.fits(&model, card_maker_needs()).await {
+                wrote!(warn, target: PROGRAM, event = "model.context.small", model = named.as_str(), why = why.as_str());
             }
         });
     }
@@ -898,9 +938,9 @@ fn compose(
     // its own that follows no redirect. A call blocks its thread on the
     // runtime, which a strand's work may do: it runs on the blocking pool,
     // never on a worker ([`crate::strands`]). A session that keeps a tape
-    // gets no adapter, because the tape does not hold the port's calls and
-    // a replay could not answer them; there the core keeps the port that
-    // fails every call.
+    // gets no adapter, so it starts no weave; its weave port is the tape's,
+    // which records every call with the refusal the port that fails every
+    // call gives, so a replay answers each call from the tape.
     let adapter = if taping.is_none() {
         Some(HttpWeave::new(
             crate::weave::client()?,
@@ -912,6 +952,11 @@ fn compose(
     };
     if let Some(adapter) = &adapter {
         core.set_weave(Box::new(adapter.clone()));
+    } else if let Some((tape, _)) = &taping {
+        core.set_weave(Box::new(TapedWeave::new(
+            tape.clone(),
+            Some(Box::new(thread_flow_service::weaves::NotWired)),
+        )));
     }
     core.set_free_port(Box::new(crate::weave::free_port));
     // The core reads the index the start opened, which the background run

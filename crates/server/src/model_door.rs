@@ -241,12 +241,18 @@ pub type Reads = Arc<dyn Fn(&str, &str) -> BoxFuture<'static, Option<u64>> + Sen
 /// model reads.
 pub const READ_TIME: Duration = Duration::from_secs(2);
 
-/// What the registry's hosts say their models read as they run, asked over
-/// `client`: for a profile whose context is Ollama's, the context `/api/ps`
-/// names for the loaded model (`DOOR-reads`). Nothing is guessed: a model
-/// that is not loaded, or a host that does not answer, reads none.
-#[must_use]
-pub fn loaded_context(registry: Arc<Mutex<Registry>>, client: reqwest::Client, env: Env) -> Reads {
+/// The common shape of a [`Reads`] that asks a host on the device: find the
+/// provider's profile, and hand `ask` the host's base URL (its
+/// OpenAI-compatible address with `/v1` stripped), the model, and a client.
+/// `ask` gives back what the host says, or none.
+fn host_reads<F>(registry: Arc<Mutex<Registry>>, client: reqwest::Client, env: Env, ask: F) -> Reads
+where
+    F: Fn(String, String, reqwest::Client) -> BoxFuture<'static, Option<u64>>
+        + Send
+        + Sync
+        + 'static,
+{
+    let ask = Arc::new(ask);
     Arc::new(move |provider, model| {
         let profile = registry
             .lock()
@@ -256,19 +262,34 @@ pub fn loaded_context(registry: Arc<Mutex<Registry>>, client: reqwest::Client, e
         let model = model.to_owned();
         let client = client.clone();
         let place = profile.map(|profile| wire_profile(&profile, env.as_ref()));
+        let ask = Arc::clone(&ask);
         Box::pin(async move {
             let place = place?;
             match place.context_from? {
                 ContextFrom::OllamaLoaded => {
                     let base = place.base_url.trim_end_matches('/');
-                    let url = format!("{}/api/ps", base.strip_suffix("/v1").unwrap_or(base));
-                    let answer = client.get(&url).timeout(READ_TIME).send().await.ok()?;
-                    if !answer.status().is_success() {
-                        return None;
-                    }
-                    ollama_loaded(&answer.text().await.ok()?, &model)
+                    let base = base.strip_suffix("/v1").unwrap_or(base).to_owned();
+                    ask(base, model, client).await
                 }
             }
+        })
+    })
+}
+
+/// What the registry's hosts say their models read as they run, asked over
+/// `client`: for a profile whose context is Ollama's, the context `/api/ps`
+/// names for the loaded model (`DOOR-reads`). Nothing is guessed: a model
+/// that is not loaded, or a host that does not answer, reads none.
+#[must_use]
+pub fn loaded_context(registry: Arc<Mutex<Registry>>, client: reqwest::Client, env: Env) -> Reads {
+    host_reads(registry, client, env, |base, model, client| {
+        Box::pin(async move {
+            let url = format!("{base}/api/ps");
+            let answer = client.get(&url).timeout(READ_TIME).send().await.ok()?;
+            if !answer.status().is_success() {
+                return None;
+            }
+            ollama_loaded(&answer.text().await.ok()?, &model)
         })
     })
 }
@@ -290,6 +311,87 @@ pub fn ollama_loaded(body: &str, model: &str) -> Option<u64> {
         .as_u64()
 }
 
+/// What the registry's hosts say a model itself was built to read, asked
+/// over `client`: for a profile whose context is Ollama's, the context
+/// `/api/show` names for the model (`DOOR-reads`). Nothing is guessed: a
+/// host that does not answer within [`READ_TIME`] reads none.
+#[must_use]
+pub fn declared_context(
+    registry: Arc<Mutex<Registry>>,
+    client: reqwest::Client,
+    env: Env,
+) -> Reads {
+    host_reads(registry, client, env, |base, model, client| {
+        Box::pin(async move {
+            let url = format!("{base}/api/show");
+            let answer = client
+                .post(&url)
+                .timeout(READ_TIME)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(serde_json::json!({ "model": model }).to_string())
+                .send()
+                .await
+                .ok()?;
+            if !answer.status().is_success() {
+                return None;
+            }
+            ollama_declared(&answer.text().await.ok()?)
+        })
+    })
+}
+
+/// The context Ollama's `/api/show` says `model` was built to read, from its
+/// `model_info`: the largest number any `<architecture>.context_length` key
+/// names. None when it says none.
+#[must_use]
+pub fn ollama_declared(body: &str) -> Option<u64> {
+    let json: serde_json::Value = serde_json::from_str(body).ok()?;
+    json.get("model_info")?
+        .as_object()?
+        .iter()
+        .filter(|(key, _)| key.ends_with(".context_length"))
+        .filter_map(|(_, value)| value.as_u64())
+        .max()
+}
+
+/// The words for a model its provider runs with less context than a run
+/// needs (`DOOR-context`): the model, the context it is loaded with, what the
+/// run needs, and what to set. `declared` is the context the model itself was
+/// built to read, when its provider says it.
+#[must_use]
+pub fn too_small(
+    model: &thread_flow_ports::host::Model,
+    loaded: u64,
+    needs: u64,
+    declared: Option<u64>,
+) -> String {
+    let name = format!("{}/{}", model.provider, model.model);
+    match declared {
+        Some(reads) if reads >= needs => {
+            let set = if model.provider == "ollama" {
+                format!("set OLLAMA_CONTEXT_LENGTH to at least {needs} and start Ollama again")
+            } else {
+                format!("start its provider with a context of at least {needs}")
+            };
+            format!(
+                "the model {name} is loaded with a context of {loaded} tokens, less than the \
+                 {needs} a run needs for its instructions, its tools and room for its answer; \
+                 {set} (the model reads {reads})"
+            )
+        }
+        Some(reads) => format!(
+            "the model {name} reads {reads} tokens, less than the {needs} a run needs for its \
+             instructions, its tools and room for its answer; give the character a model that \
+             reads more"
+        ),
+        None => format!(
+            "the model {name} is loaded with a context of {loaded} tokens, less than the {needs} \
+             a run needs for its instructions, its tools and room for its answer; start its \
+             provider with a larger context"
+        ),
+    }
+}
+
 /// The door. A clone is the same door.
 #[derive(Clone)]
 pub struct ModelDoor {
@@ -297,6 +399,7 @@ pub struct ModelDoor {
     now: Arc<dyn Fn() -> SystemTime + Send + Sync>,
     jobs: Arc<Semaphore>,
     reads: Option<Reads>,
+    declared: Option<Reads>,
 }
 
 impl ModelDoor {
@@ -308,6 +411,7 @@ impl ModelDoor {
             now,
             jobs: Arc::new(Semaphore::new(JOBS_AT_ONCE)),
             reads: None,
+            declared: None,
         }
     }
 
@@ -318,11 +422,50 @@ impl ModelDoor {
         self
     }
 
+    /// The same door, asking `reads` how many tokens a run's model was built
+    /// to read (`DOOR-reads`).
+    #[must_use]
+    pub fn declaring(mut self, reads: Reads) -> ModelDoor {
+        self.declared = Some(reads);
+        self
+    }
+
     /// How many tokens `model` reads as its provider runs it now, when the
     /// provider says (`DOOR-reads`).
     pub async fn reads(&self, model: &thread_flow_ports::host::Model) -> Option<u64> {
         let reads = self.reads.as_ref()?;
         reads(&model.provider, &model.model).await
+    }
+
+    /// How many tokens `model` itself was built to read, when the provider
+    /// says (`DOOR-reads`).
+    pub async fn declared(&self, model: &thread_flow_ports::host::Model) -> Option<u64> {
+        let reads = self.declared.as_ref()?;
+        reads(&model.provider, &model.model).await
+    }
+
+    /// Whether a run that needs `needs` tokens beside its conversation can
+    /// be answered by `model` as its provider runs it now, checked once
+    /// before the run's first request (`DOOR-context`). `Ok` when the
+    /// provider says nothing of its model's context, or the model reads
+    /// enough; `Err` with the words when it does not.
+    ///
+    /// # Errors
+    ///
+    /// The words naming the model, the context read, and what the run needs.
+    pub async fn fits(
+        &self,
+        model: &thread_flow_ports::host::Model,
+        needs: u64,
+    ) -> Result<(), String> {
+        let Some(loaded) = self.reads(model).await else {
+            return Ok(());
+        };
+        if loaded >= needs {
+            return Ok(());
+        }
+        let declared = self.declared(model).await;
+        Err(too_small(model, loaded, needs, declared))
     }
 
     /// Does one small job, and gives its answer in its shape.
