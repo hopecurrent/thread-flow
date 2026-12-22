@@ -177,6 +177,18 @@ The useful part for thread-flow: the substrate is already here, at the wrong bou
 signal from noise (time, line, duration, ids). What is missing is the model boundary, the story,
 and the two tiers.
 
+## What the desk turned up, 2026-12-21
+
+Driving the app on this desk found the gap the task `A7` below answers, and it is worth writing
+down because it cost an hour: Ollama loads a model at a context of its own choosing (4096 on the
+build here), `context_from: ollama-loaded` reads *that*, and the card maker's own instructions plus
+its eight tool schemas already fill it — so the room computes as zero and every sentence is
+refused before any model call, with the words "the conversation is about N tokens, more than the
+0 this model reads beside its instructions and room for its answer". Nothing names the real cause.
+A derived Ollama model with `PARAMETER num_ctx` did not lift it on Ollama 0.40.25; the server's
+`OLLAMA_CONTEXT_LENGTH` did. The desk's `tools/ollama-host.bat` now sets it to 32768, which is a
+workaround, not an answer: the app still neither knows nor checks the number.
+
 ## The tasks
 
 Sized XS and XXS, in waves, each self-contained enough for a cheap model. A lane a task comes from
@@ -202,6 +214,12 @@ is named. `cargo xtask test` on this machine is Windows.
 |---|---|---|---|
 | `A5` | XS | `app-tests` | **The spine of the design-loop story, as a test.** Using A2's fixture and A3's recording: replay a recorded run of one sentence through the design loop, run the app's own code live, and assert the spine of section 4 in order. The recording is made once on this desk with the app and committed beside the test. Acceptance: the test fails when one step of the spine is removed from the recording's expectation and passes otherwise; `cargo xtask test server testkit` green. |
 | `A6` | XS | `app-tests` | **The two tiers in the green light.** Add the CI tier of section 5 to `cargo xtask check` and `.github/workflows/check.yml` (the replay-and-spine suite, no GPU), and the desk tier to the same command behind a flag or an ignored-by-default test, with its pass-rate and envelope thresholds written down. Acceptance: `cargo xtask check` runs the CI tier, a branch with a deliberately broken spine fails it, and the desk tier is named in `TESTING.md`. |
+
+### Wave 4, its own lane, nothing waits on it
+
+| # | size | lane | task |
+|---|---|---|---|
+| `A7` | S | `local-model` | **The app knows the model's context length, and says so when it is too small.** Today the model door reads the context Ollama has *loaded* (`DOOR-reads`, `context_from: ollama-loaded` in `crates/inference/src/profiles/ollama.json`), sets nothing, and checks nothing — see "What the desk turned up" above for the failure this makes. Read `specs/05-inference.md` and `specs/13-model-door.md` (`DOOR-reads`), `crates/server/src/model_door.rs`, `crates/server/src/run.rs` (the warm-up and the room check), `crates/inference/src/profiles/ollama.json`, and `crates/service/src/context.rs` (where the room is computed). Then: (a) read the model's own declared context length as well as the loaded instance's — Ollama's `/api/show` reports the model's context length, and `/api/ps` reports what is loaded; (b) check it at the start, once, not once for each sentence: if the context a run would get is less than what the run needs, say so before the person's first sentence, naming the model, the context read, and what it needs; (c) where the door can set the context it needs, set it — and where it cannot, say what to set. Write the spec text in the same commit, beside `DOOR-reads`. Acceptance: with a model loaded at a context below what the card maker needs, the hub names it at the start and a test holds that; with a model that reads enough, nothing changes; `cargo xtask test server inference service` green. Do not hard-code a number, do not change the profile's keep-alive, and do not make the check per-sentence. |
 
 ## Results
 
