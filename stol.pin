@@ -7,8 +7,8 @@
 # it only when its SHA-256 is the one written here. To move the pin, change
 # the tag and put that release's SHA256SUMS under it, then run
 # `cargo xtask stol` again.
-v0.1.0-rc.3
-16d0e8d310b0cbf41acb27a9cca3059d07dc1a2657471187810c4bebd423a568  stol-v0.1.0-rc.3-aarch64-apple-darwin.tar.gz
-b6d195c3cfdf269df7af15bb54854c6e9d60cb93e18412d16a7d13a8fc92441d  stol-v0.1.0-rc.3-aarch64-unknown-linux-musl.tar.gz
-b062fc31a47abdb9d1fd855a32849cd9bec453a282ae4e2a5c550b70bbf94920  stol-v0.1.0-rc.3-x86_64-pc-windows-msvc.zip
-5cee05d23cf74f78e1f56e83ed13a1df148c3d2d5ce33cc156dfec93a7db98cc  stol-v0.1.0-rc.3-x86_64-unknown-linux-musl.tar.gz
+v0.1.0-rc.4
+58b8cc59f34aac1ee1c3420ed7218bf7a1fbf5526f241c4770beb66358f90b5d  stol-v0.1.0-rc.4-aarch64-apple-darwin.tar.gz
+3b9a3a536ef8318fb2e0d500ef87f91f6774626ef09d6e4f6353cffee01556c4  stol-v0.1.0-rc.4-aarch64-unknown-linux-musl.tar.gz
+9baa03487cf0f7f0241420fc254eea372dbcb70942bfdc9a8e9ff8e3bc3f4e2d  stol-v0.1.0-rc.4-x86_64-pc-windows-msvc.zip
+982b2225b45068130c76182bce011271a878a56ab0a9acb3515369d542bdbc6c  stol-v0.1.0-rc.4-x86_64-unknown-linux-musl.tar.gz
