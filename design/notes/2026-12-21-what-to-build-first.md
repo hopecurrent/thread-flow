@@ -108,11 +108,13 @@ those is its own experiment, and each is cheaper once this one holds.
 
 ## Questions still open
 
-- The target is input, not a choice: a working folder and one sentence, given when a run happens,
-  exactly as the app already takes them (`--folder`, and what the person says). `B1` takes both as
-  parameters, so `B3` can run against a throwaway folder and be aimed at a real site afterwards
-  without the checks changing. The owner's words, 2026-12-21: "test with a page that is mine, and
-  I'll sort the hosting question later."
+- The target is input, not a choice, and it is never a property of the card. A card holds what is
+  asked, who does it, what it needs and how it is judged — and no folder (`Task` in
+  `crates/domain/src/task.rs`). The folder is the tree the characters may read and change, and the
+  place a card's *run* holds while it is in flight; the gate and merge entries are the only place a
+  card and a folder meet, and they are about code cards. So `B1` writes checks that take a folder
+  and a brief, and `B3` aims the loop at whichever folder it likes. The owner's words, 2026-12-21:
+  "test with a page that is mine, and I'll sort the hosting question later."
 - Which host, and when: the deploy step is deliberately out of the first target, but it is where the
   "services that back apps I sell" value shows. Later, not first.
 - Whether the first run happens in the app or only over the protocol. The app is the person's view;
