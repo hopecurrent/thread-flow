@@ -1,13 +1,13 @@
-# LOUD: checks that cannot fail
+# LOUD, checks that cannot fail
 
 Worktree `D:/hopecurrent/wt/tf-loud`, branch `work/loud`, cut from `origin/main` (467ed51).
 Fixing the three worst findings of `design/notes/2026-12-21-checks-that-cannot-fail.md`
 (pull request #124, branch `work/vacuous`) plus the `capture()` extra. The note is not on `main`;
-it was read with `git show origin/work/vacuous:design/notes/2026-12-21-checks-that-cannot-fail.md`.
+the branch read it with `git show origin/work/vacuous:design/notes/2026-12-21-checks-that-cannot-fail.md`.
 
 Findings fixed: **1** (`--no-tests=pass`), **2** (a skipped lint tool passes), **3** (`--fast`
 skips coverage and mutation, and nothing runs the full check), **7** (`capture()` returns success
-on a failed launch). Findings **4, 5, 6, 8** are named, not fixed (out of scope).
+on a failed launch). The branch names findings **4, 5, 6, 8** but fixes none (out of scope).
 
 Desk facts: `cargo` 1.99.1, `cargo-nextest` 0.9.152, `cargo-mutants` 27.1.0, `cargo-llvm-cov`
 0.9.4, `jscpd`/`shfmt`/`shellcheck` present, `app/node_modules` absent, no `v*` release tags,
@@ -17,7 +17,7 @@ Node v24.20.0. `CARGO_TARGET_DIR` inside the worktree; `RUSTC_WRAPPER=D:/hopecur
 
 - `crates/xtask/src/check.rs`
   - finding 1: the Rust test step runs `cargo nextest run --workspace --no-tests=fail` (was `=pass`).
-  - finding 2: `lint()` fails the check when a lint tool was skipped and not named by
+  - finding 2: `lint()` fails the check when the run skips a lint tool with no
     `--allow-skip TOOL` (repeatable). `check()` parses `--allow-skip`.
   - finding 3: `check()` gains `--mutation-only`, which runs just the mutation step (the
     pipeline's per-pull-request job).
@@ -31,14 +31,14 @@ Node v24.20.0. `CARGO_TARGET_DIR` inside the worktree; `RUSTC_WRAPPER=D:/hopecur
 
 ## Baseline (before any change)
 
-`cargo xtask lint` (desk) — the skip passes, exit 0:
+`cargo xtask lint` (desk). The skip passes, exit 0:
 
 ```
 lint: clean in what ran; 1 check skipped: app/node_modules; `cargo xtask setup` installs them
 $ echo $?      # 0
 ```
 
-## Finding 1 — zero tests must fail
+## Finding 1, zero tests must fail
 
 The mechanism (the flag the check passes), `-E 'test(zzz_no_such_test_zzz)'` selects nothing:
 
@@ -51,8 +51,8 @@ $ cargo nextest run --workspace -E 'test(zzz_no_such_test_zzz)'                 
 exit=4
 ```
 
-End-to-end — the check with a profile that selects nothing (a temporary `[profile.empty]` was
-appended to `.config/nextest.toml`, run, then reverted; `--allow-skip` is used so the run reaches
+End-to-end, the check with a profile that selects nothing (a temporary `[profile.empty]`
+appended to `.config/nextest.toml`, run, then reverted; `--allow-skip` lets the run reach
 the test step):
 
 ```
@@ -62,8 +62,8 @@ record: 2026-12-22T04:14:45Z, Windows, commit 467ed51, tree changed, tests faile
 exit=1
 ```
 
-**FAIL** (before the fix, `--no-tests=pass`, this run exited 0). **PASS** — a selection that has
-tests is unaffected:
+**FAIL** (before the fix, `--no-tests=pass`, this run exited 0). **PASS**, a selection that has
+tests still passes:
 
 ```
 $ cargo nextest run -p xtask -E 'test(allow_skip_names_the_skips_the_run_accepts)' --no-tests=fail
@@ -71,9 +71,9 @@ Summary [ 0.008s] 1 test run: 1 passed, 141 skipped
 exit=0
 ```
 
-## Finding 2 — a skip that was not asked for cannot pass
+## Finding 2, a skip that was not asked for cannot pass
 
-**FAIL** — the desk skips `app/node_modules`; with no allowance the check fails at lint:
+**FAIL**, the desk skips `app/node_modules`; with no allowance the check fails at lint:
 
 ```
 $ cargo xtask check --fast
@@ -84,7 +84,7 @@ record: 2026-12-22T04:16:50Z, Windows, commit 467ed51, tree changed, lint failed
 exit=1
 ```
 
-**PASS** — the skip named deliberately; the lint gate passes and the run reaches the tests (which
+**PASS**, the skip named deliberately; the lint gate passes and the run reaches the tests (which
 then hit the desk's known faults, see below):
 
 ```
@@ -94,17 +94,17 @@ record: 2026-12-22T04:17:12Z, Windows, commit 467ed51, tree changed, tests faile
 exit=1
 ```
 
-`cargo xtask lint` itself is unchanged (informational, exit 0): the check is the gate. In CI,
+`cargo xtask lint` itself stays unchanged (informational, exit 0): the check is the gate. In CI,
 where `cargo xtask setup` installs the tools, no skip occurs, so `cargo xtask check --fast` passes
 with no `--allow-skip`; the macOS leg's `grep skipped="0"` guard stays as a second net.
 
-## Finding 3 — the mutation check gates a merge
+## Finding 3, the mutation check gates a merge
 
 A temporary probe in `crates/domain` (`pub fn double(x: i32) -> i32 { x * 2 }`, wired into
 `lib.rs`, `git add -N` so it appears in the diff; reverted after). `cargo xtask check
 --mutation-only` is what the new `full` job runs on a pull request.
 
-**FAIL** — a test that does not exercise the change (`double(2) == 4` lets `*`→`+` survive):
+**FAIL**, a test that does not exercise the change (`double(2) == 4` lets `*`→`+` survive):
 
 ```
 $ cargo xtask check --mutation-only
@@ -116,7 +116,7 @@ record: ... mutation failed: a mutant survived or timed out
 exit=1
 ```
 
-**PASS** — a test that catches it (`double(3) == 6`):
+**PASS**, a test that catches it (`double(3) == 6`):
 
 ```
 $ cargo xtask check --mutation-only
@@ -129,17 +129,17 @@ exit=0
 
 **Where it runs, and why.** The mutation check must compare against a base, so it only means
 something on a branch (on `main`, `git merge-base HEAD origin/main` is `HEAD`, the diff is empty,
-and it passes vacuously). It is the one check that catches a test that passes without exercising
-the change — exactly what should gate a merge — so the new `full` job runs it on **every pull
+and it passes vacuously). This is the one check that catches a test that passes without exercising
+the change, exactly what should gate a merge, so the new `full` job runs it on **every pull
 request**, over the **changed lines only** (`--in-diff`), which bounds the cost to the diff, and
 folds it into the required `check` status. Coverage is a whole-workspace measurement the code
 itself calls "a view, not a gate", so the `full` job runs the **full check on a push to `main`**,
-once per merge. **Cost:** on this desk 5 mutants took ~35–39s (build + test per mutant); a
+once per merge. **Cost:** on this desk 5 mutants took ~35–39 s (build + test per mutant); a
 pull request's changed lines scale the mutant count, so a small PR is a few minutes and the job's
-`timeout-minutes: 40` is the ceiling. No new step is added to the `system` legs, so the existing
-pull-request runs are unchanged.
+`timeout-minutes: 40` is the ceiling. The change adds no new step to the `system` legs, so the existing
+pull-request runs stay unchanged.
 
-## Finding 7 — a failed launch must not read as success
+## Finding 7, a failed launch must not read as success
 
 ```
 OLD capture() on a failed launch: success=true code=Some(0)     # ExitStatus::default()
@@ -151,13 +151,13 @@ Unit test `a_failed_launch_is_not_success` asserts `!status.success()` and `code
 ## Acceptance
 
 - **`cargo xtask check --fast` on this desk, before-and-after.** Before (equivalently, after with
-  the skip allowed): `record: ... tests failed: 1845 passed, 2 failed` — lint passed with the
-  skip. After (no allowance): `record: ... lint failed` — the skip fails the check. The desk's
+  the skip allowed): `record: ... tests failed: 1845 passed, 2 failed`. Lint passed with the
+  skip. After (no allowance): `record: ... lint failed`. The skip fails the check. The desk's
   `check --fast` cannot be green: it stops on the known `accept` fault (Node v24.20 `ncrypto`).
 - **`cargo xtask test server service testkit`** stops at the first failing program, the known
   `thread-flow-server::accept` fault (exit 101). All 24 failures across the three crates are the
-  known ones — `accept` 1, `disk` 4, `files_contract` 7, `runner` 12 — and nothing else; the
-  change touches no server/service/testkit code, so it is no worse than `main`.
+  known ones (`accept` 1, `disk` 4, `files_contract` 7, `runner` 12) and nothing else; the
+  change touches no server/service/testkit code, so it's no worse than `main`.
 - **Final `cargo xtask lint` line:** `lint: clean in what ran; 1 check skipped: app/node_modules;
   `cargo xtask setup` installs them` (exit 0).
 - **Unit tests:** `cargo nextest run -p xtask -E 'test(allow_skip_names_the_skips_the_run_accepts)
@@ -165,7 +165,7 @@ Unit test `a_failed_launch_is_not_success` asserts `!status.success()` and `code
 
 ## Not done
 
-- Findings 4 (ignored tests), 5 (screens/e2e skips), 6 (npm zero tests), 8 (`have()`), and the
-  Vale fault (PR #125) are named, not fixed.
-- The desk's known failures are left as they are.
+- The note names findings 4 (ignored tests), 5 (screens/e2e skips), 6 (npm zero tests), 8 (`have()`),
+  and the Vale fault (PR #125), but fixes none.
+- The desk's known failures stay as they are.
 - No GitHub workflow job was re-run.
