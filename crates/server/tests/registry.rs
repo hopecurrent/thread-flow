@@ -427,6 +427,21 @@ fn folder(test: &str) -> PathBuf {
     folder
 }
 
+/// A place holding a weave the test wrote: every file the design-loop weave is
+/// laid out with. No weave lives in this tree (decision 0037), so a test that
+/// needs one writes it into a scratch place.
+fn a_weave_place(test: &str) -> PathBuf {
+    let place = folder(&format!("{test}-weave"));
+    for file in thread_flow_server::design_loop::FILES {
+        let path = place.join(file);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("the place's folders");
+        }
+        fs::write(&path, format!("the test's words for {file}\n")).expect("the place's file");
+    }
+    place
+}
+
 /// At its start the hub ships the design-loop weave (`WEAVE-builtin`): it is
 /// laid out under the data folder, held beside the person's weaves though the
 /// store holds none of it, and listed by the `Settings` view with its file, its
@@ -436,7 +451,9 @@ fn weave_builtin_the_hub_start_registers_the_design_loop_weave() {
     let store = MemoryStore::new();
     let mut registry = thread_flow_server::registry::load(&store).expect("a registry");
     let data = folder("design-loop");
-    thread_flow_server::registry::ship_design_loop(&mut registry, &data).expect("the weave");
+    let place = a_weave_place("builtin");
+    thread_flow_server::registry::ship_design_loop_at(&mut registry, &data, &place)
+        .expect("the weave");
 
     // The body the registry holds: the person added nothing.
     let weave = registry.weave("design-loop").expect("the design loop");
@@ -505,7 +522,7 @@ fn ship_design_loop_at_lays_the_weave_out_from_the_place_it_is_given() {
     let store = MemoryStore::new();
     let mut registry = thread_flow_server::registry::load(&store).expect("a registry");
     let data = folder("design-loop-at");
-    let place = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/design-loop");
+    let place = a_weave_place("at");
 
     thread_flow_server::registry::ship_design_loop_at(&mut registry, &data, &place)
         .expect("the weave");
