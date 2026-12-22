@@ -290,11 +290,10 @@ fn aud_template_the_auditor_has_only_the_read_propose_and_look_up_tools() {
     );
 }
 
-#[test]
-fn aud_template_a_run_reads_the_folder_and_proposes_without_a_change_file_permission() {
-    let mut settings = common::settings();
-    settings.tools = vec![Tool::Read, Tool::Propose];
-    settings.permissions = thread_flow_service::permissions::Permissions::none()
+/// The permissions an auditor's run is given: it reads and proposes, and
+/// changes no file (`AUD-template`).
+fn auditor_permissions() -> thread_flow_service::permissions::Permissions {
+    thread_flow_service::permissions::Permissions::none()
         .with(
             thread_flow_protocol::ActionKind::CallAi,
             thread_flow_protocol::Permission::Alone,
@@ -310,7 +309,20 @@ fn aud_template_a_run_reads_the_folder_and_proposes_without_a_change_file_permis
         .with(
             thread_flow_protocol::ActionKind::ChangeFile,
             thread_flow_protocol::Permission::Never,
-        );
+        )
+}
+
+/// Settings for an auditor's run: read and propose, and change no file.
+fn auditor_settings() -> thread_flow_service::core::Settings {
+    let mut settings = common::settings();
+    settings.tools = vec![Tool::Read, Tool::Propose];
+    settings.permissions = auditor_permissions();
+    settings
+}
+
+/// A kit over `settings`, with the file every auditor test reads, and an
+/// auditor's run started on a fresh card.
+fn auditor_kit(settings: thread_flow_service::core::Settings) -> common::Kit {
     let mut kit = common::kit_with(settings);
     kit.files.put("/work/a.rs", b"one\ntwo\nthree\n");
     kit.ready();
@@ -320,22 +332,33 @@ fn aud_template_a_run_reads_the_folder_and_proposes_without_a_change_file_permis
         waits_on: Vec::new(),
         request: String::from("audit-1"),
     });
-    let permit = kit.permit(0, "read", serde_json::json!({ "path": "/work/a.rs" }));
-    assert!(
-        matches!(permit, thread_flow_ports::host::Outcome::Allowed),
-        "{permit:?}"
-    );
-    let outcome = kit.ask(
+    kit
+}
+
+/// Asks the host to propose one draft with `evidence`, giving its answer.
+fn propose(kit: &mut common::Kit, evidence: &str) -> thread_flow_ports::host::Outcome {
+    kit.ask(
         0,
         Question::Propose {
             cards: vec![ProposalDraft {
                 what: String::from("write the help"),
                 brief: String::new(),
                 needs: Vec::new(),
-                evidence: String::from("a.rs:1-2"),
+                evidence: evidence.to_owned(),
             }],
         },
+    )
+}
+
+#[test]
+fn aud_template_a_run_reads_the_folder_and_proposes_without_a_change_file_permission() {
+    let mut kit = auditor_kit(auditor_settings());
+    let permit = kit.permit(0, "read", serde_json::json!({ "path": "/work/a.rs" }));
+    assert!(
+        matches!(permit, thread_flow_ports::host::Outcome::Allowed),
+        "{permit:?}"
     );
+    let outcome = propose(&mut kit, "a.rs:1-2");
     assert!(
         matches!(outcome, thread_flow_ports::host::Outcome::Done),
         "{outcome:?}"
@@ -343,4 +366,46 @@ fn aud_template_a_run_reads_the_folder_and_proposes_without_a_change_file_permis
     let card = kit.card(1);
     assert_eq!(card.state, thread_flow_protocol::StateName::Draft);
     assert!(card.evidence.is_some());
+}
+
+/// `AUD-bound`: the core chooses no folder for an auditor's run. It reads the
+/// one folder the person registered, and the pointer it proposes names it
+/// (ADR 0034).
+#[test]
+fn aud_folder_a_run_reads_the_one_folder_the_person_registered() {
+    use std::fs;
+    use std::sync::{Arc, Mutex};
+    use thread_flow_service::resources::{Folder, Registry};
+
+    let scratch = common::Scratch::new("aud-folder");
+    let repo = scratch.join("repo");
+    fs::create_dir_all(&repo).expect("the folder");
+    let places = scratch.join("places");
+    fs::create_dir_all(&places).expect("the place root");
+    let body = serde_json::json!({
+        "id": "repo",
+        "name": "Repo",
+        "location": repo.display().to_string(),
+        "default_branch": "main",
+        "gate": "true",
+        "place_root": places.display().to_string(),
+    })
+    .to_string();
+    let folder = Folder::from_json(&body).expect("a folder");
+    let mut store = MemoryStore::new();
+    let mut registry = Registry::load(&store, Vec::new(), Vec::new()).expect("a registry");
+    registry
+        .add_folder(&mut store, folder, common::at())
+        .expect("the folder registers");
+
+    let mut settings = auditor_settings();
+    settings.registry = Arc::new(Mutex::new(registry));
+    let mut kit = auditor_kit(settings);
+    let outcome = propose(&mut kit, "a.rs:1-2");
+    assert!(
+        matches!(outcome, thread_flow_ports::host::Outcome::Done),
+        "{outcome:?}"
+    );
+    let evidence = kit.card(1).evidence.expect("the evidence");
+    assert!(evidence.starts_with("repo/"), "{evidence}");
 }
