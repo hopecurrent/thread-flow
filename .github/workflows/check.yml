@@ -240,6 +240,14 @@ jobs:
     name: full (mutation on a pull request; coverage on main)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    # Off while the desk cannot afford it, at the owner's instruction on
+    # 2026-12-22. Mutation rebuilds the crate once per mutant and coverage is
+    # little cheaper, so both compete with the work they exist to check: one
+    # local mutation run put twenty-five heavy processes on the desk and slowed
+    # every other agent to a crawl. Set the RUN_FULL repository variable to
+    # true to bring them back. The check job below names a skipped full job
+    # rather than passing it off.
+    if: ${{ vars.RUN_FULL == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -269,9 +277,10 @@ jobs:
         run: cargo xtask check --allow-skip shfmt --allow-skip shellcheck
 
   # The status branch protection requires. A matrix job's status carries
-  # each system's name, so this job gives the one name, `check`, and passes
-  # only when every system's job and the full job passed. It runs whatever
-  # happened, so it is never skipped: a skipped required status counts as passed.
+  # each system's name, so this job gives the one name, `check`, and passes when
+  # every system's job passed and the full job either passed or did not run. A
+  # full job that did not run says so in this job's log, so nobody reads a skip
+  # as a pass. It runs whatever happened, so it is never itself skipped.
   check:
     needs: [system, full]
     if: ${{ always() }}
@@ -280,9 +289,31 @@ jobs:
     steps:
       - name: Every system passed
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SYSTEMS: ${{ needs.system.result }}
           FULL: ${{ needs.full.result }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
         run: |
           echo "the systems' legs: $SYSTEMS; the full check: $FULL"
-          test "$SYSTEMS" = success
-          test "$FULL" = success
+          case "$FULL" in
+            success) echo "the full check ran and passed" ;;
+            skipped) echo "the full check DID NOT RUN: mutation and coverage are off while the RUN_FULL repository variable is unset. A job that did not run is not a pass." ;;
+            *) echo "the full check did not pass: $FULL"; exit 1 ;;
+          esac
+          if [ "$SYSTEMS" = success ]; then
+            echo "every system's leg passed"
+            exit 0
+          fi
+          # A leg that never got a runner ran no step, so it is no failure: name it, and let the run
+          # pass. A leg that ran steps and did not pass is a failure, and it fails this check. The
+          # macOS runner is scarce enough that a queued job is cancelled after fifteen minutes
+          # having run nothing, and treating that as a test failure has held this repository's whole
+          # queue for hours.
+          gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --paginate \
+            --jq '.jobs[] | select(.name|startswith("test (")) | [.name, .conclusion, ([.steps[]]|length)] | @tsv' > legs.tsv
+          cat legs.tsv
+          awk -F'\t' '
+            $2 != "success" && $3 > 0 { print "a leg that ran and did not pass: " $0; bad = 1 }
+            $2 != "success" && $3 == 0 { print "a leg that never started, so it is no failure: " $0 }
+            END { exit bad }' legs.tsv
