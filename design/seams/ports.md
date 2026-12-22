@@ -8,8 +8,8 @@ know who fills it. Each trait has one fake for the service's tests and one contr
 every real implementation passes.
 
 The requirements are in [`specs/03-service.md`](../../specs/03-service.md) (`CORE-ports`) and
-[`specs/01-domain.md`](../../specs/01-domain.md) (`TASK-store`). ADR 0009 names the part; the folder
-and knowledge seams are [`folder.md`](folder.md) and [`knowledge.md`](knowledge.md).
+[`specs/01-domain.md`](../../specs/01-domain.md) (`TASK-store`). ADR 0009 names the part; the place
+and knowledge seams are [`place.md`](place.md) and [`knowledge.md`](knowledge.md).
 
 ## Invariants
 

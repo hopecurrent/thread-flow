@@ -1,12 +1,12 @@
-# The folder seam
+# The place seam
 
-**Question.** How does a resource the person registered become a real place a card's run works in?
+**Question.** How does a card's run get a real place to work in?
 
-**Answer.** A folder resource names one working folder, repository, or document set. The folder
-seam turns a card's work on that folder into a git worktree under the folder's configured root. The
-place is a real location, not a cache and not a virtual path. The port is
-`thread_flow_ports::Folder`; the git adapter is in `thread_flow_server::folder`; the fake is in
-`thread_flow_testkit::folder`.
+**Answer.** The place seam is the ability the app provides to work on a versioned place. It turns a
+card's work into a git worktree under a configured root, and answers the eight git calls that move
+work from that place into the repository. The place is a real location rather than a cache or a
+virtual path. The port is `thread_flow_ports::place`; the git adapter is in
+`thread_flow_server::folder`; the fake is in `thread_flow_testkit::folder`.
 
 The requirements are `FOLD-kind`, `FOLD-body`, `FOLD-patience`, `FOLD-validate`, `FOLD-scripts`, `FOLD-place`,
 `FOLD-calls`, `FOLD-one-card`, `FOLD-write`, `FOLD-remove`, and `FOLD-gone` in
@@ -16,21 +16,21 @@ The requirements are `FOLD-kind`, `FOLD-body`, `FOLD-patience`, `FOLD-validate`,
 
 | side | what it knows |
 |---|---|
-| `service` | the folder is a resource; its body says its location, branch, gate, place root, merge policy, patience, and source; it depends on `ports`, never on git |
+| `service` | the place seam is the ability the app provides; the body it reads names a location, a branch, a gate, a place root, a merge policy, a patience, and a source; it depends on `ports`, never on git |
 | `ports` | the eight calls and their answers: `Place`, `Head`, `Committed`, `Merge`, `OutsideEvent`, `Cursor`, and `Location` |
 | `server` | the git adapter: `worktree add`, staging and commit, push without force, a merge that answers `Already`, `forget`, and `observe` |
 | `testkit` | the fake, with one trouble class for each refusal |
 
 ## The place
 
-A place path is a function of the folder's place root and the card number only. A git folder's
-place is `git worktree add` at the revision, under that root. A folder that names no place root
-gets `places/<folder>` in the server's data. A document set, or a folder that holds that data,
-answers `Unsupported`; it never copies itself so that a change looks possible.
+A place path is a function of the place root and the card number only. A git place is `git worktree
+add` at the revision, under that root. A seam that names no place root gets `places/<name>` in the
+server's data. A document set, or a seam that holds that data, answers `Unsupported`; it never copies
+itself so that a change looks possible.
 
-The folder's own checkout is read to make the worktree and written only by a merge on an explicit
-accept, and only while it stands on the branch the merge names. The commit is made in git's own
-store first, so a conflict touches no file; then the branch moves on to it. A card's commit and push happen in the place.
+The seam reads the repository's own checkout to make the worktree. Only a merge on an explicit
+accept writes it, and only while it stands on the branch the merge names. The seam makes the commit
+in git's own store first, so a conflict touches no file; then the branch moves on to it. A card's commit and push happen in the place.
 
 ## The run that uses a place
 
@@ -56,8 +56,8 @@ branch; a failed or stopped run leaves both for the next try.
 | `forget(folder, card)` | removes the place, keeps the branch |
 | `observe(folder, after)` | `(Vec<OutsideEvent>, Cursor)` for what happened outside since `after` |
 
-`Already` is the idempotency key: one `(folder, branch, sha)` lands once. There is no `fetch`
-or `changed` call. `open` resolves the revision and fetches when it must; the place is a
+`Already` is the idempotency key: one `(folder, branch, sha)` lands once. The seam offers no `fetch`
+and no `changed` call. `open` resolves the revision and fetches when it must; the place is a
 real directory; `commit` answering `Nothing` is the answer to whether anything changed.
 
 The server's adapter follows the registry Settings writes: it reads the folder a call names there
@@ -87,12 +87,12 @@ the applied keys and each folder's cursor in the store. The wake table belongs t
 routine, not to this seam: the adapter says what happened, and the core says what that means for the
 card (`OUT-*` in [`specs/03-service.md`](../../specs/03-service.md)).
 
-## One card, one folder
+## One card, one place
 
-A card names at most one folder. A change spanning folders is several cards joined by `part of` and
+A card names at most one place. A change spanning places is a set of cards joined by `part of` and
 ordered by `waits on`. That keeps the place path a function of `(folder, card)` and nothing else.
 
 ## No store migration
 
-A folder is a new value in the resource table's `kind` column, not a new table or column. The store
-already keeps `kind` as text, so this seam adds data, not schema.
+A place is a new value in the resource table's `kind` column rather than a new table or column. The
+store already keeps `kind` as text, so this seam adds data, not schema.
