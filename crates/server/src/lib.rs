@@ -23,10 +23,6 @@ pub mod dump;
 pub mod env_file;
 pub mod folder;
 mod git;
-/// The folder adapter under its plural name.
-pub mod folders {
-    pub use crate::folder::*;
-}
 pub mod http;
 pub mod inference;
 pub mod inner;
