@@ -547,29 +547,6 @@ pub struct WeaveInput {
     pub settings: Vec<WeaveSettingRow>,
 }
 
-/// One folder as the person adds it (`specs/06-resources.md`, `FOLD-body`).
-/// The rest of the body takes its defaults: no remote, the person's accept
-/// as the merge policy, and a day's patience.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct FolderInput {
-    /// Its stable id.
-    pub id: String,
-    /// The name a person reads.
-    pub name: String,
-    /// The folder's own location: a path on this device.
-    pub path: String,
-    /// The folder's default branch.
-    pub branch: String,
-    /// The gate's words: a `build` script's command line (`TASK-scripts`).
-    pub gate: Vec<String>,
-    /// Where the folder's card places live; none for a folder that hosts no
-    /// place.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub place_root: Option<String>,
-}
-
 /// One settings change.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -649,16 +626,6 @@ pub enum SettingsOp {
     },
     /// Remove one of the person's weaves.
     RemoveWeave {
-        /// Its id.
-        id: String,
-    },
-    /// Add one of the person's folders.
-    AddFolder {
-        /// The folder.
-        folder: FolderInput,
-    },
-    /// Remove one of the person's folders.
-    RemoveFolder {
         /// Its id.
         id: String,
     },
@@ -911,33 +878,8 @@ pub struct WeaveView {
     pub fault: Option<String>,
 }
 
-/// One folder in the Settings view (`specs/06-resources.md`, `SET-view`,
-/// `FOLD-body`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct FolderRow {
-    /// Its id.
-    pub id: String,
-    /// The name a person reads.
-    pub name: String,
-    /// The folder's own location: a path on this device.
-    pub path: String,
-    /// The folder's default branch.
-    pub branch: String,
-    /// The gate's words: the `build` script a card's work must pass.
-    pub gate: Vec<String>,
-    /// The folder's local scripts, which a run in one of its card's places
-    /// may start by name (`FOLD-scripts`).
-    pub scripts: Vec<ScriptView>,
-    /// Where the folder's card places live; none for a folder that hosts no
-    /// place.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub place_root: Option<String>,
-}
-
 /// The Settings screen: every provider, template, character, role, mailbox,
-/// weave, and folder (`SET-view`).
+/// and weave (`SET-view`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {
@@ -953,8 +895,6 @@ pub struct SettingsView {
     pub mailboxes: Vec<MailboxRow>,
     /// The person's weaves, in name order.
     pub weaves: Vec<WeaveRow>,
-    /// The person's folders, in name order.
-    pub folders: Vec<FolderRow>,
     /// What wants the person now, which the rail shows.
     pub attention: AttentionView,
 }
