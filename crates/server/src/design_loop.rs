@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The design-loop weave: the weavecode file and the commands it runs, held
-//! in the program and laid out under the data folder as a weave the person
-//! need not add (`WEAVE-builtin`).
+//! The design-loop weave: the weavecode file and the commands it runs, read
+//! from a place at run time and laid out under the data folder as a weave the
+//! person need not add (`WEAVE-builtin`).
+//!
+//! A weave has no set home. The app takes a place: a path a person opens the
+//! way they open a document, or a URL they point at. The place is the folder
+//! that holds the weave — its file and its siblings — and each file is read
+//! from it by relative path ([`lay_out`]). The files are a copy; the place
+//! holds them.
 //!
 //! A running `stol` finds each command in `leaves/`, beside the weave file,
 //! and each command finds the rest of the folder from its own place, so the
 //! copy holds the file, `leaves/`, and what the commands read, and nothing of
-//! the checkout they were copied from. The files are a copy; the program
-//! holds them.
+//! the place they were copied from.
 
 use std::fs;
 use std::io;
@@ -34,151 +39,50 @@ pub const WEAVECODE: &str = "design-loop.stol.json";
 /// the value of `DESIGN_LOOP_DATA` (`WEAVE-env`).
 pub const DATA: &str = "data";
 
-/// One file the weave is laid out with: its path from the weave's folder, and
-/// its text.
-struct File {
-    path: &'static str,
-    text: &'static str,
-}
+/// One file the weave is laid out with: its path relative to the place the
+/// weave is read from, and the same path under the weave's folder.
+type File = &'static str;
 
 /// The files a running `stol` reads, and those the commands it runs read:
 /// the weave, its commands, what they share, the prompts and rules they read,
-/// and the tooling `lib/settings` asks for its `PATH`. The cases, the tests,
-/// the scripts that start a `stol` by hand, and the coding agent's files are
-/// not here: no run of this weave reads them.
+/// and the tooling `lib/settings` asks for its `PATH`. Each is read from the
+/// place at run time by this relative path. The cases, the tests, the scripts
+/// that start a `stol` by hand, and the coding agent's files are not here: no
+/// run of this weave reads them.
 const FILES: &[File] = &[
-    File {
-        path: WEAVECODE,
-        text: include_str!("../../../weaves/design-loop/design-loop.stol.json"),
-    },
-    File {
-        path: "leaves/check-scope",
-        text: include_str!("../../../weaves/design-loop/leaves/check-scope"),
-    },
-    File {
-        path: "leaves/ci",
-        text: include_str!("../../../weaves/design-loop/leaves/ci"),
-    },
-    File {
-        path: "leaves/draft-issue",
-        text: include_str!("../../../weaves/design-loop/leaves/draft-issue"),
-    },
-    File {
-        path: "leaves/mechanical",
-        text: include_str!("../../../weaves/design-loop/leaves/mechanical"),
-    },
-    File {
-        path: "leaves/read-angles",
-        text: include_str!("../../../weaves/design-loop/leaves/read-angles"),
-    },
-    File {
-        path: "leaves/read-guidelines",
-        text: include_str!("../../../weaves/design-loop/leaves/read-guidelines"),
-    },
-    File {
-        path: "leaves/read-issue",
-        text: include_str!("../../../weaves/design-loop/leaves/read-issue"),
-    },
-    File {
-        path: "leaves/remember",
-        text: include_str!("../../../weaves/design-loop/leaves/remember"),
-    },
-    File {
-        path: "leaves/report-stuck",
-        text: include_str!("../../../weaves/design-loop/leaves/report-stuck"),
-    },
-    File {
-        path: "leaves/send",
-        text: include_str!("../../../weaves/design-loop/leaves/send"),
-    },
-    File {
-        path: "lib/add-cost",
-        text: include_str!("../../../weaves/design-loop/lib/add-cost"),
-    },
-    File {
-        path: "lib/ask-model",
-        text: include_str!("../../../weaves/design-loop/lib/ask-model"),
-    },
-    File {
-        path: "lib/day-spent",
-        text: include_str!("../../../weaves/design-loop/lib/day-spent"),
-    },
-    File {
-        path: "lib/service",
-        text: include_str!("../../../weaves/design-loop/lib/service"),
-    },
-    File {
-        path: "lib/settings",
-        text: include_str!("../../../weaves/design-loop/lib/settings"),
-    },
-    File {
-        path: "lib/summaries",
-        text: include_str!("../../../weaves/design-loop/lib/summaries"),
-    },
-    File {
-        path: "lib/write-cost",
-        text: include_str!("../../../weaves/design-loop/lib/write-cost"),
-    },
-    File {
-        path: "mechanical/ears.cue",
-        text: include_str!("../../../weaves/design-loop/mechanical/ears.cue"),
-    },
-    File {
-        path: "mechanical/rules.cue",
-        text: include_str!("../../../weaves/design-loop/mechanical/rules.cue"),
-    },
-    File {
-        path: "mechanical/vale.cue",
-        text: include_str!("../../../weaves/design-loop/mechanical/vale.cue"),
-    },
-    File {
-        path: "mechanical/vale.ini",
-        text: include_str!("../../../weaves/design-loop/mechanical/vale.ini"),
-    },
-    File {
-        path: "mechanical/words.cue",
-        text: include_str!("../../../weaves/design-loop/mechanical/words.cue"),
-    },
-    File {
-        path: "prompts/check-scope.md",
-        text: include_str!("../../../weaves/design-loop/prompts/check-scope.md"),
-    },
-    File {
-        path: "prompts/draft-issue.md",
-        text: include_str!("../../../weaves/design-loop/prompts/draft-issue.md"),
-    },
-    File {
-        path: "prompts/read-angles.md",
-        text: include_str!("../../../weaves/design-loop/prompts/read-angles.md"),
-    },
-    File {
-        path: "prompts/read-guidelines.md",
-        text: include_str!("../../../weaves/design-loop/prompts/read-guidelines.md"),
-    },
-    File {
-        path: "prompts/read-issue.md",
-        text: include_str!("../../../weaves/design-loop/prompts/read-issue.md"),
-    },
-    File {
-        path: "prompts/summary.md",
-        text: include_str!("../../../weaves/design-loop/prompts/summary.md"),
-    },
-    File {
-        path: "guidelines/guidelines.tsv",
-        text: include_str!("../../../weaves/design-loop/guidelines/guidelines.tsv"),
-    },
-    File {
-        path: "scripts/setup",
-        text: include_str!("../../../weaves/design-loop/scripts/setup"),
-    },
-    File {
-        path: "versions",
-        text: include_str!("../../../weaves/design-loop/versions"),
-    },
-    File {
-        path: "Brewfile",
-        text: include_str!("../../../weaves/design-loop/Brewfile"),
-    },
+    WEAVECODE,
+    "leaves/check-scope",
+    "leaves/ci",
+    "leaves/draft-issue",
+    "leaves/mechanical",
+    "leaves/read-angles",
+    "leaves/read-guidelines",
+    "leaves/read-issue",
+    "leaves/remember",
+    "leaves/report-stuck",
+    "leaves/send",
+    "lib/add-cost",
+    "lib/ask-model",
+    "lib/day-spent",
+    "lib/service",
+    "lib/settings",
+    "lib/summaries",
+    "lib/write-cost",
+    "mechanical/ears.cue",
+    "mechanical/rules.cue",
+    "mechanical/vale.cue",
+    "mechanical/vale.ini",
+    "mechanical/words.cue",
+    "prompts/check-scope.md",
+    "prompts/draft-issue.md",
+    "prompts/read-angles.md",
+    "prompts/read-guidelines.md",
+    "prompts/read-issue.md",
+    "prompts/summary.md",
+    "guidelines/guidelines.tsv",
+    "scripts/setup",
+    "versions",
+    "Brewfile",
 ];
 
 /// The weave's folder under the data folder `data`: `DATA/weaves/design-loop`,
@@ -189,22 +93,52 @@ pub fn folder(data: &Path) -> PathBuf {
     crate::threading::folder(data, ID)
 }
 
-/// Lays the files out under the data folder `data`, making each folder. A
-/// file whose content already matches is left untouched, so its time stays.
+/// The place the design-loop weave is read from: the folder a person opens
+/// that holds the weave, named by `THREAD_FLOW_DESIGN_LOOP`. When that is
+/// unset, the copy in this tree, so the app keeps working until the weave
+/// moves to a repository of its own (`WEAVE-builtin`).
+///
+/// A weave has no set home: the place is whatever the person opens or points
+/// at. This is the app's own seam for the builtin's place, and the composition
+/// root is free to name another ([`crate::registry::ship_design_loop_at`]).
+#[must_use]
+pub fn place() -> PathBuf {
+    std::env::var_os("THREAD_FLOW_DESIGN_LOOP").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/design-loop"),
+        PathBuf::from,
+    )
+}
+
+/// Lays the files out under the data folder `data`, reading each from the
+/// place `place` — the folder a person opens that holds the weave — and
+/// making each folder. A file whose content already matches is left
+/// untouched, so its time stays.
 ///
 /// # Errors
 ///
-/// When the device refuses a read, a write, a folder, or a permission.
-pub fn lay_out(data: &Path) -> io::Result<PathBuf> {
+/// When the place does not hold a file the weave names, or the device
+/// refuses a read, a write, a folder, or a permission.
+pub fn lay_out(place: &Path, data: &Path) -> io::Result<PathBuf> {
     let folder = folder(data);
     for file in FILES {
-        let path = folder.join(file.path);
+        let source = place.join(file);
+        let text = fs::read(&source).map_err(|err| {
+            io::Error::new(
+                err.kind(),
+                format!(
+                    "the weave's file {} under the place {} was not read: {err}",
+                    file,
+                    place.display()
+                ),
+            )
+        })?;
+        let path = folder.join(file);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let same = matches!(fs::read(&path), Ok(kept) if kept == file.text.as_bytes());
+        let same = matches!(fs::read(&path), Ok(kept) if kept == text);
         if !same {
-            fs::write(&path, file.text.as_bytes())?;
+            fs::write(&path, &text)?;
         }
         // A file whose name holds no dot is a command `stol` runs,
         // `leaves/read-issue` and `lib/ask-model` say, and the system makes
