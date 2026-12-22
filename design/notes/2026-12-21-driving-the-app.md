@@ -212,8 +212,9 @@ is named. `cargo xtask test` on this machine is Windows.
 
 | # | size | lane | task |
 |---|---|---|---|
-| `A5` | XS | `app-tests` | **The spine of the design-loop story, as a test.** Using A2's fixture and A3's recording: replay a recorded run of one sentence through the design loop, run the app's own code live, and assert the spine of section 4 in order. The recording is made once on this desk with the app and committed beside the test. Acceptance: the test fails when one step of the spine is removed from the recording's expectation and passes otherwise; `cargo xtask test server testkit` green. |
+| `A5` | XS | `app-tests` | **The spine of the design-loop story, as a test.** Waits on `A8`: the tape cannot hold a weave's start or its record until the weave port is on it. Using A2's fixture and A3's recording: replay a recorded run of one sentence through the design loop, run the app's own code live, and assert the spine of section 4 in order. The recording is made once on this desk with the app and committed beside the test. Acceptance: the test fails when one step of the spine is removed from the recording's expectation and passes otherwise; `cargo xtask test server testkit` green. |
 | `A6` | XS | `app-tests` | **The two tiers in the green light.** Add the CI tier of section 5 to `cargo xtask check` and `.github/workflows/check.yml` (the replay-and-spine suite, no GPU), and the desk tier to the same command behind a flag or an ignored-by-default test, with its pass-rate and envelope thresholds written down. Acceptance: `cargo xtask check` runs the CI tier, a branch with a deliberately broken spine fails it, and the desk tier is named in `TESTING.md`. |
+| `A8` | S | `app-tests` | **The weave port on the tape.** A session that keeps a tape can run no weave at all: `Ports` (`crates/service/src/core.rs:241`) has no `weave` field, `Core::new` holds `NotWired` (`core.rs:647`; `crates/service/src/weaves.rs:673`, "item T10"), and `crates/server/src/tapes.rs` gives a taped session no adapter — so no `weave.post` and no `weave.read` ever reaches a tape, and a replay could not answer one. Found by `A1` on 2026-12-21; it is why `A5` waits. Give the tape a weave: a `weave` on `Ports` (or a setter beside the one that takes `free_port`), and a recording adapter beside the other taped ports, so every call through the weave port lands on the tape with its answer, exactly as the other ports do. Read `crates/server/src/tapes.rs` in full first, and `crates/server/tests/tapes.rs` for how a replay is held to its recording. Do not wire a real weave, do not change `NotWired`'s refusals, and do not change what the other ports record. Acceptance: `cargo xtask test server service` green; a tape made over a card that waits holds a `weave.post` with its answer and a `weave.read`, and `crates/server/tests/tapes.rs` replays it. |
 
 ### Wave 4, its own lane, nothing waits on it
 
@@ -223,7 +224,27 @@ is named. `cargo xtask test` on this machine is Windows.
 
 ## Results
 
-(Nothing yet. A task's result goes here when it closes, with its commit and pull-request number.)
+### Wave 1
+
+`A1` — done, no code. Against the eight steps of the spine in section 4: **1, 2, 3, 6, 7 and 8 are
+provable from what the tape already holds** — the words from the `say` intent's `text`; the title,
+brief and weave from `store.append`'s `change.retitle.what`, `change.brief.brief`, and the
+`weave-first-N` setting (or the view's `first.weave`); readiness from `change.give-to`/`change.make`
+or the view's `state`; the branch from `forge.push` keyed `branch`; the landing from
+`source.land`/`source.discard` or the `source.landed`/`source.discarded` events; acceptance from the
+`move` intent with `action: accept`. **Steps 4 and 5 cannot** — the weave started, and the record
+reached a resting state — and for a structural reason, not a missing field: `Ports`
+(`crates/service/src/core.rs:241`) has no `weave` at all, `Core::new` holds `NotWired`
+(`core.rs:647`), and a session that keeps a tape is given no adapter, so no `weave.post` and no
+`weave.read` can be taped and a replay could not answer one. A taped session cannot run a weave.
+That is task `A8`. The two tapes read (000004, 000006) are card-maker runs that never finished, so
+they prove step 1 and the view's shape alone.
+
+`A2` — done. `crates/testkit/src/hub.rs`: `Hub::start(model, folder, data)`, over the hub's own
+composition root with no listener, handing back `client()`, `token()`, `log()`, `trace()`,
+`tape()` and `tape_path()`; proven by `crates/testkit/tests/hub.rs`, which starts a hub, sends a
+`say`, polls the turn onto the tape, and asserts the intent's text and the model the settings
+name. `thread-flow-testkit` passes 149 tests; the service is unaffected. Pull request #106.
 
 ## Questions still open
 
