@@ -8,7 +8,7 @@ use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 use std::sync::OnceLock;
 
 use nix::sys::signal::{Signal, kill, killpg};
@@ -250,6 +250,16 @@ pub(crate) fn mark_runnable(path: &Path) -> io::Result<()> {
 /// The search path, the home, the language, and the folder for temporary
 /// files.
 pub(crate) const KEPT: &[&str] = &["PATH", "HOME", "LANG", "TMPDIR"];
+
+// A command that could not be launched --------------------------------
+
+/// A status for a command that could not be launched: Unix reads a wait
+/// status whose low byte is the signal and whose next byte is the exit
+/// code, so `1 << 8` is a process that exited with code 1.
+pub(crate) fn failed_status() -> ExitStatus {
+    use std::os::unix::process::ExitStatusExt;
+    ExitStatus::from_raw(1 << 8)
+}
 
 #[cfg(test)]
 mod tests {

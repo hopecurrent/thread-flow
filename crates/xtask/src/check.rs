@@ -533,32 +533,15 @@ fn run_self(args: &[&str]) -> std::io::Result<(std::process::ExitStatus, String)
 /// Runs a command with `CI=1`, so a baseline the tests lack fails the check
 /// instead of being written: insta and vitest both write a new snapshot
 /// otherwise. A command that cannot be launched is a failure, not a success
-/// (finding 7): it gives [`failed_status`], never `ExitStatus::default()`.
+/// (finding 7): it gives [`thread_flow_system::failed_status`], never
+/// `ExitStatus::default()`.
 fn capture(words: &[&str]) -> (std::process::ExitStatus, String) {
     match run::capture_in_ci(words) {
         Ok((status, text)) => (status, text),
         Err(err) => {
             eprintln!("{}: {err}", words.first().copied().unwrap_or("a command"));
-            (failed_status(), String::new())
+            (thread_flow_system::failed_status(), String::new())
         }
-    }
-}
-
-/// A status that is not success, for a command that could not be launched.
-/// `ExitStatus::default()` is success, so a failed launch would otherwise
-/// read as a clean run (finding 7).
-fn failed_status() -> std::process::ExitStatus {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        // Wait status 1<<8: exited with code 1.
-        std::process::ExitStatus::from_raw(1 << 8)
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::ExitStatusExt;
-        // Exit code 1.
-        std::process::ExitStatus::from_raw(1)
     }
 }
 
@@ -734,7 +717,7 @@ mod tests {
     /// Finding 7: a command that cannot be launched must not read as success.
     #[test]
     fn a_failed_launch_is_not_success() {
-        let status = failed_status();
+        let status = thread_flow_system::failed_status();
         assert!(!status.success());
         assert_eq!(status.code(), Some(1));
     }

@@ -27,7 +27,9 @@
 //! - [`real_path`]: a path made real, in the form this system's programs
 //!   read;
 //! - [`kept_names`], [`kept_environment`]: what a program started here needs
-//!   of the environment to run, and nothing more.
+//!   of the environment to run, and nothing more;
+//! - [`failed_status`]: a status for a command that could not be launched,
+//!   so a caller never takes a launch that did not happen for a clean run.
 //!
 //! What is the same on every system is written once, here and in the
 //! modules beside it. What differs is in the system's own file, which has one
@@ -68,6 +70,7 @@ mod path;
 mod private;
 mod real;
 mod runnable;
+mod status;
 mod stop;
 mod tree;
 
@@ -83,5 +86,6 @@ pub use private::{
 };
 pub use real::real_path;
 pub use runnable::mark_runnable;
+pub use status::failed_status;
 pub use stop::{Heard, StopRequests, asked_to_stop};
 pub use tree::Tree;

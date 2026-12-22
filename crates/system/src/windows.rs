@@ -25,7 +25,7 @@ use std::io;
 use std::os::windows::fs::OpenOptionsExt as _;
 use std::os::windows::io::BorrowedHandle;
 use std::path::{Component, Path, PathBuf, Prefix};
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 
 use process_wrap::std::{ChildWrapper, CommandWrap, CommandWrapper, CreationFlags, resume_process};
 use tokio::signal::windows::{
@@ -673,3 +673,13 @@ pub(crate) const KEPT: &[&str] = &[
     "TMP",
     "USERPROFILE",
 ];
+
+// A command that could not be launched --------------------------------
+
+/// A status for a command that could not be launched: Windows reads a
+/// status whose code is the process's exit code, so `1` is a process that
+/// exited with code 1.
+pub(crate) fn failed_status() -> ExitStatus {
+    use std::os::windows::process::ExitStatusExt;
+    ExitStatus::from_raw(1)
+}
