@@ -49,7 +49,7 @@ fn on_this_device(rest: &str) -> String {
 
 /// The weave's file, at a path absolute on this device.
 fn shore() -> String {
-    on_this_device("weaves/shore.stol.json")
+    on_this_device("woven/shore.stol.json")
 }
 const PORT: u16 = 7801;
 const DERIVED: &str = "http://127.0.0.1:7801";
@@ -237,7 +237,7 @@ fn weave_add_a_weave_somebody_else_started_has_no_file_to_read() {
     let (kit, _fake, _registry) = desk();
     let other = WeaveBody {
         runs: None,
-        ..body(&on_this_device("weaves/absent.stol.json"), PORT, DERIVED)
+        ..body(&on_this_device("woven/absent.stol.json"), PORT, DERIVED)
     };
 
     let read = thread_flow_service::weaves::read_file(&kit.files, &other);
@@ -253,7 +253,7 @@ fn weave_add_a_file_that_is_not_there_refuses_the_add_and_changes_no_resource() 
 
     let failed = failure_of(add(
         &mut kit,
-        input("", runs(&on_this_device("weaves/absent.stol.json"), PORT)),
+        input("", runs(&on_this_device("woven/absent.stol.json"), PORT)),
     ));
 
     assert_eq!(
@@ -261,7 +261,7 @@ fn weave_add_a_file_that_is_not_there_refuses_the_add_and_changes_no_resource() 
             failed.error,
             failed
                 .text
-                .contains(&on_this_device("weaves/absent.stol.json")),
+                .contains(&on_this_device("woven/absent.stol.json")),
             weaves_of(&registry),
             kit.store.resources(Kind::Weave).expect("rows").len(),
         ),
@@ -275,11 +275,11 @@ fn weave_add_a_file_that_is_not_there_refuses_the_add_and_changes_no_resource() 
 fn weave_add_a_file_that_does_not_read_as_a_weave_refuses_the_add() {
     let (mut kit, _fake, registry) = desk();
     kit.files
-        .put(&on_this_device("weaves/torn.stol.json"), b"{\"state\":{}}");
+        .put(&on_this_device("woven/torn.stol.json"), b"{\"state\":{}}");
 
     let failed = failure_of(add(
         &mut kit,
-        input("", runs(&on_this_device("weaves/torn.stol.json"), PORT)),
+        input("", runs(&on_this_device("woven/torn.stol.json"), PORT)),
     ));
 
     assert_eq!(
@@ -292,9 +292,9 @@ fn weave_add_a_file_that_does_not_read_as_a_weave_refuses_the_add() {
 /// `WEAVE-validate`: each part of `runs` that does not fit refuses the
 /// weave, with nothing changed.
 #[rstest]
-#[case::a_path_that_is_not_absolute("weaves/shore.stol.json", PORT, "absolute")]
-#[case::a_name_that_does_not_end_as_a_weave_does(&on_this_device("weaves/shore.json"), PORT, ".stol.json")]
-#[case::a_control_character(&on_this_device("weaves/sh\nore.stol.json"), PORT, "control character")]
+#[case::a_path_that_is_not_absolute("woven/shore.stol.json", PORT, "absolute")]
+#[case::a_name_that_does_not_end_as_a_weave_does(&on_this_device("woven/shore.json"), PORT, ".stol.json")]
+#[case::a_control_character(&on_this_device("woven/sh\nore.stol.json"), PORT, "control character")]
 #[case::port_zero(&shore(), 0, "1 to 65535")]
 fn weave_validate_a_runs_part_that_does_not_fit_is_refused(
     #[case] file: &str,
@@ -559,7 +559,7 @@ fn weave_list_tool_gives_a_file_in_the_folder_by_its_path_from_there() {
     if !place.is_absolute() {
         return;
     }
-    let file = place.join("weaves/shore.stol.json").display().to_string();
+    let file = place.join("woven/shore.stol.json").display().to_string();
     kit.files.put(&file, WRITTEN);
     add(&mut kit, input("", runs(&file, PORT)));
     kit.ready();
@@ -572,7 +572,7 @@ fn weave_list_tool_gives_a_file_in_the_folder_by_its_path_from_there() {
 
     assert_eq!(lines.len(), 1);
     assert!(
-        lines[0].ends_with("run by Thread Flow from weaves/shore.stol.json; started"),
+        lines[0].ends_with("run by Thread Flow from woven/shore.stol.json; started"),
         "{lines:?}"
     );
 }
