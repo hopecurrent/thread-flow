@@ -1,11 +1,10 @@
-# Finding: what makes the design-loop spine test depend on a folder
+# What the spine test cannot avoid: a run that changes files works in a place
 
 Status: established. Outcome: **a finding** (the loop genuinely cannot run without a
 folder). No code change; this file is the deliverable.
 
 ## Setup
-- Worktree `D:/hopecurrent/wt/tf-no-folder2`, branch `work/no-folder2` off `origin/main`
-  (070dc2c, merge #120).
+- Established 2026-12-21, on the branch that carries this note, off `origin/main`.
 - The spine test is `crates/server/tests/spine.rs`; its tape is
   `crates/server/tests/spine/design-loop.jsonl`; the recording that writes that tape is
   `crates/service/tests/design_loop_tape.rs`.
@@ -102,9 +101,8 @@ This frees the **test** of folders. It cannot make the word "folder" absent from
 
 ## Acceptance
 
-Run on this desk (Windows), worktree `D:/hopecurrent/wt/tf-no-folder2`, branch
-`work/no-folder2` = `origin/main` + this file only (`git diff origin/main --stat` is empty;
-`git status` shows only `FINDING.md`). Nothing else changed, so the results are main's.
+Run on this desk (Windows). The branch carrying this note is `origin/main` plus this file
+only, so the results below are `main`'s.
 
 **`cargo xtask test server service testkit`** — no worse than main:
 
