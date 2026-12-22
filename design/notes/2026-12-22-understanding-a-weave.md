@@ -30,6 +30,14 @@ lines were written while the app was the host and every weave lived in its tree.
 them is now a question: does the app need this to hand work over, or can the weave say it? The
 answer should leave as little app as a run survives.
 
+The mechanism already lives in the document. Checked on the design loop: it carries a `why` of
+its own, 295 bytes, saying what the weave is for; all 36 of its states carry a `why` saying what
+that state is for; and it names the schema it obeys, at a pinned address,
+`https://raw.githubusercontent.com/hopecurrent/stol/v0.1.0-rc.3/schema/weavecode.schema.json`,
+with `weavecode: 0.1` beside it. A character handed the document therefore gets the weave's
+purpose, a reason for every state, and the exact format the document is written to. An app that
+reads none of it can still refuse a weave whose named format it cannot read.
+
 ## Measured, on the one weave we have
 
 | what | bytes | tokens, at four bytes a token |
