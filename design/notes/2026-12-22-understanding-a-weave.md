@@ -14,6 +14,22 @@ document is and how to reach it, and nothing more about what a weave is.
 The person's words: do it the expensive way first, throw the doc into the character's context,
 and see if that is enough.
 
+## The constraint that shapes the whole thing
+
+A weave's document is stol's format, and that format belongs to a version of stol. So the app
+cannot hold weave knowledge in its code either. A parser in the app would pin the app to one
+version of another program, and a weave newer than that pin would break it.
+
+So a weave has to document itself, well enough that an agent or a character understands it
+from the document alone. The app's part stays small on purpose: find the weave, hand its words
+over, pass back what comes. The rest is the weave's business and stol's.
+
+This reopens the app's own weave words. `specs/11-weaves.md` describes a weave's body, its
+settings, and its token, which is a description of stol's format living inside the app. Those
+lines were written while the app was the host and every weave lived in its tree. Every one of
+them is now a question: does the app need this to hand work over, or can the weave say it? The
+answer should leave as little app as a run survives.
+
 ## Measured, on the one weave we have
 
 | what | bytes | tokens, at four bytes a token |
