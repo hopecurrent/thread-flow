@@ -854,7 +854,7 @@ fn weave_env_a_secret_is_in_no_threading() {
 fn weave_start_of_a_run_is_its_threading_and_its_loopback_address() {
     let run = Run {
         id: String::from("design-loop"),
-        weave: PathBuf::from("/weaves/design-loop.stol.json"),
+        weave: PathBuf::from("/woven/design-loop.stol.json"),
         port: 4250,
         token_env: Some(String::from("DESIGN_LOOP_TOKEN")),
         settings: Vec::new(),
