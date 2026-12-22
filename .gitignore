@@ -6,4 +6,8 @@ target/
 mutants.out/
 # What a coverage run leaves where a test started the built program.
 *.profraw
+# What insta writes when a snapshot does not match: a rejected snapshot, kept
+# for a person to review, never committed — it holds whichever machine's paths
+# produced it.
+*.snap.new
 .sanitize*
