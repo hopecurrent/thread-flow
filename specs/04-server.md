@@ -357,6 +357,7 @@ alone, since a recording holds what the person and the model wrote.
 | `protocol.stream.opened`, `protocol.stream.closed` | info | a screen's stream of views opens or closes, with the screen's name and the count |
 | `protocol.stream.refused` | warn | the protocol refused a screen's stream, since it holds as many as it can |
 | `intent.taken` | info; verbose for `show` | an intent reached the service: its kind, its card, and its move or decision |
+| `cardmaker.trace` | warn | the card maker's path on a `say` intent, in `step` steps: the intent's payload as it arrived (`intent.say.received`), the views it made and any refusal (`intent.say.handled`), then the values `start_card_maker` decides on — the role's character and model (`role_character`, `role_model`), the drafts at work and the refusal it would answer (`start_card_maker.gates`), and the session's entries, first weave, and draft prompt (`start_card_maker.reads`); for reading a run refused before any model call |
 | `run.started` | info | the service sent a run to the host: the card, the new trace id, the model |
 | `run.settled` | info | the host ended a run: the ending, the model time in `spent_ms`, the whole time in `ms` |
 | `run.stop.sent` | info | the service told the host to stop a run |
