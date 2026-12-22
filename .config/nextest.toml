@@ -31,14 +31,14 @@ not (
 
 # The pipeline's (`.github/workflows/check.yml`, which selects it with
 # `NEXTEST_PROFILE`): every test to the end, whatever fails, so one run
-# names every failure. Each leg runs with it, and on macOS it is the one way
+# names every failure. Each system's job runs with it, and on macOS it is the one way
 # in: `cargo xtask check --fast` runs `cargo nextest run` with no option to
 # go on past a failure, and on Dec 17 macOS stopped at its first, with 2,999
 # of its 5,573 tests not run.
 [profile.ci]
 fail-fast = false
 
-# The pipeline's Windows leg: `ci`, less the tests that cannot run on its
+# The pipeline's Windows job: `ci`, less the tests that cannot run on its
 # runner. nextest counts each one left out as skipped, in its summary and
 # its record, so a run says how many did not run; a test that returned early
 # would say it passed. Why each is left out, in the filter's order:
