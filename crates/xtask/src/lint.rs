@@ -7,6 +7,7 @@
 
 use crate::run::{self, Failed};
 use crate::setup;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -99,6 +100,9 @@ pub fn lint(args: &[String]) -> Result<(), Failed> {
     } else {
         skipped(&mut skips, "jscpd", "cargo xtask setup");
     }
+
+    step("Prose: Vale over the repository's Markdown (the org spec's rules)");
+    prose()?;
 
     step("Rust: rustfmt, clippy, cargo-semver-checks (Google's Rust guide)");
     if !run::have("cargo") {
@@ -256,6 +260,254 @@ fn analyzed(text: &str) -> Result<usize, String> {
         .and_then(serde_json::Value::as_u64)
         .and_then(|sources| usize::try_from(sources).ok())
         .ok_or_else(|| String::from("its report counts no files analyzed"))
+}
+
+/// Runs the org's prose check: Vale, with the org spec's `vale.ini`, over the
+/// repository's Markdown, gating only on the lines this branch changes (the
+/// org's rule: the old text stays quiet until someone edits it). A check that
+/// cannot run is a failure, never a skip and never clean: no Vale, no config,
+/// a config Vale refuses, or a warning or error on a changed line all fail.
+fn prose() -> Result<(), Failed> {
+    let refuse = |why: String| Failed::new(format!("lint: prose: {why}"), 1);
+    let Some(config) = prose_config() else {
+        return Err(refuse(String::from(
+            "the org spec's vale.ini is not beside this repo (../spec/vale/vale.ini), so the prose was not checked",
+        )));
+    };
+    if !run::have("vale") {
+        return Err(refuse(String::from(
+            "vale is not installed, so the prose was not checked (https://vale.sh)",
+        )));
+    }
+    let changed = changed_markdown().map_err(refuse)?;
+    let files = files(&["*.md"]);
+    if files.is_empty() {
+        println!("   no Markdown in this tree yet");
+        return Ok(());
+    }
+    // The config is handed Vale as a native absolute path: a Unix path (as
+    // `pwd -P` gives on MSYS) is one only a Unix machine has, and the native
+    // Windows Vale refuses it with `E100 [--config] Runtime error`.
+    let config = config.display().to_string();
+    let mut words = vec!["--config", config.as_str(), "--output=JSON"];
+    words.extend(files.iter().map(String::as_str));
+    let output = run::command("vale")
+        .args(&words)
+        .output()
+        .map_err(|err| refuse(format!("vale could not start: {err}")))?;
+    let said = String::from_utf8_lossy(&output.stderr);
+    if output.status.code().unwrap_or(2) >= 2 {
+        return Err(refuse(format!(
+            "vale refused the config or failed: {}",
+            said.lines().next().unwrap_or("no message")
+        )));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let (findings, totals) = gating(&text, &changed).map_err(refuse)?;
+    for line in &findings {
+        println!("{line}");
+    }
+    println!(
+        "   vale checked {} Markdown files; {} errors, {} warnings, {} suggestions; {} on a changed line",
+        files.len(),
+        totals.error,
+        totals.warning,
+        totals.suggestion,
+        findings.len()
+    );
+    if findings.is_empty() {
+        Ok(())
+    } else {
+        Err(refuse(format!(
+            "{} warning(s) or error(s) stand on a changed line; rewrite those lines",
+            findings.len()
+        )))
+    }
+}
+
+/// The org spec's `vale.ini`, as a native absolute path. The spec sits beside
+/// the main checkout, never beside a worktree, so the main checkout is found
+/// from git's common directory, as `.githooks/pre-commit` finds it.
+fn prose_config() -> Option<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Ok((status, text)) = run::capture(&["git", "rev-parse", "--git-common-dir"])
+        && status.success()
+        && let Some(line) = text.lines().next()
+    {
+        let common = PathBuf::from(line.trim());
+        let common = if common.is_absolute() {
+            common
+        } else {
+            std::env::current_dir().ok()?.join(common)
+        };
+        if let Some(main) = common.parent() {
+            roots.push(main.to_path_buf());
+        }
+    }
+    if let Ok(here) = std::env::current_dir() {
+        roots.push(here);
+    }
+    for root in roots {
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Some(parent) = root.parent() {
+            candidates.push(parent.join("spec").join("vale").join("vale.ini"));
+        }
+        candidates.push(root.join("spec").join("vale").join("vale.ini"));
+        for candidate in candidates {
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// The lines of each Markdown file this branch changes, as `start count`
+/// pairs in the new file's numbering: the change since the merge base with
+/// `origin/main` (or `main`), and every line of a file git does not track yet.
+fn changed_markdown() -> Result<BTreeMap<String, Vec<(u64, u64)>>, String> {
+    let mut changed = BTreeMap::new();
+    let base = merge_base();
+    let mut words = vec!["git", "diff", "--unified=0"];
+    match &base {
+        Some(base) => words.push(base.as_str()),
+        None => words.push("HEAD"),
+    }
+    words.push("--");
+    words.push("*.md");
+    if let Ok((status, text)) = run::capture(&words)
+        && status.success()
+    {
+        changed = hunks(&text);
+    }
+    // A file git does not track yet is new in full.
+    if let Ok((status, text)) = run::capture(&[
+        "git",
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "--",
+        "*.md",
+    ]) && status.success()
+    {
+        for file in text.lines().filter(|line| !line.is_empty()) {
+            changed.insert(file.to_owned(), vec![(1, u64::MAX)]);
+        }
+    }
+    Ok(changed)
+}
+
+/// The commit this branch forked from, the merge base with `origin/main` or
+/// `main`, or none when neither branch is there.
+fn merge_base() -> Option<String> {
+    for branch in ["origin/main", "main"] {
+        if let Ok((status, text)) = run::capture(&["git", "merge-base", "HEAD", branch])
+            && status.success()
+            && let Some(line) = text.lines().next()
+            && !line.trim().is_empty()
+        {
+            return Some(line.trim().to_owned());
+        }
+    }
+    None
+}
+
+/// The changed lines of each file in a unified diff, as `start count` pairs in
+/// the new file's numbering, by the file's path after `+++ b/`.
+fn hunks(diff: &str) -> BTreeMap<String, Vec<(u64, u64)>> {
+    let mut changed: BTreeMap<String, Vec<(u64, u64)>> = BTreeMap::new();
+    let mut file = String::new();
+    for line in diff.lines() {
+        if let Some(rest) = line.strip_prefix("+++ b/") {
+            file = rest.to_owned();
+        } else if let Some(rest) = line.strip_prefix("@@ ")
+            && let Some(range) = new_range(rest)
+        {
+            changed.entry(file.clone()).or_default().push(range);
+        }
+    }
+    changed
+}
+
+/// The `start count` of the new file from a hunk header's `+start,count` word.
+fn new_range(hunk: &str) -> Option<(u64, u64)> {
+    let plus = hunk.split_whitespace().find(|word| word.starts_with('+'))?;
+    let mut parts = plus.trim_start_matches('+').split(',');
+    let start: u64 = parts.next()?.parse().ok()?;
+    let count: u64 = parts.next().map_or(Some(1), |count| count.parse().ok())?;
+    Some((start, count))
+}
+
+/// How many alerts Vale gave, by severity.
+struct Totals {
+    error: u64,
+    warning: u64,
+    suggestion: u64,
+}
+
+/// The findings that gate: a warning or error whose line this branch changes,
+/// as `file:line: severity (check): message`. Every alert is counted, whether
+/// or not it gates, so the run reports what Vale found over the whole repo.
+fn gating(
+    json: &str,
+    changed: &BTreeMap<String, Vec<(u64, u64)>>,
+) -> Result<(Vec<String>, Totals), String> {
+    let report: serde_json::Value =
+        serde_json::from_str(json).map_err(|err| format!("vale printed no JSON report: {err}"))?;
+    let object = report
+        .as_object()
+        .ok_or_else(|| String::from("vale's report is not an object"))?;
+    let mut findings = Vec::new();
+    let mut totals = Totals {
+        error: 0,
+        warning: 0,
+        suggestion: 0,
+    };
+    for (path, alerts) in object {
+        let key = path.replace('\\', "/");
+        let Some(alerts) = alerts.as_array() else {
+            continue;
+        };
+        for alert in alerts {
+            let severity = alert
+                .get("Severity")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            match severity {
+                "error" => totals.error += 1,
+                "warning" => totals.warning += 1,
+                "suggestion" => totals.suggestion += 1,
+                _ => {}
+            }
+            if severity != "error" && severity != "warning" {
+                continue;
+            }
+            let Some(ranges) = changed.get(&key) else {
+                continue;
+            };
+            let line = alert
+                .get("Line")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
+            let on_a_change = ranges
+                .iter()
+                .any(|(start, count)| line >= *start && line < start.saturating_add(*count));
+            if !on_a_change {
+                continue;
+            }
+            let check = alert
+                .get("Check")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            let message = alert
+                .get("Message")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            findings.push(format!("{key}:{line}: {severity} ({check}): {message}"));
+        }
+    }
+    findings.sort();
+    Ok((findings, totals))
 }
 
 /// The jscpd configuration `written` with `files` as its `path`, each made
@@ -521,6 +773,64 @@ mod tests {
         assert_eq!(
             closing(&["cargo"]),
             "lint: clean in what ran; 1 check skipped: cargo; what installs each is named above"
+        );
+    }
+
+    /// The prose check gates on the lines a change touches: the hunks give
+    /// each file's new lines, from a two-hunk diff and a new file.
+    #[test]
+    fn the_hunks_of_a_diff_are_the_lines_the_change_touches() {
+        let diff = "\
+diff --git a/note.md b/note.md
+--- a/note.md
++++ b/note.md
+@@ -1,0 +2,1 @@
++line two changed
+@@ -7,0 +8,2 @@
++line eight changed
++line nine added
+diff --git a/new.md b/new.md
+--- /dev/null
++++ b/new.md
+@@ -0,0 +1,3 @@
++one
++two
++three
+";
+        let changed = hunks(diff);
+        assert_eq!(changed.get("note.md"), Some(&vec![(2, 1), (8, 2)]));
+        assert_eq!(changed.get("new.md"), Some(&vec![(1, 3)]));
+        assert_eq!(new_range("-1,0 +2,1 @@ fn"), Some((2, 1)));
+        assert_eq!(new_range("-7,0 +8 @@ fn"), Some((8, 1)));
+    }
+
+    /// A warning or error on a changed line is a finding; one off the change,
+    /// or a suggestion anywhere, is not. Every alert is still counted.
+    #[test]
+    fn only_a_warning_or_error_on_a_changed_line_is_a_finding() {
+        let mut changed = BTreeMap::new();
+        changed.insert(String::from("note.md"), vec![(2, 1)]);
+        let json = r#"{
+            "note.md": [
+                {"Line": 2, "Severity": "warning", "Check": "write-good.Passive", "Message": "is set"},
+                {"Line": 9, "Severity": "error", "Check": "Google.EmDash", "Message": "a dash"},
+                {"Line": 2, "Severity": "suggestion", "Check": "Google.Parens", "Message": "parens"}
+            ],
+            "other.md": [
+                {"Line": 2, "Severity": "error", "Check": "Google.Units", "Message": "a unit"}
+            ]
+        }"#;
+        let got = gating(json, &changed).map(|(findings, totals)| {
+            (findings, [totals.error, totals.warning, totals.suggestion])
+        });
+        assert_eq!(
+            got,
+            Ok((
+                vec![String::from(
+                    "note.md:2: warning (write-good.Passive): is set"
+                )],
+                [2, 1, 1]
+            ))
         );
     }
 }

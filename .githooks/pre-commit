@@ -5,6 +5,10 @@
 # `cargo xtask check`, at merge time. A warning or an error from the prose check
 # stops the commit; a suggestion shows and lets it through.
 #
+# A prose check that could not run stops the commit too: no Vale, no spec
+# beside the repo, or a config Vale refuses is a dead check, and a dead check
+# never passes. `cargo xtask lint` runs the same prose check over the branch.
+#
 # Turn it on once per clone:  git config core.hooksPath .githooks
 cd "$(git rev-parse --show-toplevel)" || exit 1
 if [ -f Cargo.toml ] && ! cargo xtask lint; then
@@ -16,7 +20,17 @@ fi
 main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)"
 prose="$main/../spec/vale/prose-check.sh"
 if [ ! -f "$prose" ]; then
-  echo "pre-commit: the spec is not beside this repo; prose not checked" >&2
-  exit 0
+  echo "pre-commit: the spec is not beside this repo; the prose was not checked" >&2
+  exit 1
 fi
-exec sh "$prose"
+out="$(sh "$prose" 2>&1)"
+status=$?
+printf '%s\n' "$out"
+if [ "$status" -ne 0 ]; then
+  exit "$status"
+fi
+if printf '%s\n' "$out" | grep -q 'not checked'; then
+  echo "pre-commit: the prose check did not run; nothing was committed" >&2
+  exit 1
+fi
+exit 0
