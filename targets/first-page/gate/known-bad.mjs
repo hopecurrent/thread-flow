@@ -22,6 +22,27 @@ const brief = join(root, "brief.md");
 const CHECK_HEADING = 'the page answers and the heading says "Notes"';
 const CHECK_FORM = "the form posts and the answer is kept in answers.txt";
 const CHECK_CONSOLE = "the console reports no error";
+const CHECK_UNCHANGED = "the page is unchanged when nothing changed";
+
+// Every check the gate can report, and what covers it. A check no break trips
+// must be named here with the reason it cannot be tripped, so that an uncovered
+// check is a red runner and not a quiet gap: a check that cannot fail is not a
+// check, and a gap nobody has written down is a check nobody has questioned.
+const COVERAGE = [
+  { check: CHECK_HEADING, covered: "known-bad/heading-drift" },
+  { check: CHECK_FORM, covered: "known-bad/answer-not-kept" },
+  { check: CHECK_CONSOLE, covered: "known-bad/script-throws" },
+  {
+    check: CHECK_UNCHANGED,
+    untrippable:
+      "the gate starts its own server, which serves the tree's files and reads one per\n" +
+      "                 request, so two fetches back to back give the file's bytes and nothing\n" +
+      "                 writes the page between them. What this check is for — a host that\n" +
+      "                 injects something varying per request, a nonce or a stamp — is exactly\n" +
+      "                 what the gate's own server cannot do, because the gate is the server.\n" +
+      "                 It has teeth only against the host that serves the page for real.",
+  },
+];
 
 const cases = [
   { label: "known good", tree: root, expectPass: true },
@@ -61,5 +82,22 @@ for (const c of cases) {
 console.log("\nwhich check each break caught:");
 for (const [check, label] of caught) console.log(`  ${check}\n      <- ${label}`);
 console.log(`\n${new Set(caught.keys()).size} distinct check(s) caught the ${cases.length - 1} breaks.`);
-console.log(ok ? "known-bad: PASS — the good passes and each break fails on its own check" : "known-bad: FAIL");
+
+console.log("\ncoverage — every check the gate reports:");
+let uncovered = 0;
+for (const row of COVERAGE) {
+  const by = caught.get(row.check);
+  if (by) {
+    console.log(`  covered      ${row.check}\n               <- ${by}`);
+  } else if (row.untrippable) {
+    console.log(`  untrippable  ${row.check}\n               ${row.untrippable}`);
+  } else {
+    uncovered += 1;
+    ok = false;
+    console.log(`  UNCOVERED    ${row.check}\n               no break trips it, and no reason is written down`);
+  }
+}
+if (uncovered) console.log(`\n${uncovered} check(s) uncovered with no reason given: say why, or add a break that trips it.`);
+
+console.log(ok ? "\nknown-bad: PASS — the good passes, each break fails on its own check, and every check is accounted for" : "\nknown-bad: FAIL");
 process.exit(ok ? 0 : 1);
