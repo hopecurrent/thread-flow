@@ -29,3 +29,8 @@ it does not settle.
   fixture, a story reader, the design-loop spine, and two tiers of green light. Resolves with
   `specs/04-server.md` (`LOG-*`, §2.6, §4), `specs/05-inference.md`, `2026-12-18-first-loop-tasks.md`
   and `2026-12-15-mvp.md`.
+- `2026-12-21-what-to-build-first.md`: what Thread Flow is for (the ledger, the gates, a swappable
+  doer), why making it build itself was the hardest possible first target, the brain-and-hand split
+  the local models' measurements point to, and the first target: one web page with its gate.
+  Resolves with `2026-12-15-mvp.md`, `2026-12-21-driving-the-app.md`,
+  `design/decisions/0031-a-card-is-a-task.md` and `2026-12-17-local-model.md`.

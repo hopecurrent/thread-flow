@@ -1,0 +1,121 @@
+# What to build first
+
+Written 2026-12-21. It proposes what Thread Flow is for, which parts of it come apart, and what the
+loop should build first. It follows the owner's reflection that making Thread Flow build Thread Flow
+put the hardest possible target first — and put the model choice on the critical path, because the
+aim was to stop paying a hosted provider.
+
+It resolves with `2026-12-15-mvp.md` (the path), `2026-12-21-driving-the-app.md` (the proof: the
+recording, the story, the spine, the two tiers), `design/decisions/0031-a-card-is-a-task.md` (a card
+is a task, a weave is a gate), and `2026-12-17-local-model.md` (what the local models actually do).
+
+## What it is for
+
+Three things, and they come apart cleanly.
+
+1. **The ledger.** A card is a task: who asked, who does it, which moves are allowed from each state,
+   what the terms are, what timers run, what evidence stands behind a claim, and whose turn it is.
+   Almost nothing else in the world has this, and it is what makes a fleet of doers legible —
+   whether the doers are people the owner hires or models.
+2. **The gates.** A weave is a versioned, checkable process: states, each with a kind of rest or a way
+   out, a reading that is a pure function of the weave as written, and a `why` on every state. It is
+   how work becomes checkable rather than judged.
+3. **The doer.** Swappable by design, and the least interesting of the three. Once the ledger and the
+   gates hold, a doer is a component: a person, a hosted model, a model on the device.
+
+"An AI that builds my software falls out of it" is true in this sense: because the doer is a
+component, the interesting asset is the process around it. That is also why the local-or-hosted
+question should be survivable rather than load-bearing.
+
+## What the dogfood target got wrong
+
+Thread Flow as the first customer stacked three hard things on one experiment:
+
+- the target was a Rust monorepo with specs, mutation tests, a house style, and three operating
+  systems — close to the hardest gate set that exists;
+- the loop's quality became invisible, because its output was entangled with Thread Flow's own
+  progress rather than measured against something small;
+- and the goal of not paying a provider put the model choice on the critical path, so the first
+  experiment had to work on a 16 GB card.
+
+## The split that follows: a brain and a hand
+
+Not "local or hosted" — which role local can hold. Measured on this desk, 2026-12-21:
+
+- `qwen3-coder:30b` is a decent *hand*: it writes code, and it emits tool calls.
+- It is a poor *brain*: against the card maker's cases it never routes a code-changing wish through
+  the design-loop gate (fails 3 of 3), and on the investigate-and-fix wish it explores until its
+  bound and returns no card. Prompt changes were measured and were neutral — it is competence, not
+  wording.
+
+So the economics point the other way from the original aim: the planning tokens are few and decisive
+and are worth paying a hosted provider for; the code-writing tokens are many and mechanical and are
+what is worth moving onto the device. A hosted brain with a local hand costs a fraction of either
+extreme, and does not bet the product on a 16 GB card.
+
+## The first target: one web page, with its gate
+
+A web page is the right first target for one reason above the others: **its gate is objective, cheap,
+and already within reach.** Fetch it, assert the heading, submit the form, check the answer was kept,
+assert the console is clean. Failure costs nothing. And it is the shape of what gets sold — "services
+that back apps I sell".
+
+Candidates, compared:
+
+| target | its gate | why not first |
+|---|---|---|
+| one web page, one form | HTTP status, DOM assertions, a form post, no console errors | — (this one) |
+| a small API service | a request and its response | the gate is easy, but the page shows the owner the result |
+| a CLI tool | run it, check the output and the exit status | least like what gets sold |
+| a gate, by the loop, for a gate | the gate runs against a known good and a known bad | the most Thread Flow-native, and the most circular — a second target |
+
+Narrow it deliberately: **one page, one form, served on the loopback address, one gate.** Not a site,
+not a deploy, not a database. DNS, a host, TLS and a real domain are a second step with their own
+credentials and failure modes, and they add nothing to what the first test proves.
+
+The gate's checks, in words the person can read and a test can assert:
+
+- the page answers; the heading says what the brief said;
+- the form posts, and the answer is kept where the brief said;
+- the console reports no error;
+- and the page has not changed when nothing changed (the same fetch twice, byte for byte after the
+  parts that legitimately vary are set aside).
+
+Playwright is already in this repo (`app/screens/e2e`, run by `cargo xtask test screens`), so the
+machinery exists; the first gate is a smaller copy of it pointed at another folder.
+
+## What the first test proves, and what it does not
+
+**Proves:** a sentence becomes a card; the card goes through its gate; the gate's record rests; the
+doer does the work on a branch; the person accepts; and the whole run's spine is green in CI and
+inside its envelope on the desk. That is the loop, end to end, on something small enough that a
+failure names one thing.
+
+**Does not prove:** that the loop builds anything worth selling; that a local hand is good enough to
+ship; that deploy works; that the ledger's coordination is useful with more than one doer. Each of
+those is its own experiment, and each is cheaper once this one holds.
+
+## The first three tasks
+
+| # | size | lane | task |
+|---|---|---|---|
+| `B1` | XS | `first-target` | **Freeze the target and its gate, by hand.** Choose the one page and write its brief as the person would say it in one sentence. Write the gate's checks as a list a person reads (the four above). Then build the page by hand — small, static, one form that posts to a file — and make the gate pass against it. This is the known good. Output is the folder, the brief, and the gate. No model, no loop. |
+| `B2` | XS | `first-target` | **The known bad, and the gate that catches it.** Break the page in three ways that matter — the heading drifts from the brief, the form posts nowhere, a script throws — and show the gate fails on each, naming which check failed. A gate that cannot fail is not a gate. |
+| `B3` | S | `first-target` | **The first run of the loop at the small target.** With B1 and B2 in place: the brief becomes a card, the card goes through the gate, a doer makes the page on a branch, the person accepts, and `cargo xtask story` tells that story. Choose the brain and the hand deliberately and write down which was which (the split above). Keep the recording. Acceptance: the spine of `2026-12-21-driving-the-app.md` section 4 is green for this run, and the story names every step. |
+
+## Questions still open
+
+- Which host, and when: the deploy step is deliberately out of the first target, but it is where the
+  "services that back apps I sell" value shows. Later, not first.
+- Whether the first run happens in the app or only over the protocol. The app is the person's view;
+  the protocol is the test's.
+- Who writes the gate: the person, by hand, until a gate the card maker writes is trustworthy. This
+  note assumes the person writes the first one.
+- Whether the local hand runs under `ollama` through the same door as the hosted brain, so the split
+  is one setting rather than two code paths. It should be; nothing in this note depends on it.
+
+## What this note does not settle
+
+- It names no spec change, and it proposes no new port.
+- It does not choose the hosted brain or the local hand by name.
+- It does not decide what is sold, or to whom — only what gets built first.
