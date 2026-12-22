@@ -1,10 +1,10 @@
 # 0008. Work is shared in one workspace
 
-- Status: Accepted
-- Date: 2026-11-27
-- Affects: task store, core, program, hub, resources, cast, screens, billing
-- Specs: `specs/01-tasks.md`, `specs/04-the-program.md`, `specs/06-resources.md`
-- Design: `design/notes/2026-11-27-workspaces-practices-and-governed-work.md`,
+- Status Accepted
+- Date 2026-11-27
+- Affects task store, core, program, hub, resources, cast, screens, billing
+- Specs `specs/01-tasks.md`, `specs/04-the-program.md`, `specs/06-resources.md`
+- Design `design/notes/2026-11-27-workspaces-practices-and-governed-work.md`,
   `design/notes/2026-11-27-collaboration-challenges.md`
 
 ## Context

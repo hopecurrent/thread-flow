@@ -1,9 +1,9 @@
 # 0015. End-to-end proof is a gated tape
 
-- Status: Accepted
-- Date: 2026-11-27
-- Affects: program (the gate), testkit (the tape), channels (the fake mail), inference (the fake host), screens (the page)
-- Specs: `specs/04-server.md`, `specs/05-inference.md`, `specs/07-channels.md`
+- Status Accepted
+- Date 2026-11-27
+- Affects program (the gate), testkit (the tape), channels (the fake mail), inference (the fake host), screens (the page)
+- Specs `specs/04-server.md`, `specs/05-inference.md`, `specs/07-channels.md`
 
 ## Context
 

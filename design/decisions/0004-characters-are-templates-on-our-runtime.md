@@ -1,9 +1,9 @@
 # 0004. Characters are templates on our runtime
 
-- Status: Accepted
-- Date: 2026-11-26
-- Affects: core, store, screens, program, inference providers
-- Specs: new character and resource specification; `specs/03-the-core.md` for doer sources and runs
+- Status Accepted
+- Date 2026-11-26
+- Affects core, store, screens, program, inference providers
+- Specs new character and resource specification; `specs/03-the-core.md` for doer sources and runs
 
 ## Context
 

@@ -1,9 +1,9 @@
 # 0006. Configuration is a resource registry
 
-- Status: Accepted
-- Date: 2026-11-26
-- Affects: task store, core, program, screens
-- Specs: `specs/06-resources.md`; `specs/03-the-core.md`; `specs/04-the-program.md`
+- Status Accepted
+- Date 2026-11-26
+- Affects task store, core, program, screens
+- Specs `specs/06-resources.md`; `specs/03-the-core.md`; `specs/04-the-program.md`
 
 ## Context
 

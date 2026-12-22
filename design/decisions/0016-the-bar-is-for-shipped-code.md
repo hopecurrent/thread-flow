@@ -1,9 +1,9 @@
 # 0016. The bar is for shipped code
 
-- Status: Accepted
-- Date: 2026-11-27
-- Affects: the workspace lint table, every test crate under `tests/`
-- Specs: `specs/02-cli.md`, `specs/03-service.md`, `specs/04-server.md`
+- Status Accepted
+- Date 2026-11-27
+- Affects the workspace lint table, every test crate under `tests/`
+- Specs `specs/02-cli.md`, `specs/03-service.md`, `specs/04-server.md`
 
 ## Context
 

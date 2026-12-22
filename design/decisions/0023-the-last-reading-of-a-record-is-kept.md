@@ -1,11 +1,11 @@
 # 0023. The last reading of a record at rest is kept
 
-- Status: Accepted
-- Date: 2026-12-14
-- Supersedes: 0021 in part (no copy of the record in persistence; "Persistence holds no record")
-- Affects: service (the card's view of its record, Settings' removal of a weave), persistence
+- Status Accepted
+- Date 2026-12-14
+- Supersedes 0021 in part (no copy of the record in persistence; "Persistence holds no record")
+- Affects service (the card's view of its record, Settings' removal of a weave), persistence
   (one setting for each card)
-- Specs: `specs/11-weaves.md` (`WEAVE-record-outside`, `WEAVE-record-kept`, `WEAVE-rest-*`);
+- Specs `specs/11-weaves.md` (`WEAVE-record-outside`, `WEAVE-record-kept`, `WEAVE-rest-*`);
   `specs/03-service.md` (`CORE-state`); `specs/01-domain.md` (section 2.6)
 
 ## Context

@@ -1,9 +1,9 @@
 # 0005. OpenAI-compatible HTTP is a model-turn adapter
 
-- Status: Accepted
-- Date: 2026-11-26
-- Affects: inference providers, core, program, store, screens
-- Specs: `specs/05-inference-providers.md`; a new provider-profile specification
+- Status Accepted
+- Date 2026-11-26
+- Affects inference providers, core, program, store, screens
+- Specs `specs/05-inference-providers.md`; a new provider-profile specification
 
 ## Context
 

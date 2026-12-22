@@ -1,9 +1,9 @@
 # 0017. The first release requires a model
 
-- Status: Accepted
-- Date: 2026-11-28
-- Affects: architecture, README, screens (the setup path), roadmap
-- Specs: `specs/06-resources.md`
+- Status Accepted
+- Date 2026-11-28
+- Affects architecture, README, screens (the setup path), roadmap
+- Specs `specs/06-resources.md`
 
 ## Context
 

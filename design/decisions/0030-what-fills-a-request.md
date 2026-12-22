@@ -1,14 +1,14 @@
 # 0030. What fills a request: contributors offer pieces, an allocator chooses
 
-- Status: `Accepted`
-- Date: 2026-12-18
-- Affects: `crates/domain` (the pieces, the allocator and the first allocator), `crates/service`
+- Status `Accepted`
+- Date 2026-12-18
+- Affects `crates/domain` (the pieces, the allocator and the first allocator), `crates/service`
   (the contributors, the turn they read, `context.rs`, the core's answer for context),
   `crates/server` (the room the host loop passes), `crates/protocol` and the screens (later: what
   went in, shown on the card)
-- Spec: `specs/03-service.md` (`RUN-context`, `RUN-told-order`, and the `RUN-blocks` family, in
+- Spec `specs/03-service.md` (`RUN-context`, `RUN-told-order`, and the `RUN-blocks` family, in
   later items)
-- Research: `design/notes/2026-12-18-what-fills-a-request-research.md`
+- Research `design/notes/2026-12-18-what-fills-a-request-research.md`
 - Builds on decision 0029 and `design/notes/2026-12-18-working-memory.md`
 
 ## Context

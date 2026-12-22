@@ -1,9 +1,9 @@
 # 0001. Threads are first-class
 
-- Status: Accepted
-- Date: 2026-11-26
-- Affects: core, store, channels, screens
-- Specs: a new specification for threads and channels; `specs/03-the-core.md` for the door; `specs/04-the-program.md` for the data folder
+- Status Accepted
+- Date 2026-11-26
+- Affects core, store, channels, screens
+- Specs a new specification for threads and channels; `specs/03-the-core.md` for the door; `specs/04-the-program.md` for the data folder
 
 ## Context
 

@@ -1,9 +1,9 @@
 # 0010. Setup is the first card
 
-- Status: Accepted
-- Date: 2026-11-27
-- Affects: core, program, screens, guide, resources, mailboxes
-- Specs: `specs/03-the-core.md`, `specs/06-resources.md`, `specs/07-channels.md`
+- Status Accepted
+- Date 2026-11-27
+- Affects core, program, screens, guide, resources, mailboxes
+- Specs `specs/03-the-core.md`, `specs/06-resources.md`, `specs/07-channels.md`
 
 ## Context
 

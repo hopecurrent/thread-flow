@@ -1,8 +1,8 @@
 # 0028. One TLS, in Rust, on every system
 
-- Status: Accepted
-- Date: 2026-12-18
-- Affects: `crates/channels` (its IMAP connection), the workspace's `Cargo.lock`,
+- Status Accepted
+- Date 2026-12-18
+- Affects `crates/channels` (its IMAP connection), the workspace's `Cargo.lock`,
   `app/src-tauri/tests/mobile.rs`, `.github/workflows/mobile.yml`
 
 ## Context

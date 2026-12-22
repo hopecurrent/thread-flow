@@ -1,9 +1,9 @@
 # 0031. A card is a task, and may go through more than one weave
 
-- Status: Accepted
-- Date: 2026-12-21
-- Affects: the domain (what a card is), the service (the choice of a weave), the spec of weaves
-- Specs: `specs/01-domain.md` (a task, a commitment), `specs/11-weaves.md`
+- Status Accepted
+- Date 2026-12-21
+- Affects the domain (what a card is), the service (the choice of a weave), the spec of weaves
+- Specs `specs/01-domain.md` (a task, a commitment), `specs/11-weaves.md`
   (`WEAVE-first-*`, `WEAVE-send-intent`), `specs/03-service.md`
 
 ## Context

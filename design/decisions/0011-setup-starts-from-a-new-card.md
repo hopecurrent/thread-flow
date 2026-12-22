@@ -1,10 +1,10 @@
 # 0011. Setup starts from a new card, not a seeded one
 
-- Status: Accepted
-- Date: 2026-11-27
-- Supersedes: 0010 in part (the seeded setup card)
-- Affects: screens, core, program, guide
-- Specs: `specs/03-the-core.md`, `specs/06-resources.md`
+- Status Accepted
+- Date 2026-11-27
+- Supersedes 0010 in part (the seeded setup card)
+- Affects screens, core, program, guide
+- Specs `specs/03-the-core.md`, `specs/06-resources.md`
 
 ## Context
 
