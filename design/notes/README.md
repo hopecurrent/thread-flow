@@ -21,14 +21,17 @@ it does not settle.
 - `2026-12-14-weaves.md` — the weaves feature: how its items are checked (read first), its words,
   its items T1 to T33, and the lanes they run in. Resolves with `2026-11-30-exchange.md`,
   `2026-12-14-angles.md`, and `AGENTS.md`.
-- `2026-12-21-builtin-design-loop.md`: the design-loop weave held in the program, what it
-  vendors, and where its copy lives. Resolves with `specs/11-weaves.md` (`WEAVE-builtin`) and
-  `2026-12-14-weaves.md`.
+- The design loop's own notes are with the weave, not here (ADR 0033):
+  `weaves/design-loop/notes/2026-12-21-builtin-design-loop.md` (the weave held in the program, what
+  it vendors, and where its copy lives), `weaves/design-loop/notes/2026-12-18-design-loop-in-thread-flow.md`
+  (the runbook that registers it), and `weaves/design-loop/notes/2026-12-18-first-loop-tasks.md`
+  (the waves that built the first loop).
 - `2026-12-21-driving-the-app.md`: how an agent gets the app to do something, sees what happened,
   and checks the behaviour is as expected — the app's own recording of the model boundary, a
-  fixture, a story reader, the design-loop spine, and two tiers of green light. Resolves with
-  `specs/04-server.md` (`LOG-*`, §2.6, §4), `specs/05-inference.md`, `2026-12-18-first-loop-tasks.md`
-  and `2026-12-15-mvp.md`.
+  fixture, a story reader, and two tiers of green light (the design-loop spine it names is the
+  loop's own, kept at `weaves/design-loop/notes/2026-12-21-the-loops-own-steps.md`). Resolves with
+  `specs/04-server.md` (`LOG-*`, §2.6, §4), `specs/05-inference.md`,
+  `weaves/design-loop/notes/2026-12-18-first-loop-tasks.md` and `2026-12-15-mvp.md`.
 - `2026-12-21-what-to-build-first.md`: what Thread Flow is for (the ledger, the gates, a swappable
   doer), why making it build itself was the hardest possible first target, the brain-and-hand split
   the local models' measurements point to, and the first target: one web page with its gate.

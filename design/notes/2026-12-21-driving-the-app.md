@@ -7,7 +7,7 @@ path would not run on the local model: the model-side work (the prompts, the loc
 harness) was set aside, and the work moved to the app's own proof.
 
 Not normative. `specs/04-server.md` (§2.5 the log, §2.6 the events, §4 the tests) and
-`specs/05-inference.md` are. It resolves with `2026-12-18-first-loop-tasks.md` (the wave
+`specs/05-inference.md` are. It resolves with `weaves/design-loop/notes/2026-12-18-first-loop-tasks.md` (the wave
 method) and `2026-12-15-mvp.md` (the path this note would prove).
 
 ## What the owner asked for
@@ -107,10 +107,9 @@ the same plumbing for every test — and for every agent, which is the point.
 ### 3. A story reader
 
 `cargo xtask story <tape> [--json]` reads a tape and prints the run's story, one line for each
-step: what the person said; the card drafted, with its title, brief and weave; the card made
-ready; the weave started; the record's rungs; the branch; the change landed or discarded; the
-person's answer. It names only what the tape holds, and says so where the tape is silent — the
-same discipline `LOG-words` keeps.
+step — the loop's own eight, kept with the weave at
+`weaves/design-loop/notes/2026-12-21-the-loops-own-steps.md`. It names only what the tape holds,
+and says so where the tape is silent — the same discipline `LOG-words` keeps.
 
 An agent's loop with it is three moves:
 
@@ -123,12 +122,11 @@ An agent's loop with it is three moves:
 A model will not repeat a trajectory, so a single golden file either rots or gets weakened until
 it proves nothing. The expected story is therefore two artifacts:
 
-- **the spine** — the steps that must appear, in order, as assertions. For the design-loop story:
-  one sentence → a card drafted with weave `design-loop` → the card made ready → the weave
-  started → the record reached a finished state → a branch was made → the change landed → the
-  person accepted. It is a spec of behaviour, not a recording, and it is handed to whoever takes
-  the work **before they start** — that is the owner's question answered: yes, give them the
-  expected story first.
+- **the spine** — the steps that must appear, in order, as assertions. For the design-loop story,
+  the steps are the loop's own eight, kept with the weave at
+  `weaves/design-loop/notes/2026-12-21-the-loops-own-steps.md`. It is a spec of behaviour, not a
+  recording, and it is handed to whoever takes the work **before they start** — that is the owner's
+  question answered: yes, give them the expected story first.
 - **the envelope** — what legitimately varies: how many exploratory calls, how many seconds, how
   many tokens. Kept as a baseline with a range (the T7 run, for instance: 116 of 120 card-makes
   under 11 s), never as an equality.
