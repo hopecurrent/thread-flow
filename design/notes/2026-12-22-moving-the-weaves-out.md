@@ -33,8 +33,8 @@ E2.
 ### Lane A, the app reads a weave at run time (w1)
 
 **A1. The app reads the design-loop weave from its home, not the build.** `const FILES` at
-`crates/server/src/design_loop.rs:44-182` becomes the weave's files by relative path, and `lay_out`
-at `:192-215` reads each from the weave's home and writes it under `DATA/weaves/design-loop`. The
+`crates/server/src/design_loop.rs:49-182` becomes the weave's files by relative path, and `lay_out`
+at `:198-215` reads each from the weave's home and writes it under `DATA/weaves/design-loop`. The
 app already reads a weave's file through the files port (`crates/service/src/weaves.rs:54-64`), so
 the home is the folder the weave's file sits in, named by `runs.file`
 (`crates/service/src/resources.rs:1201`). Files: `crates/server/src/design_loop.rs`,
