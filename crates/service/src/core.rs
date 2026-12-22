@@ -1213,7 +1213,7 @@ impl Core {
     /// must not have landed before (`GATE-fresh`, `MERGE-once`).
     fn land_through_merge(&mut self, board: &mut Board, id: TaskId) -> Result<(), Failed> {
         let card = id.number();
-        let Some(folder) = self.folder_for(board, id) else {
+        let Some(folder) = self.the_folder() else {
             return Err(failed(
                 ErrorKind::Refused,
                 &format!("the gate of card {card} names no folder"),
@@ -1757,9 +1757,9 @@ impl Core {
 
     /// Why an outside fact does not change its card, when it does not. A
     /// fact for another sha is ignored with the sha it names (`OUT-stale`).
-    fn outside_ignored(&self, board: &Board, id: TaskId, event: &OutsideEvent) -> Option<String> {
+    fn outside_ignored(&self, id: TaskId, event: &OutsideEvent) -> Option<String> {
         let card = id.number();
-        let Some(folder) = self.folder_for(board, id) else {
+        let Some(folder) = self.the_folder() else {
             return Some(format!("card {card} names no folder"));
         };
         if folder.id != event.folder {
@@ -1800,7 +1800,7 @@ impl Core {
         let Some(id) = self.event_card(&board, &event) else {
             return Vec::new();
         };
-        let reason = self.outside_ignored(&board, id, &event);
+        let reason = self.outside_ignored(id, &event);
         let applied = reason.is_none();
         let view = outside::view(&event, applied, reason.clone());
         self.outside.record(key, id, view);
@@ -1986,7 +1986,7 @@ impl Core {
                 }
             }
             OutsideKind::Merged { sha, .. } => {
-                let Some(branch) = self.folder_for(board, id).map(|folder| folder.branch) else {
+                let Some(branch) = self.the_folder().map(|folder| folder.branch) else {
                     return Ok(());
                 };
                 let landed = Change::Merge {
@@ -2960,7 +2960,7 @@ impl Core {
                 };
                 let mut card = cards::card(&board, *number, session, self.board_now(&board))?;
                 card.attention = self.attention(&board);
-                if let Some((branch, head)) = self.card_place(&board, *number) {
+                if let Some((branch, head)) = self.card_place(*number) {
                     card.branch = Some(branch);
                     card.head = Some(head);
                 }
@@ -2978,7 +2978,7 @@ impl Core {
                 });
                 card.weaves = self.weave_choices();
                 card.first = self.first_view(&board, id)?;
-                card.change = self.card_change(&board, id);
+                card.change = self.card_change(id);
                 View::Card(Box::new(card))
             }
             ViewRef::New => {
@@ -3376,7 +3376,7 @@ impl Core {
                     .map(|fault| fault.text.clone())
             },
             now,
-            &|id| self.folder_for(board, id).map(|folder| folder.patience),
+            &|_id| self.the_folder().map(|folder| folder.patience),
         )
     }
 
@@ -3728,42 +3728,17 @@ impl Core {
         views
     }
 
-    /// The folder a card's work belongs to: the folder its evidence names,
-    /// else the registered folder that holds the working folder, else the
-    /// only folder there is. A workspace with no folder works in place.
-    fn folder_for(&self, board: &Board, id: TaskId) -> Option<crate::resources::Folder> {
+    /// The tree the core works on: the one folder the person registered. The
+    /// core does not choose among trees — a policy that picks one has no
+    /// business here (ADR 0034). A workspace with no folder, or with more
+    /// than one, works in place until a process names the tree it works in.
+    fn the_folder(&self) -> Option<crate::resources::Folder> {
         let registry = self
             .settings
             .registry
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let folders = registry.folders();
-        if folders.is_empty() {
-            return None;
-        }
-        if let Some(pointer) = board
-            .graph
-            .task(id)
-            .and_then(|task| task.evidence())
-            .and_then(|evidence| Pointer::parse(evidence.as_str()))
-            && let Some(folder) = folders.iter().find(|folder| folder.id == pointer.folder)
-        {
-            return Some(folder.clone());
-        }
-        let root = &self.settings.folder;
-        let mut fitting: Vec<&crate::resources::Folder> = folders
-            .iter()
-            .filter(|folder| {
-                folder
-                    .location
-                    .path()
-                    .is_some_and(|at| root.starts_with(at) || at.starts_with(root))
-            })
-            .collect();
-        fitting.sort_by_key(|folder| folder.location.as_path().as_os_str().len());
-        if let Some(folder) = fitting.pop() {
-            return Some(folder.clone());
-        }
         if folders.len() == 1 {
             folders.first().cloned()
         } else {
@@ -3776,7 +3751,7 @@ impl Core {
     /// names, else the folder's default branch.
     fn open_place(&mut self, board: &Board, id: TaskId) -> Result<Option<runs::At>, Failed> {
         let card = id.number();
-        let Some(folder) = self.folder_for(board, id) else {
+        let Some(folder) = self.the_folder() else {
             return Ok(None);
         };
         let task = board
@@ -3826,12 +3801,12 @@ impl Core {
 
     /// The branch and head sha a card's view shows, when its folder has a
     /// place for it.
-    fn card_place(&self, board: &Board, number: u64) -> Option<(String, String)> {
+    fn card_place(&self, number: u64) -> Option<(String, String)> {
         let branch = runs::branch(number);
         if let Some(at) = self.run(number).and_then(|run| run.at.as_ref()) {
             return Some((branch, at.place.head.clone()));
         }
-        let folder = self.folder_for(board, TaskId::numbered(number))?;
+        let folder = self.the_folder()?;
         let head = self.forge.head(&folder.id, number).ok()?;
         Some((branch, head.sha))
     }
@@ -3839,9 +3814,9 @@ impl Core {
     /// What the card's branch changes in its folder, cut to what a view
     /// holds (`RUN-change-shown`). None when it changes nothing that has not
     /// landed, or git does not say.
-    fn card_change(&self, board: &Board, id: TaskId) -> Option<thread_flow_protocol::ChangeView> {
+    fn card_change(&self, id: TaskId) -> Option<thread_flow_protocol::ChangeView> {
         use thread_flow_protocol::{ChangeView, DIFF_BYTES};
-        let folder = self.folder_for(board, id)?;
+        let folder = self.the_folder()?;
         let whole = self.forge.diff(&folder.id, id.number()).ok()?;
         (!whole.is_empty()).then(|| ChangeView {
             text: cut(&whole, DIFF_BYTES),
@@ -4441,48 +4416,22 @@ impl Core {
         }
     }
 
-    /// The folder an auditor's run reads: the registered folder whose place
-    /// holds the working folder, else the first folder or base the person
-    /// registered, else the working folder itself. One folder or base per run
-    /// (`AUD-bound`).
-    fn audit_folder(&self) -> String {
-        let registry = self
-            .settings
-            .registry
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let mut folders = registry.folders().iter().filter_map(|one| {
-            one.location.path().map(|path| {
-                let fits = self.settings.folder.starts_with(path)
-                    || path.starts_with(&self.settings.folder);
-                (fits, path.as_os_str().len(), one.id.clone())
-            })
-        });
-        if let Some((_, _, id)) = folders
-            .clone()
-            .filter(|(fits, _, _)| *fits)
-            .max_by_key(|(_, len, _)| *len)
-        {
-            return id;
-        }
-        if let Some((_, _, id)) = folders.next() {
-            return id;
-        }
-        if let Some(base) = registry.knowledge().first() {
-            return base.id.clone();
-        }
-        self.settings
-            .folder
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("folder")
-            .to_owned()
-    }
-
     /// Pins the folder and revision an auditor's run reads, once, at its
-    /// start. The model never chooses the revision (`AUD-rev`).
+    /// start. The model never chooses the revision (`AUD-rev`), and the core
+    /// chooses no folder: it reads the one folder the person registered, else
+    /// the working folder itself (ADR 0034).
     fn audit_pin(&self, card: u64) -> auditor::Pin {
-        let folder = self.audit_folder();
+        let folder = self.the_folder().map_or_else(
+            || {
+                self.settings
+                    .folder
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("folder")
+                    .to_owned()
+            },
+            |folder| folder.id,
+        );
         let rev = auditor::rev_of(
             self.files.as_ref(),
             self.source.as_ref(),
