@@ -1,0 +1,76 @@
+# 0034. The app owns the abilities and the records; a weave owns a process
+
+- Status: Accepted
+- Date: 2026-12-21
+- Affects: the service's core, the spec of the service, and the spec of folders, gates and merges
+- Specs: `specs/03-service.md` (`FOLD-*`, `GATE-*`, `MERGE-*`, `RUN-*`), `specs/11-weaves.md`,
+  `specs/06-resources.md`
+
+## Context
+
+The owner, on 2026-12-21:
+
+> i guess, going forward, this means a refactor. i think
+
+What the refactor is follows from what was already decided:
+- a card is not tied to a tree, and the card's own fields hold no tree at all (`Task` in
+  `crates/domain/src/task.rs`);
+- a weave's own words live with the weave (ADR 0033), and Thread Flow knows weaves and characters,
+  while a character acts through knowledge (ADR 0032);
+- and a run that may change a file opens a **place**, and the accept lands by **merging** — both
+  through the tree the run works in (`design/notes/2026-12-21-the-run-needs-a-place.md`).
+
+Where that leaves the tree today. The app already owns its abilities, as ports:
+`Clock`, `Files`, `Source`, `Runner`, `ModelHost`, `DoerSource`, `Folder`, `Store`, `Weave`,
+`Knowledge`, `Mail`, `Notify`, `Host`. And the *process* lives in the core, in four functions:
+
+```
+Core::start_with        core.rs:3859   may this run change a file? then it works in a place
+Core::open_place        core.rs:3777   find the tree, open a place on a branch
+Core::folder_for        core.rs:3734   which registered tree holds this place
+Core::land_through_merge core.rs:1214  the person's accept is the merge
+```
+
+Those four are one way of working, baked into the app's core. That is the thing to move.
+
+## Decision
+
+1. **The app owns the abilities** — the ports above — **and the records**: the store, the log, the
+   tape, and the entries that say what happened. It owns nothing about a particular way of working.
+2. **A weave owns a process.** Any process, including the one that changes code: opening a place,
+   committing, pushing, running the gate, merging.
+3. **Therefore the core does not decide** whether a run may change a file, where its place is, or
+   that an accept is a merge. The process that decides those things is a weave, and its states and
+   their `why`s are its own words (ADR 0033).
+4. **The app keeps what it takes to run a weave and read its record**: the weave seam, the record's
+   shape, the wait, the rest, and the entry it makes. That is all it needs to be useful to a weave
+   and honest to a person.
+5. **The accept's guarantee is preserved, not weakened.** Today `MERGE-once` with `GATE-fresh` makes
+   an accept mean *one merge, of exactly the sha whose gate was freshly green*. Wherever the process
+   lives, the app must still refuse an accept whose evidence is absent, red, or for another sha. How
+   that is expressed in a weave's terms is the first thing to design here, and it must be proved by
+   the tests that hold it today.
+
+## Consequences
+
+- The spec's `FOLD-*` (fourteen ids), `GATE-run`, `GATE-fresh`, `MERGE-once`, `MERGE-conflict` and
+  `MERGE-after` describe a process, and move to the weave that carries it. The app's spec keeps the
+  ports' contracts, and what running a weave and reading a record mean.
+- The `Folder` port stays where it is. The *ability* to work on a tree — open, commit, push, merge,
+  forget, head, diff — is the app's. The decision to is not.
+- The app runs with no such weave at all: it tracks cards, characters and records, and work that
+  changes files has nowhere to happen until a weave that does it is loaded. That is the same
+  property the knowledge seam has (ADR 0032), and it is a feature.
+- **Not before a working example.** The process moves *after* one real run has gone through it end
+  to end (tasks B1 and B3 in `2026-12-21-what-to-build-first.md`), because a process moved before it
+  can run has no specification and no test.
+
+## Alternatives considered
+
+- **Keep the process in the core and let weaves be extra.** Rejected: it is what the owner is
+  correcting, and it makes every process the app might carry a change to the app.
+- **Rewrite the core as a general state machine with no notion of work at all, in one go.** Rejected
+  for now: too much at once, and the ports above are already the boundary. Move one process first and
+  let the second move teach what the general shape should be.
+- **Leave the ability to work on a tree out of the app too.** Rejected: an ability is not a process.
+  A weave must still be able to ask for a place, a commit and a merge; the app is what provides them.
