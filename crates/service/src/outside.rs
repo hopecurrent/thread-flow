@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use thread_flow_ports::Store;
-use thread_flow_ports::folder::{Cursor, OutsideEvent, OutsideKind};
+use thread_flow_ports::place::{Cursor, OutsideEvent, OutsideKind};
 use thread_flow_protocol::OutsideView;
 
 use crate::cards::Board;

@@ -14,7 +14,7 @@
 mod common;
 
 use common::Kit;
-use thread_flow_ports::folder::{OutsideEvent, OutsideKind};
+use thread_flow_ports::place::{OutsideEvent, OutsideKind};
 use thread_flow_protocol::{Action, DoerChoice, Intent, StateName, View, WaitName};
 use thread_flow_service::core::Event;
 use thread_flow_service::weave_reading::Rest;

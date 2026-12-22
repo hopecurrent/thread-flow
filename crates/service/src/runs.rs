@@ -8,7 +8,7 @@ use crate::auditor::Pin;
 use crate::permissions::Permissions;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
-use thread_flow_ports::folder::Place;
+use thread_flow_ports::place::Place;
 use thread_flow_protocol::{ActionKind, Proposal, RunState};
 
 /// The most characters at work at once (the spec's `runtime-bounded-resources`).

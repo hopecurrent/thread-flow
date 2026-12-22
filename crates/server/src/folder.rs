@@ -15,7 +15,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use thread_flow_ports::folder::{
+use thread_flow_ports::place::{
     Committed, Cursor, Folder, Head, Location, Merge, OutsideEvent, OutsideKind, Place, Sha,
 };
 use thread_flow_service::resources::Registry;
@@ -50,17 +50,6 @@ pub struct GitFolders {
 
 /// The adapter under its singular name.
 pub type GitFolder = GitFolders;
-/// The adapter named for the places it hands out.
-pub type FolderPlaces = GitFolders;
-/// The adapter under the undertaking's word for the practice.
-pub type ForgeFolders = GitFolders;
-/// The adapter named for the places it hands out, in the singular.
-pub type GitPlace = GitFolders;
-/// The adapter under the port's plural name.
-pub type Places = GitFolders;
-/// The adapter by the word the service uses for its own source adapter's
-/// sibling.
-pub type FolderPort = GitFolders;
 
 impl GitFolders {
     /// The adapter whose fallback place root is `places`. A folder registered

@@ -15,7 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use thread_flow_ports::Folder;
-use thread_flow_ports::folder::Merge;
+use thread_flow_ports::place::Merge;
 use thread_flow_server::folder::GitFolders;
 use thread_flow_testkit::folder_contract::a_merge_lands_on_the_branch_it_names;
 

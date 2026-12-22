@@ -15,7 +15,7 @@ use rstest::rstest;
 use common::{Kit, code_card, folder_kit, reopened, settings};
 use thread_flow_domain::assignment::{AssignmentLedger, AssignmentState};
 use thread_flow_ports::Folder as _;
-use thread_flow_ports::folder::{OutsideEvent, OutsideKind};
+use thread_flow_ports::place::{OutsideEvent, OutsideKind};
 use thread_flow_protocol::{DoerChoice, StateName, WaitName, WaitView};
 use thread_flow_service::core::Event;
 

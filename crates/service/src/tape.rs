@@ -26,8 +26,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 use thread_flow_domain::entry::Entry;
 use thread_flow_ports::Store;
-use thread_flow_ports::folder::{Committed, Cursor, Folder, Head, Merge, OutsideEvent, Place};
 use thread_flow_ports::host::{Model, ToHost, Tool};
+use thread_flow_ports::place::{Committed, Cursor, Folder, Head, Merge, OutsideEvent, Place};
 use thread_flow_ports::weave::{Fields, Health, Post, Reason, Record, Running};
 use thread_flow_ports::{
     Clock, DoerInfo, DoerSource, Files, Landed, ModelHost, Runner, Slots, Source, Weave, WeaveError,

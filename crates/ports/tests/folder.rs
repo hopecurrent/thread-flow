@@ -8,7 +8,7 @@
 
 use rstest::rstest;
 use std::path::{Path, PathBuf};
-use thread_flow_ports::folder::{Committed, Head, Location, Merge, OutsideKind, Place, place_name};
+use thread_flow_ports::place::{Committed, Head, Location, Merge, OutsideKind, Place, place_name};
 
 fn text(words: &str) -> String {
     words.to_owned()

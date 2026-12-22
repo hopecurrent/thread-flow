@@ -8,7 +8,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use thread_flow_ports::folder::{
+use thread_flow_ports::place::{
     Committed, Cursor, Folder, Head, Location, Merge, OutsideEvent, Place,
 };
 use thread_flow_service::resources::Folder as FolderBody;

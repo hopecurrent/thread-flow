@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::Folder;
-use thread_flow_ports::folder::{Committed, Merge, OutsideEvent, OutsideKind};
+use thread_flow_ports::place::{Committed, Merge, OutsideEvent, OutsideKind};
 use thread_flow_protocol::WaitName;
 use thread_flow_server::folder::GitFolders;
 use thread_flow_service::resources::{Folder as FolderBody, Registry};
@@ -48,7 +48,7 @@ fn outside_commit(root: &Path, file: &str) -> String {
     git(root, &["rev-parse", "HEAD"])
 }
 
-fn committed(folders: &mut GitFolders) -> (thread_flow_ports::folder::Place, String) {
+fn committed(folders: &mut GitFolders) -> (thread_flow_ports::place::Place, String) {
     let place = folders.open("repo", "main", 1).expect("open");
     put(&place.root.join("notes.txt"), "after\n");
     let sha = folders

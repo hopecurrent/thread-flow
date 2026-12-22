@@ -69,7 +69,7 @@ pub enum Landed {
     Nothing,
     /// The change is on its target at this sha, and the scratch area is
     /// gone. A landing always names the sha it landed (`MERGE-once`).
-    Landed(crate::folder::Sha),
+    Landed(crate::place::Sha),
     /// The target moved under these files, relative to the source's root;
     /// the target and the scratch area are as they were.
     Conflict(Vec<PathBuf>),
