@@ -1,4 +1,4 @@
-# 0031. A card is a task, and a weave is a gate it goes through
+# 0031. A card is a task, and may go through more than one weave
 
 - Status: Accepted
 - Date: 2026-12-21
@@ -16,7 +16,7 @@ work sits inside it.
 
 What forced the question was the weave rules, not the card. A card goes through one weave, chosen
 while the card is being made, and then to its doer (`WEAVE-first-set`, `WEAVE-first-send`,
-`WEAVE-first-task`). Against "a container for an idea", that reads as a card being one gate's
+`WEAVE-first-task`). Against "a container for an idea", that reads as a card being one weave's
 worth of work.
 
 ## Decision
@@ -33,24 +33,34 @@ worth of work.
    carries — together these are the coordination product: who asked, who promised, who is late,
    whose turn it is. A container that spawned tasks would still need every one of them to carry
    these, so a container would add a level rather than remove one.
-4. **A weave is a gate, and a card may go through more than one.** The choice of a gate is not one
-   choice made once while the card is being made. What is today "the first weave" is the gate a
-   card goes through before its doer starts — a position, not a limit. The send intent, which
-   names one card and one weave (`WEAVE-send-intent`), is already general, and it is the shape the
-   rest follows.
+4. **A card may go through more than one weave.** The choice is not one choice made once while the
+   card is being made. What is today "the first weave" is the weave a card goes through before its
+   doer starts — a position, not a limit. The send intent, which names one card and one weave
+   (`WEAVE-send-intent`), is already general, and it is the shape the rest follows.
 
 ## Consequences
 
-- `WEAVE-first-*` describes the gate a card goes through before its doer starts; it no longer reads
-  as the card's one weave. The ids are kept until a spec change renames them in one commit with
-  the code.
-- A card that goes through several gates has more than one record over its life. Today a card's
+- `WEAVE-first-*` describes the weave a card goes through before its doer starts; it no longer
+  reads as the card's one weave. The ids are kept until a spec change renames them in one commit
+  with the code.
+- A card that goes through several weaves has more than one record over its life. Today a card's
   sends are sequential and only the latest reading is kept (`WEAVE-record-kept`, ADR 0023), so
-  keeping a reading for each gate is the work that follows this decision.
-- A card is in one wait at a time (`ASG-wait`). Parallel gates for one piece of work are part-cards
+  keeping a reading for each weave is the work that follows this decision.
+- A card is in one wait at a time (`ASG-wait`). Parallel weaves for one piece of work are part-cards
   today. Whether one card's waits pluralise is **not** settled here; it belongs with the spec of
   weaves.
 - Nothing here changes the commitment, the assignment, the graph, or the evidence.
+
+## On the word "gate"
+
+The owner, on 2026-12-21: "gate is too broad. it means nothing specific, and shouldn't show up.
+Thread Flow can build gates, it can do other things. But yes, a gate is just a formal check,
+something weaves are meant to implement, among other things."
+
+So *gate* is a plain word, not a term of this design, and it takes no glossary entry. A weave is a
+recipe that may implement a formal check among other things; it is not itself a gate. `GATE-run`
+in `specs/03-service.md` keeps the word for the one thing here that is exactly a formal check: the
+folder's `build` script, run in a card's place, whose green or red decides an accept.
 
 ## Alternatives considered
 
