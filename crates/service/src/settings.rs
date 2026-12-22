@@ -88,7 +88,6 @@ pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
             .collect(),
         mailboxes: registry.mailboxes().iter().map(mailbox_row).collect(),
         weaves: weave_rows(registry),
-        folders: registry.folders().iter().map(folder_row).collect(),
         roles: Role::ALL
             .into_iter()
             .map(|role| RoleRow {
@@ -208,11 +207,6 @@ pub fn apply(
                 .map_err(|err| format!("the readings kept of the weave {id}: {err}"))?;
             registry.remove_weave(store, &id)
         }
-        SettingsOp::AddFolder { folder } => registry.add_folder(store, folder_body(folder)?, now),
-        // The refusal while a card has a place in the folder (`FOLD-remove`)
-        // is the core's, which holds the cards and the folder port; it makes
-        // it before this operation reaches here.
-        SettingsOp::RemoveFolder { id } => registry.remove_folder(store, &id),
         SettingsOp::SetFolderScripts { id, gate, scripts } => {
             let folder = registry
                 .folder(&id)
