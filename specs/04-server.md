@@ -106,6 +106,11 @@ Options:
                      in DATA/tapes, for a test to replay: each event, each
                      call through a port with its answer, and each view.
                      It holds what the person and the models wrote.
+  --record-context DIR
+                     Record each model request and its answer, whole, one
+                     file for each run in DIR, for a person to read. Off by
+                     default, and never a line in the log; a recording is
+                     its own file, as a tape is.
   --migrate          Bring persistence in DATA forward to the shape this build
                      holds, keeping a copy of it as it was beside it, and
                      exit. A start does the same by itself; this does it
@@ -143,6 +148,7 @@ from the next argument, and MUST accept an option anywhere in the command line.
 | `--poll SECONDS` | how often the outside is polled, in whole seconds; zero turns it off | 60 |
 | `--log LEVEL` | `error`, `warn`, `info`, or `verbose` | `warn` |
 | `--network` | none | the log holds no network access |
+| `--record-context DIR` | the folder to record the model boundary in, one file for each run | no recording |
 
 **`PROG-options-strict`.** The server MUST treat as an error an option it does not know,
 an option without its value, an option given with a value that does not fit its rule, a
@@ -323,6 +329,22 @@ file MUST name the file alone, and not the path that holds the person's name.
 every event name, field name, level, and filename that this doc gives. Before that release,
 whoever changes one MUST change this doc in the same commit.
 
+### 2.5b The recording
+
+**`RECORD-flag`.** With `--record-context DIR`, the server MUST record each model request and
+its answer, whole, one file for each run in `DIR`, numbered on from the recordings already
+there. Without the flag it MUST record nothing.
+
+**`RECORD-whole`.** A recorded request MUST hold the model, the messages, and the tool schemas
+the request carried, and each recorded answer MUST hold what the model answered, with the time
+each took. A recording MUST hold no header, secret, token, password, or key.
+
+**`RECORD-not-log`.** A recording MUST NOT be a line in the log. It MUST be its own file, as a
+tape is, since a log line holds no body (`LOG-network-clean`).
+
+**`RECORD-folder`.** The server MUST make the recording's folder open to the person's account
+alone, since a recording holds what the person and the model wrote.
+
 ### 2.6 The events
 
 *Informative.* This table is the list `LOG-events` binds.
@@ -354,6 +376,7 @@ whoever changes one MUST change this doc in the same commit.
 | `model.unready` | warn | the model a card's run takes cannot run: thread-flow ships no profile by its provider's name, or the profile's key is not in the environment; the model, and `why` |
 | `store.migrated` | info | persistence held an older shape and came forward, at the start or with `--migrate`: `from` and `to`, and the copy of the older persistence, by its filename in `backup` |
 | `tape.started` | info | the service keeps a tape of its edge, with `--tape`: the tape's number in `tape`, its folder under the data folder's `tapes/` |
+| `context.started` | info | the server records the model boundary, with `--record-context DIR`: the recording's number in `recording`, its file under `DIR` |
 | `note` | any | a sentence of the server's own, in `text` |
 | `net.listening` | info | the protocol's listener is up: `server.address`, `server.port` |
 | `net.request.served` | info | the protocol answered a request: the method, `url.path`, the status, `ms` |

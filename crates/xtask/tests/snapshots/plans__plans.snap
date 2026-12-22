@@ -88,7 +88,7 @@ $ cargo xtask app --plan --name proto --dump --network --log verbose
 
 $ cargo xtask app --plan --port 1430
 xtask app: the app listens on no port
-usage: cargo xtask app [--name N] [--model M] [--folder DIR] [--log LEVEL] [--network] [--dump] [--tape] [--no-build] [--plan]
+usage: cargo xtask app [--name N] [--model M] [--folder DIR] [--log LEVEL] [--network] [--dump] [--tape] [--record-context DIR] [--no-build] [--plan]
 [exit 2]
 
 $ cargo xtask keep-dump --plan --name proto 59 raw-markdown

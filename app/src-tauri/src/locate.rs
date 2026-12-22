@@ -30,9 +30,11 @@ fn core_log(word: Option<&str>) -> Option<&'static str> {
 /// app carries none yet, and its core then refuses scripts.
 ///
 /// `THREAD_FLOW_DATA`, `THREAD_FLOW_FOLDER`, `THREAD_FLOW_LOG`,
-/// `THREAD_FLOW_NETWORK` and `THREAD_FLOW_TAPE` set the data folder, the
+/// `THREAD_FLOW_NETWORK`, `THREAD_FLOW_TAPE` and
+/// `THREAD_FLOW_RECORD_CONTEXT` set the data folder, the
 /// working folder, the log's level, whether the log holds network accesses,
-/// and whether the core keeps a tape. The model comes from
+/// whether the core keeps a tape, and the folder the core records the model
+/// boundary in. The model comes from
 /// `THREAD_FLOW_MODEL`, which the options' reader takes itself.
 #[must_use]
 pub fn core_args(
@@ -82,6 +84,10 @@ pub fn core_args(
     }
     if env("THREAD_FLOW_TAPE").is_some_and(|on| on == "1" || on == "true") {
         args.push(String::from("--tape"));
+    }
+    if let Some(record_context) = env("THREAD_FLOW_RECORD_CONTEXT").filter(|path| !path.is_empty())
+    {
+        args.extend([String::from("--record-context"), record_context]);
     }
     args
 }

@@ -44,6 +44,11 @@ Options:
                      in DATA/tapes, for a test to replay: each event, each
                      call through a port with its answer, and each view.
                      It holds what the person and the models wrote.
+  --record-context DIR
+                     Record each model request and its answer, whole, one
+                     file for each run in DIR, for a person to read. Off by
+                     default, and never a line in the log; a recording is
+                     its own file, as a tape is.
   --migrate          Bring persistence in DATA forward to the shape this build
                      holds, keeping a copy of it as it was beside it, and
                      exit. A start does the same by itself; this does it

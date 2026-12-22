@@ -30,6 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, SystemTime};
+use thread_flow_inference::{Recording, Wire};
 use thread_flow_persistence::knowledge_index::SqliteKnowledgeIndex;
 use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::host::{Model, Tool};
@@ -653,15 +654,29 @@ fn compose(
     };
     let (events, inbox) = mpsc::channel::<Message>();
     let tell = events.clone();
+    // The model boundary is recorded when `--record-context DIR` names a
+    // folder: the transport the model door sends through keeps each request
+    // and its answer, whole, in one file for this run (`RECORD-flag`). Off
+    // by default, and never a line in the log (`RECORD-not-log`).
+    let recording = match &options.record_context {
+        Some(folder) => Some(Arc::new(
+            crate::recording::Recorder::begin(folder).map_err(|err| made("the recording", err))?,
+        )),
+        None => None,
+    };
     let door = {
         let tracer = tracer.clone();
         let transport = crate::inference::Over::heard_by(
             client.clone(),
             Arc::new(move |run: &str, sent| tracer.sent(run, &sent)),
         );
+        let wire: Arc<dyn Wire> = match &recording {
+            Some(recorder) => Arc::new(Recording::new(Arc::new(transport), recorder.sink())),
+            None => Arc::new(transport),
+        };
         let reach = crate::model_door::registered(
             Arc::clone(&registry),
-            Arc::new(transport),
+            wire,
             Arc::clone(&env),
             env_file.path().to_path_buf(),
         );

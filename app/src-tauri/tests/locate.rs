@@ -155,3 +155,14 @@ fn a_tape_comes_from_the_environment() {
     let args = core_args(&env, None, &manifest(), &|_| false);
     assert!(args.iter().any(|arg| arg == "--tape"));
 }
+
+#[test]
+fn a_recording_folder_comes_from_the_environment() {
+    let env =
+        |name: &str| (name == "THREAD_FLOW_RECORD_CONTEXT").then(|| String::from("/some/contexts"));
+    let args = core_args(&env, None, &manifest(), &|_| false);
+    assert_eq!(
+        after(&args, "--record-context").as_deref(),
+        Some("/some/contexts")
+    );
+}

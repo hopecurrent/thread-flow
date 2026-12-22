@@ -61,6 +61,11 @@ Options:
                      in DATA/tapes, for a test to replay: each event, each
                      call through a port with its answer, and each view.
                      It holds what the person and the models wrote.
+  --record-context DIR
+                     Record each model request and its answer, whole, one
+                     file for each run in DIR, for a person to read. Off by
+                     default, and never a line in the log; a recording is
+                     its own file, as a tape is.
   --migrate          Bring persistence in DATA forward to the shape this build
                      holds, keeping a copy of it as it was beside it, and
                      exit. A start does the same by itself; this does it
@@ -115,6 +120,9 @@ pub struct Options {
     pub network: bool,
     /// Whether to keep a tape of the core's edge.
     pub tape: bool,
+    /// Where to record the model boundary, one file for each run; none when
+    /// the flag is not given, and then nothing is recorded.
+    pub record_context: Option<PathBuf>,
     /// Whether to bring the store forward and exit, instead of running.
     pub migrate: bool,
 }
@@ -139,6 +147,7 @@ impl Options {
             log: Level::Warn,
             network: false,
             tape: false,
+            record_context: None,
             migrate: false,
         }
     }
@@ -206,6 +215,7 @@ pub fn read(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<Ask
     let mut log = Level::Warn;
     let mut network = false;
     let mut tape = false;
+    let mut record_context = None;
     let mut migrate = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -248,6 +258,7 @@ pub fn read(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<Ask
             }
             "--network" => network = true,
             "--tape" => tape = true,
+            "--record-context" => record_context = Some(PathBuf::from(value()?)),
             "--migrate" => migrate = true,
             "--log" => {
                 let name = value()?;
@@ -305,6 +316,7 @@ pub fn read(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<Ask
         log,
         network,
         tape,
+        record_context,
         migrate,
     })))
 }

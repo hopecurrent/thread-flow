@@ -38,6 +38,7 @@ pub mod models;
 pub mod notify;
 pub mod own_words;
 pub mod places;
+pub mod recording;
 pub mod registry;
 pub mod run;
 pub mod runner;

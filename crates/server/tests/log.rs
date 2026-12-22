@@ -424,6 +424,7 @@ fn log_events_the_spec_table_holds_every_event_the_program_writes() {
         include_str!("../src/actor.rs"),
         include_str!("../src/dump.rs"),
         include_str!("../src/tapes.rs"),
+        include_str!("../src/recording.rs"),
     ]
     .into_iter()
     .flat_map(events_written)

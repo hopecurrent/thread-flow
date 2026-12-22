@@ -131,3 +131,12 @@ fn a_tape_reaches_the_shell_through_the_environment() {
     let (_, text) = plan(&["--tape"]);
     assert_eq!(value(&text, "THREAD_FLOW_TAPE").as_deref(), Some("1"));
 }
+
+#[test]
+fn a_recording_folder_reaches_the_shell_through_the_environment() {
+    let (_, text) = plan(&["--record-context", "/r/contexts"]);
+    assert_eq!(
+        value(&text, "THREAD_FLOW_RECORD_CONTEXT").as_deref(),
+        Some("/r/contexts")
+    );
+}

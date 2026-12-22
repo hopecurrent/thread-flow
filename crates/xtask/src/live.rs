@@ -19,11 +19,11 @@ use std::time::{Duration, Instant};
 
 /// The usage of `cargo xtask live`.
 pub const USAGE: &str = "usage: cargo xtask live [--name N] [--port P] [--model M] \
-[--folder DIR] [--log LEVEL] [--network] [--tape] [--no-build] [--plan] [-- HUB_ARGS...]";
+[--folder DIR] [--log LEVEL] [--network] [--tape] [--record-context DIR] [--no-build] [--plan] [-- HUB_ARGS...]";
 
 /// The usage of `cargo xtask app`.
 pub const APP_USAGE: &str = "usage: cargo xtask app [--name N] [--model M] [--folder DIR] \
-[--log LEVEL] [--network] [--dump] [--tape] [--no-build] [--plan]";
+[--log LEVEL] [--network] [--dump] [--tape] [--record-context DIR] [--no-build] [--plan]";
 
 /// Vite's port, which a hub never takes.
 const VITE_PORT: u16 = 1420;
@@ -54,6 +54,8 @@ pub struct Options {
     pub dump: bool,
     /// Whether the core keeps a tape of its edge.
     pub tape: bool,
+    /// Where the core records the model boundary, one file for each run.
+    pub record_context: Option<PathBuf>,
     /// Whether to build the program and the screens first.
     pub build: bool,
     /// Whether to print the command and run nothing.
@@ -73,6 +75,7 @@ impl Default for Options {
             network: false,
             dump: false,
             tape: false,
+            record_context: None,
             build: true,
             plan: false,
             rest: Vec::new(),
@@ -105,6 +108,7 @@ pub fn parse(args: &[String]) -> Result<Options, Failed> {
             "--network" => options.network = true,
             "--dump" => options.dump = true,
             "--tape" => options.tape = true,
+            "--record-context" => options.record_context = Some(PathBuf::from(value()?)),
             "--no-build" => options.build = false,
             "--plan" => options.plan = true,
             "--" => {
@@ -237,6 +241,10 @@ pub fn hub_args(
     if options.tape {
         args.push(String::from("--tape"));
     }
+    if let Some(record_context) = &options.record_context {
+        args.push(String::from("--record-context"));
+        args.push(record_context.display().to_string());
+    }
     args.extend(options.rest.iter().cloned());
     args
 }
@@ -362,6 +370,12 @@ pub fn app_env(options: &Options, root: &Path, home: &Path) -> Vec<(String, Stri
     }
     if options.tape {
         env.push((String::from("THREAD_FLOW_TAPE"), String::from("1")));
+    }
+    if let Some(record_context) = &options.record_context {
+        env.push((
+            String::from("THREAD_FLOW_RECORD_CONTEXT"),
+            record_context.display().to_string(),
+        ));
     }
     env
 }

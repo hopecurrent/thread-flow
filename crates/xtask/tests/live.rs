@@ -164,3 +164,12 @@ fn a_tape_asked_for_reaches_the_hub() {
     let (_, text) = plan(&["--tape"]);
     assert!(words(&text).contains(&String::from("--tape")));
 }
+
+#[test]
+fn a_recording_folder_asked_for_reaches_the_hub() {
+    let (_, text) = plan(&["--record-context", "/r/contexts"]);
+    assert_eq!(
+        after(&text, "--record-context").as_deref(),
+        Some("/r/contexts")
+    );
+}
