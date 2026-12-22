@@ -22,16 +22,25 @@ What the refactor is follows from what was already decided:
 
 Where that leaves the tree today. The app already owns its abilities, as ports:
 `Clock`, `Files`, `Source`, `Runner`, `ModelHost`, `DoerSource`, `Folder`, `Store`, `Weave`,
-`Knowledge`, `Mail`, `Notify`, `Host`. And the *process* lives in the core, in four functions:
+`Knowledge`, `Mail`, `Notify`, `Host`. And the *process* is baked into the core, in four functions.
+**Every one of them goes — none of them stays:**
 
 ```
-Core::start_with        core.rs:3859   may this run change a file? then it works in a place
-Core::open_place        core.rs:3777   find the tree, open a place on a branch
-Core::folder_for        core.rs:3734   which registered tree holds this place
-Core::land_through_merge core.rs:1214  the person's accept is the merge
+Core::start_with         core.rs:3859  may this run change a file at all?   -> the process decides
+Core::open_place         core.rs:3777  open a place on a branch            -> the process decides;
+                                                                            the Folder port does it
+Core::folder_for         core.rs:3734  which tree this run works in        -> the process decides.
+                                                                            This is a policy, and the
+                                                                            core has no business
+                                                                            holding one
+Core::land_through_merge core.rs:1214  the person's accept is a merge      -> the process carries it;
+                                                                            the port merges
 ```
 
-Those four are one way of working, baked into the app's core. That is the thing to move.
+The last of those needs care rather than deletion, because the *refusal* it implies is the app's:
+an accept with no fresh green gate for that sha must be refused, and `GATE-fresh` says so today.
+The rule that makes an accept mean something stays in the app; the merge it authorises is the
+`Folder` port's ability, invoked by the process.
 
 ## Decision
 
@@ -58,6 +67,10 @@ Those four are one way of working, baked into the app's core. That is the thing 
   ports' contracts, and what running a weave and reading a record mean.
 - The `Folder` port stays where it is. The *ability* to work on a tree — open, commit, push, merge,
   forget, head, diff — is the app's. The decision to is not.
+- **The core keeps no notion of a tree.** It provides the ability (`Folder`) and holds the record of
+  the tree a person added. Nothing in it chooses one, looks one up, or knows which tree a run worked
+  in. `folder_for`'s policy — which tree, when a person has added more than one — belongs to the
+  process, and the record of where a run worked belongs to the entry it made, as it does now.
 - The app runs with no such weave at all: it tracks cards, characters and records, and work that
   changes files has nowhere to happen until a weave that does it is loaded. That is the same
   property the knowledge seam has (ADR 0032), and it is a feature.
