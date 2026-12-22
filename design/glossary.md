@@ -63,6 +63,7 @@ the code gets a different word.
 | look-up | the read-only tool by which a character looks something up in Thread Flow's own words and reads the passages found. `RUN-look-up`. |
 | weave | a shared recipe for a kind of work, written as one file of weavecode; and, as a resource kind, that weave running: one process of the `stol` binary, one address, one token, its own records. Its requirements are `WEAVE-*` in `specs/11-weaves.md`. |
 | weave's record | the thing a running weave holds, in one of the weave's states. It lives in the weave, never in Thread Flow; a card keeps only its id. Not a resource, which is also stored as a record. |
+| check | the green light: `cargo xtask check` and the `check` status it publishes — each system's job, the lint, and the mutation run. Older decisions (0015, 0019) call this a gate; *check* is the word from now on. *Gate* itself is a plain word for a formal check, not a term of this design (ADR 0031, "On the word \"gate\"). |
 | rest | how a weave's record held in a state has come to rest, as the weave's `rests` says: `finished`, `failed`, `returned`, or `forwarded`. |
 | forced shutdown | the system ends a process, and everything it started, without the process's say. It follows an ask to stop that the process did not heed. Not the ask, which closes the process's standard input; not a *stop*, which names the whole procedure. It replaces `kill`, a retired word. |
 | external | a resource reached through a contract outside Thread Flow's runtime. |

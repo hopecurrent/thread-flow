@@ -75,8 +75,8 @@ system); on Linux and Windows it runs
 every Rust test with `cargo nextest` and the screens' tests, since `cargo xtask setup` installs
 the lint's shell tools only on macOS. Every system then runs the tests that need the pinned `stol` (`--run-ignored only`).
 
-**A system's leg leaves out by name a test that cannot run on its runner, and never counts it passed.** Rust's
-test harness has no outcome for "not run": a test that returns early says it passed. Instead, the leg's
+**A system's job leaves out by name a test that cannot run on its runner, and never counts it passed.** Rust's
+test harness has no outcome for "not run": a test that returns early says it passed. Instead, the job's
 nextest profile leaves the test out, and nextest counts it as skipped in its summary and its
 record; the profile says beside the filter why it leaves each out. On Windows that is the profile
 `ci-windows`: the tests that run a script in the sandbox, which on Windows needs a setup of the
