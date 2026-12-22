@@ -1,0 +1,66 @@
+# Understanding a weave
+
+Date: 2026-12-22
+
+Follows from 0037: a weave lives in its own repository, and this app holds no weave of its
+own. So the app has to understand a weave it did not compile in, and one it has never seen.
+
+## The first way, and it is deliberately the dumb one
+
+The app fetches a weave's document from where the weave sits, hands it to the character, and
+lets the character do the understanding. The app parses nothing. It needs to know where the
+document is and how to reach it, and nothing more about what a weave is.
+
+The person's words: do it the expensive way first, throw the doc into the character's context,
+and see if that is enough.
+
+## Measured, on the one weave we have
+
+| what | bytes | tokens, at four bytes a token |
+|---|---|---|
+| the design loop's document, `design-loop.stol.json` | 12,469 | about 3,100 |
+| the design loop's whole directory, leaves and all | 287,663 | about 72,000 |
+
+So the document fits in a character's context with room to spare. The door's own cap on a job
+is 16,000 tokens sent (`DOOR-caps`), and one weave's document takes under a fifth of that. The
+leaves together do not fit, which is the whole question: what a character needs beyond the
+document, and how to give it that without handing over the tree.
+
+One weave measured. Re-measure when a second and a third exist, and record the numbers here
+rather than trusting the first.
+
+## What this answers, and what would falsify it
+
+It answers whether a model, given a weave's own words and nothing else, can route a card
+correctly: choose the state, read what a rest means, and know when a record is refused or
+stuck. If it can, the app needs no understanding of a weave in its code at all, which is what
+0037 asks for.
+
+A model that needs a leaf's prose to decide anything falsifies this, because a leaf is where a
+weave says what the work is, and the leaves are the 72,000 tokens.
+
+## What to watch
+
+- Whether it stays right at the boundaries: a refusal, a record stuck, a state with two ways
+  out. A model that gets the happy path right and the refusals wrong has not understood the
+  weave.
+- Which leaves it asks for, when it asks. That names the second measurement.
+- The cost of a card, and whether the same document per card wants caching in the character's
+  context rather than being sent again.
+
+## The cheaper ways, named so nobody reinvents them later
+
+1. The document alone, if it suffices.
+2. The document plus only the leaves the current state names. A peel, not the whole tree.
+3. A summary the weave declares itself, so a weave says how it wants to be read. This is the
+   version that scales to a weave we did not write.
+4. A schema the app derives once from the document and keeps, which makes the app understand a
+   weave again by parsing it, and so carries the cost of 0037 back in.
+
+## Unknown
+
+- Whether the app can fetch a document from a remote weave, or only from a local path, and what
+  a weave's document looks like over the wire. `stol --help` does not say, and this is a
+  question for stol rather than a thing to guess at here.
+- Whether a character needs the same document for every card of one weave, or can be given it
+  once and kept.
