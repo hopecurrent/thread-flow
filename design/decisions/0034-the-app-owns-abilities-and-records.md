@@ -1,9 +1,9 @@
 # 0034. The app owns the abilities and the records; a weave owns a process
 
-- Status: Accepted
-- Date: 2026-12-21
-- Affects: the service's core, the spec of the service, and the spec of folders, gates and merges
-- Specs: `specs/03-service.md` (`FOLD-*`, `GATE-*`, `MERGE-*`, `RUN-*`), `specs/11-weaves.md`,
+- Status Accepted
+- Date 2026-12-21
+- Affects the service's core, the spec of the service, and the spec of folders, gates, and merges
+- Specs `specs/03-service.md` (`FOLD-*`, `GATE-*`, `MERGE-*`, `RUN-*`), `specs/11-weaves.md`,
   `specs/06-resources.md`
 
 ## Context

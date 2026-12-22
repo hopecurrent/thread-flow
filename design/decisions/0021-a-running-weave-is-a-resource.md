@@ -1,9 +1,9 @@
 # 0021. A running weave is a resource; a card waits on a record
 
-- Status: Accepted
-- Date: 2026-12-14
-- Affects: domain (the resource kinds), ports, service, protocol, server, testkit, screens
-- Specs: `specs/11-weaves.md` (new); `specs/06-resources.md`; `specs/03-service.md`
+- Status Accepted
+- Date 2026-12-14
+- Affects domain (the resource kinds), ports, service, protocol, server, testkit, screens
+- Specs `specs/11-weaves.md` (new); `specs/06-resources.md`; `specs/03-service.md`
 
 ## Context
 

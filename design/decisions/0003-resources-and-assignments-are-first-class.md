@@ -1,9 +1,9 @@
 # 0003. Resources and assignments are first-class
 
-- Status: Accepted
-- Date: 2026-11-26
-- Affects: core, store, screens, program
-- Specs: `specs/01-tasks.md` if task fields change; `specs/03-the-core.md` for dispatch; new resource and assignment specification
+- Status Accepted
+- Date 2026-11-26
+- Affects core, store, screens, program
+- Specs `specs/01-tasks.md` if task fields change; `specs/03-the-core.md` for dispatch; new resource and assignment specification
 
 ## Context
 

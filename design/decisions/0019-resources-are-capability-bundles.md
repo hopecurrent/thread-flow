@@ -1,9 +1,9 @@
 # 0019. Resources are capability bundles; dispatch is a match
 
-- Status: Accepted
-- Date: 2026-11-29
-- Affects: domain (the resource records), service (dispatch), protocol (the roster view), screens
-- Specs: `specs/01-domain.md`, `specs/03-service.md`, `specs/06-resources.md`
+- Status Accepted
+- Date 2026-11-29
+- Affects domain (the resource records), service (dispatch), protocol (the roster view), screens
+- Specs `specs/01-domain.md`, `specs/03-service.md`, `specs/06-resources.md`
 
 ## Context
 

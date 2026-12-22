@@ -1,9 +1,9 @@
 # 0020. A notification is the wrapper's act, on a transition
 
-- Status: Accepted
-- Date: 2026-11-30
-- Affects: ports, service, protocol, server, shell, testkit
-- Specs: `specs/03-service.md`; `specs/06-resources.md`
+- Status Accepted
+- Date 2026-11-30
+- Affects ports, service, protocol, server, shell, testkit
+- Specs `specs/03-service.md`; `specs/06-resources.md`
 
 ## Context
 

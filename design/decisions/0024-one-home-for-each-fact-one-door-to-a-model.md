@@ -1,11 +1,11 @@
 # 0024. One home for each fact, one door to a model
 
-- Status: Accepted
-- Date: 2026-12-15
-- Supersedes: 0021 in part (asking a weave on a timer; weaves at an address; a weave's own screen)
-- Affects: server, service, persistence, inference, `crates/walk`, screens; and the repositories
+- Status Accepted
+- Date 2026-12-15
+- Supersedes 0021 in part (asking a weave on a timer; weaves at an address; a weave's own screen)
+- Affects server, service, persistence, inference, `crates/walk`, screens; and the repositories
   `stol` and `weave-design-loop`
-- Design: `design/data.md`
+- Design `design/data.md`
 
 ## Context
 

@@ -1,9 +1,9 @@
 # 0009. Parts are named for what they answer
 
-- Status: Accepted
-- Date: 2026-11-27
-- Affects: domain, persistence, ports, service, channels, inference, protocol, server, cli, testkit, screens, shell
-- Specs: `specs/01-domain.md`, `specs/02-cli.md`, `specs/03-service.md`, `specs/04-server.md`, `specs/05-inference.md`, `specs/06-resources.md`, `specs/07-channels.md`
+- Status Accepted
+- Date 2026-11-27
+- Affects domain, persistence, ports, service, channels, inference, protocol, server, cli, testkit, screens, shell
+- Specs `specs/01-domain.md`, `specs/02-cli.md`, `specs/03-service.md`, `specs/04-server.md`, `specs/05-inference.md`, `specs/06-resources.md`, `specs/07-channels.md`
 
 ## Context
 

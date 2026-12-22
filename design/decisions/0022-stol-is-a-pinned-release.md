@@ -1,10 +1,10 @@
 # 0022. `stol` is a pinned release, fetched and checked
 
-- Status: Accepted
-- Date: 2026-12-14
-- Supersedes: 0021 in part (Thread Flow builds `stol` at a pinned commit)
-- Affects: server (the pin and the binary's path), the tooling (`cargo xtask stol`)
-- Specs: `specs/11-weaves.md` (`WEAVE-pin`); `specs/04-server.md` (`PROG-data-folder`)
+- Status Accepted
+- Date 2026-12-14
+- Supersedes 0021 in part (Thread Flow builds `stol` at a pinned commit)
+- Affects server (the pin and the binary's path), the tooling (`cargo xtask stol`)
+- Specs `specs/11-weaves.md` (`WEAVE-pin`); `specs/04-server.md` (`PROG-data-folder`)
 
 ## Context
 

@@ -1,9 +1,9 @@
 # 0033. What Thread Flow knows, and where a weave's own words live
 
-- Status: Accepted
-- Date: 2026-12-21
-- Affects: the app's design notes, the built-in weaves, the spec of weaves and of knowledge
-- Specs: `specs/11-weaves.md`, `specs/10-knowledge.md` (`KB-builtin`), `specs/03-service.md`
+- Status Accepted
+- Date 2026-12-21
+- Affects the app's design notes, the built-in weaves, the spec of weaves, and of knowledge
+- Specs `specs/11-weaves.md`, `specs/10-knowledge.md` (`KB-builtin`), `specs/03-service.md`
   (`CHAR-*`, the `weaves` tool)
 
 ## Context

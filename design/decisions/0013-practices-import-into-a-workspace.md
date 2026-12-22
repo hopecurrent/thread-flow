@@ -1,10 +1,10 @@
 # 0013. Practices import into a workspace
 
-- Status: Accepted
-- Date: 2026-11-27
-- Supersedes: 0008 in part (the container holds many practices)
-- Affects: domain, persistence, service, screens
-- Specs: `specs/01-domain.md`, `specs/03-service.md`, `specs/06-resources.md`
+- Status Accepted
+- Date 2026-11-27
+- Supersedes 0008 in part (the container holds many practices)
+- Affects domain, persistence, service, screens
+- Specs `specs/01-domain.md`, `specs/03-service.md`, `specs/06-resources.md`
 
 ## Context
 

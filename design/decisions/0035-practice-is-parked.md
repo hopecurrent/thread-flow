@@ -1,9 +1,9 @@
 # 0035. Practice is parked, and the composition unit is undesigned
 
-- Status: Accepted
-- Date: 2026-12-21
-- Affects: the domain (`practice.rs`), the service, the spec of practices
-- Specs: `PRAC-role`, `PRAC-routine`, `PRAC-step`
+- Status Accepted
+- Date 2026-12-21
+- Affects the domain (`practice.rs`), the service, the spec of practices
+- Specs `PRAC-role`, `PRAC-routine`, `PRAC-step`
 
 ## Context
 

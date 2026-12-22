@@ -1,9 +1,9 @@
 # 0027. This machine is the system part's, and the shell's subsystem is the one exception
 
-- Status: Accepted
-- Date: 2026-12-17
-- Amends: 0025, point 1
-- Affects: `crates/system` (a module `machine`), `crates/xtask/src/machine.rs`,
+- Status Accepted
+- Date 2026-12-17
+- Amends 0025, point 1
+- Affects `crates/system` (a module `machine`), `crates/xtask/src/machine.rs`,
   `app/src-tauri/src/main.rs`, the test of decision 0025, point 6
 
 ## Context

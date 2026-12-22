@@ -1,9 +1,9 @@
 # 0002. Email is the first channel
 
-- Status: Accepted
-- Date: 2026-11-26
-- Affects: channels, core, program, store, screens
-- Specs: a new specification for the email channel; `specs/03-the-core.md`; `specs/04-the-program.md`
+- Status Accepted
+- Date 2026-11-26
+- Affects channels, core, program, store, screens
+- Specs a new specification for the email channel; `specs/03-the-core.md`; `specs/04-the-program.md`
 
 ## Context
 

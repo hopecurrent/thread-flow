@@ -1,10 +1,10 @@
 # 0032. Knowledge is a portion behind the `Knowledge` seam, and the app holds no index of its own
 
-- Status: Accepted
-- Date: 2026-12-21
-- Affects: the service (the knowledge index and the `look-up` tool), the knowledge seam, the spec
+- Status Accepted
+- Date 2026-12-21
+- Affects the service (the knowledge index and the `look-up` tool), the knowledge seam, the spec
   of knowledge
-- Specs: `specs/10-knowledge.md` (`KB-*`), `specs/03-service.md` (`RUN-look-up`,
+- Specs `specs/10-knowledge.md` (`KB-*`), `specs/03-service.md` (`RUN-look-up`,
   `RUN-told-look-up`, `RUN-not-known`), `design/seams/knowledge.md`
 
 ## Context

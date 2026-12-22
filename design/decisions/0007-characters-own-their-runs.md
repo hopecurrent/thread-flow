@@ -1,9 +1,9 @@
 # 0007. Characters own their runs
 
-- Status: Accepted
-- Date: 2026-11-26
-- Affects: core, program, screens, sessions
-- Specs: `specs/06-resources.md`; `specs/03-the-core.md`; `specs/01-tasks.md` where a doer is named
+- Status Accepted
+- Date 2026-11-26
+- Affects core, program, screens, sessions
+- Specs `specs/06-resources.md`; `specs/03-the-core.md`; `specs/01-tasks.md` where the spec names a doer
 
 ## Context
 

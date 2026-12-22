@@ -1,9 +1,9 @@
 # 0026. The Windows file calls Windows itself
 
-- Status: Accepted
-- Date: 2026-12-17
-- Affects: `crates/system` (its Windows file, its manifest and its lints); `design/seams/system.md`
-- Refines: 0025, point 5, for the system part's Windows file only
+- Status Accepted
+- Date 2026-12-17
+- Affects `crates/system` (its Windows file, its manifest and its lints); `design/seams/system.md`
+- Refines 0025, point 5, for the system part's Windows file only
 
 ## Context
 

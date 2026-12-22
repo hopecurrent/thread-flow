@@ -1,10 +1,10 @@
 # 0018. The dealer is a role, and the ledger decides what it says
 
-- Status: Accepted
-- Date: 2026-11-29
-- Affects: domain, service, protocol, screens
-- Specs: `specs/03-service.md`; `specs/06-resources.md`
-- Supersedes: 0007 in part (the cast has four roles, not three)
+- Status Accepted
+- Date 2026-11-29
+- Affects domain, service, protocol, screens
+- Specs `specs/03-service.md`; `specs/06-resources.md`
+- Supersedes 0007 in part (the cast has four roles, not three)
 
 ## Context
 

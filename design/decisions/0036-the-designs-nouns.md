@@ -1,9 +1,9 @@
 # 0036. The design's nouns: weave, character, card, knowledge, adapter
 
-- Status: Accepted
-- Date: 2026-12-21
-- Affects: the domain, the specs, the glossary, the seam list
-- Specs: `specs/03-service.md`, `specs/06-resources.md`, `specs/10-knowledge.md`,
+- Status Accepted
+- Date 2026-12-21
+- Affects the domain, the specs, the glossary, the seam list
+- Specs `specs/03-service.md`, `specs/06-resources.md`, `specs/10-knowledge.md`,
   `specs/11-weaves.md`
 
 ## Context

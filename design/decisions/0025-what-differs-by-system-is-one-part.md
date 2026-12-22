@@ -1,10 +1,10 @@
 # 0025. What differs by system is one part
 
-- Status: Accepted
-- Date: 2026-12-17
-- Affects: `crates/system`, a new part; server, testkit, xtask, the shell; the repository `stol`
+- Status Accepted
+- Date 2026-12-17
+- Affects `crates/system`, a new part; server, testkit, xtask, the shell; the repository `stol`
   (its decision 0054)
-- Design: `design/notes/2026-12-17-every-system.md`
+- Design `design/notes/2026-12-17-every-system.md`
 
 ## Context
 

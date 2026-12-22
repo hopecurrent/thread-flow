@@ -1,10 +1,10 @@
 # 0029. The first knowledge index is SQL full-text search
 
-- Status: Accepted
-- Date: 2026-12-18
-- Affects: `crates/persistence` (the index's adapter), `crates/ports` (the `Knowledge` port it
+- Status Accepted
+- Date 2026-12-18
+- Affects `crates/persistence` (the index's adapter), `crates/ports` (the `Knowledge` port it
   answers), `crates/service` (a run's requests, later), the screens' and characters' own words
-- Spec: `specs/10-knowledge.md`
+- Spec `specs/10-knowledge.md`
 
 ## Context
 
