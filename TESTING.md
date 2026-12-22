@@ -69,11 +69,14 @@ not listen on a port, start the sandbox again, or read `.git`, so it runs
 leaves out and why. The pull request's check still runs them all.
 
 The pull request's check (`.github/workflows/check.yml`) runs on macOS, Linux, and Windows. On
-macOS the check runs `cargo xtask check --fast`, the lint and every test, each to the end whatever fails
+macOS the check runs `cargo xtask check --fast`, the lint, the tests, the screens' tests and the
+page, each to the end whatever fails
 (the nextest profile `ci` in `.config/nextest.toml`, which the pipeline selects for every
 system); on Linux and Windows it runs
-every Rust test with `cargo nextest` and the screens' tests, since `cargo xtask setup` installs
+the Rust tests with `cargo nextest` and the screens' tests, since `cargo xtask setup` installs
 the lint's shell tools only on macOS. Every system then runs the tests that need the pinned `stol` (`--run-ignored only`).
+The Rust tests are in two tiers, and a pull request runs them differently by system; the tiers,
+their numbers and the rule are "The two tiers, and the rule" in "What the suite costs" below.
 
 **A system's job leaves out by name a test that cannot run on its runner, and never counts it passed.** Rust's
 test harness has no outcome for "not run": a test that returns early says it passed. Instead, the job's
@@ -265,6 +268,37 @@ The Windows leg leaves out by name 32 of the 5,993: the server's `accept`
 binary, its `runner` script tests, one `one_card` test, the
 `on_an_account_not_elevated_` test, and the tests `#[ignore]`d for a model or
 the `stol` binary. Every one of those starts a process.
+
+### The two tiers, and the rule
+
+The suite is in two tiers, by what a test's binary does rather than where it lives
+(`.config/nextest.toml`, the profiles `cheap` and `heavy`). A test that starts a process — a
+script, the sandbox, git, the `stol` binary, or a built `thread-flow-cli`, `thread-flow-hub`,
+`thread-flow-walk` or `xtask` — is the **heavy** tier; every test that starts none is the
+**cheap** tier. A binary is named whole, from the tree rather than test by test, so the count can
+be checked against the files; the few binaries that mix the two (the server's `run` and
+`source`, the system's `path`) are counted heavy, so the heavy tier is an upper bound.
+
+`cargo nextest list --workspace` on 2026-12-21 gives the two tiers, and they sum to the whole
+(the heavy count is A9's 976; the whole suite has grown by two since A9 measured it):
+
+| tier | tests | what it is |
+|---|---|---|
+| `heavy` | 976 | every test that starts a process |
+| `cheap` | 5,019 | every test that starts none |
+| the whole suite | 5,995 | `cheap` and `heavy` together |
+
+The rule, and why: a process costs seconds on Linux and minutes on Windows and macOS, so the
+heavy tier is what a pull request leaves to Linux, where the same tests pass in seconds.
+
+- **A pull request carries the cheap tier on every system, and the heavy tier on Linux.** Linux
+  runs both tiers, so the whole suite runs on every pull request. Windows runs the cheap tier —
+  its `disk` and `files_contract` filesystem tests start no process and stay — so the job proves
+  the code builds and its platform tests pass. macOS runs the cheap tier beside the lint and the
+  page.
+- **The desk carries the whole suite on every system.** `cargo xtask check` is unchanged: it
+  runs every test, whatever the runner. On a push to main, Windows and macOS run the whole suite
+  too, so the heavy tier still runs on every system once per merge.
 
 ## What nobody has verified
 
