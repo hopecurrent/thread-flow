@@ -3,6 +3,24 @@
 The words the design depends on. A word here has one meaning. If the code needs a different word,
 the code gets a different word.
 
+## The nouns
+
+Everything Thread Flow is about is one of these five, or is part of one (ADR 0036).
+
+| noun | meaning |
+|---|---|
+| character | what does the work. A provider — the model it runs on — is part of it, not a noun of its own. |
+| weave | a process, run wherever it runs: on this device or remote. Most integration lives here. |
+| card | the ledger: what is asked, who promised, what each state allows, what timers run, whose turn it is. And where a person weaves processes together: a card may be a temporary arrangement of other cards and weaves. |
+| knowledge | what a character knows, behind one seam. The app holds no store of its own. |
+| adapter | how Thread Flow reaches something outside itself: the system it runs on, the network, mail, a model. One trait here is one outside thing, named for what it answers (ADR 0009). The app owns the ones that must be the app's — a system notification, the files it opens, the clock it reads, the programs it runs — and the rest belong to the weave that needs them. |
+
+## The words
+
+Rows that describe a design that is not this one, and are to be purged or rewritten on their own
+(ADR 0036): `workspace`, `workspace registry`, `channel`, `channel account`, `channel port`,
+`email adapter`, `thread`, `message`, `attachment`, `practice`, `routine`, `dispatcher`, `intake`.
+
 | word | meaning |
 |---|---|
 | task | one piece of work with a requester, a doer, and a commitment. The existing task ledger owns it. |
@@ -17,10 +35,10 @@ the code gets a different word.
 | email adapter | the channel adapter for IMAP and SMTP, with maildir for tests. |
 | workspace | the container of a body of work: its tasks, practices, resources, sessions, policy, and artifacts. Many people may share one. Isolation is between workspaces. |
 | workspace registry | the record of workspaces: each workspace's id, name, people, and limits. |
-| practice | a shareable way of working: a goal, roles, routines, policy, required resources, and character templates. A collection or sequence of routines, generalised so it transfers to another workspace. Its requirements are `PRAC-model`, `PRAC-import`, and `PRAC-expand` in `specs/09-practice.md`. |
+| practice | parked, pending re-evaluation (ADR 0035). A saved way of working over many cards, designed before any card worked; no protocol call and no screen names one, so no person has ever seen one. Nothing new is built on it. Its requirements are `PRAC-*` in `specs/09-practice.md`. |
 | routine | a reusable sequence inside a practice: outcomes, approvals, escalations, and handoffs. Its requirements are `PRAC-routine`, `PRAC-step`, and `PRAC-expand` in `specs/09-practice.md`. |
 | person | the one human whose work a workspace keeps. A person may belong to many workspaces. |
-| resource | a provider profile, character, mailbox, folder, knowledge base, weave, or budget stored as a record: one kind, one id, one name, one source. |
+| resource | a character, a weave, a knowledge base, or an adapter a person configured, stored as a record: one kind, one id, one name, one source. A provider is a character's setting rather than a kind, and a folder is leaving the design (ADR 0034, ADR 0036). |
 | resource registry | persistence's resources, and the server's and service's one shared view of them. |
 | character | a named resource that acts for a person or a workspace, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. |
 | character spec | one character's definition: model, prompt, capabilities, tools, permissions, template and version. |
@@ -50,7 +68,7 @@ the code gets a different word.
 | attention | what needs the person now: a question, approval, term, failure, or finished work to check. |
 | builtin | a provider profile or character template shipped with Thread Flow, not a resource row. |
 | user | a resource's source when a person created or cloned it. Not a person; see *person*. |
-| folder | a resource kind: a working folder, repository, or document set. Renamed from *workspace* to free the word. |
+| folder | leaving the design. It was a resource kind — a working folder, repository, or document set — and the app's domain holds no notion of a tree (ADR 0034). The ability to work on a versioned place stays as an adapter, under one name; it currently answers to four (`folder`, `forge`, `folders`, `places`). Where a run worked is the process's business, written in its own record's fields. |
 | knowledge base | a resource kind: an indexed, rebuildable view over one or more folders. The folders are authoritative; every hit is a pointer with a revision, never a snippet. |
 | passage | the lines a knowledge base's hit points at, read from its folder at the hit's revision. A request holds passages; the index never does. |
 | working memory | what a character holds for its next requests, beyond its instructions, in layers: the card's, then the character's, then the person's, then the system's. The card's layer comes first: what its runs have found in knowledge bases, as pointers, and its running summary, both kept in the card's session. Decision 0029; `design/notes/2026-12-18-working-memory.md`. |
