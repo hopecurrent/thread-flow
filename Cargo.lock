@@ -4969,8 +4969,11 @@ dependencies = [
  "thread-flow-domain",
  "thread-flow-persistence",
  "thread-flow-ports",
+ "thread-flow-protocol",
+ "thread-flow-server",
  "thread-flow-service",
  "thread-flow-system",
+ "tracing",
 ]
 
 [[package]]

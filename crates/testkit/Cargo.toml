@@ -24,6 +24,13 @@ thread-flow-domain.workspace = true
 thread-flow-service.workspace = true
 thread-flow-ports.workspace = true
 thread-flow-persistence.workspace = true
+# The app-level fixture (`src/hub.rs`) starts the real hub, so the test kit
+# names the server. The server's own tests keep this crate as a
+# dev-dependency; the server's library depends on nothing here, so the two
+# together are no cycle.
+thread-flow-server.workspace = true
+thread-flow-protocol.workspace = true
+tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 globset.workspace = true
