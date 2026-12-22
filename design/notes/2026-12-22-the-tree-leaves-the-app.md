@@ -66,6 +66,37 @@ at `:1512`, and the load at `:1685-1697` go, with the Settings operations at
 `crates/server/src/run.rs:901`. Files: `crates/service/src/resources.rs`,
 `crates/service/src/settings.rs`, `crates/server/src/run.rs`. Depends on A2. R1 holds it. Size M.
 
+**A4a. The core stops reading the folder registry.** The readers at `crates/service/src/core.rs:1835`,
+`:1992`, `:3206` and `:5684` go. File: `crates/service/src/core.rs`. Depends on A3c, and it follows
+A2 in the same file. Size XS.
+
+**A4b. Settings stops reading the folder registry.** The readers at `crates/service/src/settings.rs:215`
+and `:222` go. File: `crates/service/src/settings.rs`. Depends on A3c, and it follows A3a in the same
+file. Size XS.
+
+**A4c. The server's adapter stops reading the folder registry.** `crates/server/src/folder.rs:203`.
+File: `crates/server/src/folder.rs`. Depends on A3c. Size XS.
+
+**A4d. The server's run stops following the registry.** `crates/server/src/run.rs:905`. File:
+`crates/server/src/run.rs`. Depends on A3c. Size XS.
+
+**A5. The protocol's folder operations leave.** Five sites at `crates/protocol/src/lib.rs:555`, `:656`,
+`:661`, `:918` and `:957`. File: `crates/protocol/src/lib.rs`. Depends on A3c. Size S. One file, so it
+stays one task.
+
+**A6a. The app's folder screen leaves.** `app/screens/src/screens/settings.ts:799`, `:801` and `:806`.
+File: `app/screens/src/screens/settings.ts`. Depends on A5. Size XS.
+
+**A6b. The app's generated folder types leave.** `app/generated/SettingsOp.ts:90`,
+`app/generated/SettingsView.ts:44`, `app/generated/FolderRow.ts` and `app/generated/FolderInput.ts`.
+Depends on A5. Size S. The generator writes this set together, so they stay one task.
+
+**A6c. The app's settings test follows.** `app/screens/test/settings.test.ts:660`. Its file is that one.
+Depends on A6a and A6b. Size XS.
+
+**A6d. The app's views test follows.** `app/screens/test/views.ts:465`. Its file is that one. Depends on
+A6a and A6b. Size XS.
+
 ### Lane B, the domain holds no tree (0034)
 
 **B1. `Kind::Folder` leaves the resource kind.** `crates/domain/src/resource.rs:21-63`, and the
@@ -84,6 +115,50 @@ and `crates/service/src/core.rs:5110-5120`. Depends on A2. R2 holds it. Size M.
 open: evidence cites `folder/path@rev:lines`, and the decision says that sense belongs to knowledge,
 settled when the process moves. Depends on the process's move. R2 holds it. Size S.
 
+**B5. The domain's kind tests.** `crates/domain/tests/resource.rs:19` and `:20`. Its file is that one.
+Depends on B1. Size XS.
+
+**B6a. The domain's practice kind test.** `crates/domain/tests/practice.rs:445`. Its file is that one.
+Depends on B2. Size XS.
+
+**B6b. The service's practice kind test.** `crates/service/tests/practice.rs:124`. Its file is that one.
+Depends on B2. Size XS.
+
+**B7. The persistence fixture's gate and merge.** `crates/persistence/tests/common/store.rs:361`,
+`:372` and `:383`. Its file is that one. Depends on B3. Size XS.
+
+**B8a. The protocol's gate and merge views leave.** `crates/protocol/src/lib.rs:1719` and `:1892`.
+File: `crates/protocol/src/lib.rs`. Depends on B3, and it follows A5 in the same file. Size XS.
+
+**B8b. The app's generated gate and merge views leave.** `app/generated/GateView.ts` and
+`app/generated/MergeView.ts`. Depends on B3. Size XS.
+
+**B8c. The app's card-change test follows.** `app/screens/test/card-change.test.ts:30`. File: that
+one. Depends on B8a and B8b. Size XS.
+
+**B9. The auditor's pointer read.** `crates/service/src/auditor.rs:158` and `:160`. Its file is that one.
+Depends on B4. Size XS.
+
+**B10a. The service's folder tests leave.** `crates/service/tests/folders.rs`. Its file is that one.
+Depends on A3c. Size XS.
+
+**B10b. The service's knowledge tests leave their folder.** `crates/service/tests/knowledge.rs:52`,
+`:53`, `:85` and `:235`. Its file is that one. Depends on A3c. Size XS.
+
+**B10c. The service's folder-settings tests leave.** `crates/service/tests/folder_settings.rs:88`,
+`:97` and `:101`. Its file is that one. Depends on A3c. Size XS.
+
+**B10d. The service's practice test leaves its folder.** `crates/service/tests/practice.rs:67`. Its file is that one. Depends on A3c. Size XS.
+
+**B10e. The service's tape test leaves its folder.** `crates/service/tests/design_loop_tape.rs:85`.
+Its file is that one. Depends on A3c. Size XS.
+
+**B10f. The service's test fixtures leave their folder.** `crates/service/tests/common/mod.rs:618`.
+Its file is that one. Depends on A3c. Size XS.
+
+**B10g. The server's folder tests leave.** `crates/server/tests/folder.rs:513` and `:542`. File: that
+one. Depends on A3c. Size XS.
+
 ### Lane C, the specs stop describing the tree process (0034)
 
 **C1. The `FOLD-*` family leaves the spec.** `specs/06-resources.md:261-388`, and the folder seam in
@@ -98,6 +173,10 @@ it. Size S.
 `forge`, `folders`, and `places`; one name stays. `crates/server/src/folder.rs:52-60` holds the same
 adapter under four type aliases. Files: `crates/ports/src/lib.rs`, `crates/server/src/folder.rs`.
 Starts at once. R4 holds it. Size M.
+
+**D2. The core stops reaching for `Forge`.** `crates/service/src/core.rs:49`, `:255` and `:274`.
+File: `crates/service/src/core.rs`. Depends on D1, and it follows A2 and A4a in the same file.
+Size XS.
 
 ### Lane E, the words follow (0034, 0036)
 
@@ -145,6 +224,11 @@ goes first.
   functions that build `Gate` and `Merge`, so B3 then removes the field from the sites that remain.
 - `specs/03-service.md` sits in A1 (Lane A) and C2 (Lane C). A1 goes first: it designs the refusal
   and rewrites `GATE-fresh`, and C2 then removes the `GATE-*` and `MERGE-*` lines that remain.
+
+**The audit's tasks add collisions, and this is their order.** `crates/service/src/core.rs` now sits
+in A2, A4a, B3 and D2, and A2 goes first, then A4a, then B3, then D2. `crates/service/src/settings.rs`
+sits in A3a and A4b, and A3a goes first. `crates/protocol/src/lib.rs` sits in A5 and B8a, and A5 goes first because it
+removes the folder operations and B8a then removes what remains.
 
 ## The rules
 
