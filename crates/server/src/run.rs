@@ -895,19 +895,7 @@ fn compose(
     let store = SqliteStore::open(&data.join(STORE)).map_err(|err| made("the store", err))?;
     let writer = crate::writer::Writer::start(Box::new(store))
         .map_err(|err| made("the store's writer", err))?;
-    // The adapter follows the registry, so a folder the person adds in
-    // Settings is known to it at once (`FOLD-calls`). The folders there now
-    // are still registered here, so one that cannot be reached stops the
-    // start with its reason.
-    let mut places = GitFolders::new(data.join("places")).following(Arc::clone(&registry));
-    {
-        let registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
-        for folder in registry.folders() {
-            places
-                .register(folder)
-                .map_err(|err| made("the folder's place", err))?;
-        }
-    }
+    let places = GitFolders::new(data.join("places"));
     let ports = Ports {
         store: Box::new(writer),
         clock: Box::new(SystemClock),
