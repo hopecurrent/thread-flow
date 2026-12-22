@@ -1,0 +1,2 @@
+# The gate writes the answer file into whichever tree it is aimed at; keep it out of git.
+answers.txt
