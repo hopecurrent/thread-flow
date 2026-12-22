@@ -14,6 +14,7 @@
 
 pub mod folder;
 pub mod folder_contract;
+pub mod hub;
 pub mod knowledge;
 pub mod notify;
 pub mod place;
