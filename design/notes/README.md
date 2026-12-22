@@ -37,3 +37,8 @@ it does not settle.
   the local models' measurements point to, and the first target: one web page with its gate.
   Resolves with `2026-12-15-mvp.md`, `2026-12-21-driving-the-app.md`,
   `design/decisions/0031-a-card-is-a-task.md` and `2026-12-17-local-model.md`.
+- `2026-12-21-checks-that-cannot-fail.md`: every way this tree reports success without having run —
+  a skipped tool that still passes, `--no-tests=pass`, `--fast` skipping coverage and mutation,
+  `#[ignore]` tests the record cannot see, and a command that fails to launch read as success —
+  each with the command and its real output. Resolves with `AGENTS.md`, `TESTING.md`,
+  `.config/nextest.toml`, `.github/workflows/check.yml`, and `crates/xtask/src/{check,lint,record,run}.rs`.
