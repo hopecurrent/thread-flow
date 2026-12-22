@@ -2,9 +2,10 @@
 //! A transport that answers from a recording, and logs what it was asked to
 //! send (`INF-nowire`).
 
-use crate::wire::{Reply, Request, Wire};
+use crate::wire::{Lines, Reply, Request, Wire};
 use futures::future::BoxFuture;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 /// A transport that answers every request with one reply, and keeps each
 /// request it got.
@@ -52,4 +53,51 @@ impl Wire for Recorded {
 /// The lock, with a panic inside another holder taken as no fault.
 fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What a [`Recording`] tells of each request and its answer, whole, and how
+/// long the answer took (`INF-record`).
+pub type Keep = Arc<dyn Fn(&Request, &Result<Reply, String>, Duration) + Send + Sync>;
+
+/// A transport that passes every request to `inner` and tells `keep` of each
+/// request and its answer, whole, so a caller can record the model boundary
+/// without a proxy in front of the model (`INF-record`). It is the recording
+/// side of [`Recorded`], which answers from a recording.
+#[derive(Clone)]
+pub struct Recording {
+    inner: Arc<dyn Wire>,
+    keep: Keep,
+}
+
+impl Recording {
+    /// A transport over `inner` that tells `keep` of each request and its
+    /// answer.
+    #[must_use]
+    pub fn new(inner: Arc<dyn Wire>, keep: Keep) -> Recording {
+        Recording { inner, keep }
+    }
+}
+
+impl Wire for Recording {
+    fn post(&self, request: Request) -> BoxFuture<'_, Result<Reply, String>> {
+        Box::pin(async move {
+            let started = Instant::now();
+            let reply = self.inner.post(request.clone()).await;
+            (self.keep)(&request, &reply, started.elapsed());
+            reply
+        })
+    }
+
+    fn post_lines<'a>(
+        &'a self,
+        request: Request,
+        line: Lines<'a>,
+    ) -> BoxFuture<'a, Result<Reply, String>> {
+        Box::pin(async move {
+            let started = Instant::now();
+            let reply = self.inner.post_lines(request.clone(), line).await;
+            (self.keep)(&request, &reply, started.elapsed());
+            reply
+        })
+    }
 }

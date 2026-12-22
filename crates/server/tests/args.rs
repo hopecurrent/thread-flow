@@ -90,6 +90,7 @@ fn the_help_names_every_option(
         "--allow-origin",
         "--log",
         "--network",
+        "--record-context",
         "-h, --help",
         "-V, --version"
     )]
@@ -358,6 +359,27 @@ fn the_network_option_turns_the_network_trace_on_and_takes_no_value() {
     assert!(!Options::with_defaults(std::path::PathBuf::from("/d")).network);
 }
 
+/// Nothing is recorded unless `--record-context` names a folder
+/// (`RECORD-flag`).
+#[test]
+fn no_recording_is_kept_unless_a_folder_is_named() {
+    assert_eq!(options(&[]).record_context, None);
+    assert_eq!(
+        Options::with_defaults(std::path::PathBuf::from("/d")).record_context,
+        None
+    );
+}
+
+/// `--record-context` names the folder the model boundary is recorded in
+/// (`RECORD-flag`).
+#[test]
+fn the_record_context_option_sets_the_recording_folder() {
+    assert_eq!(
+        options(&["--record-context", "/r/contexts"]).record_context,
+        Some(PathBuf::from("/r/contexts"))
+    );
+}
+
 #[test]
 fn the_help_says_a_line_is_json_and_what_the_network_trace_never_holds() {
     assert!(HELP.contains("Each\n                     line is one JSON object."));
@@ -473,6 +495,7 @@ fn a_model_option_with_no_model_is_refused() {
 #[case("--character")]
 #[case("--allow-origin")]
 #[case("--sandbox")]
+#[case("--record-context")]
 fn an_option_without_a_value_is_refused(#[case] option: &str) {
     assert_eq!(refusal(&[option]), format!("{option} needs a value"));
 }
