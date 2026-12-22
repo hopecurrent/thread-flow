@@ -208,7 +208,7 @@ is named. `cargo xtask test` on this machine is Windows.
 | `A3` | S | `app-tests` | **The app records the model boundary.** Add the flag of section 1: off by default, one file for each run under the data folder, holding each model request and its answer whole (model, messages, tools, answer, times). The mechanism is `crates/inference/src/wire/recorded.rs` — make it a home in the running app (`crates/server/src/run.rs`, `crates/server/src/args.rs`, `crates/server/src/log.rs` is *not* the place: `LOG-network-clean` holds). Same commit: the new spec ids beside `LOG-*` in `specs/04-server.md`, the row in §2.6 for the event that says a recording began, and the test that holds the table (`PROG-tests-events`). Acceptance: `cargo xtask test server inference` green, and a manual run of `cargo xtask live --record-context <dir>` writes one file that holds a whole request. |
 | `A4` | S | `app-tests` | **The story reader.** `cargo xtask story <tape> [--json]`: read a tape and print the run's story, one line for each step, JSON with `--json`. Name only what the tape holds; where it is silent, say so. Read `crates/server/src/tapes.rs` for the tape's shape and `crates/xtask/src/` for how a subcommand is added and tested (`crates/xtask/tests/live.rs`). Acceptance: a test over a kept tape prints the story, and the JSON's steps are asserted; `cargo test -p xtask` green. |
 
-### Wave 3, after A2, A3 and A4
+### Wave 2b: `A8` waits on nothing, so it runs beside `A3` and `A4`; `A5` and `A6` wait on it
 
 | # | size | lane | task |
 |---|---|---|---|
