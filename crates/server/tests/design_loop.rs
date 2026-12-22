@@ -7,27 +7,45 @@
 //! The design-loop weave read from a place (`WEAVE-builtin`): the place the
 //! weave's words come from at run time, what `lay_out` writes and where, and
 //! what happens when the place does not hold a file the weave names.
+//!
+//! No weave lives in this tree (decision 0037), so a test that needs one
+//! writes it into a scratch place.
 
 mod common;
 
 use common::Scratch;
 use std::fs;
 use std::path::{Path, PathBuf};
-use thread_flow_server::design_loop::{WEAVECODE, folder, lay_out, place};
+use thread_flow_server::design_loop::{FILES, WEAVECODE, folder, lay_out, place};
 
-/// The copy of the weave in this tree: the place when no folder is named.
-fn in_this_tree() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/design-loop")
+/// The weave's own repository, checked out beside this one: the place when no
+/// folder is named.
+fn the_weaves_own_repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../weave-design-loop")
+}
+
+/// A place holding a weave a test wrote: every file `lay_out` reads, with
+/// words of the test's own.
+fn a_place(scratch: &Scratch) -> PathBuf {
+    let place = scratch.join("weave-design-loop");
+    for file in FILES {
+        let path = place.join(file);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("the place's folders");
+        }
+        fs::write(&path, format!("the test's words for {file}\n")).expect("the place's file");
+    }
+    place
 }
 
 /// The place is the folder a person names (`THREAD_FLOW_DESIGN_LOOP`), or,
-/// with none named, the copy in this tree (`WEAVE-builtin`). The value is
+/// with none named, the weave's own repository (`WEAVE-builtin`). The value is
 /// pinned: an empty or defaulted place is not the place.
 #[test]
-fn the_place_is_the_folder_named_or_the_copy_in_this_tree() {
+fn the_place_is_the_folder_named_or_the_weaves_own_repository() {
     match std::env::var_os("THREAD_FLOW_DESIGN_LOOP") {
         Some(named) => assert_eq!(place(), PathBuf::from(named)),
-        None => assert_eq!(place(), in_this_tree()),
+        None => assert_eq!(place(), the_weaves_own_repository()),
     }
 }
 
@@ -37,7 +55,7 @@ fn the_place_is_the_folder_named_or_the_copy_in_this_tree() {
 fn lay_out_reads_each_file_from_the_place_and_writes_it_under_the_data_folder() {
     let scratch = Scratch::new("design-loop-lay-out");
     let data = scratch.join("data");
-    let place = in_this_tree();
+    let place = a_place(&scratch);
 
     let laid = lay_out(&place, &data).expect("the weave is laid out");
 
@@ -58,7 +76,7 @@ fn lay_out_reads_each_file_from_the_place_and_writes_it_under_the_data_folder() 
 fn lay_out_puts_back_a_file_that_differs_and_leaves_one_that_matches() {
     let scratch = Scratch::new("design-loop-rewrite");
     let data = scratch.join("data");
-    let place = in_this_tree();
+    let place = a_place(&scratch);
     let laid = lay_out(&place, &data).expect("the weave is laid out");
     let file = laid.join(WEAVECODE);
 

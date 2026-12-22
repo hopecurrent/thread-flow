@@ -41,7 +41,7 @@ pub const DATA: &str = "data";
 
 /// One file the weave is laid out with: its path relative to the place the
 /// weave is read from, and the same path under the weave's folder.
-type File = &'static str;
+pub type File = &'static str;
 
 /// The files a running `stol` reads, and those the commands it runs read:
 /// the weave, its commands, what they share, the prompts and rules they read,
@@ -49,7 +49,7 @@ type File = &'static str;
 /// place at run time by this relative path. The cases, the tests, the scripts
 /// that start a `stol` by hand, and the coding agent's files are not here: no
 /// run of this weave reads them.
-const FILES: &[File] = &[
+pub const FILES: &[File] = &[
     WEAVECODE,
     "leaves/check-scope",
     "leaves/ci",
@@ -95,8 +95,9 @@ pub fn folder(data: &Path) -> PathBuf {
 
 /// The place the design-loop weave is read from: the folder a person opens
 /// that holds the weave, named by `THREAD_FLOW_DESIGN_LOOP`. When that is
-/// unset, the copy in this tree, so the app keeps working until the weave
-/// moves to a repository of its own (`WEAVE-builtin`).
+/// unset, the weave's own repository, checked out beside this one
+/// (`weave-design-loop`), so the app opens the weave by place and keeps no
+/// copy in its own tree (`WEAVE-builtin`, decision 0037).
 ///
 /// A weave has no set home: the place is whatever the person opens or points
 /// at. This is the app's own seam for the builtin's place, and the composition
@@ -104,7 +105,7 @@ pub fn folder(data: &Path) -> PathBuf {
 #[must_use]
 pub fn place() -> PathBuf {
     std::env::var_os("THREAD_FLOW_DESIGN_LOOP").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/design-loop"),
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../weave-design-loop"),
         PathBuf::from,
     )
 }
