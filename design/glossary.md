@@ -3,10 +3,23 @@
 The words the design depends on. A word here has one meaning. If the code needs a different word,
 the code gets a different word.
 
+## The nouns
+
+Everything Thread Flow is about is one of these five, or is part of one (ADR 0036): **character**,
+**weave**, **card**, **knowledge**, **adapter**. Each keeps the one meaning its row below gives it.
+A provider is part of a character rather than a noun of its own; mail is an adapter or a weave; a
+tree (ADR 0034) and a practice (ADR 0035) are not nouns; and nothing is a "code card".
+
+## The words
+
+Rows that describe a design that is not this one, and are to be purged or rewritten on their own
+(ADR 0036): `workspace`, `workspace registry`, `channel`, `channel account`, `channel port`,
+`email adapter`, `thread`, `message`, `attachment`, `practice`, `routine`, `dispatcher`, `intake`.
+
 | word | meaning |
 |---|---|
 | task | one piece of work with a requester, a doer, and a commitment. The existing task ledger owns it. |
-| card | one piece of work as the person sees it: a task, with its doer, and where it stands. |
+| card | one piece of work as the person sees it: a task, with its doer, and where it stands. And the ledger: what is asked, who promised, what each state allows, what timers run, whose turn it is. And where a person weaves processes together — a card may be a temporary arrangement of other cards and weaves (ADR 0036). |
 | commitment | the promise between a task's requester and its doer: requested, promised, reported done, accepted, or one of the ways off. |
 | thread | a conversation, independent of the channel it came from. It may produce tasks, answer a task, or wait on an external reply. |
 | message | one turn in a thread: sender, recipients, body, attachments, time, and external ids. |
@@ -17,12 +30,12 @@ the code gets a different word.
 | email adapter | the channel adapter for IMAP and SMTP, with maildir for tests. |
 | workspace | the container of a body of work: its tasks, practices, resources, sessions, policy, and artifacts. Many people may share one. Isolation is between workspaces. |
 | workspace registry | the record of workspaces: each workspace's id, name, people, and limits. |
-| practice | a shareable way of working: a goal, roles, routines, policy, required resources, and character templates. A collection or sequence of routines, generalised so it transfers to another workspace. Its requirements are `PRAC-model`, `PRAC-import`, and `PRAC-expand` in `specs/09-practice.md`. |
+| practice | parked, pending re-evaluation (ADR 0035). A saved way of working over many cards, designed before any card worked; no protocol call and no screen names one, so no person has ever seen one. Nothing new is built on it. Its requirements are `PRAC-*` in `specs/09-practice.md`. |
 | routine | a reusable sequence inside a practice: outcomes, approvals, escalations, and handoffs. Its requirements are `PRAC-routine`, `PRAC-step`, and `PRAC-expand` in `specs/09-practice.md`. |
 | person | the one human whose work a workspace keeps. A person may belong to many workspaces. |
-| resource | a provider profile, character, mailbox, folder, knowledge base, weave, or budget stored as a record: one kind, one id, one name, one source. |
+| resource | a character, a weave, a knowledge base, or an adapter a person configured, stored as a record: one kind, one id, one name, one source. A provider is a character's setting rather than a kind, and a folder is leaving the design (ADR 0034, ADR 0036). |
 | resource registry | persistence's resources, and the server's and service's one shared view of them. |
-| character | a named resource that acts for a person or a workspace, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. |
+| character | a named resource that acts for a person or a workspace, with a model, prompt, capabilities, tool kit, permissions, budget, memory, and availability. Its model — a provider — is part of it, not a kind of its own (ADR 0036). |
 | character spec | one character's definition: model, prompt, capabilities, tools, permissions, template and version. |
 | template | a built-in character definition that a person may clone. |
 | clone | a user-owned character made from a template, with its own settings and empty session. |
@@ -50,7 +63,8 @@ the code gets a different word.
 | attention | what needs the person now: a question, approval, term, failure, or finished work to check. |
 | builtin | a provider profile or character template shipped with Thread Flow, not a resource row. |
 | user | a resource's source when a person created or cloned it. Not a person; see *person*. |
-| folder | a resource kind: a working folder, repository, or document set. Renamed from *workspace* to free the word. |
+| folder | leaving the design. It was a resource kind — a working folder, repository, or document set — and the app's domain holds no notion of a tree (ADR 0034). The ability to work on a versioned place stays as an adapter, under one name; it currently answers to four (`folder`, `forge`, `folders`, `places`). Where a run worked is the process's business, written in its own record's fields. |
+| knowledge | what a character knows. It lives in knowledge bases; the app holds no store of its own (ADR 0032). |
 | knowledge base | a resource kind: an indexed, rebuildable view over one or more folders. The folders are authoritative; every hit is a pointer with a revision, never a snippet. |
 | passage | the lines a knowledge base's hit points at, read from its folder at the hit's revision. A request holds passages; the index never does. |
 | working memory | what a character holds for its next requests, beyond its instructions, in layers: the card's, then the character's, then the person's, then the system's. The card's layer comes first: what its runs have found in knowledge bases, as pointers, and its running summary, both kept in the card's session. Decision 0029; `design/notes/2026-12-18-working-memory.md`. |
@@ -66,4 +80,5 @@ the code gets a different word.
 | check | the green light: `cargo xtask check` and the `check` status it publishes — each system's job, the lint, and the mutation run. Older decisions (0015, 0019) call this a gate; *check* is the word from now on. *Gate* itself is a plain word for a formal check, not a term of this design (ADR 0031, "On the word \"gate\"). |
 | rest | how a weave's record held in a state has come to rest, as the weave's `rests` says: `finished`, `failed`, `returned`, or `forwarded`. |
 | forced shutdown | the system ends a process, and everything it started, without the process's say. It follows an ask to stop that the process did not heed. Not the ask, which closes the process's standard input; not a *stop*, which names the whole procedure. It replaces `kill`, a retired word. |
+| adapter | how Thread Flow reaches something outside itself: the system it runs on, the network, mail, a model. One trait here is one outside thing, named for what it answers (ADR 0009). The app owns the ones that must be the app's — a system notification, the files it opens, the clock it reads, the programs it runs — and the rest belong to the weave that needs them (ADR 0036). |
 | external | a resource reached through a contract outside Thread Flow's runtime. |
