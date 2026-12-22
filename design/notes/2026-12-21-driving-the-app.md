@@ -212,7 +212,7 @@ is named. `cargo xtask test` on this machine is Windows.
 
 | # | size | lane | task |
 |---|---|---|---|
-| `A5` | XS | `app-tests` | **The spine of the design-loop story, as a test.** Waits on `A8`: the tape cannot hold a weave's start or its record until the weave port is on it. Using A2's fixture and A3's recording: replay a recorded run of one sentence through the design loop, run the app's own code live, and assert the spine of section 4 in order. The recording is made once on this desk with the app and committed beside the test. Acceptance: the test fails when one step of the spine is removed from the recording's expectation and passes otherwise; `cargo xtask test server testkit` green. |
+| `A5` | XS | `app-tests` | **The spine of the design-loop story, as a test.** Waits on `A8`: the tape cannot hold a weave's start or its record until the weave port is on it. Using A2's fixture and A3's recording: replay a recorded run of one sentence through the design loop, run the app's own code live, and assert the spine of section 4 in order. The recording is made once on this desk with the app and committed beside the test — and made with a **real** weave adapter in place, never the taped session's own recorder: that one wraps `NotWired`, so every call it records is a refusal, the card's send fails, no wait is entered and no read follows. The tape A8 added is hand-written for exactly this reason. Acceptance: the test fails when one step of the spine is removed from the recording's expectation and passes otherwise; `cargo xtask test server testkit` green. |
 | `A6` | XS | `app-tests` | **The two tiers in the green light.** Add the CI tier of section 5 to `cargo xtask check` and `.github/workflows/check.yml` (the replay-and-spine suite, no GPU), and the desk tier to the same command behind a flag or an ignored-by-default test, with its pass-rate and envelope thresholds written down. Acceptance: `cargo xtask check` runs the CI tier, a branch with a deliberately broken spine fails it, and the desk tier is named in `TESTING.md`. |
 | `A8` | S | `app-tests` | **The weave port on the tape.** A session that keeps a tape can run no weave at all: `Ports` (`crates/service/src/core.rs:241`) has no `weave` field, `Core::new` holds `NotWired` (`core.rs:647`; `crates/service/src/weaves.rs:673`, "item T10"), and `crates/server/src/tapes.rs` gives a taped session no adapter — so no `weave.post` and no `weave.read` ever reaches a tape, and a replay could not answer one. Found by `A1` on 2026-12-21; it is why `A5` waits. Give the tape a weave: a `weave` on `Ports` (or a setter beside the one that takes `free_port`), and a recording adapter beside the other taped ports, so every call through the weave port lands on the tape with its answer, exactly as the other ports do. Read `crates/server/src/tapes.rs` in full first, and `crates/server/tests/tapes.rs` for how a replay is held to its recording. Do not wire a real weave, do not change `NotWired`'s refusals, and do not change what the other ports record. Acceptance: `cargo xtask test server service` green; a tape made over a card that waits holds a `weave.post` with its answer and a `weave.read`, and `crates/server/tests/tapes.rs` replays it. |
 
@@ -246,10 +246,33 @@ composition root with no listener, handing back `client()`, `token()`, `log()`, 
 `say`, polls the turn onto the tape, and asserts the intent's text and the model the settings
 name. `thread-flow-testkit` passes 149 tests; the service is unaffected. Pull request #106.
 
+### Wave 2
+
+`A3` — done. `--record-context DIR`, off by default, writes one file for each run into `DIR`,
+numbered on from the files already there; a line for each model request and its answer, whole. The
+shell reads `THREAD_FLOW_RECORD_CONTEXT`, and `cargo xtask live|app --record-context DIR` forwards
+it. The mechanism is `thread_flow_inference::Recording` wrapped around the transport the model door
+already sends through — no proxy, nothing beside the app. Spec in the same commit: `RECORD-flag`,
+`RECORD-whole`, `RECORD-not-log`, `RECORD-folder` in a new section 2.5b, the options-table row, and
+the `context.started` row in section 2.6. A run against the local Ollama wrote one file holding a
+whole request and its answer. Pull request #110.
+
+`A4` — done. `cargo xtask story <tape> [--json]` prints the run's story, a line for each step, and
+the same as JSON. It reads six of the eight steps of section 4 — `said`, `drafted`, `ready`,
+`branch`, `landed`, `accepted` — and says plainly that it cannot read the other two, the weave's
+start and its record, until `A8` lands. `cargo test -p xtask`: 138 tests. Pull request #108, merged.
+
+`A8` — done. The weave arrives through the existing `Core::set_weave`, so `Ports` is untouched: the
+taping path sets `TapedWeave::new(tape, Some(NotWired))`, which records the port's refusal, and
+`TapeDeck::play` sets `TapedWeave::new(deck, None)`, which answers from the recording. A tape over
+a card that waits now holds `weave.weave`, `weave.post` with its answer, and `weave.read`, and the
+committed fixture `crates/server/tests/tapes/weave-wait/tape.jsonl` replays to its recording.
+Pull request #109 — red in CI on the Linux and macOS legs, under diagnosis; not merged.
+
 ## Questions still open
 
-- The flag's name and its home: `--record-context`, or a switch under the tape's own option, since
-  the two are siblings.
+- The flag's name: settled by `A3` as `--record-context DIR`, its own option rather than a switch
+  under `--tape` — the two are siblings but separate files.
 - Whether a recording belongs under the data folder beside `tapes/`, or in it.
 - Whether the shell's window is ever driven as a window (a WebView2 driver), or whether the page
   served by the shell and driven by Playwright is the app for every test that matters. This note
