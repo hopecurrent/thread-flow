@@ -542,46 +542,12 @@ fn ollama_show_names_the_context_a_model_was_built_to_read(
     assert_eq!(ollama_declared(body), want);
 }
 
-/// A host on the loopback address that answers one request as Ollama's
-/// `/api/show` does, and gives back the request's first line.
-fn ollama_show() -> (u16, std::thread::JoinHandle<String>) {
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-    let port = listener.local_addr().expect("its address").port();
-    let served = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("a request");
-        let mut asked = [0_u8; 4096];
-        let read = std::io::Read::read(&mut stream, &mut asked).expect("the request");
-        let answer = format!(
-            "HTTP/1.1 200 OK\ncontent-length: {}\nconnection: close\n\n{SHOWN}",
-            SHOWN.len()
-        );
-        std::io::Write::write_all(&mut stream, answer.as_bytes()).expect("the answer");
-        String::from_utf8_lossy(&asked[..read])
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .to_owned()
-    });
-    (port, served)
-}
-
 /// The built-in Ollama profile's model's own context is read from the host it
 /// names, beside its OpenAI-compatible address (`DOOR-reads`).
 #[tokio::test]
 async fn the_ollama_profile_reads_the_context_its_model_was_built_to_read() {
-    let (port, served) = ollama_show();
-    let held = registry::load(&MemoryStore::new()).expect("the shipped profiles");
-    let reads = declared_context(
-        Arc::new(Mutex::new(held)),
-        reqwest::Client::new(),
-        Arc::new(move |name| {
-            (name == "OLLAMA_HOST").then(|| format!("http://127.0.0.1:{port}/v1"))
-        }),
-    );
+    let (read, asked) = replay::reads_over_host(declared_context, SHOWN).await;
 
-    let read = reads("ollama", "gpt-oss:20b").await;
-
-    let asked = served.join().expect("the host answered");
     assert_eq!(
         (read, asked.as_str()),
         (Some(131_072), "POST /api/show HTTP/1.1")

@@ -241,12 +241,18 @@ pub type Reads = Arc<dyn Fn(&str, &str) -> BoxFuture<'static, Option<u64>> + Sen
 /// model reads.
 pub const READ_TIME: Duration = Duration::from_secs(2);
 
-/// What the registry's hosts say their models read as they run, asked over
-/// `client`: for a profile whose context is Ollama's, the context `/api/ps`
-/// names for the loaded model (`DOOR-reads`). Nothing is guessed: a model
-/// that is not loaded, or a host that does not answer, reads none.
-#[must_use]
-pub fn loaded_context(registry: Arc<Mutex<Registry>>, client: reqwest::Client, env: Env) -> Reads {
+/// The common shape of a [`Reads`] that asks a host on the device: find the
+/// provider's profile, and hand `ask` the host's base URL (its
+/// OpenAI-compatible address with `/v1` stripped), the model, and a client.
+/// `ask` gives back what the host says, or none.
+fn host_reads<F>(registry: Arc<Mutex<Registry>>, client: reqwest::Client, env: Env, ask: F) -> Reads
+where
+    F: Fn(String, String, reqwest::Client) -> BoxFuture<'static, Option<u64>>
+        + Send
+        + Sync
+        + 'static,
+{
+    let ask = Arc::new(ask);
     Arc::new(move |provider, model| {
         let profile = registry
             .lock()
@@ -256,19 +262,34 @@ pub fn loaded_context(registry: Arc<Mutex<Registry>>, client: reqwest::Client, e
         let model = model.to_owned();
         let client = client.clone();
         let place = profile.map(|profile| wire_profile(&profile, env.as_ref()));
+        let ask = Arc::clone(&ask);
         Box::pin(async move {
             let place = place?;
             match place.context_from? {
                 ContextFrom::OllamaLoaded => {
                     let base = place.base_url.trim_end_matches('/');
-                    let url = format!("{}/api/ps", base.strip_suffix("/v1").unwrap_or(base));
-                    let answer = client.get(&url).timeout(READ_TIME).send().await.ok()?;
-                    if !answer.status().is_success() {
-                        return None;
-                    }
-                    ollama_loaded(&answer.text().await.ok()?, &model)
+                    let base = base.strip_suffix("/v1").unwrap_or(base).to_owned();
+                    ask(base, model, client).await
                 }
             }
+        })
+    })
+}
+
+/// What the registry's hosts say their models read as they run, asked over
+/// `client`: for a profile whose context is Ollama's, the context `/api/ps`
+/// names for the loaded model (`DOOR-reads`). Nothing is guessed: a model
+/// that is not loaded, or a host that does not answer, reads none.
+#[must_use]
+pub fn loaded_context(registry: Arc<Mutex<Registry>>, client: reqwest::Client, env: Env) -> Reads {
+    host_reads(registry, client, env, |base, model, client| {
+        Box::pin(async move {
+            let url = format!("{base}/api/ps");
+            let answer = client.get(&url).timeout(READ_TIME).send().await.ok()?;
+            if !answer.status().is_success() {
+                return None;
+            }
+            ollama_loaded(&answer.text().await.ok()?, &model)
         })
     })
 }
@@ -300,35 +321,21 @@ pub fn declared_context(
     client: reqwest::Client,
     env: Env,
 ) -> Reads {
-    Arc::new(move |provider, model| {
-        let profile = registry
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .provider(provider)
-            .cloned();
-        let model = model.to_owned();
-        let client = client.clone();
-        let place = profile.map(|profile| wire_profile(&profile, env.as_ref()));
+    host_reads(registry, client, env, |base, model, client| {
         Box::pin(async move {
-            let place = place?;
-            match place.context_from? {
-                ContextFrom::OllamaLoaded => {
-                    let base = place.base_url.trim_end_matches('/');
-                    let url = format!("{}/api/show", base.strip_suffix("/v1").unwrap_or(base));
-                    let answer = client
-                        .post(&url)
-                        .timeout(READ_TIME)
-                        .header(reqwest::header::CONTENT_TYPE, "application/json")
-                        .body(serde_json::json!({ "model": model }).to_string())
-                        .send()
-                        .await
-                        .ok()?;
-                    if !answer.status().is_success() {
-                        return None;
-                    }
-                    ollama_declared(&answer.text().await.ok()?)
-                }
+            let url = format!("{base}/api/show");
+            let answer = client
+                .post(&url)
+                .timeout(READ_TIME)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(serde_json::json!({ "model": model }).to_string())
+                .send()
+                .await
+                .ok()?;
+            if !answer.status().is_success() {
+                return None;
             }
+            ollama_declared(&answer.text().await.ok()?)
         })
     })
 }
