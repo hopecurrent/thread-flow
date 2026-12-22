@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The one command of the walk-through weave (`weaves/walk-through/`,
-//! `specs/12-walk-through.md`).
+//! The one command of the walk-through weave (`specs/12-walk-through.md`).
 //!
 //! A job needs a few facts. The weave asks a person for them one plain
 //! question at a time, and this command is its only code: it is handed the
