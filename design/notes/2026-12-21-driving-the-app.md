@@ -246,10 +246,33 @@ composition root with no listener, handing back `client()`, `token()`, `log()`, 
 `say`, polls the turn onto the tape, and asserts the intent's text and the model the settings
 name. `thread-flow-testkit` passes 149 tests; the service is unaffected. Pull request #106.
 
+### Wave 2
+
+`A3` — done. `--record-context DIR`, off by default, writes one file for each run into `DIR`,
+numbered on from the files already there; a line for each model request and its answer, whole. The
+shell reads `THREAD_FLOW_RECORD_CONTEXT`, and `cargo xtask live|app --record-context DIR` forwards
+it. The mechanism is `thread_flow_inference::Recording` wrapped around the transport the model door
+already sends through — no proxy, nothing beside the app. Spec in the same commit: `RECORD-flag`,
+`RECORD-whole`, `RECORD-not-log`, `RECORD-folder` in a new section 2.5b, the options-table row, and
+the `context.started` row in section 2.6. A run against the local Ollama wrote one file holding a
+whole request and its answer. Pull request #110.
+
+`A4` — done. `cargo xtask story <tape> [--json]` prints the run's story, a line for each step, and
+the same as JSON. It reads six of the eight steps of section 4 — `said`, `drafted`, `ready`,
+`branch`, `landed`, `accepted` — and says plainly that it cannot read the other two, the weave's
+start and its record, until `A8` lands. `cargo test -p xtask`: 138 tests. Pull request #108, merged.
+
+`A8` — done. The weave arrives through the existing `Core::set_weave`, so `Ports` is untouched: the
+taping path sets `TapedWeave::new(tape, Some(NotWired))`, which records the port's refusal, and
+`TapeDeck::play` sets `TapedWeave::new(deck, None)`, which answers from the recording. A tape over
+a card that waits now holds `weave.weave`, `weave.post` with its answer, and `weave.read`, and the
+committed fixture `crates/server/tests/tapes/weave-wait/tape.jsonl` replays to its recording.
+Pull request #109 — red in CI on the Linux and macOS legs, under diagnosis; not merged.
+
 ## Questions still open
 
-- The flag's name and its home: `--record-context`, or a switch under the tape's own option, since
-  the two are siblings.
+- The flag's name: settled by `A3` as `--record-context DIR`, its own option rather than a switch
+  under `--tape` — the two are siblings but separate files.
 - Whether a recording belongs under the data folder beside `tapes/`, or in it.
 - Whether the shell's window is ever driven as a window (a WebView2 driver), or whether the page
   served by the shell and driven by Playwright is the app for every test that matters. This note
