@@ -108,6 +108,9 @@ those is its own experiment, and each is cheaper once this one holds.
 
 ## Questions still open
 
+- The target itself, settled 2026-12-21: it is a page of the owner's, named when `B1` starts. The
+  owner's words: "test with a page that is mine, and I'll sort the hosting question later." So
+  `B1` does not choose a page from nothing, and nothing is built until the page is named.
 - Which host, and when: the deploy step is deliberately out of the first target, but it is where the
   "services that back apps I sell" value shows. Later, not first.
 - Whether the first run happens in the app or only over the protocol. The app is the person's view;
