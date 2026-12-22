@@ -75,6 +75,15 @@ page, each to the end whatever fails
 system); on Linux and Windows it runs
 the Rust tests with `cargo nextest` and the screens' tests, since `cargo xtask setup` installs
 the lint's shell tools only on macOS. Every system then runs the tests that need the pinned `stol` (`--run-ignored only`).
+
+A `full` job runs the checks a pull request should not wait for
+(`design/notes/2026-12-21-checks-that-cannot-fail.md`, finding 3). On a pull request it runs
+`cargo xtask check --mutation-only`, the mutation check over the changed Rust lines alone, and it
+is part of the required `check` status, so a test that passes without exercising the change fails
+the merge. On a push to `main` it runs the full `cargo xtask check`, which measures coverage and
+runs the mutation check, so the run measures coverage once per merge. The required `check` status
+names both jobs.
+
 The Rust tests are in two tiers, and a pull request runs them differently by system; the tiers,
 their numbers and the rule are "The two tiers, and the rule" in "What the suite costs" below.
 

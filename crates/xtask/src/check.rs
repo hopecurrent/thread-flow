@@ -15,15 +15,22 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Runs the check. `--fast` runs lint and tests and skips the coverage report
 /// and the mutation check: the per-branch loop. The full check runs once on
-/// the integration branch.
+/// the integration branch. `--mutation-only` runs just the mutation check
+/// (the pipeline's per-pull-request job). `--allow-skip TOOL`, repeated,
+/// names a lint tool whose absence is deliberately accepted; every other
+/// skip fails the run (finding 2 of the audit note).
 pub fn check(args: &[String]) -> Result<(), Failed> {
     let fast = args.iter().any(|arg| arg == "--fast");
+    let mutation_only = args.iter().any(|arg| arg == "--mutation-only");
+    let allowed = allowed_skips(args);
     let facts = facts();
     let scratch = scratch();
     let mut state = State {
         facts,
         scratch,
         fast,
+        mutation_only,
+        allowed,
         cases: Vec::new(),
         passed: 0,
         failed: 0,
@@ -37,11 +44,31 @@ pub fn check(args: &[String]) -> Result<(), Failed> {
     outcome
 }
 
+/// The tools named by `--allow-skip` on the command line, each a skip the
+/// run accepts deliberately. A skip that is not named here fails the run.
+fn allowed_skips(args: &[String]) -> Vec<String> {
+    let mut allowed = Vec::new();
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        if arg != "--allow-skip" {
+            continue;
+        }
+        if let Some(tool) = rest.next() {
+            allowed.push(tool.clone());
+        }
+    }
+    allowed
+}
+
 /// Everything the run accumulates.
 struct State {
     facts: Facts,
     scratch: PathBuf,
     fast: bool,
+    /// Run only the mutation check (`--mutation-only`).
+    mutation_only: bool,
+    /// The skips `--allow-skip` named; every other skip fails the run.
+    allowed: Vec<String>,
     cases: Vec<Case>,
     passed: u64,
     failed: u64,
@@ -54,6 +81,14 @@ struct State {
 impl State {
     /// Runs the steps in order and gives the run's result.
     fn go(&mut self) -> Result<(), Failed> {
+        if self.mutation_only {
+            if !self.mutation() {
+                self.record(&format!("mutation failed: {}", self.mutation));
+                return Err(Failed::new("", 1));
+            }
+            self.record(&format!("mutation: {}", self.mutation));
+            return Ok(());
+        }
         if !self.lint() {
             self.case("lint.sh", "failed", "lint.sh found something");
             self.record("lint failed");
@@ -104,7 +139,9 @@ impl State {
         Ok(())
     }
 
-    /// Runs lint and captures its output; gives whether it passed.
+    /// Runs lint and captures its output; gives whether it passed. A lint
+    /// tool that was skipped and not named by `--allow-skip` fails the run:
+    /// a skip that was not asked for cannot pass a merge (finding 2).
     fn lint(&mut self) -> bool {
         let Ok((status, text)) = run_self(&["lint"]) else {
             return false;
@@ -118,6 +155,21 @@ impl State {
         for line in text.lines() {
             println!("{line}");
         }
+        let unallowed: Vec<String> = self
+            .skips
+            .iter()
+            .filter(|tool| !self.allowed.iter().any(|allowed| allowed == *tool))
+            .cloned()
+            .collect();
+        if !unallowed.is_empty() {
+            eprintln!(
+                "lint: skipped {} without being allowed: {}; a skip that was not asked for \
+                 cannot pass. Name it deliberately with `--allow-skip <tool>` to accept it.",
+                unallowed.len(),
+                unallowed.join(", ")
+            );
+            return false;
+        }
         status.success()
     }
 
@@ -126,7 +178,7 @@ impl State {
         let nextest = run::have_cargo("nextest");
         let (status, text) = if nextest {
             println!("== cargo nextest run (the Rust tests)");
-            capture(&["cargo", "nextest", "run", "--workspace", "--no-tests=pass"])
+            capture(&["cargo", "nextest", "run", "--workspace", "--no-tests=fail"])
         } else {
             self.skips.push(String::from("cargo-nextest"));
             self.case("check.sh", "cargo-nextest", "skipped");
@@ -480,14 +532,33 @@ fn run_self(args: &[&str]) -> std::io::Result<(std::process::ExitStatus, String)
 /// Runs a command and captures its output and error together.
 /// Runs a command with `CI=1`, so a baseline the tests lack fails the check
 /// instead of being written: insta and vitest both write a new snapshot
-/// otherwise.
+/// otherwise. A command that cannot be launched is a failure, not a success
+/// (finding 7): it gives [`failed_status`], never `ExitStatus::default()`.
 fn capture(words: &[&str]) -> (std::process::ExitStatus, String) {
     match run::capture_in_ci(words) {
         Ok((status, text)) => (status, text),
         Err(err) => {
             eprintln!("{}: {err}", words.first().copied().unwrap_or("a command"));
-            (std::process::ExitStatus::default(), String::new())
+            (failed_status(), String::new())
         }
+    }
+}
+
+/// A status that is not success, for a command that could not be launched.
+/// `ExitStatus::default()` is success, so a failed launch would otherwise
+/// read as a clean run (finding 7).
+fn failed_status() -> std::process::ExitStatus {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        // Wait status 1<<8: exited with code 1.
+        std::process::ExitStatus::from_raw(1 << 8)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::ExitStatusExt;
+        // Exit code 1.
+        std::process::ExitStatus::from_raw(1)
     }
 }
 
@@ -638,5 +709,33 @@ mod tests {
                 "cargo-llvm-cov is not installed; `cargo xtask setup` installs it"
             )
         );
+    }
+
+    /// Finding 2: `--allow-skip` names the skips the run accepts, each once,
+    /// and a word that follows no `--allow-skip` is not one.
+    #[test]
+    fn allow_skip_names_the_skips_the_run_accepts() {
+        let read = |args: &[&str]| {
+            allowed_skips(&args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            read(&["--fast", "--allow-skip", "app/node_modules"]),
+            ["app/node_modules"]
+        );
+        assert_eq!(
+            read(&["--allow-skip", "app/node_modules", "--allow-skip", "jscpd"]),
+            ["app/node_modules", "jscpd"]
+        );
+        assert_eq!(read(&["--fast"]), Vec::<String>::new());
+        // A trailing `--allow-skip` with nothing after it names no tool.
+        assert_eq!(read(&["--allow-skip"]), Vec::<String>::new());
+    }
+
+    /// Finding 7: a command that cannot be launched must not read as success.
+    #[test]
+    fn a_failed_launch_is_not_success() {
+        let status = failed_status();
+        assert!(!status.success());
+        assert_eq!(status.code(), Some(1));
     }
 }

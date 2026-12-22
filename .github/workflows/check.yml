@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 # The tests on every system Thread Flow is built for, and the lint once, on
-# a machine that is not the author's (decision 0025, point 7). It leaves out
-# the coverage report and the mutation check, which take longer than a pull
-# request should wait.
+# a machine that is not the author's (decision 0025, point 7). The `system`
+# job leaves out the coverage report and the mutation check, which take
+# longer than a pull request should wait; the `full` job runs them (finding
+# 3 of `design/notes/2026-12-21-checks-that-cannot-fail.md`): the mutation
+# check over a pull request's changed lines, and the full check — coverage
+# and mutation — once per merge on `main`.
 #
 # One job, `system`, runs the same steps on each system of its matrix; what
 # differs by system is a value of the matrix, and each says why:
@@ -207,19 +210,61 @@ jobs:
         # The runner has no Ollama, which the tests of a real model need.
         run: cargo nextest run --workspace --run-ignored only --no-fail-fast -E 'not binary(card_with_ollama) and not binary(three_turns)'
 
+  # The mutation check (finding 3 of the audit note, 2026-12-21): the one
+  # check that catches a test that passes without exercising the change, so
+  # it gates a merge. It must compare against a base, so it runs on a branch:
+  # on a pull request it mutates only the changed Rust lines (`--in-diff`),
+  # which bounds the cost to the diff; on a push to main it runs the full
+  # check, so the coverage report is measured once per merge. `--allow-skip`
+  # names the two tools `cargo xtask setup` leaves to the person on Linux
+  # (`shfmt`, `shellcheck`): a deliberate, listed exemption, not an accident.
+  full:
+    name: full (mutation on a pull request; coverage on main)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The mutation check compares with the base branch.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Refuse a lock file the run would change
+        run: cargo fetch --locked
+
+      - name: Install the check's tools
+        run: cargo xtask setup cargo-mutants cargo-llvm-cov
+
+      # A pull request: the mutation check over the changed lines only, so
+      # the cost is bounded by the diff.
+      - name: Mutation over the changed Rust lines (a pull request)
+        if: github.event_name == 'pull_request'
+        run: cargo xtask check --mutation-only
+
+      # A push to main: the full check, so coverage is measured once per merge.
+      - name: The full check, coverage and mutation (a push to main)
+        if: github.event_name != 'pull_request'
+        run: cargo xtask check --allow-skip shfmt --allow-skip shellcheck
+
   # The status branch protection requires. A matrix job's status carries
   # each system's name, so this job gives the one name, `check`, and passes
-  # only when every system's job passed. It runs whatever happened, so it is never
-  # skipped: a skipped required status counts as passed.
+  # only when every system's job and the full job passed. It runs whatever
+  # happened, so it is never skipped: a skipped required status counts as passed.
   check:
-    needs: system
+    needs: [system, full]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every system passed
         env:
-          RESULT: ${{ needs.system.result }}
+          SYSTEMS: ${{ needs.system.result }}
+          FULL: ${{ needs.full.result }}
         run: |
-          echo "the systems' legs: $RESULT"
-          test "$RESULT" = success
+          echo "the systems' legs: $SYSTEMS; the full check: $FULL"
+          test "$SYSTEMS" = success
+          test "$FULL" = success
