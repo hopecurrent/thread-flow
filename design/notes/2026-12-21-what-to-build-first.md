@@ -102,15 +102,17 @@ those is its own experiment, and each is cheaper once this one holds.
 
 | # | size | lane | task |
 |---|---|---|---|
-| `B1` | XS | `first-target` | **Freeze the target and its checks, by hand.** Choose the one page and write its brief as the person would say it in one sentence. Write the checks as a list a person reads (the four above). Then build the page by hand — small, static, one form that posts to a file — and make the checks pass against it. This is the known good. Output is the folder, the brief, and the checks. No model, no loop. |
-| `B2` | XS | `first-target` | **The known bad, and the checks that catch it.** Break the page in three ways that matter — the heading drifts from the brief, the form posts nowhere, a script throws — and show the checks fail on each, naming which one failed. A check that cannot fail is not a check. |
-| `B3` | S | `first-target` | **The first run of the loop at the small target.** With B1 and B2 in place: the brief becomes a card, the card goes through its weave, a doer makes the page on a branch, the person accepts, and `cargo xtask story` tells that story. Choose the brain and the hand deliberately and write down which was which (the split above). Keep the recording. Acceptance: the spine of `2026-12-21-driving-the-app.md` section 4 is green for this run, and the story names every step. |
+| `B1` | XS | `first-target` | **The checks, written once and aimed at a folder.** Not a chosen page: the artefact is a set of checks that take a working folder and a brief, so the same ones run against a throwaway page now and against a real site later without being rewritten. Write the brief as the person would say it in one sentence; write the checks as a list a person reads (the four above); then build a throwaway page by hand — small, static, one form that posts to a file — and make the checks pass against it. Nothing in the checks may name that page: the heading text, where the form posts, and what "unchanged" means all come from the brief and the folder. This is the known good. Output is the checks, the brief, and the throwaway folder. No model, no loop. |
+| `B2` | XS | `first-target` | **The known bad, and the checks that catch it.** Break the throwaway page in three ways that matter — the heading drifts from the brief, the form posts nowhere, a script throws — and show the checks fail on each, naming which one failed. A check that cannot fail is not a check. |
+| `B3` | S | `first-target` | **The first run of the loop at the small target.** With B1 and B2 in place: the brief becomes a card, the card goes through its weave, a doer makes the page on a branch, the person accepts, and `cargo xtask story` tells that story. Choose the brain and the hand deliberately and write down which was which (the split above). Keep the recording. The first run may use B1's throwaway folder; pointing the loop at a real site afterwards is a swap of the folder, not new work. Acceptance: the spine of `2026-12-21-driving-the-app.md` section 4 is green for this run, the story names every step, and the checks that decided the accept are B1's own. |
 
 ## Questions still open
 
-- The target itself, settled 2026-12-21: it is a page of the owner's, named when `B1` starts. The
-  owner's words: "test with a page that is mine, and I'll sort the hosting question later." So
-  `B1` does not choose a page from nothing, and nothing is built until the page is named.
+- The target is input, not a choice: a working folder and one sentence, given when a run happens,
+  exactly as the app already takes them (`--folder`, and what the person says). `B1` takes both as
+  parameters, so `B3` can run against a throwaway folder and be aimed at a real site afterwards
+  without the checks changing. The owner's words, 2026-12-21: "test with a page that is mine, and
+  I'll sort the hosting question later."
 - Which host, and when: the deploy step is deliberately out of the first target, but it is where the
   "services that back apps I sell" value shows. Later, not first.
 - Whether the first run happens in the app or only over the protocol. The app is the person's view;
