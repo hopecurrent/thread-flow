@@ -149,6 +149,24 @@ jobs:
           fi
           cargo xtask setup "${tools[@]}"
 
+      # The org's prose rules live in the spec repository, one copy for every
+      # repo, read at ../spec/vale/vale.ini — beside this checkout, as on a
+      # desk. actions/checkout refuses a path outside $GITHUB_WORKSPACE, so
+      # the spec is cloned beside it by git instead. The spec is public, so
+      # the workflow's own credentials read it; no secret is added.
+      - name: Check out the org's spec beside this repo (the prose rules)
+        if: matrix.lint
+        run: git clone --depth 1 https://github.com/hopecurrent/spec.git ../spec
+
+      # Vale is the prose check's tool, and the org's rules are packages it
+      # fetches (Google, write-good, Voices), so it is installed and synced
+      # once, before the lint reads them.
+      - name: Install Vale and fetch the org's prose styles
+        if: matrix.lint
+        run: |
+          brew install vale
+          vale sync --config ../spec/vale/vale.ini
+
       # A check whose tool is missing is skipped and the run still passes, so
       # the run's own record must say that nothing was skipped. A pull
       # request runs the cheap tier here; a push to main runs the whole
