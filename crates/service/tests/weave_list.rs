@@ -229,8 +229,8 @@ fn a_weave_thread_flow_runs_is_started_with_its_file(#[case] file: &str, #[case]
     "stol ended with status 2: a; a path on this device:3: b"
 )]
 #[case(
-    "http://127.0.0.1:7801/health and weaves/a.json, 1 / 2",
-    "http://127.0.0.1:7801/health and weaves/a.json, 1 / 2"
+    "http://127.0.0.1:7801/health and woven/a.json, 1 / 2",
+    "http://127.0.0.1:7801/health and woven/a.json, 1 / 2"
 )]
 fn a_fault_is_told_with_no_path_on_the_device(#[case] fault: &str, #[case] told: &str) {
     let row = run_from(

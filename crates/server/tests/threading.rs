@@ -43,7 +43,7 @@ fn data() -> PathBuf {
 
 /// The weave's file of [`run`].
 fn weave_file() -> PathBuf {
-    absolute("weaves/design loop.stol.json")
+    absolute("woven/design loop.stol.json")
 }
 
 /// A weave with a token variable.
@@ -130,7 +130,7 @@ fn weave_threading_text_has_no_token_key_when_the_weave_names_no_variable() {
 #[test]
 fn weave_threading_text_reads_back_as_json_with_the_same_paths() {
     let odd = Run {
-        weave: absolute("weaves/a \"b\" \\ c.json"),
+        weave: absolute("woven/a \"b\" \\ c.json"),
         ..run()
     };
     let odd_data = absolute("da\"ta");
@@ -177,9 +177,9 @@ fn weave_threading_and_the_records_are_in_the_weaves_folder_under_the_data_folde
 #[case::an_id_that_climbs(Run { id: String::from(".."), ..run() }, data(), Refused::Id(String::from("..")))]
 #[case::no_id(Run { id: String::new(), ..run() }, data(), Refused::Id(String::new()))]
 #[case::a_relative_weave(
-    Run { weave: PathBuf::from("weaves/a.json"), ..run() },
+    Run { weave: PathBuf::from("woven/a.json"), ..run() },
     data(),
-    Refused::WeaveNotAbsolute(PathBuf::from("weaves/a.json"))
+    Refused::WeaveNotAbsolute(PathBuf::from("woven/a.json"))
 )]
 #[case::a_relative_data_folder(
     run(),
@@ -229,7 +229,7 @@ fn weave_threading_takes_a_token_variable_of_the_largest_size() {
 /// `WEAVE-threading`: a path that is not text is refused, since a
 /// threading is JSON.
 #[rstest]
-#[case::the_weave(Run { weave: not_text("weaves/a"), ..run() }, data(), not_text("weaves/a"))]
+#[case::the_weave(Run { weave: not_text("woven/a"), ..run() }, data(), not_text("woven/a"))]
 #[case::the_data_folder(
     run(),
     not_text("data"),

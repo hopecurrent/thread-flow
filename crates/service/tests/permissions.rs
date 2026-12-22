@@ -919,11 +919,11 @@ fn add_weave_summary_lists_what_the_weave_may_reach() {
         &change_definition(Permission::Propose),
         &files,
         ADD_WEAVE,
-        &weave_args("weaves/loop.stol.json", needs),
+        &weave_args("woven/loop.stol.json", needs),
     );
     assert_eq!(
         got.summary,
-        "add the weave Loop from weaves/loop.stol.json, at port 8123; not checked: no stol is \
+        "add the weave Loop from woven/loop.stol.json, at port 8123; not checked: no stol is \
          kept on this device; it may reach: git (only the character says); api.example.com:443 \
          (only the character says); LOOP_TOKEN (only the character says)"
     );
