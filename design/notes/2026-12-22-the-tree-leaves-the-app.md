@@ -335,6 +335,25 @@ that needs it, so a rule arrives before the drift it prevents.
 
 ## Order
 
+## The path today, and what is parked
+
+The owner's call. Do the tasks that are genuinely blocked on each other, and park the rest, so the
+queue stops being the day's work. Six tasks are on that path, and each waits on the one before it.
+
+1. the accept test that A3b faults, in pull request #177
+2. A3b, the adapter stops following the registry, in pull request #172
+3. A5, the protocol's folder operations leave
+4. A4a, the core's registry readers go
+5. A3a, the settings' folder operations go
+6. A3c, the registry itself leaves
+
+Everything else here is parked, and parked has a meaning. No task is withdrawn, none loses its words,
+and none is dispatched today. They resume when those six are in main, because until the registry is
+gone each of them guesses at a shape that is about to change. The parked set holds the audit's tasks,
+the domain's kinds, the specs, the words, and every check that does not hold one of the six.
+
+The four batches below still describe how the tasks travel together. They do not describe today.
+
 1. **Batch 1**, the tasks that wait for nothing but the working example: the decision, the core's
    policy, the registry's callers, the practice's arm, the evidence pointer, the `FOLD-*` spec, the
    adapter's aliases, the words, and the R1 check.
