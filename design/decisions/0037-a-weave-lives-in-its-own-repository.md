@@ -1,9 +1,8 @@
 # 0037. A weave lives in its own repository
 
-- Status: Accepted
-- Date: 2026-12-22
-- Affects: where a weave may live, this app's tree, this app's tests, `stol`
-- Specs: `specs/11-weaves.md`
+- Accepted 2026-12-22
+- Affects the app's tree, the app's tests, where a weave may live, and `stol`
+- Specs `specs/11-weaves.md`
 
 ## The decision
 
