@@ -8,15 +8,42 @@ this desk: what the orchestrator uses, what a subagent gets, and where it stops.
 
 The orchestrator (the session the owner talks to) plans the wave, splits the work
 into tasks, checks every child's report against the tree and the pull requests, and
-makes the merges. It runs on the stronger model, DeepSeek V4 Pro
-(`deepseek/deepseek-v4-pro-0813` in the agent config (config.yaml), `model.default`).
+makes the merges. It runs on the same model as the children: DeepSeek V4.1 Flash, the
+agent config's `model.default` (`deepseek/deepseek-v4.1-flash`, provider `openrouter`).
 
-Each task runs on a subagent on the cheap model, DeepSeek V4.1 Flash
-(`deepseek/deepseek-v4.1-flash-1017`, pinned in the agent config (config.yaml) under
-`delegation.model`, provider `openrouter`). The flash pin is the one that answers
-reliably through OpenRouter's guardrails; the dated ids rotate, so when a child dies
-in about ten seconds with a 404 the pin is stale and the id must be re-read from the
-models list before re-dispatching.
+Flash is the default for the orchestrator as well as for each task, which is the owner's
+call of 2026-12-21. Planning a wave of small, self-contained tasks is mostly reading a
+report and holding it against the tree, and that does not need a stronger model. When a
+wave does need one — a failure that has to be diagnosed rather than re-dispatched, or a
+plan that does not split cleanly — the session is switched to DeepSeek V4 Pro
+(`deepseek/deepseek-v4-pro-0813`) for that turn, and switched back after. Once in a long
+while is the rate; a wave's worth of tasks does not earn it.
+
+This corrects what this note said when it was written. It had the orchestrator on Pro and
+the children pinned to `flash-1017` under `delegation.model`. The config holds no
+`delegation.model`, so the children take `model.default`; and no pin is needed while that
+is Flash. The dated ids do rotate, so a child that dies in about ten seconds with a 404
+means the id is stale and must be re-read before re-dispatching.
+
+## Keep the model's prefix still, so the cache holds
+
+The system prompt and the tool list are re-sent on every turn of every run, so they are
+where most of a run's cost sits, and the cache is what makes them cheap. DeepSeek's
+context caching is automatic and on disk: there is no write fee, and a hit on
+`deepseek-flash` costs about $0.006 per million tokens against $0.30 on a miss at peak.
+A hit must match a whole prefix *unit*, so what stands at the front of a request must not
+move — the same system prompt, the same tools, the same order, and nothing that changes on
+every run (a date, a run id, a reformatted tool list) anywhere near the front. Everything
+that changes goes last.
+
+That discipline is worth more than a stronger model, and it holds for the orchestrator as
+much as for a child.
+
+Anthropic and OpenAI cache the other way round: a write costs 1.25 times the input (or
+twice, for an hour's life) and the entry expires in five minutes, thirty minutes, or an
+hour. There, the same prefix discipline still applies, but the cache pays only when the
+requests come close together — which is why "my prompt always caches" is not, by itself, a
+reason to prefer a stronger model.
 
 ## One call per wave
 
