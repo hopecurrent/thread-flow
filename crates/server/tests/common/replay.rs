@@ -8,10 +8,13 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 use thread_flow_inference::{Adapters, Profile, Providers, Quirks};
+use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::host::Model;
 use thread_flow_server::inner::fake::Step;
 use thread_flow_server::inner::ours::Ours;
-use thread_flow_server::model_door::ModelDoor;
+use thread_flow_server::model_door::{ModelDoor, Reads};
+use thread_flow_server::registry::{self, Env};
+use thread_flow_service::resources::Registry;
 
 /// The provider and model a replayed run names.
 #[must_use]
@@ -244,4 +247,49 @@ pub fn ours_and_wire(steps: &[Step], reply: fn(usize, &Step) -> String) -> (Ours
 #[must_use]
 pub fn ours_for(steps: &[Step]) -> Ours {
     ours_of(steps, reply)
+}
+
+/// A host on the loopback address that answers one request with `body` as
+/// Ollama does, and gives back the request's first line.
+#[must_use]
+pub fn ollama_host(body: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    let served = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("a request");
+        let mut asked = [0_u8; 4096];
+        let read = std::io::Read::read(&mut stream, &mut asked).expect("the request");
+        let answer = format!(
+            "HTTP/1.1 200 OK\ncontent-length: {}\nconnection: close\n\n{body}",
+            body.len()
+        );
+        std::io::Write::write_all(&mut stream, answer.as_bytes()).expect("the answer");
+        String::from_utf8_lossy(&asked[..read])
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    });
+    (port, served)
+}
+
+/// Reads the context a host on the loopback address says, over the door's
+/// `reads` built by `build`, and gives back what it read and the first line
+/// the host was asked.
+pub async fn reads_over_host(
+    build: impl FnOnce(Arc<Mutex<Registry>>, reqwest::Client, Env) -> Reads,
+    body: &'static str,
+) -> (Option<u64>, String) {
+    let (port, served) = ollama_host(body);
+    let held = registry::load(&MemoryStore::new()).expect("the shipped profiles");
+    let reads = build(
+        Arc::new(Mutex::new(held)),
+        reqwest::Client::new(),
+        Arc::new(move |name| {
+            (name == "OLLAMA_HOST").then(|| format!("http://127.0.0.1:{port}/v1"))
+        }),
+    );
+    let read = reads("ollama", "gpt-oss:20b").await;
+    let asked = served.join().expect("the host answered");
+    (read, asked)
 }

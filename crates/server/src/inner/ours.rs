@@ -143,6 +143,15 @@ async fn ran(door: &ModelDoor, request: LoopRequest, told: &Arc<dyn Edges>, stop
             .div_ceil(thread_flow_service::context::BYTES_PER_TOKEN),
     )
     .unwrap_or(u64::MAX);
+    // The context a run would get, checked once before its first request: a
+    // model its provider runs with less context than the run's own
+    // instructions, its tools and room for its answer can answer nothing, and
+    // the door says so by name instead of the core refusing every sentence
+    // (`DOOR-context`).
+    let needs = fixed.saturating_add(thread_flow_service::context::ANSWER_TOKENS);
+    if let Err(why) = door.fits(&request.model, needs).await {
+        return Ran::failed(why, 0);
+    }
     for _ in 0..TURNS_MOST {
         if stop.is_stopped() {
             return Ran::stopped(spent);

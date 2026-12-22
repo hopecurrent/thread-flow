@@ -70,8 +70,19 @@ and the warm-up MUST NOT fail.
 **`DOOR-reads`.** When a provider's profile says where its host states the context a model
 runs with, the door MUST read it there before each request of a run, and the run MUST tell the
 core the room it leaves beside the instructions and tools. Ollama's comes from `/api/ps`, which
-names the context of a loaded model. The door MUST NOT guess one: a model not loaded, or a host
+names the context of a loaded model, and from `/api/show`, which names the context the model
+itself was built to read. The door MUST NOT guess one: a model not loaded, or a host
 that does not answer within two seconds, reads none.
+
+**`DOOR-context`.** The door MUST check the context a run would get against what the run needs:
+its own instructions, its tools, and room for its answer. It MUST check once as the program
+starts, before the person's first sentence, and MUST say so in the log when the context is less,
+naming the model, the context read, and what the run needs. It MUST check once before a run's
+first request too, and MUST refuse the run there with those words, so the core is not left to
+refuse each sentence in its place. Where the host's profile says the door may set the context a
+model runs with, the door MUST set it to what the run needs; where it may not, the words MUST
+say what to set. Ollama's OpenAI-compatible wire may not, so the words name the context its
+server reads, `OLLAMA_CONTEXT_LENGTH`.
 
 **`DOOR-stream`.** A run's turn MAY ask to hear the answer's words as the provider writes them; the
 door MUST then tell each piece as it comes, when the provider's profile says it streams, and MUST
@@ -92,4 +103,6 @@ schema.
 
 Each test's doc comment holds the id it covers. They are in `crates/server/tests/model_door.rs`,
 over a host and a transport that answer from a script, on a clock the test holds. `DOOR-one` for a
-run is held by `Ours`, which takes a door and nothing else.
+run is held by `Ours`, which takes a door and nothing else. `DOOR-context` is held over a run in
+`crates/server/tests/context_room.rs`, whose door answers what a model reads and what it was
+built to read from the test.

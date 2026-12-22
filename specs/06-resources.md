@@ -101,7 +101,7 @@ and index resources by kind at shape 6, and MUST NOT rewrite an older migration 
 - how long a host on the device keeps a model loaded after a call, or none for the host's own
   default; the built-in `ollama` profile keeps it 30 minutes
 - where a host on the device says how many tokens a model reads as it runs, or none; the built-in
-  `ollama` profile reads it from Ollama's `/api/ps`
+  `ollama` profile reads it from Ollama's `/api/ps` and `/api/show`
 - the result of its last test, or none
 
 **`PROV-validate`.** The service MUST refuse a provider profile whose id is not a resource id, whose
