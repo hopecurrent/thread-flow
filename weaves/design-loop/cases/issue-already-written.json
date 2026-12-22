@@ -1,0 +1,11 @@
+{ "weave": "../design-loop.stol.json",
+  "why": "A record that arrives as an issue already written, with a title, goes straight to the mechanical checks, past the angles and the drafting, and rests ready with the rung-cost said on each rung that passed.",
+  "post": [ {"id": "r", "title": "Add a --dry-run flag to the intake weave", "body": "The intake weave should take a --dry-run flag.\n\n## Done when\n\n- the flag is read and nothing is written.", "size": "XS", "touches": ["weaves/intake/intake.stol.json"]} ],
+  "answers": {
+    "mechanical": { "r": [ {"set": {}} ] },
+    "read-issue": { "r": [ {"set": {}} ] },
+    "read-guidelines": { "r": [ {"set": {}} ] },
+    "check-scope": { "r": [ {"set": {"scope": "Not checked against the code: it names no repository, so no file was read."}} ] },
+    "send work-item": { "r": [ {} ] }
+  },
+  "expect": { "r": {"trace": ["arriving", "mechanical", "reading-issue", "reading-guidelines", "checking-scope", "clean", "ready"], "said": ["rung-cost", "rung-cost", "rung-cost"], "rests": "finished"} } }
