@@ -15,6 +15,7 @@ use rstest::rstest;
 use serde_json::json;
 use thread_flow_domain::entry::Change;
 use thread_flow_domain::graph::TaskId;
+use thread_flow_persistence::MemoryStore;
 use thread_flow_ports::host::{Ending, FromHost, Outcome, Question, ToHost};
 use thread_flow_ports::weave::{Post, Reason, Running};
 use thread_flow_ports::{DoerId, DoerInfo, PartDraft, Weave};
@@ -25,6 +26,7 @@ use thread_flow_service::core::{Event, Settings};
 use thread_flow_service::fakes::FakeDoers;
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::runs::{draft_id, run_id};
+use thread_flow_service::tape::{Start, Tape, TapeDeck, TapedSettings, Turn};
 use thread_flow_service::weave_reading;
 use thread_flow_service::weaves::{RecordRead, seen};
 use thread_flow_testkit::weave::{Call, FakeWeave};
@@ -135,6 +137,26 @@ fn added() -> (Kit, FakeWeave) {
     (kit, fake)
 }
 
+/// A desk like [`drafting`], with every port taped and the weave port the
+/// fake, so the whole session is a tape (`WEAVE-port`, `WEAVE-calls`).
+fn drafting_taped() -> (Kit, FakeWeave) {
+    let fake = FakeWeave::following(WRITTEN);
+    let mut kit = common::kit_taped(may_draft(), vec![Box::new(the_doers())], fake.clone());
+    kit.ready();
+    kit.intent(common::add_weave("wheel", ADDRESS, None));
+    say(&mut kit, None);
+    (kit, fake)
+}
+
+/// Every port call the tape holds, by name, in order.
+fn calls(kit: &Kit) -> Vec<String> {
+    kit.turns()
+        .iter()
+        .flat_map(|turn| turn.calls.iter())
+        .map(|call| call.call.clone())
+        .collect()
+}
+
 fn posts(fake: &FakeWeave) -> Vec<Post> {
     fake.calls()
         .into_iter()
@@ -159,7 +181,7 @@ fn rests_in(kit: &mut Kit, fake: &FakeWeave, state: &str) {
     fake.move_to(&record.id, state);
     let reading = weave_reading::read(WRITTEN).expect("the weave reads");
     let shown = seen(&reading, &fake.held().remove(0));
-    kit.core.handle(Event::Record(RecordRead {
+    kit.handle(Event::Record(RecordRead {
         card: CARD,
         weave: String::from("wheel"),
         record: record.id,
@@ -562,4 +584,41 @@ fn weave_first_set_writes_no_entry_of_its_own() {
         change,
         Change::Retitle { task, .. } | Change::Brief { task, .. } if *task == TaskId::numbered(CARD)
     )));
+}
+
+/// `WEAVE-port`, `WEAVE-calls`: a session that keeps a tape records every
+/// call through the weave port with its answer, and a replay answers each
+/// from the tape, so a taped session can run a weave. Found by `A1`; it is
+/// why `A5` waits.
+#[test]
+fn a_tape_over_a_card_that_waits_holds_the_weave_calls_and_replays() {
+    let (mut kit, fake) = drafting_taped();
+    draft(&mut kit, Some("wheel"));
+    add(&mut kit);
+    rests_in(&mut kit, &fake, "treadle");
+
+    // The send and the read of the record the card waits on are on the tape.
+    let held = calls(&kit);
+    assert!(held.contains(&String::from("weave.post")), "{held:?}");
+    assert!(held.contains(&String::from("weave.read")), "{held:?}");
+
+    // The tape replays to the same outcome, the weave calls answered from it.
+    let start = Start {
+        settings: TapedSettings::from(&may_draft()),
+        doers: 1,
+    };
+    let replayed = TapeDeck::play(&start, Box::new(MemoryStore::new()), kit.turns());
+    let outcomes = |turns: &[Turn]| turns.iter().map(Turn::outcome).collect::<Vec<_>>();
+    assert_eq!(outcomes(&replayed), outcomes(kit.turns()));
+
+    // A run that keeps the fixture writes it, so the server's own replay test
+    // (`crates/server/tests/tapes.rs`) holds this tape to its recording too.
+    if std::env::var_os("THREAD_FLOW_WRITE_TAPES").is_some() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../server/tests/tapes/weave-wait/tape.jsonl");
+        std::fs::create_dir_all(file.parent().expect("a folder")).expect("the folder");
+        let tape = Tape::of(start, kit.turns().to_vec());
+        std::fs::write(&file, tape.lines().expect("the tape's lines")).expect("the tape");
+        eprintln!("wrote {}", file.display());
+    }
 }

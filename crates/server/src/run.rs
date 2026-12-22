@@ -39,7 +39,7 @@ use thread_flow_protocol::{Fault, Intent, View};
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::{CharacterSpec, Registry};
-use thread_flow_service::tape::{Start, TapeDeck, TapedSettings};
+use thread_flow_service::tape::{Start, TapeDeck, TapedSettings, TapedWeave};
 use thread_flow_system::{Heard, find_program, make_private_folder};
 use tokio::sync::{broadcast, watch};
 use tracing::Subscriber;
@@ -883,9 +883,9 @@ fn compose(
     // its own that follows no redirect. A call blocks its thread on the
     // runtime, which a strand's work may do: it runs on the blocking pool,
     // never on a worker ([`crate::strands`]). A session that keeps a tape
-    // gets no adapter, because the tape does not hold the port's calls and
-    // a replay could not answer them; there the core keeps the port that
-    // fails every call.
+    // gets no adapter, so it starts no weave; its weave port is the tape's,
+    // which records every call with the refusal the port that fails every
+    // call gives, so a replay answers each call from the tape.
     let adapter = if taping.is_none() {
         Some(HttpWeave::new(
             crate::weave::client()?,
@@ -897,6 +897,11 @@ fn compose(
     };
     if let Some(adapter) = &adapter {
         core.set_weave(Box::new(adapter.clone()));
+    } else if let Some((tape, _)) = &taping {
+        core.set_weave(Box::new(TapedWeave::new(
+            tape.clone(),
+            Some(Box::new(thread_flow_service::weaves::NotWired)),
+        )));
     }
     core.set_free_port(Box::new(crate::weave::free_port));
     // The core reads the index the start opened, which the background run

@@ -38,7 +38,9 @@ use thread_flow_service::fakes::{
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::{ProviderProfile, Registry};
 use thread_flow_service::runs::run_id;
+use thread_flow_service::tape::{TapeDeck, TapedWeave, Turn};
 use thread_flow_testkit::folder::FakeFolders;
+use thread_flow_testkit::weave::FakeWeave;
 
 /// The working folder of every test.
 pub const FOLDER: &str = "/work";
@@ -464,6 +466,12 @@ pub struct Kit {
     pub folders: FakeFolders,
     /// What the wrapper was told.
     pub notify: FakeNotify,
+    /// The tape the core's ports are taped on, when the kit was started with
+    /// one; none for a kit over the bare fakes.
+    deck: Option<TapeDeck>,
+    /// The turns the deck has made, one for each event the kit handed the
+    /// core, when the kit was started with a tape.
+    turns: Vec<Turn>,
     next: u64,
 }
 
@@ -673,45 +681,106 @@ fn kit_from_doers_with(
     doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>,
     kept: &[(String, Vec<u8>)],
 ) -> Kit {
-    let mut store = SharedStore::holding(entries);
-    for (name, body) in kept {
-        Store::keep_setting(&mut store, name, body).expect("the fake store keeps a setting");
+    let fakes = Fakes::new(entries, kept);
+    let core = Core::new(fakes.ports(source, doers), settings);
+    fakes.kit(core, None, Vec::new())
+}
+
+/// Every fake a kit is built over, so a kit over the bare fakes and a kit
+/// over a tape share one setup.
+struct Fakes {
+    store: SharedStore,
+    clock: Arc<FixedClock>,
+    files: MemoryFiles,
+    device: PickyFiles,
+    host: RecordingHost,
+    runner: FakeRunner,
+    mail: FakeMail,
+    folders: FakeFolders,
+    notify: FakeNotify,
+}
+
+impl Fakes {
+    /// The fakes, the store holding `entries` and `kept`.
+    fn new(entries: &[Entry], kept: &[(String, Vec<u8>)]) -> Fakes {
+        let mut store = SharedStore::holding(entries);
+        for (name, body) in kept {
+            Store::keep_setting(&mut store, name, body).expect("the fake store keeps a setting");
+        }
+        let files = MemoryFiles::new();
+        Fakes {
+            store,
+            clock: Arc::new(FixedClock::at_the_first_build()),
+            device: PickyFiles::over(files.clone()),
+            files,
+            host: RecordingHost::new(),
+            runner: FakeRunner::new(),
+            mail: FakeMail::new(),
+            folders: FakeFolders::new(),
+            notify: FakeNotify::new(),
+        }
     }
-    let clock = Arc::new(FixedClock::at_the_first_build());
-    let files = MemoryFiles::new();
-    let device = PickyFiles::over(files.clone());
-    let host = RecordingHost::new();
-    let runner = FakeRunner::new();
-    let mail = FakeMail::new();
-    let folders = FakeFolders::new();
-    let notify = FakeNotify::new();
-    let ports = Ports {
-        store: Box::new(store.clone()),
-        clock: Box::new(SharedClock(Arc::clone(&clock))),
-        files: Box::new(device.clone()),
-        host: Box::new(host.clone()),
-        source,
-        runner: Box::new(runner.clone()),
-        forge: Box::new(folders.clone()),
-        doers,
-        probe: Box::new(FakeProbe::new()),
-        mail: Box::new(mail.clone()),
-        notify: Box::new(notify.clone()),
-    };
-    let core = Core::new(ports, settings);
-    Kit {
-        core,
-        store,
-        clock,
-        files,
-        device,
-        host,
-        runner,
-        mail,
-        folders,
-        notify,
-        next: 100,
+
+    /// Every port over these fakes.
+    fn ports(
+        &self,
+        source: Box<dyn Source + Send>,
+        doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>,
+    ) -> Ports {
+        Ports {
+            store: Box::new(self.store.clone()),
+            clock: Box::new(SharedClock(Arc::clone(&self.clock))),
+            files: Box::new(self.device.clone()),
+            host: Box::new(self.host.clone()),
+            source,
+            runner: Box::new(self.runner.clone()),
+            forge: Box::new(self.folders.clone()),
+            doers,
+            probe: Box::new(FakeProbe::new()),
+            mail: Box::new(self.mail.clone()),
+            notify: Box::new(self.notify.clone()),
+        }
     }
+
+    /// The kit over `core`, with the deck and turns a taped kit keeps.
+    fn kit(self, core: Core, deck: Option<TapeDeck>, turns: Vec<Turn>) -> Kit {
+        Kit {
+            core,
+            store: self.store,
+            clock: self.clock,
+            files: self.files,
+            device: self.device,
+            host: self.host,
+            runner: self.runner,
+            mail: self.mail,
+            folders: self.folders,
+            notify: self.notify,
+            deck,
+            turns,
+            next: 100,
+        }
+    }
+}
+
+/// A core over the fakes with every port taped and the weave port the fake
+/// `weave`, so the whole session is a tape (`WEAVE-port`, `WEAVE-calls`).
+/// Answers the kit, whose turns are the tape's, and the deck they are kept
+/// on.
+pub fn kit_taped(
+    settings: Settings,
+    doers: Vec<Box<dyn thread_flow_ports::DoerSource + Send>>,
+    weave: FakeWeave,
+) -> Kit {
+    let folder = settings.folder.clone();
+    let source: Box<dyn Source + Send> = Box::new(InPlace::new(folder));
+    let fakes = Fakes::new(&[], &[]);
+    let deck = TapeDeck::recording();
+    let mut core = Core::new(deck.recording_ports(fakes.ports(source, doers)), settings);
+    core.set_weave(Box::new(TapedWeave::new(
+        deck.clone(),
+        Some(Box::new(weave)),
+    )));
+    fakes.kit(core, Some(deck), Vec::new())
 }
 
 impl Kit {
@@ -722,12 +791,33 @@ impl Kit {
 
     /// Hands the core one intent.
     pub fn intent(&mut self, intent: Intent) -> Vec<View> {
-        self.core.handle(Event::Intent(intent))
+        self.handle(Event::Intent(intent))
     }
 
     /// Hands the core one record from the host.
     pub fn host_says(&mut self, record: FromHost) -> Vec<View> {
-        self.core.handle(Event::Host(record))
+        self.handle(Event::Host(record))
+    }
+
+    /// Hands the core one event, keeping the turn on the tape when the kit
+    /// was started with one, and answers the views.
+    pub fn handle(&mut self, event: Event) -> Vec<View> {
+        match self.deck.clone() {
+            Some(deck) => {
+                let turn = deck.handle(&mut self.core, event);
+                let views = turn.views.clone();
+                self.turns.push(turn);
+                views
+            }
+            None => self.core.handle(event),
+        }
+    }
+
+    /// The turns the deck has made, one for each event the kit handed the
+    /// core, when the kit was started with a tape.
+    #[must_use]
+    pub fn turns(&self) -> &[Turn] {
+        &self.turns
     }
 
     /// The host says it is ready, in the core's protocol.
