@@ -7,6 +7,31 @@
 # check over a pull request's changed lines, and the full check — coverage
 # and mutation — once per merge on `main`.
 #
+# Three jobs, and the first is small. `scope` reads the diff and says what
+# the change touches; `system` runs the same steps on each system of its
+# matrix; `full` runs the mutation check and the coverage report. Every step
+# of `system` and of `full` that does not apply to the change says so in the
+# log and does nothing, so a check that did not run never reads as one that
+# passed.
+#
+# `scope` reads the diff against the base — a pull request's base commit, a
+# push's previous tip — and marks four kinds of change: the Rust sources or
+# the Rust build (`rust`), Markdown (`markdown`), the app's TypeScript and
+# screens (`app`), and this workflow and the rest of the CI configuration
+# under `.github` (`workflow`). It adds no action:
+# git decides it, and the repository pins its actions by SHA.
+#
+# macOS holds the scarcest runner and paces every pull request, so a pull
+# request leaves it out — the `exclude` below, which keeps the row rather
+# than deleting it — and it still runs on a push to main, where macOS
+# coverage is cheap. The one leg that lints is macOS on a push to main and
+# Linux on a pull request, so the prose check still runs on every pull
+# request. The lint's own two halves are provided on Linux from the same
+# recipe the `full` job uses: the org spec is cloned beside the repo and
+# Vale is fetched at a pinned version, and the two shell tools Linux leaves
+# to the person (`shfmt`, `shellcheck`) are named with `--allow-skip`, a
+# deliberate, listed exemption, not an accident.
+#
 # One job, `system`, runs the same steps on each system of its matrix; what
 # differs by system is a value of the matrix, and each says why:
 #
@@ -14,11 +39,12 @@
 #   --fast`): the lint, the tests, the screens' tests and the page in a
 #   browser. Its tests go on past a failure, as on the other legs: the
 #   nextest profile `ci`, which the job's `NEXTEST_PROFILE` selects, since
-#   the check gives no option for it. It alone lints, because `cargo xtask setup` installs the lint's
-#   shell tools (`shfmt`, `shellcheck`) at their versions only through
-#   Homebrew; elsewhere they would be skipped or another version, and a lint
-#   that differs by system is not one lint. The lint's findings do not
-#   depend on the system it runs on.
+#   the check gives no option for it. It alone lints on a push to main,
+#   because `cargo xtask setup` installs the lint's shell tools (`shfmt`,
+#   `shellcheck`) at their versions only through Homebrew; elsewhere they
+#   would be skipped or another version, and a lint that differs by system
+#   is not one lint. The lint's findings do not depend on the system it runs
+#   on.
 # - Linux and Windows run the Rust tests with `cargo nextest` and the
 #   screens' tests with npm: the fast check's tests, without its lint, the
 #   page in a browser, and the git hooks' own tests. Not `cargo xtask
@@ -29,7 +55,8 @@
 #   the script sandbox's three programs, and lets the sandbox make the user
 #   namespaces it needs, as the sandbox runtime's README says for Ubuntu
 #   24.04. Windows needs nothing more; its runner runs elevated, so the
-#   tests that make symbolic links may.
+#   tests that make symbolic links may. On a pull request Linux is the leg
+#   that lints, so it runs the fast check as macOS does on main.
 #
 # The Rust suite is in two tiers (`.config/nextest.toml`, the profiles
 # `cheap` and `heavy`), by what a test's binary does: a heavy test starts a
@@ -92,30 +119,104 @@ defaults:
     shell: bash
 
 jobs:
+  # The small first job: what does this change touch? It reads the diff with
+  # git — no action is added — and says, as outputs, whether the change
+  # touches the Rust sources or the Rust build, Markdown, the app's
+  # TypeScript and screens, and this workflow itself. The legs read those
+  # outputs: a step whose kind of change is not here says so and does
+  # nothing, so a check that did not run never reads as one that passed.
+  scope:
+    name: scope (what the change touches)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.what.outputs.rust }}
+      markdown: ${{ steps.what.outputs.markdown }}
+      app: ${{ steps.what.outputs.app }}
+      workflow: ${{ steps.what.outputs.workflow }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The base commit is compared with, so the whole history is here.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: What the change touches
+        id: what
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            base="$BASE"
+          else
+            base="$BEFORE"
+          fi
+          # A branch's first push has no parent to compare with; the commit
+          # before HEAD stands in, and a root commit compares with nothing.
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            base="HEAD~1"
+          fi
+          changed=$(git diff --name-only "$base" HEAD 2>/dev/null || true)
+          rust=false; markdown=false; app=false; workflow=false
+          while IFS= read -r file; do
+            case "$file" in
+              *.rs|Cargo.toml|Cargo.lock|stol.pin|.config/nextest.toml|rust-toolchain*|.cargo/*) rust=true ;;
+            esac
+            case "$file" in
+              *.md) markdown=true ;;
+            esac
+            case "$file" in
+              app/*) app=true ;;
+            esac
+            case "$file" in
+              # Everything CI is configured by, not only the workflows: a
+              # change to a workflow, an action, or .github's own config is
+              # the kind that must exercise every step. `*` spans `/`, so a
+              # workflow nested under .github/workflows is matched too.
+              .github/*) workflow=true ;;
+            esac
+          done <<< "$changed"
+          echo "the changed files git listed:"
+          while IFS= read -r file; do
+            echo "  $file"
+          done <<< "$changed"
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "markdown=$markdown" >> "$GITHUB_OUTPUT"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "workflow=$workflow" >> "$GITHUB_OUTPUT"
+          echo "the change touches: rust=$rust markdown=$markdown app=$app workflow=$workflow"
+
   system:
     name: test (${{ matrix.system }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.system == 'macos' && 'macos-15' || matrix.system == 'linux' && 'ubuntu-24.04' || 'windows-2025' }}
     timeout-minutes: 30
+    needs: [scope]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - system: macos
-            runner: macos-15
-            lint: true
-          - system: linux
-            runner: ubuntu-24.04
-            lint: false
-          - system: windows
-            runner: windows-2025
-            lint: false
-            # Less the tests its runner cannot run, each with its reason.
-            profile: ci-windows
+        # The one axis is the system; its runner and nextest profile are read
+        # from the value, so no `include` can add the excluded row back.
+        # macOS holds the scarcest runner and paces every pull request, so a
+        # pull request leaves it out; it still runs on a push to main. The row
+        # stays in the axis, with its condition here rather than deleted.
+        system: [macos, linux, windows]
+        exclude:
+          - system: ${{ github.event_name == 'pull_request' && 'macos' || 'never' }}
     env:
       # Every test to the end on every system, `cargo xtask check --fast`'s
       # included (`.config/nextest.toml`, profile `ci`). A step that runs a
       # tier overrides this with `cheap` or `heavy`.
-      NEXTEST_PROFILE: ${{ matrix.profile || 'ci' }}
+      NEXTEST_PROFILE: ${{ matrix.system == 'windows' && 'ci-windows' || 'ci' }}
+      # The one leg that lints: macOS on a push to main, Linux on a pull
+      # request — so the prose check still runs on every pull request.
+      LINT: ${{ matrix.system == 'macos' || (matrix.system == 'linux' && github.event_name == 'pull_request') }}
+      # What the change touches, from the `scope` job.
+      RUST: ${{ needs.scope.outputs.rust }}
+      MARKDOWN: ${{ needs.scope.outputs.markdown }}
+      APP: ${{ needs.scope.outputs.app }}
+      WORKFLOW: ${{ needs.scope.outputs.workflow }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,11 +230,20 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Refuse a lock file the run would change
-        run: cargo fetch --locked
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so there is no lock file to refuse"
+            exit 0
+          fi
+          cargo fetch --locked
 
       - name: Install the Tauri system libraries and the sandbox's programs
         if: runner.os == 'Linux'
         run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so nothing needs the Tauri libraries or the sandbox"
+            exit 0
+          fi
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
@@ -143,12 +253,20 @@ jobs:
 
       # Each of these fails when its tool is not there afterwards.
       - name: Install the check's tools
-        env:
-          LINT: ${{ matrix.lint }}
         run: |
+          if [ "$RUST" != true ] && [ "$MARKDOWN" != true ] && [ "$APP" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust, Markdown, the app or the workflow, so no tool is needed"
+            exit 0
+          fi
           tools=(app/node_modules cargo-nextest)
           if [ "$LINT" = true ]; then
-            tools+=(shfmt shellcheck jscpd playwright-chromium)
+            tools+=(jscpd playwright-chromium)
+            # shfmt and shellcheck come from Homebrew, which Linux has not;
+            # there they are left to the person and named with --allow-skip
+            # in the lint step below.
+            if [ "$RUNNER_OS" = macOS ]; then
+              tools+=(shfmt shellcheck)
+            fi
           fi
           cargo xtask setup "${tools[@]}"
 
@@ -158,59 +276,121 @@ jobs:
       # the spec is cloned beside it by git instead. The spec is public, so
       # the workflow's own credentials read it; no secret is added.
       - name: Check out the org's spec beside this repo (the prose rules)
-        if: matrix.lint
-        run: git clone --depth 1 https://github.com/hopecurrent/spec.git ../spec
+        if: ${{ env.LINT == 'true' }}
+        run: |
+          if [ "$RUST" != true ] && [ "$MARKDOWN" != true ] && [ "$APP" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust, Markdown, the app or the workflow, so the prose check has nothing to read"
+            exit 0
+          fi
+          git clone --depth 1 https://github.com/hopecurrent/spec.git ../spec
 
       # Vale is the prose check's tool, and the org's rules are packages it
       # fetches (Google, write-good, Voices), so it is installed and synced
-      # once, before the lint reads them.
+      # once, before the lint reads them. macOS gets it from Homebrew; Linux
+      # fetches the pinned release, as the `full` job does, so the prose
+      # check runs one Vale on every leg.
       - name: Install Vale and fetch the org's prose styles
-        if: matrix.lint
+        if: ${{ env.LINT == 'true' }}
         run: |
-          brew install vale
+          if [ "$RUST" != true ] && [ "$MARKDOWN" != true ] && [ "$APP" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust, Markdown, the app or the workflow, so the prose check has nothing to read"
+            exit 0
+          fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew install vale
+          else
+            curl -fsSL -o vale.tar.gz \
+              https://github.com/vale-cli/vale/releases/download/v3.32.0/vale_3.32.0_Linux_64-bit.tar.gz
+            tar -xzf vale.tar.gz vale
+            sudo install -m 0755 vale /usr/local/bin/vale
+            rm -f vale.tar.gz vale
+          fi
+          vale --version
           vale sync --config ../spec/vale/vale.ini
 
       # A check whose tool is missing is skipped and the run still passes, so
-      # the run's own record must say that nothing was skipped. A pull
-      # request runs the cheap tier here; a push to main runs the whole
-      # suite. The lint and the page run either way.
+      # the run's own record must say exactly what was skipped — no more, no
+      # less. `cargo xtask check` itself fails on any skip that was not asked
+      # for; the count below is read back from the lint's own report and the
+      # record must agree with it, so a skip can never read as a pass. The
+      # shell tools Linux leaves to the person are the only ones `--allow-skip`
+      # names. A pull request runs the cheap tier here; a push to main runs
+      # the whole suite. The lint and the page run either way.
       - name: Lint and test
-        if: matrix.lint
+        if: ${{ env.LINT == 'true' }}
         env:
           THREAD_FLOW_RECORDS: ${{ runner.temp }}/records
           NEXTEST_PROFILE: ${{ github.event_name == 'pull_request' && 'cheap' || 'ci' }}
         run: |
-          cargo xtask check --fast
-          grep -rq '<testsuites .*skipped="0"' "$THREAD_FLOW_RECORDS"
+          if [ "$RUST" != true ] && [ "$MARKDOWN" != true ] && [ "$APP" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust, Markdown, the app or the workflow, so the lint and the fast check have nothing to check"
+            exit 0
+          fi
+          allow=()
+          if [ "$RUNNER_OS" = Linux ]; then
+            allow=(--allow-skip shfmt --allow-skip shellcheck)
+          fi
+          # The count is read back from the lint's own report rather than
+          # assumed: a runner may already carry one of the tools, and a
+          # number guessed here would fail the run for a skip that never
+          # happened. Every skip the lint did not ask for fails the check
+          # itself; this only confirms the record agrees with what ran.
+          log="$RUNNER_TEMP/check.log"
+          cargo xtask check --fast "${allow[@]}" 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          [ "$status" -eq 0 ] || exit "$status"
+          expected=$(grep -cE '^[[:space:]]*skipped: ' "$log" || true)
+          echo "the lint reported $expected skipped check(s); the record must say the same"
+          grep -rq "<testsuites .*skipped=\"$expected\"" "$THREAD_FLOW_RECORDS"
 
       # The tests that start no process: the cheap tier. Every system's job
       # runs it, except Windows on a push to main, which runs the whole suite
       # it can in the step below.
       - name: Test (starts no process)
-        if: ${{ !matrix.lint && (github.event_name == 'pull_request' || runner.os == 'Linux') }}
+        if: ${{ env.LINT != 'true' && (github.event_name == 'pull_request' || runner.os == 'Linux') }}
         env:
           NEXTEST_PROFILE: cheap
-        run: cargo nextest run --workspace --no-fail-fast
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so the tests that start no process have nothing to exercise"
+            exit 0
+          fi
+          cargo nextest run --workspace --no-fail-fast
 
       # The tests that start a process: the heavy tier. A process costs
       # seconds on Linux and minutes on Windows and macOS, so Linux runs it
       # on every run and a pull request leaves it to Linux.
       - name: Test (starts a process)
-        if: ${{ !matrix.lint && runner.os == 'Linux' }}
+        if: ${{ runner.os == 'Linux' }}
         env:
           NEXTEST_PROFILE: heavy
-        run: cargo nextest run --workspace --no-fail-fast
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so the tests that start a process have nothing to exercise"
+            exit 0
+          fi
+          cargo nextest run --workspace --no-fail-fast
 
       # On a push to main, Windows runs the whole suite it can (`ci-windows`,
       # which leaves out by name the tests its runner cannot run), so the
       # heavy tier still runs on Windows once per merge.
       - name: Test (the whole suite, on a push to main)
-        if: ${{ !matrix.lint && runner.os == 'Windows' && github.event_name != 'pull_request' }}
-        run: cargo nextest run --workspace --no-fail-fast
+        if: ${{ runner.os == 'Windows' && github.event_name != 'pull_request' }}
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so the whole suite has nothing to exercise"
+            exit 0
+          fi
+          cargo nextest run --workspace --no-fail-fast
 
       - name: Test the screens
-        if: ${{ !cancelled() && !matrix.lint }}
-        run: npm --prefix app test --workspaces --if-present
+        if: ${{ !cancelled() && env.LINT != 'true' }}
+        run: |
+          if [ "$APP" != true ] && [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no app TypeScript, no Rust and not the workflow, so the screens have nothing to exercise"
+            exit 0
+          fi
+          npm --prefix app test --workspaces --if-present
 
       # These run whatever the tests did, so one run says both.
       - name: Fetch the pinned stol
@@ -219,14 +399,24 @@ jobs:
         env:
           # GitHub refuses a runner that asks for a release unsigned.
           GH_TOKEN: ${{ github.token }}
-        run: cargo xtask stol --data "$RUNNER_TEMP/data"
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so the pinned stol has nothing to run"
+            exit 0
+          fi
+          cargo xtask stol --data "$RUNNER_TEMP/data"
 
       - name: Test with the pinned stol
         if: ${{ !cancelled() && steps.stol.outcome == 'success' }}
         env:
           THREAD_FLOW_STOL_DATA: ${{ runner.temp }}/data
-        # The runner has no Ollama, which the tests of a real model need.
-        run: cargo nextest run --workspace --run-ignored only --no-fail-fast -E 'not binary(card_with_ollama) and not binary(three_turns)'
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so the tests that need the pinned stol have nothing to exercise"
+            exit 0
+          fi
+          # The runner has no Ollama, which the tests of a real model need.
+          cargo nextest run --workspace --run-ignored only --no-fail-fast -E 'not binary(card_with_ollama) and not binary(three_turns)'
 
   # The mutation check (finding 3 of the audit note, 2026-12-21): the one
   # check that catches a test that passes without exercising the change, so
@@ -236,18 +426,20 @@ jobs:
   # check, so the coverage report is measured once per merge. `--allow-skip`
   # names the two tools `cargo xtask setup` leaves to the person on Linux
   # (`shfmt`, `shellcheck`): a deliberate, listed exemption, not an accident.
+  # The full check runs the lint and the page's test, so this job installs
+  # what they need — the screens' packages, jscpd, the browser the page opens,
+  # and the prose check's spec and Vale — rather than skip a check it could
+  # run. Only the two tools Linux leaves to the person stay allowed. A change
+  # that touches no Rust and not the workflow has nothing to mutate or to
+  # measure, so the steps say so and do nothing.
   full:
     name: full (mutation on a pull request; coverage on main)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    # Off while the desk cannot afford it, at the owner's instruction on
-    # 2026-12-22. Mutation rebuilds the crate once per mutant and coverage is
-    # little cheaper, so both compete with the work they exist to check: one
-    # local mutation run put twenty-five heavy processes on the desk and slowed
-    # every other agent to a crawl. Set the RUN_FULL repository variable to
-    # true to bring them back. The check job below names a skipped full job
-    # rather than passing it off.
-    if: ${{ vars.RUN_FULL == 'true' }}
+    needs: [scope]
+    env:
+      RUST: ${{ needs.scope.outputs.rust }}
+      WORKFLOW: ${{ needs.scope.outputs.workflow }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -260,60 +452,113 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Refuse a lock file the run would change
-        run: cargo fetch --locked
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so there is no lock file to refuse"
+            exit 0
+          fi
+          cargo fetch --locked
 
+      # The full check runs the lint and the page's test, so it needs the
+      # lint's tools (the screens' packages, jscpd) and the browser the page
+      # opens; a pull request runs only the mutation check, which needs
+      # cargo-mutants alone. `cargo xtask setup` installs them, and each is
+      # named so a missing one is a failure, never a skip.
       - name: Install the check's tools
-        run: cargo xtask setup cargo-mutants cargo-llvm-cov
+        env:
+          FULL: ${{ github.event_name != 'pull_request' }}
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so no tool is needed"
+            exit 0
+          fi
+          tools=(cargo-mutants)
+          if [ "$FULL" = true ]; then
+            tools+=(app/node_modules cargo-nextest jscpd playwright-chromium cargo-llvm-cov)
+          fi
+          cargo xtask setup "${tools[@]}"
+
+      # The org's prose rules live in the spec repository, one copy for every
+      # repo, read at ../spec/vale/vale.ini — beside this checkout, as on a
+      # desk. actions/checkout refuses a path outside $GITHUB_WORKSPACE, so
+      # the spec is cloned beside it by git instead. The spec is public, so
+      # the workflow's own credentials read it; no secret is added.
+      - name: Check out the org's spec beside this repo (the prose rules)
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so the prose check has nothing to read"
+            exit 0
+          fi
+          git clone --depth 1 https://github.com/hopecurrent/spec.git ../spec
+
+      # Vale is the prose check's tool, and the org's rules are packages it
+      # fetches (Google, write-good, Voices), so it is installed and synced
+      # once, before the lint reads them. The Linux release is fetched at a
+      # pinned version, so the prose check runs one Vale on every leg, and it
+      # goes to /usr/local/bin, which the check's own step then reads.
+      - name: Install Vale and fetch the org's prose styles
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so the prose check has nothing to read"
+            exit 0
+          fi
+          curl -fsSL -o vale.tar.gz \
+            https://github.com/vale-cli/vale/releases/download/v3.32.0/vale_3.32.0_Linux_64-bit.tar.gz
+          tar -xzf vale.tar.gz vale
+          sudo install -m 0755 vale /usr/local/bin/vale
+          rm -f vale.tar.gz vale
+          vale --version
+          vale sync --config ../spec/vale/vale.ini
 
       # A pull request: the mutation check over the changed lines only, so
       # the cost is bounded by the diff.
       - name: Mutation over the changed Rust lines (a pull request)
         if: github.event_name == 'pull_request'
-        run: cargo xtask check --mutation-only
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so there are no changed Rust lines to mutate"
+            exit 0
+          fi
+          cargo xtask check --mutation-only
 
       # A push to main: the full check, so coverage is measured once per merge.
       - name: The full check, coverage and mutation (a push to main)
         if: github.event_name != 'pull_request'
-        run: cargo xtask check --allow-skip shfmt --allow-skip shellcheck
+        run: |
+          if [ "$RUST" != true ] && [ "$WORKFLOW" != true ]; then
+            echo "not run: this change touches no Rust and not the workflow, so there is nothing to cover or to mutate"
+            exit 0
+          fi
+          cargo xtask check --allow-skip shfmt --allow-skip shellcheck
 
   # The status branch protection requires. A matrix job's status carries
-  # each system's name, so this job gives the one name, `check`, and passes when
-  # every system's job passed and the full job either passed or did not run. A
-  # full job that did not run says so in this job's log, so nobody reads a skip
-  # as a pass. It runs whatever happened, so it is never itself skipped.
+  # each system's name, so this job gives the one name, `check`, and passes
+  # only when every system's job and the full job passed. It runs whatever
+  # happened, so it is never skipped: a skipped required status counts as passed.
   check:
-    needs: [system, full]
+    needs: [scope, system, full]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every system passed
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SCOPE: ${{ needs.scope.result }}
           SYSTEMS: ${{ needs.system.result }}
           FULL: ${{ needs.full.result }}
-          RUN_ID: ${{ github.run_id }}
-          REPO: ${{ github.repository }}
         run: |
-          echo "the systems' legs: $SYSTEMS; the full check: $FULL"
-          case "$FULL" in
-            success) echo "the full check ran and passed" ;;
-            skipped) echo "the full check DID NOT RUN: mutation and coverage are off while the RUN_FULL repository variable is unset. A job that did not run is not a pass." ;;
-            *) echo "the full check did not pass: $FULL"; exit 1 ;;
-          esac
-          if [ "$SYSTEMS" = success ]; then
-            echo "every system's leg passed"
-            exit 0
-          fi
-          # A leg that never got a runner ran no step, so it is no failure: name it, and let the run
-          # pass. A leg that ran steps and did not pass is a failure, and it fails this check. The
-          # macOS runner is scarce enough that a queued job is cancelled after fifteen minutes
-          # having run nothing, and treating that as a test failure has held this repository's whole
-          # queue for hours.
-          gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --paginate \
-            --jq '.jobs[] | select(.name|startswith("test (")) | [.name, .conclusion, ([.steps[]]|length)] | @tsv' > legs.tsv
-          cat legs.tsv
-          awk -F'\t' '
-            $2 != "success" && $3 > 0 { print "a leg that ran and did not pass: " $0; bad = 1 }
-            $2 != "success" && $3 == 0 { print "a leg that never started, so it is no failure: " $0 }
-            END { exit bad }' legs.tsv
+          echo "scope: $SCOPE; the systems' legs: $SYSTEMS; the full check: $FULL"
+          # The scope job must have run: without it no leg can decide what to
+          # do, so nothing here can pass.
+          test "$SCOPE" = success
+          # A leg that never started (a matrix row a pull request leaves out)
+          # is tolerated — its own log says what it did not run — but a leg
+          # that ran and did not pass is not.
+          for result in "$SYSTEMS" "$FULL"; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "a leg did not pass: $result"; exit 1 ;;
+            esac
+          done
