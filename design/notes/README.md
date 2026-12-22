@@ -24,3 +24,8 @@ it does not settle.
 - `2026-12-21-builtin-design-loop.md`: the design-loop weave held in the program, what it
   vendors, and where its copy lives. Resolves with `specs/11-weaves.md` (`WEAVE-builtin`) and
   `2026-12-14-weaves.md`.
+- `2026-12-21-driving-the-app.md`: how an agent gets the app to do something, sees what happened,
+  and checks the behaviour is as expected — the app's own recording of the model boundary, a
+  fixture, a story reader, the design-loop spine, and two tiers of green light. Resolves with
+  `specs/04-server.md` (`LOG-*`, §2.6, §4), `specs/05-inference.md`, `2026-12-18-first-loop-tasks.md`
+  and `2026-12-15-mvp.md`.
