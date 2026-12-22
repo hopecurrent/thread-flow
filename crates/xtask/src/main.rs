@@ -31,7 +31,7 @@ mod story;
 use std::process::ExitCode;
 
 /// The usage printed when no command is named.
-const USAGE: &str = "usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|stol|migrate|knowledge|questions|keep-dump|keep-tape|story|release ...";
+const USAGE: &str = "usage: cargo xtask build|test|lint|setup [--check]|check [--fast] [--mutation-only] [--allow-skip TOOL]...|live|app|stol|migrate|knowledge|questions|keep-dump|keep-tape|story|release ...";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

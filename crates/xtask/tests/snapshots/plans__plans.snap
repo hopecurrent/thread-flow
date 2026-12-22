@@ -120,5 +120,5 @@ usage: cargo xtask setup [--check] [shfmt|shellcheck|jscpd|app/node_modules|carg
 [exit 2]
 
 $ cargo xtask fly
-usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|stol|migrate|knowledge|questions|keep-dump|keep-tape|story|release ...
+usage: cargo xtask build|test|lint|setup [--check]|check [--fast] [--mutation-only] [--allow-skip TOOL]...|live|app|stol|migrate|knowledge|questions|keep-dump|keep-tape|story|release ...
 [exit 2]
