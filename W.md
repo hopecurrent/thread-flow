@@ -62,4 +62,5 @@ hand. The target came with its history, sanitized.
 - The workflow file: `.github/workflows/check.yml`. It installs, runs the good
   page, and runs the known-bad set. Its first run passed:
   https://github.com/hopecurrent/first-page/actions/runs/51004851889
-- thread-flow's removal pull request: #PENDING.
+- thread-flow's removal pull request: #146
+  (https://github.com/hopecurrent/thread-flow/pull/146).
