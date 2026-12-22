@@ -32,11 +32,11 @@
 #   setup of the whole machine (the lane `sandbox-windows`), and the one
 #   that holds only on an account that is not elevated.
 #
-# Every leg then fetches the pinned `stol` for its own system, Windows
+# Each system's job then fetches the pinned `stol` for its own system, Windows
 # included, and runs the tests that need it (`stol.pin`).
 #
 # `check`, the one status branch protection requires, passes only when every
-# leg passed. The phone builds are in `mobile.yml` and are not part of it.
+# system's job passed. The phone builds are in `mobile.yml` and are not part of it.
 #
 # Runner minutes: a Linux minute counts once, a Windows minute twice and a
 # macOS minute ten times (GitHub's multipliers for private repositories, to
@@ -93,7 +93,7 @@ jobs:
             # Less the tests its runner cannot run, each with its reason.
             profile: ci-windows
     env:
-      # Every test to the end on every leg, `cargo xtask check --fast`'s
+      # Every test to the end on every system, `cargo xtask check --fast`'s
       # included (`.config/nextest.toml`, profile `ci`).
       NEXTEST_PROFILE: ${{ matrix.profile || 'ci' }}
     steps:
@@ -168,7 +168,7 @@ jobs:
 
   # The status branch protection requires. A matrix job's status carries
   # each system's name, so this job gives the one name, `check`, and passes
-  # only when every leg passed. It runs whatever happened, so it is never
+  # only when every system's job passed. It runs whatever happened, so it is never
   # skipped: a skipped required status counts as passed.
   check:
     needs: system
