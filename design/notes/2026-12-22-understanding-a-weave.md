@@ -3,9 +3,9 @@
 Date: 2026-12-22
 
 Follows from 0037: a weave lives in its own repository, and this app holds no weave of its
-own. So the app has to understand a weave it did not compile in, and one it has never seen.
+own. The app has to understand a weave it did not compile in, and one it has never seen.
 
-## The first way, and it is deliberately the dumb one
+## The first way, deliberately the dumb one
 
 The app fetches a weave's document from where the weave sits, hands it to the character, and
 lets the character do the understanding. The app parses nothing. It needs to know where the
@@ -16,11 +16,11 @@ and see if that is enough.
 
 ## The constraint that shapes the whole thing
 
-A weave's document is stol's format, and that format belongs to a version of stol. So the app
+A weave's document is stol's format, and that format belongs to a version of stol. The app
 cannot hold weave knowledge in its code either. A parser in the app would pin the app to one
 version of another program, and a weave newer than that pin would break it.
 
-So a weave has to document itself, well enough that an agent or a character understands it
+A weave has to document itself, well enough that an agent or a character understands it
 from the document alone. The app's part stays small on purpose: find the weave, hand its words
 over, pass back what comes. The rest is the weave's business and stol's.
 
@@ -37,7 +37,7 @@ answer should leave as little app as a run survives.
 | the design loop's document, `design-loop.stol.json` | 12,469 | about 3,100 |
 | the design loop's whole directory, leaves and all | 287,663 | about 72,000 |
 
-So the document fits in a character's context with room to spare. The door's own cap on a job
+The document fits in a character's context with room to spare. The door's own cap on a job
 is 16,000 tokens sent (`DOOR-caps`), and one weave's document takes under a fifth of that. The
 leaves together do not fit, which is the whole question: what a character needs beyond the
 document, and how to give it that without handing over the tree.
