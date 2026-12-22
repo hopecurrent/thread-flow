@@ -188,17 +188,35 @@ pub fn ship_own_words(registry: &mut Registry, data: &Path) -> Result<PathBuf, S
     Ok(folder)
 }
 
-/// Lays the design-loop weave out under `data` and ships it into `registry`
+/// Lays the design-loop weave out under `data` from the place the app reads
+/// the weave from ([`crate::design_loop::place`]) and ships it into `registry`
 /// (`WEAVE-builtin`): a weave the person need not add, with the five settings
 /// its commands read.
 ///
 /// # Errors
 ///
-/// Words for a folder that cannot be laid out, or a weave the registry
+/// Words for a place that does not hold the weave, or a weave the registry
 /// refuses.
 pub fn ship_design_loop(registry: &mut Registry, data: &Path) -> Result<(), String> {
-    let folder =
-        crate::design_loop::lay_out(data).map_err(|err| format!("the design-loop weave: {err}"))?;
+    ship_design_loop_at(registry, data, &crate::design_loop::place())
+}
+
+/// Lays the design-loop weave out under `data` from the place `place` — the
+/// folder a person opens that holds the weave — and ships it into `registry`
+/// (`WEAVE-builtin`): a weave the person need not add, with the five settings
+/// its commands read.
+///
+/// # Errors
+///
+/// Words for a place that does not hold the weave, or a weave the registry
+/// refuses.
+pub fn ship_design_loop_at(
+    registry: &mut Registry,
+    data: &Path,
+    place: &Path,
+) -> Result<(), String> {
+    let folder = crate::design_loop::lay_out(place, data)
+        .map_err(|err| format!("the design-loop weave: {err}"))?;
     registry.ship_weave(crate::design_loop::body(&folder)?)
 }
 
