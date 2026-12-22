@@ -200,9 +200,7 @@ fn walk_threading_the_leaf_says_what_to_run_when_the_command_is_not_built() {
         ),
         (
             Some(127),
-            String::from(
-                "walk: /nowhere/thread-flow-walk is not built: run weaves/walk-through/run.sh\n"
-            )
+            String::from("walk: /nowhere/thread-flow-walk is not built: run the weave's run.sh\n")
         )
     );
 }
