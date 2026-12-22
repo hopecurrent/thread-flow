@@ -26,11 +26,12 @@ mod release;
 mod run;
 mod setup;
 mod stol;
+mod story;
 
 use std::process::ExitCode;
 
 /// The usage printed when no command is named.
-const USAGE: &str = "usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|stol|migrate|knowledge|questions|keep-dump|keep-tape|release ...";
+const USAGE: &str = "usage: cargo xtask build|test|lint|setup [--check]|check [--fast]|live|app|stol|migrate|knowledge|questions|keep-dump|keep-tape|story|release ...";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -44,6 +45,7 @@ fn main() -> ExitCode {
         Some("app") => live::app(&args[1..]),
         Some("keep-dump") => keep::keep(&args[1..]),
         Some("keep-tape") => keep::keep_tape(&args[1..]),
+        Some("story") => story::story(&args[1..]),
         Some("release") => release::release(&args[1..]),
         Some("migrate") => migrate::migrate(&args[1..]),
         Some("knowledge") => knowledge::knowledge(&args[1..]),
