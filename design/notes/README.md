@@ -42,3 +42,10 @@ it does not settle.
   `#[ignore]` tests the record cannot see, and a command that fails to launch read as success —
   each with the command and its real output. Resolves with `AGENTS.md`, `TESTING.md`,
   `.config/nextest.toml`, `.github/workflows/check.yml`, and `crates/xtask/src/{check,lint,record,run}.rs`.
+- `2026-12-23-the-overall-design.md`: the two design statements the owner saved on the desktop
+  (`tfdesign.txt`, `tfdesign2.txt`) stated as one design, in this repository's own words. It names
+  the shape, the parts, the life of a piece of work, the words (candidate and canon arrive), what the
+  owner settled on the same date (a weave's git repository lives in the app's own space, and never in
+  the repository that builds the app; the app's record is polyglot; the run history store waits), and
+  the decisions that follow. Resolves with `design/architecture.md`, `design/data.md`,
+  `design/glossary.md`, and decisions 0031, 0032, 0034, 0036, 0037, and 0038.
