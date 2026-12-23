@@ -16,10 +16,11 @@ the concept nor the words.
 ## Decision
 
 A weave at a terminal state produces a **candidate**: a typed artifact proposal with its type and
-schema declared by the weave. The host executor evaluates the candidate and, when the person or an
-orchestrator approves it, promotes it to **canon** by locking its reference in the store and
-executing any irreversible side effect (writing to disk, sending mail). A candidate carries no side
-effect; canon carries exactly the side effects the weave declared for its terminal state.
+schema declared by the weave. The host executor evaluates the candidate and, when the person
+approves it, directly or through a character, a role, or the card maker, promotes it to **canon** by
+locking its reference in the store and executing any irreversible side effect (writing to disk,
+sending mail). A candidate carries no side effect; canon carries exactly the side effects the weave
+declared for its terminal state.
 
 These are two new nouns alongside the five of ADR 0036: character, weave, card, knowledge, adapter,
 candidate, canon. A candidate is not a card, not a weave record, and not a knowledge artifact. It stays a proposal the weave produced, held by the host until a person acts on it.
@@ -37,6 +38,10 @@ candidate, canon. A candidate is not a card, not a weave record, and not a knowl
   compare candidates without touching canon.
 - A weave's own words declare its output types through stol's weavecode schema. The app stores the
   typed pointer; the schema lives with the weave.
+- A candidate has no lifecycle of its own. A candidate that no one promotes simply sits where the
+  run left it, in a card or wherever it ended up. If a weave does not promote its own output, the
+  person chooses each time, or not. The app parses nothing (ADR 0037); it stores the pointer and
+  never reads the artifact to judge it.
 
 ## Alternatives considered
 

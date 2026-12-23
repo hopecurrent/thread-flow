@@ -42,7 +42,7 @@ Inside Thread Flow:
 - the service: tasks, commitments, runs, attention, the card ledger
 - the agent bridge, which uses llm structured outputs to translate natural language into weaves and
   state transitions
-- the canon store: workspace records, fork lineage, typed pointers to canon artifacts
+- the canon store: workspace records, typed pointers to canon artifacts
 - the telemetry store: append-only CloudEvents and state traces
 - embedded git: weave definition versioning, branching, diffing
 - the stol runtime kernel: state machine execution per weave
@@ -55,8 +55,8 @@ Inside Thread Flow:
 |---|---|---|---|
 | Execution & Guardrail Kernel | state transitions, guardrails, tool/HTTP calls per state | stol declarative state machine | built; `stol` binary pinned at v0.1.0-rc.3 |
 | Process Versioning | branching, diffing, forking weaves | embedded git over `.stol.json` files | planned; current weaves sit in their own repos |
-| Run Telemetry | raw CloudEvents and execution traces | append-only analytical SQL | planned; schema open, dialect undecided |
-| App & Canon Record | workspaces, lineage, candidates, polyglot canon pointers | SQLite with typed pointers | built for current store; split to three stores planned |
+| Run Telemetry | raw CloudEvents and execution traces | append-only analytical SQL | planned; starts as SQLite, swappable seam |
+| App & Canon Record | workspaces, candidates, polyglot canon pointers | SQLite with typed pointers | built for current store; split to three stores planned |
 | Host Shell | local process orchestration and event piping | Tauri (Rust) IPC + filesystem | built; `cargo xtask app` runs the shell |
 | Agent Bridge | NL-to-weave authoring and conversational transitions | LLM structured outputs + `stol check` | planned; card maker works today, translation layer is new |
 | Presentation | conversational stream, /shorthand, artifact cards | React + restrained UI components | built; screens exist, preview cards are new |
@@ -104,10 +104,11 @@ Per ADR 0040:
 - **Embedded Git.** Weave definitions and prompt templates as plain text in a repository the app
   manages. Powers branching, diffing, and forking. Lives under the app's data folder.
 - **Execution Telemetry.** Append-only CloudEvents and full state traces. Written once, never
-  updated. The seam is a typed event log. SQL dialect undecided.
-- **Workspace & Canon.** SQLite with typed pointers. Tracks workspaces, fork lineage, conversation
-  threads, candidate runs, and canon pointers. A pointer carries a type (text, binary, media, URL,
-  external receipt) and a location.
+  updated. The seam is a typed event log. Starts as SQLite; the seam lets it move to ClickHouse or
+  DuckDB later.
+- **Workspace & Canon.** SQLite with typed pointers. Tracks workspaces, conversation threads,
+  candidate runs, and canon pointers. A pointer carries an open, extensible type tag (canon can be
+  anything) and a location. A fork is a git branch; the app keeps no fork lineage of its own.
 
 ## 7. Crosscutting concepts
 
@@ -151,7 +152,7 @@ model endpoints and adapters the person configured.
 - **Three stores mean three migration paths.** A weave's git repository, the telemetry log, and the
   workspace store each carry their own schema. A change to one must not break the others.
 - **The candidate/canon separation depends on the weave declaring output types correctly.** A weave
-  - A weave that declares no output, or the wrong output, produces no preview card, and no promotion path.
+  that declares no output, or the wrong output, produces no preview card and no promotion path.
 - **A model provider change under a run.** A model call keeps the profile it started with; the next
   call reads the registry again.
 - **Keys in logs.** Keep them out of traces, telemetry, sessions, and model context.

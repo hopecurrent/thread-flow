@@ -24,14 +24,13 @@ Thread Flow uses three stores with separate responsibilities.
 
 2. **Execution Telemetry: Append-Only Analytical SQL.** Raw CloudEvents and full state traces for
    every run, written once, and never updated. The seam is an append-only event log with a typed
-   schema. The SQL dialect (SQLite, ClickHouse, or DuckDB) stays open; the choice does not
-   block the split. Until decided, the telemetry store may begin as SQLite and move later behind
-   the same append-only seam.
+   schema. It starts as SQLite now, behind that seam, so it can move to ClickHouse or DuckDB later
+   without touching the workspace data.
 
 3. **Workspace & Polyglot Canon: SQLite with Typed Pointers.** The app's primary system of record:
-   workspaces, fork lineage, conversation threads, candidate runs, and typed pointers to canon
-   artifacts. A pointer carries a type (text, binary, media, URL, external receipt) and a location.
-   The store holds pointers, not the artifacts themselves.
+   workspaces, conversation threads, candidate runs, and typed pointers to canon artifacts. A
+   pointer carries an open, extensible type tag (canon can be anything) and a location. The store
+   holds pointers, not the artifacts themselves.
 
 ## Consequences
 
@@ -43,6 +42,8 @@ Thread Flow uses three stores with separate responsibilities.
   the workspace data.
 - A weave's own repository lives under the app's data folder. The app never versions its own source
   tree this way; the embedded git is for weaves only.
+- A fork is a git branch, nothing more. The app keeps no fork lineage of its own; a weave's history
+  lives in the weave's git repository.
 
 ## Alternatives considered
 
