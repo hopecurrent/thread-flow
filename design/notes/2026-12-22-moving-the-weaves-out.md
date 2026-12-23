@@ -6,6 +6,14 @@ Follows decision 0037, and the conformance audit of the same date (pull request 
 found this app standing behind five decisions, and this note takes the first of them: a weave
 lives in its own repository, and this app holds no weave of its own.
 
+The design has moved since this plan was written. The design note of 2026-12-23 and ADRs 0039 and
+0040 add candidate/canon, three stores, and a translation layer. None of these changes the
+mechanical work of moving weaves out of the app's tree. Two things to note: Lane D turns
+weave-format lines into questions, and the output contract stol must extend (settled question 2 in
+the design note) may shape the answers; and the three-part storage split means the store for weave
+records may change shape, but this plan only removes weaves from the tree, not from the store. The
+plan's tasks, lanes, and batches are still correct.
+
 The audit's other findings belong to the tree's own note: the core's notion of a tree, the
 domain's, the specs that describe the tree process, the adapter with four names, the six resource
 kinds, the purge-list words, and the seams for them. This note moves the weaves out, and nothing

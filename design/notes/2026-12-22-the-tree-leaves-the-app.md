@@ -7,6 +7,13 @@ found this app standing behind five decisions, and this note takes the tree: the
 domain hold no notion of a tree, and the specs that describe the tree process move to the weave that
 carries it.
 
+The design has moved since this plan was written. The design note of 2026-12-23 and ADRs 0039
+(candidate and canon) and 0040 (three stores) add concepts that do not touch this work directly. The
+tree leaves the app whether the storage is one SQLite file or three, and a candidate/canon split
+does not reach the core's removal of a folder policy. The plan operates under ADR 0034, which is
+unaltered. Its tasks, lanes, and batches are still correct. The ten settled decisions of 2026-12-23
+are recorded in the design note; none of them alters a task named here.
+
 The audit's other findings belong to the weave's own note (pull request #139): the weave held in the
 app's tree, the design loop's `include_str!` calls, stol's document format in the spec, and the
 weave's own words in the app's design notes. This note moves the tree out, and nothing else.
