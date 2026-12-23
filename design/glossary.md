@@ -5,10 +5,12 @@ the code gets a different word.
 
 ## The nouns
 
-Everything Thread Flow is about is one of these five, or is part of one (ADR 0036): **character**,
-**weave**, **card**, **knowledge**, **adapter**. Each keeps the one meaning its row below gives it.
-A provider is part of a character rather than a noun of its own; mail is an adapter or a weave; a
-tree (ADR 0034) and a practice (ADR 0035) are not nouns; and nothing is a "code card".
+Everything Thread Flow is about is one of these seven, or is part of one (ADR 0036, extended by ADR
+0039): **character**, **weave**, **card**, **knowledge**, **adapter**, **candidate**, **canon**. Each
+keeps the one meaning its row below gives it. A provider is part of a character rather than a noun
+of its own; mail is an adapter or a weave; a tree (ADR 0034) and a practice (ADR 0035) are not
+nouns; and nothing is a "code card". A candidate is what a weave produces at a terminal state; canon
+is a candidate a person promoted (ADR 0039).
 
 ## The words
 
@@ -76,6 +78,8 @@ Rows that describe a design that is not this one, and that a later change purges
 | look-up | the read-only tool by which a character looks something up in Thread Flow's own words and reads the passages found. `RUN-look-up`. |
 | weave | a shared recipe for a kind of work, written as one file of weavecode; and, as a resource kind, that weave running: one process of the `stol` binary, one address, one token, its own records. Its requirements are `WEAVE-*` in `specs/11-weaves.md`. |
 | weave's record | the thing a running weave holds, in one of the weave's states. It lives in the weave, never in Thread Flow; a card keeps only its id. Not a resource, which is also stored as a record. |
+| candidate | a typed artifact proposal a weave produces at a terminal state: a file patch, an email draft, or a media file, with its type and schema declared by the weave. A candidate carries no side effect; the weave proposes and the host decides. ADR 0039. |
+| canon | a candidate a person or orchestrator promoted. Promotion locks its typed pointer in the store and executes the irreversible side effects the weave declared for its terminal state. A canon artifact is the authoritative record. ADR 0039. |
 | check | the green light: `cargo xtask check` and the `check` status it publishes—each system's job, the lint, and the mutation run. Older decisions (0015, 0019) call this a gate; *check* is the word from now on. *Gate* itself is a plain word for a formal check, not a term of this design (ADR 0031, "On the word \"gate\"). |
 | rest | how a weave's record held in a state has come to rest, as the weave's `rests` says: `finished`, `failed`, `returned`, or `forwarded`. |
 | forced shutdown | the system ends a process, and everything it started, without the process's say. It follows an ask to stop that the process did not heed. Not the ask, which closes the process's standard input; not a *stop*, which names the whole procedure. It replaces `kill`, a retired word. |

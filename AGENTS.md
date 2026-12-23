@@ -1,9 +1,12 @@
 # Read this before touching anything
 
-Thread Flow is a dispatcher over resources. A person turns conversations into tasks, the dispatcher
-assigns each task to a character, and the character does the work with tools the person permits.
-Email is the first channel. Built-in characters ship as templates; a person can clone one or bring
-their own provider on the same runtime.
+Thread Flow is a local-first, conversational workflow studio. A person describes work in plain
+language or shorthand; agents translate that into weaves, run them safely, and surface typed
+candidate artifacts for approval. The design has seven nouns: character, weave, card, knowledge,
+adapter, candidate, canon (ADRs 0036, 0039). Storage splits into three stores: embedded git for
+weaves, analytical SQL for telemetry, SQLite with typed pointers for workspace and canon (ADR
+0040). Built-in characters ship as templates; a person can clone one or bring their own provider on
+the same runtime.
 
 ## A person is read and asked by a model
 

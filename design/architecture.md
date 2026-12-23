@@ -1,173 +1,157 @@
 # Architecture
 
-Status: seed, 2026-11-26. This is the arc42-lite view: only the sections that currently earn their
-place.
+Reworked 2026-12-23. This replaces the 2026-11-26 seed document entirely. The earlier version
+described an email-first dispatcher; the new design describes a conversational workflow studio built
+on an invisible state machine.
 
 ## 1. Goals and constraints
 
-Thread Flow is a dispatcher over resources. A person turns conversations and requirements into
-tasks, the dispatcher assigns each task to a suitable resource, and a character does the work with
-tools the person permits.
+Thread Flow is a local-first, conversational workflow studio. A person describes work in plain
+language or shorthand; agents translate that into weaves, run them safely, and surface typed
+candidate artifacts for approval. An invisible state machine (stol) enforces valid transitions,
+versioning, and audit underneath. The surface is calm: a conversational stream, a command palette,
+and artifact preview cards.
 
 Current constraints:
 
-- The first channel is email. The first release reads, drafts, and sends email.
-- A character is a resource. Built-in characters ship as templates; a person may clone and edit
-  one, or configure their own on the same runtime.
-- A bring-your-own character uses our runtime. The person supplies the model provider; the loop,
-  tools, permissions, session, cost record, and audit stay ours.
-- OpenAI-compatible HTTP is the model adapter, not an agent protocol.
-- An external agent that runs its own loop gets a separate assignment contract later.
-- The existing task ledger, run loop, permissions, screens, hub, and shell stay.
-- The system is local-first and keeps the person's records on their device.
+- The system runs locally on a laptop under a Tauri shell, with the person's records on their
+  device.
+- A weave lives in its own repository (ADR 0037). The app holds no weave of its own.
+- The app owns the abilities and the records; a weave owns a process (ADR 0034).
+- The design carries seven nouns (ADRs 0036, 0039): character, weave, card, knowledge, adapter,
+  candidate, canon.
+- The existing task ledger, run loop, permissions, screens, hub, and shell stay. The refactor is
+  additive beside them.
+- Storage splits into three stores per ADR 0040: embedded git for weaves, analytical SQL for
+  telemetry, and SQLite with typed pointers for workspace and canon.
 
 ## 2. Context and scope
 
 Outside Thread Flow:
 
 - the person, through the screens and the keyboard
-- one or more email accounts, over IMAP and SMTP
-- a model provider, usually an OpenAI-compatible endpoint
+- model providers, over OpenAI-compatible endpoints
 - the operating system's key store, file system, notifications, and clock
-- later: group chat, Banty, calendars, external agents
+- weaves in their own repositories, local or remote
+- email accounts, group chat, and other channels reached through adapters
 
 Inside Thread Flow:
 
-- the screens and shell
-- the server, when the screens are in a browser
-- the service and its dispatcher
-- the task ledger
-- the resource registry and assignments
-- the practices and their routines
-- channels and their adapters
-- the agent runtime and its tools
-- provider profiles
-- persistence, sessions, audit records, and cost records
+- the Tauri shell and React screens
+- the server (HTTP and SSE for the screens)
+- the service: tasks, commitments, runs, attention, the card ledger
+- the agent bridge, which uses llm structured outputs to translate natural language into weaves and
+  state transitions
+- the canon store: workspace records, fork lineage, typed pointers to canon artifacts
+- the telemetry store: append-only CloudEvents and state traces
+- embedded git: weave definition versioning, branching, diffing
+- the stol runtime kernel: state machine execution per weave
+- the ports: model host, knowledge, store, files, runner, clock, notify, mail, place
+- The character runtime, which holds sessions, tools, permissions, and cost records
 
-Not in 0.0.0: automatic email triage, Gmail and Outlook APIs, group chat, external agent processes,
-and per-channel spend limits.
+## 3. The seven layers
 
-## 3. Building blocks
+| layer | role | mechanism | state |
+|---|---|---|---|
+| Execution & Guardrail Kernel | state transitions, guardrails, tool/HTTP calls per state | stol declarative state machine | built; `stol` binary pinned at v0.1.0-rc.3 |
+| Process Versioning | branching, diffing, forking weaves | embedded git over `.stol.json` files | planned; current weaves sit in their own repos |
+| Run Telemetry | raw CloudEvents and execution traces | append-only analytical SQL | planned; schema open, dialect undecided |
+| App & Canon Record | workspaces, lineage, candidates, polyglot canon pointers | SQLite with typed pointers | built for current store; split to three stores planned |
+| Host Shell | local process orchestration and event piping | Tauri (Rust) IPC + filesystem | built; `cargo xtask app` runs the shell |
+| Agent Bridge | NL-to-weave authoring and conversational transitions | LLM structured outputs + `stol check` | planned; card maker works today, translation layer is new |
+| Presentation | conversational stream, /shorthand, artifact cards | React + restrained UI components | built; screens exist, preview cards are new |
 
-| part | job | current state |
-|---|---|---|
-| task ledger | tasks, commitments, moves, links, readiness, priority, usage, persistence | built |
-| practices | a shareable way of working: roles, routines, policy, required resources, and templates | built |
-| service and dispatcher | rules, views, runs, attention, scheduling | built; dispatch fills a card nobody owns through a strategy, never replaces a name, the dealer names the order, the legal move, and the wait, and a change of what wants the person reaches the wrapper once |
-| resource registry | provider profiles, character specs, templates, roles, availability | built |
-| character templates and cast | built-in templates, user clones, role assignments | built |
-| assignment ledger | task-to-resource assignments, states, the one wait, reasons | built as a record derived from entries, with a blocked reason and a roster |
-| channel port | normalized threads, messages, drafts, sends, watches | reading, thread-to-card, drafts, sends, and reply matching built; watches wait |
-| email adapter | IMAP and SMTP; maildir for tests | IMAP and maildir reading built; maildir sending built; SMTP waits |
-| agent runtime | run loop, tools, permissions, sessions, context, cost | built |
-| provider profiles | model endpoint, key reference, models, quirks, preferences | built-ins and user profiles |
-| settings screen | providers, characters, templates, roles, and mailboxes | built |
-| knowledge base | a derived index over one or more folders, answering only pointers with revisions | planned |
-| screens and shell | home, inbox, thread, cards, card, new card, roster, settings, status, help, rail | built |
-| hub | HTTP and SSE for the screens | built |
+## 4. Lifecycle
 
-The task ledger and run loop are the strongest existing foundations. The new work sits above and
-beside them; it does not replace them.
+1. **Ideate & Weave.** Person describes a goal. An agent compiles it into a weave with declared
+   output types, validates it with `stol check`, commits it to git, and summarizes the guardrails.
+2. **Run & Triage.** Records move through states in the background. The UI surfaces artifact preview
+   cards when human input or review is needed.
+3. **Fork & Iterate.** Person critiques a run or invokes a shorthand. The host forks the weave in
+   git and replays the input record against the fork.
+4. **Promote to Canon.** Person approves a candidate. The host locks its typed pointer in SQLite as
+   canon and executes the side effects the weave declared for its terminal state.
 
-The first refactor is configuration. Before the email path, Thread Flow loads the resource
-registry, seeds one default character when it can, and lets the person add and test a provider,
-clone a character, and assign roles. A run then uses that character's model, prompt, tools, and
-permissions.
+A weave never writes irreversibly. It produces candidates at terminal states. Only promotion to
+canon triggers side effects. This makes forking, replay, and comparison safe.
 
-## 4. Runtime view
+## 5. Runtime view (the first path)
 
-The first vertical path:
+The current runtime path that exists and works:
 
-1. An email arrives. The adapter fetches it and normalizes it into a thread and its messages.
-2. The person opens the thread and asks Thread Flow to make tasks from it.
-3. The card maker proposes one or more tasks with a title, brief, needs, dependencies, and a
-   suggested character.
-4. The person edits and adds the tasks.
-5. The dispatcher fills a card whose doer is nobody: it filters the cast by capability, then ranks
-   the rest through the person's strategy and writes the reason (`DSP-strategy`). It never replaces
-   a doer a card names.
-6. An assignment is written: task, resource, role, thread, channel, budget, deadline, state, and
-   the reason the resource was chosen.
-7. The character runs with its tool kit and session. It may read the thread, use files, and draft a
-   reply.
-8. Sending is proposed by default. The person approves, and the adapter sends.
-9. The assignment enters waiting-on-external. A reply, a deadline, or a person's decision changes
-   it.
-10. The task and its artifacts are recorded. The attention layer shows what needs the person next.
+1. Person opens the app. The hub starts, loads the store, registers resources, warms the model.
+2. Person types a sentence. The card maker (a character with the card-maker role) proposes one or
+   more cards.
+3. Person edits and accepts a card. The dispatcher fills the doer slot through a strategy.
+4. The character runs with its tool kit and session. It may read files, look up knowledge, and
+   draft output.
+5. Actions that need approval (sending, writing outside the working folder) are proposed. Person
+   approves or refuses.
+6. The task and its artifacts are recorded. Attention shows what needs the person next.
 
-A task that needs no external reply ends when its result is accepted. A task that sends a message
-does not end at send time.
+The new path the design adds (not yet built):
 
-## 5. Crosscutting concepts
+7. Person describes a goal to the agent bridge, which authors or forks a weave.
+8. The weave runs through stol. Its terminal state produces candidate artifacts.
+9. The UI surfaces candidate preview cards. Person approves, critiques, or replays.
+10. Approval promotes the candidate to canon. The host executes the side effect and records the
+    pointer.
 
-**Configuration.** The resource registry is the source of truth for providers, characters,
-templates, and roles. Built-ins are versioned templates; user records are resources. A change is
-written to persistence first, then applied to the shared registry, so the next provider call sees
-it without a restart.
+## 6. The three-part storage
 
-**Ownership.** Every resource has a source: builtin, user, or external. A clone belongs to the
-person. A built-in stays a versioned default.
+Per ADR 0040:
+
+- **Embedded Git.** Weave definitions and prompt templates as plain text in a repository the app
+  manages. Powers branching, diffing, and forking. Lives under the app's data folder.
+- **Execution Telemetry.** Append-only CloudEvents and full state traces. Written once, never
+  updated. The seam is a typed event log. SQL dialect undecided.
+- **Workspace & Canon.** SQLite with typed pointers. Tracks workspaces, fork lineage, conversation
+  threads, candidate runs, and canon pointers. A pointer carries a type (text, binary, media, URL,
+  external receipt) and a location.
+
+## 7. Crosscutting concepts
+
+**Candidate and canon.** A weave proposes; the host decides. Candidates carry no side effect. Canon
+carries exactly the side effects the weave declared. The promotion gate is the app's, not the
+weave's (ADR 0039).
 
 **Permissions.** A run uses the permissions of its character. Reading and drafting may run alone.
-Sending, spending, writing outside the working folder, and erasing are proposed or refused by default.
-The permission check happens before the action, never after.
+Sending, spending, writing outside the working folder, and promoting to canon are proposed or
+refused by default. The permission check happens before the action.
 
-**Trust.** A BYO provider sees whatever the character sends it. A channel may carry a per-channel
-policy about which providers may see its content, whether the content may leave the device, and
-whether zero-data retention is required.
+**Secrets.** A provider profile names a key reference, not the key. The target is the operating
+system's key store.
 
-**Secrets.** A provider profile names a key reference, not the key. The first implementation may
-read the environment; the target is the operating system's key store.
+**Audit.** Every promotion to canon, every side effect, every refusal, and every model call leaves a
+record. The record names the task, resource, provider, and time.
 
-**Audit.** Every dispatch decision, send, approval, refusal, and external wait leaves a record. The
-record names the task, resource, channel, provider, and time. It does not keep the message body
-unless the person has chosen to keep it.
+**Sessions.** A character owns its session. A cloned character starts with an empty session.
 
-**Idempotency.** Inbound email, sends, task creation, and assignments each carry a stable external
-id or request key. A retry must not duplicate a task, a message, or a run.
+**Cost.** A model request is recorded against the task and the character.
 
-**Sessions.** A character owns its session. A cloned character starts with an empty session, not
-the template's history.
+**Local-first.** The person's records live on their device. The app runs with no network except the
+model endpoints and adapters the person configured.
 
-**Cost.** A model request is recorded against the task and the character. A budget belongs to a
-resource and an assignment, not only to the whole server.
+## 8. What stays from the current architecture
 
-**Time.** Waiting-on-external is a real state with a deadline and a next check. A restart must not
-forget that a reply is outstanding.
+- The task ledger, commitments, moves, and readiness (`crates/domain`)
+- The character runtime, holding sessions, tools, permissions, and the model door (`crates/inference`,
+  `crates/service`)
+- The resource registry: provider profiles, character specs, templates, and roles
+- The screens and shell (Tauri 2, React screens, the hub)
+- The ports, one trait per outside thing, each named for what it answers (ADR 0009)
+- The weave seam (`crates/ports/src/weave.rs`): start, stop, read a record, wait on one
+- The accept's guarantee: a promotion requires a fresh green check for that sha (ADR 0034)
 
-## 6. Quality requirements
+## 9. Risks
 
-- No email is sent without an explicit approval unless the person granted that channel permission.
-- No inbound reply is lost or attached to the wrong thread.
-- A restart keeps tasks, threads, profiles, characters, roles, assignments, waits, and artifacts.
-- A provider change applies to the next model call without a restart.
-- A clone keeps the template version it came from.
-- The whole email path is testable with maildir and recorded model replies.
-- The dispatcher can explain every assignment in one line.
-- The system works with no network except the mail and model endpoints the person configured.
-- The first release requires a model. A workspace without one is in setup, and no character runs
-  until a model answers (ADR 0017).
-
-## 7. Risks and technical debt
-
-- **OpenAI compatibility drifts.** Providers differ on tools, streaming, usage, JSON schema, and
-  errors. Keep quirks in provider profiles and test against recordings.
-- **IMAP is not one protocol in practice.** Gmail, Exchange, Dovecot, and others differ on folders,
-  flags, threading headers, and rate limits. Build the adapter around a small contract and test
-  the edges.
-- **Email is hostile input.** Messages can carry prompt injection, HTML tricks, tracking pixels,
-  and attachments. Treat body text as untrusted, sanitize HTML, and do not let a message grant a
-  permission.
-- **Keys are easy to leak.** Keep them out of logs, snapshots, sessions, and model context.
-- **A live registry changes under a call.** A model call keeps the profile it started with; the
-  next call reads the registry again. Do not let a profile edit split one run's identity.
-- **A provider test is not a generation test.** `/models` proves reachability and a key; it does
-  not prove that a model answers.
-- **Template versions drift.** A clone pins a version; reapply is explicit, never silent.
-- **Auto-triage will produce false positives.** Manual intake first; suggestions later; automatic
-  actions only with rules.
-- **Dispatch ranking is the person's.** Capability and availability are the floor; price, time, and
-  social standing are the strategy's weights, and the choice names its reason (ADR 0012). Do not
-  hide that choice in code.
-- **External agents will pressure the model.** Keep their contract separate from chat completions
-  so Thread Flow's permissions and audit do not disappear.
+- **The translation layer may over-author.** An agent that authors weaves from natural language can
+  produce valid weaves that do the wrong thing.  `stol check` confirms the structure; the weave's own
+  cases validate behaviour. Both must pass before a weave runs.
+- **Three stores mean three migration paths.** A weave's git repository, the telemetry log, and the
+  workspace store each carry their own schema. A change to one must not break the others.
+- **The candidate/canon separation depends on the weave declaring output types correctly.** A weave
+  - A weave that declares no output, or the wrong output, produces no preview card, and no promotion path.
+- **A model provider change under a run.** A model call keeps the profile it started with; the next
+  call reads the registry again.
+- **Keys in logs.** Keep them out of traces, telemetry, sessions, and model context.
