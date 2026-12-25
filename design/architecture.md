@@ -21,6 +21,39 @@ Current constraints:
 - The existing task ledger, run loop, permissions, screens, hub, and shell stay.
 - The system is local-first and keeps the person's records on their device.
 
+**What the business sells.** Three things. The first, the **harness**, holds a card, a character, a
+person, and stol, and it talks to a person a little before it lets them go on with their day, more
+voice than text. The second, the **community pool of weaves**, spares a person the annoyance of
+designing a weave, because taking one from the pool does that instead. The third, a **shared cache**
+that the business keeps, holds the valid paths through a weave and the common mistakes agents make,
+especially the silly gotchas an agent forgets, such as a new quirk in a browser or a UI framework.
+The three together aim at frontier-shaped work from cheap models, since a person who pays for Claude
+or OpenAI's best plan pays ten to twenty times more to ramp up on a market such as OpenRouter.
+
+**A weave carries the work, and it learns.** Every agent action goes through a weave. A weave guides
+and guards whatever annoying workflow the person does, and it adapts to the job as the person works.
+On a run that succeeds, the transcript and the weave's states show how the model broke the problem
+down, and the program encodes those churny thinking steps roughly as flowcharts. A weave carries no
+personal or device information, though the APIs it calls and the scripts it runs tell a reader a lot.
+
+**A cache entry is one of three things.** A **fact**, such as a browser quirk, which ties to no
+weave. A **path**, a state sequence that worked. And the **model's breakdown**, which travels
+inside the path. Because a fact ties to no weave and a path does, the cache holds two stores, so a
+fact can travel safely, and a path leaves when the weave's version changes.
+
+**What never enters the cache.** No data from a transcript and no literal from a run reaches the
+servers. Nothing enters as plain text until the program strips and cleans it. An entry carries only
+names the weave already publishes, such as a state, a way out, and a state's reason, plus numbers.
+An entry reads "from state A, the way out to B worked, twelve times", and it never says what the
+work was. An entry reveals only the weave, which everyone already has. The design makes no
+guarantee about privacy under surveillance.
+
+**The policy this changes.** A shared cache crosses from one person's data to another's, which is
+the point of it. It changes two accepted policies, `policies/security.md` ("local only, never
+telemetry") and `policies/data.md` ("no automatic cross-workspace query"). The business has built
+none of this yet. Two things stay undecided. Whether a weave's ways out stay labelled or may turn
+probabilistic; and whether the cache holds two stores or one.
+
 ## 2. Context and scope
 
 Outside Thread Flow:
