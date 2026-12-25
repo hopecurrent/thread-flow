@@ -7,14 +7,7 @@
 #
 # The spec sits beside the main checkout. A worktree's top is deeper, so the
 # main checkout is found from git's common directory.
-# On Windows (MSYS) `pwd -P` answers a POSIX path, which the native Python the
-# check runs cannot read; give it the Windows form, which the shell and Python
-# both take.
-spec_root="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)"
-if command -v cygpath >/dev/null 2>&1; then
-  spec_root="$(cygpath -m "$spec_root")"
-fi
-spec="$spec_root/../spec"
+spec="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)/../spec"
 check="$spec/tools/sanitize-push.sh"
 if [ ! -f "$check" ]; then
   echo "pre-push: the spec is not beside this repo; the sanitizer did not run" >&2
