@@ -340,8 +340,9 @@ jobs:
           status=${PIPESTATUS[0]}
           [ "$status" -eq 0 ] || exit "$status"
           expected=$(grep -cE '^[[:space:]]*skipped: ' "$log" || true)
-          echo "the lint reported $expected skipped check(s); the record must say the same"
-          grep -rq "<testsuites .*skipped=\"$expected\"" "$THREAD_FLOW_RECORDS"
+          recorded=$(grep -rhoE '<testcase classname="check.sh" name="[^"]*" time="[^"]*"><skipped' "$THREAD_FLOW_RECORDS" | grep -cvE 'name="(cargo-nextest|npm test|npm e2e|mutation)"' || true)
+          echo "the lint reported $expected skipped check(s); the record names $recorded"
+          [ "$expected" = "$recorded" ]
 
       # The tests that start no process: the cheap tier. Every system's job
       # runs it, except Windows on a push to main, which runs the whole suite
