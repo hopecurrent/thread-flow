@@ -238,14 +238,14 @@ pub fn use_routine(
 }
 
 /// Whether `registry` holds the required resource.
+///
+/// A folder is not a resource the app holds any more (0034), so a practice that
+/// asks for one is not refused here.
 fn present(registry: &Registry, required: RequiredResource) -> bool {
     match required.kind {
-        RequiredKind::Folder => registry
-            .folders()
-            .iter()
-            .any(|folder| !required.gate || !folder.gate.is_empty()),
         RequiredKind::Mailbox => registry.mailboxes().iter().any(|mailbox| mailbox.enabled),
         RequiredKind::Budget => false,
+        RequiredKind::Folder => true,
     }
 }
 

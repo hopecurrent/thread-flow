@@ -496,3 +496,43 @@ fn weave_builtin_the_hub_start_registers_the_design_loop_weave() {
     assert_eq!(row.runs.as_ref().map(|runs| runs.port), Some(4251));
     assert_eq!(row.settings.len(), 5);
 }
+
+/// `ship_design_loop_at` lays the weave out from the place it is given and
+/// ships it (`WEAVE-builtin`): the file it names is under the data folder,
+/// read from that place.
+#[test]
+fn ship_design_loop_at_lays_the_weave_out_from_the_place_it_is_given() {
+    let store = MemoryStore::new();
+    let mut registry = thread_flow_server::registry::load(&store).expect("a registry");
+    let data = folder("design-loop-at");
+    let place = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/design-loop");
+
+    thread_flow_server::registry::ship_design_loop_at(&mut registry, &data, &place)
+        .expect("the weave");
+
+    let weave = registry.weave("design-loop").expect("the design loop");
+    let runs = weave.runs.as_ref().expect("Thread Flow runs it");
+    assert_eq!(
+        Path::new(&runs.file),
+        data.join("weaves/design-loop/design-loop.stol.json")
+    );
+    assert!(Path::new(&runs.file).is_file(), "{}", runs.file);
+}
+
+/// A place that does not hold the weave fails, naming the place, and ships
+/// nothing.
+#[test]
+fn ship_design_loop_at_names_the_place_when_it_does_not_hold_the_weave() {
+    let store = MemoryStore::new();
+    let mut registry = thread_flow_server::registry::load(&store).expect("a registry");
+    let data = folder("design-loop-absent");
+    let empty = data.join("a-place-with-no-weave");
+    fs::create_dir_all(&empty).expect("the empty place");
+
+    let why = thread_flow_server::registry::ship_design_loop_at(&mut registry, &data, &empty)
+        .expect_err("a place with no weave fails");
+
+    assert!(why.starts_with("the design-loop weave: "), "{why}");
+    assert!(why.contains(&empty.display().to_string()), "{why}");
+    assert!(registry.weave("design-loop").is_none());
+}
