@@ -3198,14 +3198,6 @@ impl Core {
     fn settings(&mut self, op: SettingsOp) -> Result<View, Failed> {
         let now = self.clock.now();
         self.weaves_look = true;
-        if let SettingsOp::RemoveFolder { id } = &op
-            && let Some(card) = self.card_placed_in(id)?
-        {
-            return Err(failed(
-                ErrorKind::SettingsFailed,
-                &format!("the folder {id} holds the place of card {card} and cannot be removed"),
-            ));
-        }
         // A weave Thread Flow runs is not running when it is added, so its
         // file is read in place of the running weave's answer (`WEAVE-add`).
         if let SettingsOp::AddWeave { weave } = &op
@@ -3231,16 +3223,6 @@ impl Core {
         }
         drop(registry);
         self.view(&ViewRef::Settings)
-    }
-
-    /// The first card that has a place in the folder `id`, which is what
-    /// keeps the folder from being removed (`FOLD-remove`).
-    fn card_placed_in(&self, id: &str) -> Result<Option<u64>, Failed> {
-        let board = cards::load(self.store.as_ref())?;
-        let cards = 0..board.added.len() as u64;
-        Ok(cards
-            .into_iter()
-            .find(|card| self.forge.head(id, *card).is_ok()))
     }
 
     /// Every provider, template, character, and role, with the rail's rows.
@@ -3756,7 +3738,6 @@ impl Core {
         let rev = task
             .evidence()
             .and_then(|evidence| Pointer::parse(evidence.as_str()))
-            .filter(|pointer| pointer.folder.is_empty() || pointer.folder == folder.id)
             .map_or_else(|| folder.branch.clone(), |pointer| pointer.rev);
         let place = self.forge.open(&folder.id, &rev, card).map_err(|err| {
             failed(

@@ -157,7 +157,7 @@ pub fn pointer(pin: &Pin, raw: &str) -> Result<Evidence, String> {
     }
     let (folder, path, rev, start, end) = match Pointer::parse(raw) {
         Some(pointer) => (
-            (!pointer.folder.is_empty()).then_some(pointer.folder),
+            None::<String>,
             pointer.path,
             Some(pointer.rev),
             pointer.start,
