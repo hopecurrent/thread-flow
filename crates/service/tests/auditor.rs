@@ -391,9 +391,9 @@ fn aud_folder_a_run_reads_the_one_folder_the_person_registered() {
         "place_root": places.display().to_string(),
     })
     .to_string();
-    let folder = Folder::from_json(&body).expect("a folder");
     let mut store = MemoryStore::new();
     let mut registry = Registry::load(&store, Vec::new(), Vec::new()).expect("a registry");
+    let folder = Folder::from_json(&body).expect("a folder");
     registry
         .add_folder(&mut store, folder, common::at())
         .expect("the folder registers");

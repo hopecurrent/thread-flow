@@ -236,6 +236,10 @@ jobs:
   # check, so the coverage report is measured once per merge. `--allow-skip`
   # names the two tools `cargo xtask setup` leaves to the person on Linux
   # (`shfmt`, `shellcheck`): a deliberate, listed exemption, not an accident.
+  # The full check runs the lint and the page's test, so this job installs
+  # what they need — the screens' packages, jscpd, the browser the page opens,
+  # and the prose check's spec and Vale — rather than skip a check it could
+  # run. Only the two tools Linux leaves to the person stay allowed.
   full:
     name: full (mutation on a pull request; coverage on main)
     runs-on: ubuntu-24.04
@@ -262,8 +266,45 @@ jobs:
       - name: Refuse a lock file the run would change
         run: cargo fetch --locked
 
+      # The full check runs the lint and the page's test, so it needs the
+      # lint's tools (the screens' packages, jscpd) and the browser the page
+      # opens; a pull request runs only the mutation check, which needs
+      # cargo-mutants alone. `cargo xtask setup` installs them, and each is
+      # named so a missing one is a failure, never a skip.
       - name: Install the check's tools
-        run: cargo xtask setup cargo-mutants cargo-llvm-cov
+        env:
+          FULL: ${{ github.event_name != 'pull_request' }}
+        run: |
+          tools=(cargo-mutants)
+          if [ "$FULL" = true ]; then
+            tools+=(app/node_modules cargo-nextest jscpd playwright-chromium cargo-llvm-cov)
+          fi
+          cargo xtask setup "${tools[@]}"
+
+      # The org's prose rules live in the spec repository, one copy for every
+      # repo, read at ../spec/vale/vale.ini — beside this checkout, as on a
+      # desk. actions/checkout refuses a path outside $GITHUB_WORKSPACE, so
+      # the spec is cloned beside it by git instead. The spec is public, so
+      # the workflow's own credentials read it; no secret is added.
+      - name: Check out the org's spec beside this repo (the prose rules)
+        if: github.event_name != 'pull_request'
+        run: git clone --depth 1 https://github.com/hopecurrent/spec.git ../spec
+
+      # Vale is the prose check's tool, and the org's rules are packages it
+      # fetches (Google, write-good, Voices), so it is installed and synced
+      # once, before the lint reads them. The Linux release is fetched at a
+      # pinned version, so the prose check runs one Vale on every leg, and it
+      # goes to /usr/local/bin, which the check's own step then reads.
+      - name: Install Vale and fetch the org's prose styles
+        if: github.event_name != 'pull_request'
+        run: |
+          curl -fsSL -o vale.tar.gz \
+            https://github.com/vale-cli/vale/releases/download/v3.32.0/vale_3.32.0_Linux_64-bit.tar.gz
+          tar -xzf vale.tar.gz vale
+          sudo install -m 0755 vale /usr/local/bin/vale
+          rm -f vale.tar.gz vale
+          vale --version
+          vale sync --config ../spec/vale/vale.ini
 
       # A pull request: the mutation check over the changed lines only, so
       # the cost is bounded by the diff.
