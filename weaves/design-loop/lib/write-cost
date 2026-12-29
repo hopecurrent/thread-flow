@@ -1,0 +1,75 @@
+#!/bin/sh
+# lib/write-cost — write one cost down: one row, appended to the cost
+# file, and to the file of the command's own run when it named one.
+#
+#     lib/write-cost < row.json
+#
+# lib/ask-model writes a row for each model call; lib/run-pi writes its own. Not a command of the weave.
+#
+# stdin   One row, a JSON object: time, source, rung, model,
+#         tokens_in, tokens_out, tokens_cached, cost, seconds,
+#         generation (README.md, "Every cost written down").
+#         A row with no `time` is given the time now, RFC 3339, UTC, to
+#         the millisecond.
+#
+# The file  $DESIGN_LOOP_DATA/costs.jsonl: JSON Lines, one row a line,
+#         appended with one `printf` of the whole line to the file opened
+#         for appending. A line is refused at 4,096 bytes or more
+#         (PIPE_BUF on Linux), so two writers at once never interleave.
+#         The file is always written, and is the one the daily limit
+#         (brief 21) reads.
+#
+# The run's file  When DESIGN_LOOP_RUN_COSTS names a file, after the
+#         cost file, the same line is appended to it too. A rung that
+#         asks a model names one in its own scratch folder, and
+#         lib/add-cost sums it into the record it prints: so what one
+#         run of the rung cost goes out in stol's events (README.md,
+#         "What a rung cost, in stol's events").
+#
+# stdout  Nothing.
+# stderr  A line when the row could not be written.
+# exit    0 when the row is in the file, and in the run's file when one
+#         is named. 1 when it is not: DESIGN_LOOP_DATA unset, the row not
+#         a JSON object or too long, a file not writable. A cost not
+#         written down is a failure.
+#
+# env     DESIGN_LOOP_DATA       the folder of costs.jsonl; a leaf has
+#                              it from lib/settings.
+#         DESIGN_LOOP_RUN_COSTS  the run's file; unset, none. Set by the
+#                                rung, not by the owner.
+#
+# needs   jq: on the PATH.
+
+set -u
+
+say() { echo "write-cost: $*" >&2; }
+
+command -v jq >/dev/null 2>&1 || { say "no \`jq\` on the PATH; run scripts/setup"; exit 1; }
+[ -n "${DESIGN_LOOP_DATA:-}" ] || { say "DESIGN_LOOP_DATA is not set: it names the folder of costs.jsonl"; exit 1; }
+file=$DESIGN_LOOP_DATA/costs.jsonl
+
+# The row, on one line, with the time now when it has none.
+line=$(jq -c 'if type == "object" then . else error("no") end
+	| if .time == null then
+		{time: (now as $t | ($t | floor | strftime("%Y-%m-%dT%H:%M:%S")) + "."
+			+ ((($t * 1000) | floor) % 1000 | tostring | ("00" + .)[-3:]) + "Z")} + .
+		else . end' 2>/dev/null) || { say "the row is not a JSON object"; exit 1; }
+case $line in
+*'
+'*) say "the row is more than one line"; exit 1 ;;
+esac
+bytes=$(printf '%s\n' "$line" | wc -c | tr -d ' ')
+[ "$bytes" -lt 4096 ] || { say "the row is $bytes bytes, not under 4,096: not written"; exit 1; }
+
+mkdir -p "$DESIGN_LOOP_DATA" 2>/dev/null
+{ printf '%s\n' "$line" >> "$file"; } 2>/dev/null || {
+	say "could not append the row to $file"
+	exit 1
+}
+
+[ -n "${DESIGN_LOOP_RUN_COSTS:-}" ] || exit 0
+{ printf '%s\n' "$line" >> "$DESIGN_LOOP_RUN_COSTS"; } 2>/dev/null || {
+	say "could not append the row to the run's file, $DESIGN_LOOP_RUN_COSTS (it is in $file)"
+	exit 1
+}
+exit 0

@@ -1,0 +1,300 @@
+#!/bin/sh
+# leaves/check-scope — the fourth rung of the ladder, the rung that checks
+# scope: a small model says whether the work the issue asks for fits the
+# names in its `touches`, from a summary of each file, never the files
+# (brief 26). It refuses on two grounds: a file does something else than
+# the issue asks of it; the work plainly reaches files `touches` does not
+# name.
+#
+# The state `checking-scope` of design-loop.stol.json runs this as its `take`.
+# The owner: "I don't want to do much reading - just memory."
+#
+# The summaries. lib/summaries, handed the issue, prints one {name, kind,
+# summary} a name of `touches`: `file`, `folder` or `new` (not in the
+# repository), each summary made by its own cheap call (brief 25). No summary at all, as when the issue
+# has no `source.github` or every name is `new`: no call, no cost row,
+# and the issue goes on clean, with a field `scope`, a sentence that
+# says it was not checked against the code and why; stderr says it too.
+#
+# One call, through lib/ask-model, as leaves/read-issue makes it: the day
+# stops at DESIGN_LOOP_DAILY_LIMIT. The request, fixed text first (brief 22): the
+# system message is prompts/check-scope.md as it is; the user message,
+# last, is the issue's `title`, `body`, `size` and `touches`, in that
+# order, as one line of JSON, then a blank line, `Touches:`, and one line
+# a name, in the order of `touches`: `<name> (<kind>): <summary>`, a line
+# break in a summary written as a space. Nothing else of the record: not
+# its `source`, not its `labels`.
+#
+# The caps. At most 4,000 tokens in (lib/ask-model's --max-in: bytes / 4)
+# and 500 out (`max_tokens`). The summaries are at most 8 of about 200
+# tokens each (brief 25), so an issue of mechanical's sizes fits; over
+# 4,000 no call is made and the issue goes to `broken`.
+#
+#     leaves/check-scope < issue.json
+#
+# stdin   The record, as JSON: the issue (see leaves/mechanical).
+#
+# stdout  The issue back:
+#           clean      as it came; when there is no summary, with `scope`
+#                      saying that the code was not read;
+#           modified   with `touches` corrected, a name the summaries
+#                      call `new` replaced by the one it misspells, and
+#                      the model's new `body`, which says so; nothing
+#                      else changes;
+#           refused    with "result": "refused" and "reasons", the
+#                      model's sentences;
+#           waiting    with "result": "waiting", when the day's model
+#                      calls have reached DESIGN_LOOP_DAILY_LIMIT, at a
+#                      summary or at this call (exit 3 of
+#                      lib/summaries or lib/ask-model):
+#                      the weave holds the issue in `waiting-checking-scope`
+#                      and sends it back an hour later (brief 21). And
+#                      when OpenRouter's rate limit stops a summary's
+#                      call or this one (HTTP 429, exit 3 too): the issue
+#                      waits the same way, and its summaries are made
+#                      again when it comes back.
+#         An issue that comes in with "result": "waiting" has it taken
+#         off first, so it is never part of the request and never
+#         printed back unless the day is still over.
+#
+#         Whatever the result, with what this run cost, every call summed,
+#         in `step_cost` and added to `cost` (lib/add-cost): the weave names it on the ways out of this
+#         state, so it goes out in stol's events.
+#
+# stderr  lib/summaries' line for each name, then one line for the issue:
+#         the result, lib/summaries' last line (the repository, the
+#         commit, the names and how many were calls), then
+#         lib/ask-model's `call`, the model, the tokens, the
+#         cost and the time; or `clean; no summary: ...; no call`. When
+#         it could not do its work, a plain line saying why.
+#
+# exit    0 whatever the result, waiting too. 1 when it cannot do its
+#         work: a setting is missing or wrong, the issue is not a JSON
+#         object, a summary cannot be had, the call fails, the reply
+#         cannot be read or breaks the rule for a modification, or the
+#         request is over its cap. The issue then goes to `broken`; a
+#         reply that cannot be read is never a refusal.
+#
+# env     DESIGN_LOOP_MODEL    the model, by its OpenRouter name; its
+#                              default is lib/settings'.
+#         DESIGN_LOOP_SUMMARY_MODEL, DESIGN_LOOP_REPOSITORY_URL,
+#         DESIGN_LOOP_FETCH_TOKEN as for lib/summaries.
+#         OPENROUTER_API_KEY, OPENROUTER_URL, DESIGN_LOOP_TIMEOUT,
+#         DESIGN_LOOP_DATA, DESIGN_LOOP_DAILY_LIMIT
+#                              as for leaves/read-issue and lib/ask-model.
+#         DESIGN_LOOP_MAX_PRICE_IN, DESIGN_LOOP_MAX_PRICE_OUT
+#                              the most expensive endpoint accepted, as for
+#                              leaves/read-issue: default 0.10 and 0.30.
+#         DESIGN_LOOP_STRUCTURED  `required` (the default) or `asked`, as
+#                              for leaves/read-issue: with `asked` the
+#                              request has no `response_format` and no
+#                              `provider.require_parameters`, and the
+#                              reply must be, or hold exactly one, JSON
+#                              object that passes the check.
+#         DESIGN_LOOP_CHECK_SCOPE_MAX_IN, _MAX_OUT
+#                              the caps on the call's tokens in and out:
+#                              default 4000 and 500.
+#
+# needs   jq, at the version in the file `versions` (scripts/setup
+#         installs it, lib/settings finds it). lib/summaries also needs git, and
+#         lib/ask-model curl.
+
+set -u
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+prompt=$here/prompts/check-scope.md
+# The caps (work/README.md, "Cost"; brief 26).
+max_in=${DESIGN_LOOP_CHECK_SCOPE_MAX_IN:-4000}
+max_out=${DESIGN_LOOP_CHECK_SCOPE_MAX_OUT:-500}
+
+say() { echo "check-scope: $*" >&2; }
+
+case $max_in$max_out in
+*[!0-9]*) say "DESIGN_LOOP_CHECK_SCOPE_MAX_IN and _MAX_OUT are '$max_in' and '$max_out', not numbers of tokens"; exit 1 ;;
+esac
+
+. "$here/lib/settings"
+set_up
+[ -r "$prompt" ] || { say "no prompt at $prompt"; exit 1; }
+[ -x "$here/lib/summaries" ] || { say "no lib/summaries at $here/lib/summaries"; exit 1; }
+
+issue=$(cat)
+printf '%s' "$issue" | jq -e 'type == "object"' >/dev/null 2>&1 || {
+	say "the issue is not a JSON object"
+	exit 1
+}
+# Back from waiting: the `waiting` of the last pass is taken off.
+issue=$(printf '%s' "$issue" | jq -c 'if .result == "waiting" then del(.result) else . end') || {
+	say "could not read the issue"
+	exit 1
+}
+
+tmp=$(mktemp -d) || { say "could not make a folder in which to work"; exit 1; }
+trap 'rm -rf "$tmp"' EXIT
+# What this run costs: lib/write-cost appends each row to this file as
+# well, and lib/add-cost sums it into the record printed.
+DESIGN_LOOP_RUN_COSTS=$tmp/costs.jsonl
+export DESIGN_LOOP_RUN_COSTS
+
+# The summaries. Their lines a name are passed on as they are; their
+# last line, when they end well, joins this command's own.
+printf '%s' "$issue" | "$here/lib/summaries" > "$tmp/summaries" 2> "$tmp/summarized"
+summaries_exit=$?
+case $summaries_exit in
+0) ;;
+3)
+	# Over the daily limit, for a summary (no call was made), or a summary
+	# stopped by OpenRouter's rate limit: the issue waits.
+	sed '$d' "$tmp/summarized" >&2
+	say "waiting; $(tail -n 1 "$tmp/summarized")"
+	printf '%s' "$issue" | jq -c '. + {result: "waiting"}' | "$here/lib/add-cost" "$DESIGN_LOOP_RUN_COSTS" || { say "could not print the issue back"; exit 1; }
+	exit 0
+	;;
+*)
+	cat "$tmp/summarized" >&2
+	say "no summaries; nothing asked"
+	exit 1
+	;;
+esac
+jq -e 'type == "array" and all(.[]; type == "object" and (.name | type == "string")
+	and (.kind | IN("file", "folder", "new")) and (.summary | type == "string"))' \
+	"$tmp/summaries" >/dev/null 2>&1 || { say "lib/summaries printed what is not its array"; exit 1; }
+
+# Nothing to check the issue against: the cheapest answer, no call.
+known=$(jq '[.[] | select(.kind != "new")] | length' "$tmp/summaries")
+if [ "$known" = 0 ]; then
+	if [ "$(jq length "$tmp/summaries")" = 0 ]; then
+		# lib/summaries' one line says why: no source.github.
+		why=$(tail -n 1 "$tmp/summarized" | sed 's/^summaries: //')
+		say "clean; no summary: ${why:-none}; no call"
+		scope="it names no repository, so no file was read."
+	else
+		sed '$d' "$tmp/summarized" >&2
+		say "clean; no summary: every name is new, not in the repository; no call"
+		scope="none of the files it touches is in the repository yet, so there was none to read."
+	fi
+	printf '%s' "$issue" | jq -c --arg why "$scope" '.scope = "Not checked against the code: " + $why' | "$here/lib/add-cost" "$DESIGN_LOOP_RUN_COSTS" || { say "could not print the issue back"; exit 1; }
+	exit 0
+fi
+sed '$d' "$tmp/summarized" >&2
+summarized=$(tail -n 1 "$tmp/summarized" | sed 's/^summaries: //')
+
+model=$DESIGN_LOOP_MODEL
+# How the one JSON object is asked for (the header's env).
+structured=${DESIGN_LOOP_STRUCTURED:-required}
+case $structured in
+required | asked) ;;
+*) say "DESIGN_LOOP_STRUCTURED is '$structured', neither 'required' nor 'asked'"; exit 1 ;;
+esac
+# The most expensive endpoint accepted (brief 22), dollars a million tokens.
+max_price_in=${DESIGN_LOOP_MAX_PRICE_IN:-0.10}
+max_price_out=${DESIGN_LOOP_MAX_PRICE_OUT:-0.30}
+for price in "DESIGN_LOOP_MAX_PRICE_IN=$max_price_in" "DESIGN_LOOP_MAX_PRICE_OUT=$max_price_out"; do
+	case ${price#*=} in
+	'' | *[!0-9.]* | .* | *. | *.*.*) say "${price%%=*} is '${price#*=}', not a price in dollars a million tokens, as 0.10"; exit 1 ;;
+	esac
+done
+
+# The request: the prompt as it is first, then the issue, only the four
+# fields the rung reads, in this order, then a line a name.
+jq -n --rawfile prompt "$prompt" --arg model "$model" --arg structured "$structured" --argjson issue "$issue" \
+	--slurpfile summaries "$tmp/summaries" \
+	--argjson max_out "$max_out" --argjson price_in "$max_price_in" \
+	--argjson price_out "$max_price_out" '{
+	model: $model,
+	messages: [
+		{role: "system", content: $prompt},
+		{role: "user", content: (($issue | {title, body, size, touches} | tojson)
+			+ "\n\nTouches:\n"
+			+ ([$summaries[0][] | "\(.name) (\(.kind)): \(.summary | gsub("\\s*\n\\s*"; " "))"] | join("\n")))}
+	],
+	temperature: 0,
+	max_tokens: $max_out,
+	response_format: {
+		type: "json_schema",
+		json_schema: {
+			name: "check_scope",
+			strict: true,
+			schema: {
+				type: "object",
+				properties: {
+					result: {type: "string", enum: ["clean", "modified", "refused"]},
+					reasons: {type: "array", items: {type: "string"}},
+					body: {type: "string"},
+					touches: {type: "array", items: {type: "string"}}
+				},
+				required: ["result", "reasons", "body", "touches"],
+				additionalProperties: false
+			}
+		}
+	},
+	provider: {
+		require_parameters: true,
+		sort: "price",
+		max_price: {prompt: $price_in, completion: $price_out}
+	}
+} | if $structured == "asked" then del(.response_format, .provider.require_parameters) else . end' > "$tmp/request" || { say "could not write the request"; exit 1; }
+
+# The answer, checked: one of the three results, with what each needs; a
+# fence around the JSON taken off. A modification must keep the rule of
+# the prompt: `touches` as long as the issue's, only names the summaries
+# call `new` changed, at least one of them, and a new body that says so.
+# The names and their kinds are written into the program, so the check
+# is the same for the same request. It is lib/ask-model's --check too,
+# so an answer that cannot be read is exit 1.
+names=$(jq -c '[.[] | {name, new: (.kind == "new")}]' "$tmp/summaries")
+answer_of='.choices[0].message.content
+	| sub("^\\s*```(json)?\\s*"; "") | sub("\\s*```\\s*$"; "") | fromjson
+	| ('"$names"') as $names
+	| if type == "object"
+		and (.result | IN("clean", "modified", "refused"))
+		and ((.reasons // []) | type == "array" and all(type == "string"))
+		and ((.body // "") | type == "string")
+		and ((.touches // []) | type == "array" and all(type == "string"))
+		and (.result != "refused" or ((.reasons // []) | map(select(test("\\S"))) | length > 0))
+		and (.result != "modified" or (
+			(.body // "") != ""
+			and ((.touches // []) | length) == ($names | length)
+			and ([range(0; $names | length) as $k | select(.touches[$k] != $names[$k].name) | $k] as $changed
+				| ($changed | length) > 0 and all($changed[]; $names[.].new))))
+	then . else error("no") end'
+
+# The call. Its last line on stderr becomes the end
+# of this command's own line.
+source=$(printf '%s' "$issue" | jq -c '.source // null')
+"$here/lib/ask-model" --rung check-scope --source "$source" --max-in "$max_in" \
+	--structured "$structured" --check "$answer_of" < "$tmp/request" > "$tmp/reply" 2> "$tmp/asked"
+asked_exit=$?
+case $asked_exit in
+0) ;;
+3)
+	# Over the daily limit (no call was made) or stopped by OpenRouter's
+	# rate limit: the issue waits.
+	sed '$d' "$tmp/asked" >&2
+	say "waiting; $summarized; $(tail -n 1 "$tmp/asked" | sed 's/^check-scope: //')"
+	printf '%s' "$issue" | jq -c '. + {result: "waiting"}' | "$here/lib/add-cost" "$DESIGN_LOOP_RUN_COSTS" || { say "could not print the issue back"; exit 1; }
+	exit 0
+	;;
+*)
+	cat "$tmp/asked" >&2
+	exit 1
+	;;
+esac
+sed '$d' "$tmp/asked" >&2
+asked=$(tail -n 1 "$tmp/asked" | sed 's/^check-scope: //')
+
+answer=$(jq -c "$answer_of" "$tmp/reply" 2>/dev/null) || {
+	say "the answer of the model cannot be read ($asked)"
+	exit 1
+}
+
+out=$(printf '%s' "$issue" | jq --argjson a "$answer" '
+	if $a.result == "refused" then
+		. + {result: "refused", reasons: [$a.reasons[] | select(test("\\S"))]}
+	elif $a.result == "modified" then
+		.touches = $a.touches | .body = $a.body
+	else . end') || { say "could not print the issue back"; exit 1; }
+
+result=$(printf '%s' "$answer" | jq -r .result)
+say "$result; $summarized; $asked"
+printf '%s' "$out" | "$here/lib/add-cost" "$DESIGN_LOOP_RUN_COSTS" || { say "could not print the issue back"; exit 1; }

@@ -1,0 +1,14 @@
+# Brewfile — the weave's tools on macOS, from Homebrew (brew.sh).
+#
+# scripts/setup runs `brew bundle` with this file, then checks each
+# version against the file `versions`. Homebrew installs its current
+# version and cannot be held to one: when it gives a version newer than
+# `versions`, scripts/setup says so, and `versions` is moved up with it.
+brew "jq"
+brew "cue"
+brew "vale"
+# socat serves test/github-stand-in. curl is macOS's own, not Homebrew's.
+# Not node: Homebrew's cannot be held at one version, so scripts/setup
+# fetches Node (and pi) at the versions in `versions`, as on Linux.
+# No Docker: the weave runs on this machine as it is (brief 51).
+brew "socat"

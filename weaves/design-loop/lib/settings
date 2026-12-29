@@ -1,0 +1,67 @@
+# lib/settings — what the commands need and nobody has to set: the data
+# folder, the model, the tools' place and the spec's Vale style (brief 53).
+#
+#     here=$(cd "$(dirname "$0")/.." && pwd)
+#     say() { echo "read-issue: $*" >&2; }
+#     . "$here/lib/settings"
+#
+# Read with `.`, not run: by each command in leaves/ that a statement
+# passes through, and by the scripts that start the stol or read its data.
+# So the weave runs under any stol, whatever its PATH and its working
+# folder, with OPENROUTER_API_KEY alone in its environment (nothing with
+# DESIGN_LOOP_SERVICE=plain but OPENROUTER_URL, brief 60). The caller has
+# set `here`, the folder of this repository, and `say`.
+#
+# A variable that is set already stays as it is. Otherwise it exports:
+#
+#   HOME                    the home the system names for the user
+#   PATH                    as `scripts/setup --path` prints it: where
+#                           scripts/setup installs, then the PATH as it was
+#   DESIGN_LOOP_DATA        the data folder, where the system keeps a
+#                           person's application data:
+#                           ~/Library/Application Support/design-loop on a
+#                           Mac, else design-loop in $XDG_DATA_HOME, by
+#                           default ~/.local/share. Whoever writes makes it.
+#   DESIGN_LOOP_MODEL       mistralai/mistral-small-3.2-24b-instruct, the
+#                           model chosen (question 13 in work/README.md)
+#   DESIGN_LOOP_SPEC_STYLE  the spec's Vale style, where scripts/setup put it
+#
+# A command (not a script, which runs scripts/setup itself) then calls
+# `set_up`, which ends it, exit 1, when a tool or the style is not there:
+# the first command of a record says so, before a model is paid.
+
+[ -n "${HOME:-}" ] || HOME=$(eval echo "~$(id -un)")
+export HOME
+PATH=$("$here/scripts/setup" --path) || { say "scripts/setup --path failed in $here"; exit 1; }
+export PATH
+
+if [ -z "${DESIGN_LOOP_DATA:-}" ]; then
+	case $(uname -s) in
+	Darwin) DESIGN_LOOP_DATA="$HOME/Library/Application Support/design-loop" ;;
+	*) DESIGN_LOOP_DATA=${XDG_DATA_HOME:-$HOME/.local/share}/design-loop ;;
+	esac
+fi
+DESIGN_LOOP_MODEL=${DESIGN_LOOP_MODEL:-mistralai/mistral-small-3.2-24b-instruct}
+if [ -z "${DESIGN_LOOP_SPEC_STYLE:-}" ]; then
+	DESIGN_LOOP_SPEC_STYLE=$HOME/.local/share/hopecurrent-spec/HopeCurrent
+	[ -d /usr/local/share/hopecurrent-spec/HopeCurrent ] &&
+		DESIGN_LOOP_SPEC_STYLE=/usr/local/share/hopecurrent-spec/HopeCurrent
+fi
+export DESIGN_LOOP_DATA DESIGN_LOOP_MODEL DESIGN_LOOP_SPEC_STYLE
+
+# Whether the model service needs a key, and whether it is there:
+# key_needed and key_checked (brief 60).
+. "$here/lib/service"
+
+set_up() {
+	lacking=
+	for tool in jq "${CUE:-cue}" "${VALE:-vale}" curl git; do
+		command -v "$tool" >/dev/null 2>&1 || lacking="$lacking $tool,"
+	done
+	[ -f "$DESIGN_LOOP_SPEC_STYLE/SentenceLength.yml" ] && [ -f "$DESIGN_LOOP_SPEC_STYLE/Semicolons.yml" ] ||
+		lacking="$lacking the spec's Vale style,"
+	[ -z "$lacking" ] || {
+		say "scripts/setup has not been run on this machine, or did not finish; not found:${lacking%,}. Run $here/scripts/setup once"
+		exit 1
+	}
+}
