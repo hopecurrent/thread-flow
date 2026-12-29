@@ -2031,11 +2031,14 @@ impl Core {
                     assignments::ensure_running(self.store.as_mut(), board, writer, now, id)?;
                 }
             }
-            OutsideKind::Merged { branch, sha } => {
+            OutsideKind::Merged { sha, .. } => {
+                let Some(branch) = self.the_folder().map(|folder| folder.branch) else {
+                    return Ok(());
+                };
                 let landed = Change::Merge {
                     card: id,
                     folder: event.folder.clone(),
-                    branch: branch.clone(),
+                    branch,
                     sha: sha.clone(),
                 };
                 if !board.entries.iter().any(|entry| entry.change == landed) {
