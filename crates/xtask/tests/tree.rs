@@ -187,13 +187,21 @@ const PLANTED: &[(&str, &str)] = &[
 /// starts, and told as that form.
 #[test]
 fn each_planted_policy_is_caught() {
-    let missed: Vec<(&str, Vec<String>)> = PLANTED
+    let missed: Vec<String> = PLANTED
         .iter()
-        .map(|(text, said)| (*said, choosers("x.rs", text)))
-        .filter(|(said, found)| found.first().map(String::as_str) != Some(*said))
+        .filter_map(|(text, said)| {
+            let caught = choosers("x.rs", text);
+            (caught.first().map(String::as_str) != Some(*said))
+                .then(|| format!("planted `{said}` and the check said {caught:?}"))
+        })
         .collect();
 
-    assert_eq!(missed, Vec::<(&str, Vec<String>)>::new());
+    assert!(
+        missed.is_empty(),
+        "{} planted forms went uncaught:\n{}",
+        missed.len(),
+        missed.join("\n")
+    );
 }
 
 /// What only looks like the policy is not caught: a name in a comment or a
