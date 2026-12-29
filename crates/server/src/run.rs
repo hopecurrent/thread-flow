@@ -902,7 +902,10 @@ fn compose(
     let store = SqliteStore::open(&data.join(STORE)).map_err(|err| made("the store", err))?;
     let writer = crate::writer::Writer::start(Box::new(store))
         .map_err(|err| made("the store's writer", err))?;
-    let places = GitFolders::new(data.join("places"));
+    // The adapter follows the registry, so a folder the run's store holds is
+    // known to it at once (`FOLD-calls`): its place is resolved from the
+    // folder's own record on every call.
+    let places = GitFolders::new(data.join("places")).following(Arc::clone(&registry));
     let ports = Ports {
         store: Box::new(writer),
         clock: Box::new(SystemClock),

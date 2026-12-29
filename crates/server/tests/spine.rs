@@ -121,29 +121,35 @@ fn spine(turns: &[Turn]) -> Vec<&'static str> {
     found
 }
 
-/// The folder's path and place root, as the tape's settings view holds them.
-fn folder_paths(tape: &Tape) -> (String, String) {
+/// The tape's place root, as the tape's own calls write it: a card's place
+/// is `<place root>/<card>`, named under the folder port. The settings view
+/// no longer carries the folder, so the tape's own record is where its
+/// places are read from.
+fn place_root(tape: &Tape) -> String {
     for turn in &tape.turns {
-        for view in &turn.views {
-            let Ok(view) = serde_json::to_value(view) else {
-                continue;
-            };
-            if view.get("kind").and_then(Value::as_str) != Some("settings") {
+        for call in &turn.calls {
+            if !matches!(
+                call.call.as_str(),
+                "forge.open" | "runner.start" | "host.send"
+            ) {
                 continue;
             }
-            if let Some(folder) = view
-                .get("folders")
-                .and_then(Value::as_array)
-                .and_then(|folders| folders.first())
+            let place = call
+                .answer
+                .get("ok")
+                .and_then(|ok| ok.get("root"))
+                .or_else(|| call.args.get("folder"))
+                .or_else(|| call.args.get("cwd"))
+                .and_then(Value::as_str);
+            if let Some(place) = place
+                && let Some(root) = std::path::Path::new(place).parent()
+                && !root.as_os_str().is_empty()
             {
-                return (
-                    folder["path"].as_str().unwrap_or_default().to_owned(),
-                    folder["placeRoot"].as_str().unwrap_or_default().to_owned(),
-                );
+                return root.display().to_string();
             }
         }
     }
-    panic!("the tape holds no folder");
+    panic!("the tape holds no place");
 }
 
 /// The folder the replay builds, in a folder of this test's own: a tape's
@@ -220,12 +226,11 @@ fn the_design_loop_tape_holds_the_eight_spine_steps_in_order() {
     // from, every other port answered from the tape, makes the same changes
     // and gives the same views, turn by turn (`crates/server/tests/tapes.rs`).
     let played = play(&tape);
-    let (tape_path, tape_places) = folder_paths(&tape);
     let (_, replay_path, replay_places) = replay_folder();
+    let tape_places = place_root(&tape);
     let marks = [
         (replay_path.display().to_string(), "<folder>"),
         (replay_places.display().to_string(), "<places>"),
-        (tape_path, "<folder>"),
         (tape_places, "<places>"),
     ];
     let (mine, theirs) = (outcomes(&played, &marks), outcomes(&tape.turns, &marks));

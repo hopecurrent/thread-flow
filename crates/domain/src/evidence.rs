@@ -88,30 +88,22 @@ impl Evidence {
         })
     }
 
-    /// The pointer for `path` at `rev`, over `start` through `end`.
+    /// The pointer for `path` at `rev`, over `start` through `end`. The text
+    /// names a path and no folder: the folder the run read stays on the
+    /// auditor's pin and resolves the path, and the pointer a person reads
+    /// carries only what they can open.
     ///
     /// # Errors
     ///
     /// [`BadEvidence`] when the result is not allowable evidence.
-    pub fn file(
-        folder: &str,
-        path: &str,
-        rev: &str,
-        start: usize,
-        end: usize,
-    ) -> Result<Evidence, BadEvidence> {
+    pub fn file(path: &str, rev: &str, start: usize, end: usize) -> Result<Evidence, BadEvidence> {
         let lines = if start == end {
             start.to_string()
         } else {
             format!("{start}-{end}")
         };
-        let folder = folder.trim_matches('/');
         let path = path.trim_matches('/');
-        let text = if folder.is_empty() {
-            format!("{path}@{rev}:{lines}")
-        } else {
-            format!("{folder}/{path}@{rev}:{lines}")
-        };
+        let text = format!("{path}@{rev}:{lines}");
         Evidence::new(&text)
     }
 }

@@ -28,9 +28,14 @@ use serde_json::json;
 fn fold_place_work_in_a_folder_just_added_lands_on_the_persons_accept() {
     let scratch = Scratch::new("accept");
     let replies = [card_maker("none"), doer()].concat();
-    let mut desk = Desk::open_with(scratch, replies, &sandboxed());
+    let mut desk = Desk::open_with_folder(
+        scratch,
+        replies,
+        &sandboxed(),
+        &["grep", "-q", "hello", "greeting.txt"],
+    );
     desk.settings(coder());
-    let code = desk.add_a_folder(&["grep", "-q", "hello", "greeting.txt"]);
+    let code = desk.folder_path();
     desk.say("make the folder greet people");
     desk.card_once(|card| card["draft"]["ready"] == true && card["draft"]["thinking"] == false);
 
