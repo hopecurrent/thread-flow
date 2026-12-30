@@ -73,7 +73,7 @@ impl Desk {
         let mut store = SqliteStore::open(&scratch.join("store.db")).expect("the store");
         let mut registry = Registry::load(&store, Vec::new(), Vec::new()).expect("a registry");
         registry
-            .add_folder(&mut store, body, SystemTime::UNIX_EPOCH)
+            .add_folder(&mut store, body.clone(), SystemTime::UNIX_EPOCH)
             .expect("the folder registers");
         if let Some(ledger) = ledger {
             store
@@ -81,7 +81,13 @@ impl Desk {
                 .expect("the ledger is kept");
         }
         let registry = Arc::new(Mutex::new(registry));
-        let folders = GitFolders::new(scratch.join("fallback")).following(Arc::clone(&registry));
+        // The adapter knows the folder on its own, not by following the
+        // registry: the folder registry leaves the app, and a place is
+        // answered from the run's own record (ADR 0034, `FOLD-calls`).
+        let mut folders = GitFolders::new(scratch.join("fallback"));
+        folders
+            .register(&body)
+            .expect("the adapter knows the folder");
         let settings = Settings {
             dealer_speaks: false,
             character: String::from("coder"),

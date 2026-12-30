@@ -17,11 +17,14 @@ use common::Scratch;
 use common::far::Far;
 use serde_json::Value;
 use std::time::Duration;
+use thread_flow_ports::weave::LONGEST_WAIT;
 use thread_flow_protocol::{DoerChoice, Intent, SettingsOp, ViewRef, WeaveInput};
 use thread_flow_server::args::Options;
+use thread_flow_server::asking::TURN;
 use thread_flow_server::http::Sent;
 use thread_flow_server::log::FileSlot;
 use thread_flow_server::run::{self, Door};
+use thread_flow_service::weaves::FIRST_CHECK;
 use tokio::sync::broadcast::Receiver;
 
 /// The core opened in a fresh data folder, with no model and no listener.
@@ -40,12 +43,30 @@ fn door_keeping(test: &str, tape: bool) -> (Scratch, Door) {
     (scratch, door)
 }
 
-/// The next view on `views`, waiting a few seconds at most.
-fn next(door: &Door, views: &mut Receiver<Sent>) -> Sent {
+/// The longest the product takes to answer a wait: the asking loop's first
+/// read comes [`FIRST_CHECK`] after the wait is entered, the loop notices it
+/// within [`TURN`], and the read itself waits at most [`LONGEST_WAIT`]
+/// (`WEAVE-ask-backoff`, `WEAVE-ask-again`). The same wait covers a call the
+/// core makes to a running weave, as adding one does. A test that waits less
+/// can fail on a loaded system for timing alone: a refused loopback
+/// connection is retried for about two seconds on Windows
+/// (`specs/11-weaves.md`, `WEAVE-error`).
+fn a_read() -> Duration {
+    FIRST_CHECK + TURN + LONGEST_WAIT
+}
+
+/// The next view on `views`, waiting at most the product's own longest read,
+/// and naming the view it waited for when none came.
+fn next(door: &Door, views: &mut Receiver<Sent>, waiting_for: &str) -> Sent {
     door.runtime().block_on(async {
-        tokio::time::timeout(Duration::from_secs(5), views.recv())
+        tokio::time::timeout(a_read(), views.recv())
             .await
-            .expect("a view came in time")
+            .unwrap_or_else(|_| {
+                panic!(
+                    "no {waiting_for} view came within {:?}: the core was still waiting on a weave",
+                    a_read()
+                )
+            })
             .expect("the views are still going")
     })
 }
@@ -53,7 +74,7 @@ fn next(door: &Door, views: &mut Receiver<Sent>) -> Sent {
 /// The next view on `views` of `kind`, as JSON, skipping the others.
 fn next_of(door: &Door, views: &mut Receiver<Sent>, kind: &str) -> (Option<String>, Value) {
     loop {
-        let sent = next(door, views);
+        let sent = next(door, views, kind);
         let view: Value = serde_json::from_str(&sent.view).expect("a view is JSON");
         if view["kind"] == kind {
             return (sent.screen, view);
