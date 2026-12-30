@@ -48,9 +48,6 @@ pub struct GitFolders {
     branches: BTreeMap<(String, u64), String>,
 }
 
-/// The adapter under its singular name.
-pub type GitFolder = GitFolders;
-
 impl GitFolders {
     /// The adapter whose fallback place root is `places`. A folder registered
     /// with its own root uses that root; an unregistered folder path uses

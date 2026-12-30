@@ -10,7 +10,8 @@
 
 mod common;
 
-use common::{Kit, added, at, character, kit_over, promised, reopened, settings};
+use common::{Kit, Scratch, added, at, character, kit_over, promised, reopened, settings};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 use thread_flow_domain::assignment::{ClaimTo, Role, Rule, WaitOn};
 use thread_flow_domain::entry::{Change, Entry, Writer};
@@ -80,6 +81,38 @@ fn rules(kit: &mut Kit) -> Vec<String> {
         .into_iter()
         .map(|row| row.rule)
         .collect()
+}
+
+/// A kit over a store holding `entries`, with one folder registered whose
+/// patience is `patience`, so a card's attention follows that folder.
+fn kit_over_a_folder(test: &str, patience: Duration, entries: &[Entry]) -> (Scratch, Kit) {
+    use thread_flow_persistence::MemoryStore;
+    use thread_flow_service::resources::{Folder, Registry};
+
+    let scratch = Scratch::new(test);
+    let repo = scratch.join("repo");
+    std::fs::create_dir_all(&repo).expect("the folder");
+    let places = scratch.join("places");
+    std::fs::create_dir_all(&places).expect("the place root");
+    let body = serde_json::json!({
+        "id": "the-repo",
+        "name": "The Repo",
+        "location": repo.display().to_string(),
+        "default_branch": "trunk",
+        "gate": "cargo check",
+        "place_root": places.display().to_string(),
+        "patience": patience.as_secs(),
+    })
+    .to_string();
+    let folder = Folder::from_json(&body).expect("a folder");
+    let mut store = MemoryStore::new();
+    let mut registry = Registry::load(&store, Vec::new(), Vec::new()).expect("a registry");
+    registry
+        .add_folder(&mut store, folder, at())
+        .expect("the folder registers");
+    let mut settings = settings();
+    settings.registry = Arc::new(Mutex::new(registry));
+    (scratch, kit_over(settings, entries))
 }
 
 /// The wrapper learns of the change through the `Notify` port's `show`, which the
@@ -226,6 +259,24 @@ fn attn_stuck_a_wait_longer_than_the_patience_names_its_rule() {
     kit.clock.tick(Duration::from_secs(25 * 60 * 60));
     assert_eq!(rules(&mut kit), vec![String::from(ATTN_STUCK)]);
     assert_eq!(kit.notify.raised().len(), 1);
+}
+
+/// `ATTN-patience`: a card that has waited longer than the patience of the
+/// folder it works in wants the person, even when that patience is shorter
+/// than the default of a day. The attention reads the folder's own patience,
+/// not the default.
+#[test]
+fn attn_stuck_a_wait_follows_the_folders_own_patience() {
+    let entries = waiting_on(
+        WaitOn::Work {
+            run: String::from("build-7"),
+        },
+        2 * 60,
+        None,
+    );
+    let (_scratch, mut kit) =
+        kit_over_a_folder("attn-stuck-patience", Duration::from_secs(60), &entries);
+    assert_eq!(rules(&mut kit), vec![String::from(ATTN_STUCK)]);
 }
 
 #[test]
