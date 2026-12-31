@@ -357,16 +357,10 @@ fn build_weave() -> Scratch {
 
 /// Makes `path` a command, on unix: the walk-through's own files mark
 /// `leaves/walk` and `run.sh` runnable, and a check refuses a leaf it cannot
-/// run. The executable bit means nothing on Windows, so nothing is done there.
+/// run. The system crate decides what that means on this machine, and on
+/// Windows it changes nothing.
 fn runnable(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
-            .expect("the command can be made runnable");
-    }
-    #[cfg(not(unix))]
-    let _ = path;
+    thread_flow_system::mark_runnable(path).expect("the command can be made runnable");
 }
 
 /// Runs `stol new walk-through` in `root`, and says whether it wrote the
