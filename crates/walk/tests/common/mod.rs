@@ -323,6 +323,10 @@ fn build_weave() -> Scratch {
     scratch.file("walk-through/jobs/add-a-weave.json", JOB_ADD_A_WEAVE);
     scratch.file("walk-through/leaves/walk", LEAF);
     scratch.file("walk-through/run.sh", RUN_SH);
+    // The walk-through's own files mark its two commands runnable, and
+    // `stol check` refuses a leaf it cannot run.
+    runnable(&joined(scratch.root(), "walk-through/leaves/walk"));
+    runnable(&joined(scratch.root(), "walk-through/run.sh"));
     scratch.file(
         "walk-through/cases/answers-read-then-gathered.json",
         CASE_ANSWERS_READ_THEN_GATHERED,
@@ -349,6 +353,20 @@ fn build_weave() -> Scratch {
             .join("walk-through/cases/a-record-is-taken-in.json"),
     ));
     scratch
+}
+
+/// Makes `path` a command, on unix: the walk-through's own files mark
+/// `leaves/walk` and `run.sh` runnable, and a check refuses a leaf it cannot
+/// run. The executable bit means nothing on Windows, so nothing is done there.
+fn runnable(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+            .expect("the command can be made runnable");
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
 /// Runs `stol new walk-through` in `root`, and says whether it wrote the
