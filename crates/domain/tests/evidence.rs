@@ -45,10 +45,9 @@ fn task_evidence_a_pointer_is_one_to_five_hundred_bytes_with_no_control_characte
 }
 
 #[test]
-fn task_evidence_a_file_pointer_names_a_folder_path_revision_and_lines() {
+fn task_evidence_a_file_pointer_names_a_path_a_revision_and_lines() {
     let one = Pointer::parse("folder/src/lib.rs@abc123:10-20").expect("a pointer");
-    assert_eq!(one.folder, "folder");
-    assert_eq!(one.path, "src/lib.rs");
+    assert_eq!(one.path, "folder/src/lib.rs");
     assert_eq!(one.rev, "abc123");
     assert_eq!((one.start, one.end), (Some(10), Some(20)));
     assert_eq!(one.text(), "folder/src/lib.rs@abc123:10-20");

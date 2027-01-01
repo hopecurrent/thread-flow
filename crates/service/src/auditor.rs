@@ -155,17 +155,11 @@ pub fn pointer(pin: &Pin, raw: &str) -> Result<Evidence, String> {
         }
         Kind::File => {}
     }
-    let (folder, path, rev, start, end) = match Pointer::parse(raw) {
-        Some(pointer) => (
-            (!pointer.folder.is_empty()).then_some(pointer.folder),
-            pointer.path,
-            Some(pointer.rev),
-            pointer.start,
-            pointer.end,
-        ),
+    let (path, rev, start, end) = match Pointer::parse(raw) {
+        Some(pointer) => (pointer.path, Some(pointer.rev), pointer.start, pointer.end),
         None => {
             let (path, start, end) = lines_of(raw);
-            (None, path, None, start, end)
+            (path, None, start, end)
         }
     };
     if let Some(rev) = &rev
@@ -176,22 +170,11 @@ pub fn pointer(pin: &Pin, raw: &str) -> Result<Evidence, String> {
             pin.rev
         ));
     }
-    if let Some(named) = &folder
-        && !named.is_empty()
-        && !pin.folder.is_empty()
-        && named != &pin.folder
-    {
-        return Err(format!(
-            "the pointer {raw:?} names the folder {named}, and the run read {}",
-            pin.folder
-        ));
-    }
-    let folder = folder.unwrap_or_else(|| pin.folder.clone());
     let (start, end) = match (start, end) {
         (Some(start), Some(end)) => (start, end),
         _ => (1, 1),
     };
-    Evidence::file(&folder, &path, &pin.rev, start, end).map_err(|err| format!("{err}: {raw}"))
+    Evidence::file(&path, &pin.rev, start, end).map_err(|err| format!("{err}: {raw}"))
 }
 
 /// A raw path with an optional `:lines`, split into its path and lines.

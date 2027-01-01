@@ -1867,27 +1867,15 @@ impl Core {
         vec![View::Changed]
     }
 
-    /// Reads every folder from the cursor the last poll reached, and answers
-    /// the outside events it found. A folder never polled starts at its
+    /// Reads every place from the cursor the last poll reached, and answers
+    /// the outside events it found. A place never polled starts at its
     /// branches as they are now, and a poll that finds nothing writes nothing
     /// (`OUT-cursor`).
     pub fn poll_outside(&mut self) -> Vec<OutsideEvent> {
         self.ensure_outside();
-        let folders = {
-            let registry = self
-                .settings
-                .registry
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            registry
-                .folders()
-                .iter()
-                .map(|folder| folder.id.clone())
-                .collect::<Vec<_>>()
-        };
         let mut found = Vec::new();
         let mut moved = false;
-        for id in folders {
+        for id in self.places() {
             let after = self.outside.cursor(&id);
             let Ok((events, next)) = self.forge.observe(&id, after) else {
                 continue;
@@ -1906,6 +1894,16 @@ impl Core {
             );
         }
         found
+    }
+
+    /// The folders the core polls for outside facts: the one place the person
+    /// registered. The core holds no tree of its own — a place is where a
+    /// card's work happened, and its folder is where the fact lands
+    /// (`OUT-cursor`).
+    fn places(&self) -> Vec<String> {
+        self.the_folder()
+            .map(|folder| vec![folder.id])
+            .unwrap_or_default()
     }
 
     /// The wake table and the record each outside fact makes (`OUT-wake`).
@@ -3335,14 +3333,6 @@ impl Core {
     fn settings(&mut self, op: SettingsOp) -> Result<View, Failed> {
         let now = self.clock.now();
         self.weaves_look = true;
-        if let SettingsOp::RemoveFolder { id } = &op
-            && let Some(card) = self.card_placed_in(id)?
-        {
-            return Err(failed(
-                ErrorKind::SettingsFailed,
-                &format!("the folder {id} holds the place of card {card} and cannot be removed"),
-            ));
-        }
         // A weave Thread Flow runs is not running when it is added, so its
         // file is read in place of the running weave's answer (`WEAVE-add`).
         if let SettingsOp::AddWeave { weave } = &op
@@ -3368,16 +3358,6 @@ impl Core {
         }
         drop(registry);
         self.view(&ViewRef::Settings)
-    }
-
-    /// The first card that has a place in the folder `id`, which is what
-    /// keeps the folder from being removed (`FOLD-remove`).
-    fn card_placed_in(&self, id: &str) -> Result<Option<u64>, Failed> {
-        let board = cards::load(self.store.as_ref())?;
-        let cards = 0..board.added.len() as u64;
-        Ok(cards
-            .into_iter()
-            .find(|card| self.forge.head(id, *card).is_ok()))
     }
 
     /// Every provider, template, character, and role, with the rail's rows.
@@ -3893,7 +3873,6 @@ impl Core {
         let rev = task
             .evidence()
             .and_then(|evidence| Pointer::parse(evidence.as_str()))
-            .filter(|pointer| pointer.folder.is_empty() || pointer.folder == folder.id)
             .map_or_else(|| folder.branch.clone(), |pointer| pointer.rev);
         let place = self.forge.open(&folder.id, &rev, card).map_err(|err| {
             failed(
@@ -3922,9 +3901,9 @@ impl Core {
         }))
     }
 
-    /// The root a card's file tools work under: its place, or the working
+    /// The place a card's file tools work in: its run's place, or the working
     /// folder when it has none.
-    fn work_root(&self, card: u64) -> PathBuf {
+    fn place(&self, card: u64) -> PathBuf {
         self.run(card)
             .and_then(|run| run.at.as_ref())
             .and_then(runs::At::root)
@@ -5222,7 +5201,7 @@ impl Core {
     /// Answers one question from a live run. `None` when the answer waits
     /// for the person.
     fn answer(&mut self, card: u64, id: u64, question: Question) -> Option<Outcome> {
-        let folder = self.work_root(card);
+        let folder = self.place(card);
         match question {
             Question::Permit { tool, args } => {
                 let permissions = self.run(card).map_or_else(
@@ -5348,7 +5327,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner),
         );
-        let root = self.work_root(card);
+        let root = self.place(card);
         lines(crate::weave_list::lines(&rows, |file| {
             let real = permissions::inside(self.files.as_ref(), &root, file).ok()?;
             Some(real.strip_prefix(&root).ok()?.display().to_string())
@@ -5445,7 +5424,7 @@ impl Core {
         port: Option<u16>,
         needs: &[WeaveNeed],
     ) -> Outcome {
-        let root = self.work_root(card);
+        let root = self.place(card);
         let Ok(real) = permissions::inside(self.files.as_ref(), &root, file) else {
             return refused(
                 HostError::Outside,
@@ -5800,7 +5779,7 @@ impl Core {
             Ok(real) => real,
             Err(outcome) => return outcome,
         };
-        let root = self.work_root(card);
+        let root = self.place(card);
         let Ok(rel) = real.strip_prefix(&root) else {
             return refused(HostError::Outside, "the path is outside the working folder");
         };
@@ -5812,7 +5791,7 @@ impl Core {
     /// inside the working folder and outside thread-flow's records, and a
     /// grant the run holds for the step.
     fn checked(&mut self, card: u64, step: Step, path: &str) -> Result<PathBuf, Outcome> {
-        let root = self.work_root(card);
+        let root = self.place(card);
         let real = match permissions::inside(self.files.as_ref(), &root, path) {
             Ok(real) => real,
             Err(why) => return Err(refused(HostError::Outside, &why)),
@@ -5859,7 +5838,7 @@ impl Core {
             Ok(real) => real,
             Err(outcome) => return outcome,
         };
-        let root = self.work_root(card);
+        let root = self.place(card);
         let Ok(rel) = real.strip_prefix(&root) else {
             return refused(HostError::Outside, "the path is outside the working folder");
         };
@@ -5883,7 +5862,7 @@ impl Core {
                 .unwrap_or("")
         };
         if tool == permissions::ADD_WEAVE {
-            let root = self.work_root(card);
+            let root = self.place(card);
             let Ok(real) = permissions::inside(self.files.as_ref(), &root, text("file")) else {
                 return String::new();
             };
@@ -5911,7 +5890,7 @@ impl Core {
                 .unwrap_or_default();
             return emailed(&to, text("subject"), text("body"));
         }
-        let root = self.work_root(card);
+        let root = self.place(card);
         permissions::inside(self.files.as_ref(), &root, text("path"))
             .map(|real| real.display().to_string())
             .unwrap_or_default()
