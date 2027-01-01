@@ -67,6 +67,7 @@ dependencies.
 - On GitHub, the pipeline checks every pull request on macOS, Linux, and Windows
   (`.github/workflows/check.yml`), and builds the shell's library for Android and iOS once a
   week and when the shell changes (`.github/workflows/mobile.yml`).
+
 - `cargo xtask lint` runs the standards checks.
 - `cargo xtask migrate` brings every data folder on the desk forward to the current store shape.
 - `cargo xtask stol` fetches the `stol` binary that runs weaves, from the one release in
@@ -74,6 +75,19 @@ dependencies.
   line is the binary's path.
 - `npm run e2e` in `app` opens the built page in a headless browser against a hub the test starts;
   `npx playwright install chromium` once installs the browser.
+
+## The prose rules
+
+The prose check does not keep its rules in this tree. It reads them from `hopecurrent/rules`, one set of rules for every repository that checks prose, so a rule changed there reaches each repository. Every repository pins a tag, and this one pins `v1`, so a run reads the same rules until someone moves the pin on purpose.
+
+Clone the rules beside this checkout once, then fetch the style packages they name:
+
+```sh
+git clone --depth 1 --branch v1 https://github.com/hopecurrent/rules.git ../rules
+vale sync --config ../rules/vale/vale.ini
+```
+
+`cargo xtask lint` fails the prose step when the rules are not there, and says which folder it looked for. The step prints the tag it read (`the rules: v1`), so a run that read another set says so in its log.
 
 ## Where to read next
 
