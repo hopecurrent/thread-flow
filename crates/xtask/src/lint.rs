@@ -101,7 +101,7 @@ pub fn lint(args: &[String]) -> Result<(), Failed> {
         skipped(&mut skips, "jscpd", "cargo xtask setup");
     }
 
-    step("Prose: Vale over the repository's Markdown (the org spec's rules)");
+    step("Prose: Vale over the repository's Markdown (the org's rules)");
     prose()?;
 
     step("Rust: rustfmt, clippy, cargo-semver-checks (Google's Rust guide)");
@@ -262,7 +262,7 @@ fn analyzed(text: &str) -> Result<usize, String> {
         .ok_or_else(|| String::from("its report counts no files analyzed"))
 }
 
-/// Runs the org's prose check: Vale, with the org spec's `vale.ini`, over the
+/// Runs the org's prose check: Vale, with the rules' `vale.ini`, over the
 /// repository's Markdown, gating only on the lines this branch changes (the
 /// org's rule: the old text stays quiet until someone edits it). A check that
 /// cannot run is a failure, never a skip and never clean: no Vale, no config,
@@ -271,7 +271,7 @@ fn prose() -> Result<(), Failed> {
     let refuse = |why: String| Failed::new(format!("lint: prose: {why}"), 1);
     let Some(config) = prose_config() else {
         return Err(refuse(String::from(
-            "the org spec's vale.ini is not beside this repo (../spec/vale/vale.ini), so the prose was not checked",
+            "the rules' vale.ini is not beside this repo (../rules/vale/vale.ini), so the prose was not checked",
         )));
     };
     if !run::have("vale") {
@@ -325,7 +325,7 @@ fn prose() -> Result<(), Failed> {
     }
 }
 
-/// The org spec's `vale.ini`, as a native absolute path. The spec sits beside
+/// The rules' `vale.ini`, as a native absolute path. The rules sit beside
 /// the main checkout, never beside a worktree, so the main checkout is found
 /// from git's common directory, as `.githooks/pre-commit` finds it.
 fn prose_config() -> Option<PathBuf> {
@@ -350,8 +350,10 @@ fn prose_config() -> Option<PathBuf> {
     for root in roots {
         let mut candidates: Vec<PathBuf> = Vec::new();
         if let Some(parent) = root.parent() {
+            candidates.push(parent.join("rules").join("vale").join("vale.ini"));
             candidates.push(parent.join("spec").join("vale").join("vale.ini"));
         }
+        candidates.push(root.join("rules").join("vale").join("vale.ini"));
         candidates.push(root.join("spec").join("vale").join("vale.ini"));
         for candidate in candidates {
             if candidate.is_file() {
