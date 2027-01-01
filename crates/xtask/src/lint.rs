@@ -271,7 +271,7 @@ fn prose() -> Result<(), Failed> {
     let refuse = |why: String| Failed::new(format!("lint: prose: {why}"), 1);
     let Some(config) = prose_config() else {
         return Err(refuse(String::from(
-            "the rules' vale.ini is not beside this repo (../rules/vale/vale.ini), so the prose was not checked",
+            "the rules' vale.ini is not beside this repo (../rules/vale/vale.ini), so the prose was not checked; git clone --depth 1 --branch v1 https://github.com/hopecurrent/rules.git ../rules",
         )));
     };
     if !run::have("vale") {
