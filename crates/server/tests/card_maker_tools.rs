@@ -576,67 +576,11 @@ fn weave_built_by_stol_new(name: &str) -> PathBuf {
     drop(std::fs::remove_dir_all(&root));
     std::fs::create_dir_all(&root).expect("the folder");
     let woven = root.join(name);
-    if !scaffold_by_stol(&root, name) {
-        scaffold_here(&woven, name);
+    if !thread_flow_testkit::scaffold::by_stol(&root, name) {
+        thread_flow_testkit::scaffold::write(&woven, name);
     }
     woven
 }
-
-/// Runs `stol new NAME` in `root`, and says whether it wrote the scaffold. The stol is the
-/// one `STOL` names, else `stol` on the path.
-fn scaffold_by_stol(root: &Path, name: &str) -> bool {
-    let stol = std::env::var_os("STOL").unwrap_or_else(|| "stol".into());
-    std::process::Command::new(stol)
-        .arg("new")
-        .arg(name)
-        .current_dir(root)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
-/// Writes the scaffold `stol new NAME` writes, for a machine that keeps no stol: the folders
-/// a weave grows into, and the weave and case it starts from.
-fn scaffold_here(woven: &Path, name: &str) {
-    for folder in ["cases", "leaves", "lib", "guidelines", "prompts"] {
-        std::fs::create_dir_all(woven.join(folder)).expect("the scaffold's folders can be made");
-    }
-    std::fs::write(woven.join(format!("{name}.stol.json")), SCAFFOLD_WEAVE)
-        .expect("the scaffold's weave can be written");
-    std::fs::write(
-        woven.join("cases/a-record-is-taken-in.json"),
-        SCAFFOLD_CASE.replace("walk-through", name),
-    )
-    .expect("the scaffold's case can be written");
-}
-
-/// The weave `stol new` writes: one state and one way out, a record posted to it going from
-/// `new` to `done`.
-const SCAFFOLD_WEAVE: &str = r#"{
-  "$schema": "https://raw.githubusercontent.com/hopecurrent/stol/main/schema/weavecode.schema.json",
-  "weavecode": 0.1,
-  "why": "walk-through takes a record in and lets it rest: the least weave that runs, to grow into the weave you mean.",
-  "start": "new",
-  "state": {
-    "new": {
-      "why": "A record that was just posted, and nothing has been done with it yet; its one way out sends it on to done, where it rests.",
-      "move": [{ "go": "done" }]
-    },
-    "done": {
-      "why": "The record has been taken in, and the weave has nothing more to do with it.",
-      "rests": "finished"
-    }
-  }
-}
-"#;
-
-/// The one case `stol new` writes.
-const SCAFFOLD_CASE: &str = r#"{ "weave": "../walk-through.stol.json",
-  "why": "A record posted to the weave goes from its start to where it rests.",
-  "post": [ {"id": "r1"} ],
-  "expect": { "r1": {"trace": ["new", "done"], "rests": "finished"} } }
-"#;
 
 /// The kept `stol` of the pinned release passes a weave the test builds for itself with
 /// `stol new`, and the line says it checked it (`WEAVE-propose-check`).

@@ -313,8 +313,8 @@ pub fn weave_folder() -> PathBuf {
 /// the tests run where no stol is kept.
 fn build_weave() -> Scratch {
     let scratch = Scratch::new("weave");
-    if !scaffold_by_stol(scratch.root()) {
-        scaffold_here(scratch.root());
+    if !thread_flow_testkit::scaffold::by_stol(scratch.root(), "walk-through") {
+        thread_flow_testkit::scaffold::write(&scratch.root().join("walk-through"), "walk-through");
     }
     // The walk-through's own files, over the scaffold.
     scratch.file("walk-through/walk-through.stol.json", WEAVE_TEXT);
@@ -362,66 +362,6 @@ fn build_weave() -> Scratch {
 fn runnable(path: &Path) {
     thread_flow_system::mark_runnable(path).expect("the command can be made runnable");
 }
-
-/// Runs `stol new walk-through` in `root`, and says whether it wrote the
-/// scaffold. The stol is the one `STOL` names, else `stol` on the path.
-fn scaffold_by_stol(root: &Path) -> bool {
-    let stol = std::env::var_os("STOL").unwrap_or_else(|| "stol".into());
-    Command::new(stol)
-        .args(["new", "walk-through"])
-        .current_dir(root)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
-/// Writes the scaffold `stol new` writes, for a machine that keeps no
-/// stol: the folders a weave grows into, and the weave and case it starts
-/// from. The walk-through's own files are written over it.
-fn scaffold_here(root: &Path) {
-    for folder in ["cases", "leaves", "lib", "guidelines", "prompts"] {
-        std::fs::create_dir_all(root.join("walk-through").join(folder))
-            .expect("the scaffold's folders can be made");
-    }
-    std::fs::write(
-        root.join("walk-through/walk-through.stol.json"),
-        SCAFFOLD_WEAVE,
-    )
-    .expect("the scaffold's weave can be written");
-    std::fs::write(
-        root.join("walk-through/cases/a-record-is-taken-in.json"),
-        SCAFFOLD_CASE,
-    )
-    .expect("the scaffold's case can be written");
-}
-
-/// The weave `stol new` writes: one state and one way out, a record posted
-/// to it going from `new` to `done`.
-const SCAFFOLD_WEAVE: &str = r#"{
-  "$schema": "https://raw.githubusercontent.com/hopecurrent/stol/main/schema/weavecode.schema.json",
-  "weavecode": 0.1,
-  "why": "walk-through takes a record in and lets it rest: the least weave that runs, to grow into the weave you mean.",
-  "start": "new",
-  "state": {
-    "new": {
-      "why": "A record that was just posted, and nothing has been done with it yet; its one way out sends it on to done, where it rests.",
-      "move": [{ "go": "done" }]
-    },
-    "done": {
-      "why": "The record has been taken in, and the weave has nothing more to do with it.",
-      "rests": "finished"
-    }
-  }
-}
-"#;
-
-/// The one case `stol new` writes.
-const SCAFFOLD_CASE: &str = r#"{ "weave": "../walk-through.stol.json",
-  "why": "A record posted to the weave goes from its start to where it rests.",
-  "post": [ {"id": "r1"} ],
-  "expect": { "r1": {"trace": ["new", "done"], "rests": "finished"} } }
-"#;
 
 /// `walk-through.stol.json`.
 const WEAVE_TEXT: &str = r#"{
