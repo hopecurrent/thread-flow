@@ -77,7 +77,7 @@ fn aud_propose_an_intake_run_adds_a_draft_with_resolving_evidence() {
     let task = board.graph.task(TaskId::numbered(0)).expect("the card");
     assert_eq!(
         task.evidence().map(Evidence::as_str),
-        Some(format!("folder/a.rs@{}:1-2", pin.rev).as_str())
+        Some(format!("a.rs@{}:1-2", pin.rev).as_str())
     );
     let entry = store.entries().expect("entries").remove(0);
     assert_eq!(entry.writer, Writer::Person);
@@ -128,7 +128,7 @@ fn aud_evidence_a_pointer_to_a_missing_path_is_refused_by_name() {
 
 #[test]
 fn aud_evidence_a_pointer_at_a_stale_revision_is_refused_by_name() {
-    let (_, error) = refused("folder/a.rs@old:1-2");
+    let (_, error) = refused("a.rs@old:1-2");
     assert!(error.contains("old"), "{error}");
     assert!(error.contains("the run read"), "{error}");
 }
@@ -369,7 +369,8 @@ fn aud_template_a_run_reads_the_folder_and_proposes_without_a_change_file_permis
 }
 
 /// `AUD-bound`: the core chooses no folder for an auditor's run. It reads the
-/// one folder the person registered, and the pointer it proposes names it
+/// one folder the person registered, and the pointer it proposes names the
+/// path alone — the folder stays on the run's pin, which resolves the file
 /// (ADR 0034).
 #[test]
 fn aud_folder_a_run_reads_the_one_folder_the_person_registered() {
@@ -407,5 +408,6 @@ fn aud_folder_a_run_reads_the_one_folder_the_person_registered() {
         "{outcome:?}"
     );
     let evidence = kit.card(1).evidence.expect("the evidence");
-    assert!(evidence.starts_with("repo/"), "{evidence}");
+    assert!(evidence.starts_with("a.rs@"), "{evidence}");
+    assert!(!evidence.contains("repo"), "{evidence}");
 }

@@ -101,7 +101,7 @@ pub fn lint(args: &[String]) -> Result<(), Failed> {
         skipped(&mut skips, "jscpd", "cargo xtask setup");
     }
 
-    step("Prose: Vale over the repository's Markdown (the org spec's rules)");
+    step("Prose: Vale over the repository's Markdown (the org's rules)");
     prose()?;
 
     step("Rust: rustfmt, clippy, cargo-semver-checks (Google's Rust guide)");
@@ -262,7 +262,7 @@ fn analyzed(text: &str) -> Result<usize, String> {
         .ok_or_else(|| String::from("its report counts no files analyzed"))
 }
 
-/// Runs the org's prose check: Vale, with the org spec's `vale.ini`, over the
+/// Runs the org's prose check: Vale, with the rules' `vale.ini`, over the
 /// repository's Markdown, gating only on the lines this branch changes (the
 /// org's rule: the old text stays quiet until someone edits it). A check that
 /// cannot run is a failure, never a skip and never clean: no Vale, no config,
@@ -271,13 +271,16 @@ fn prose() -> Result<(), Failed> {
     let refuse = |why: String| Failed::new(format!("lint: prose: {why}"), 1);
     let Some(config) = prose_config() else {
         return Err(refuse(String::from(
-            "the org spec's vale.ini is not beside this repo (../spec/vale/vale.ini), so the prose was not checked",
+            "the rules' vale.ini is not beside this repo (../rules/vale/vale.ini), so the prose was not checked; git clone --depth 1 --branch v1 https://github.com/hopecurrent/rules.git ../rules",
         )));
     };
     if !run::have("vale") {
         return Err(refuse(String::from(
             "vale is not installed, so the prose was not checked (https://vale.sh)",
         )));
+    }
+    if let Some(version) = rules_version(&config) {
+        println!("   the rules: {version}");
     }
     let changed = changed_markdown().map_err(refuse)?;
     let files = files(&["*.md"]);
@@ -325,7 +328,7 @@ fn prose() -> Result<(), Failed> {
     }
 }
 
-/// The org spec's `vale.ini`, as a native absolute path. The spec sits beside
+/// The rules' `vale.ini`, as a native absolute path. The rules sit beside
 /// the main checkout, never beside a worktree, so the main checkout is found
 /// from git's common directory, as `.githooks/pre-commit` finds it.
 fn prose_config() -> Option<PathBuf> {
@@ -350,8 +353,10 @@ fn prose_config() -> Option<PathBuf> {
     for root in roots {
         let mut candidates: Vec<PathBuf> = Vec::new();
         if let Some(parent) = root.parent() {
+            candidates.push(parent.join("rules").join("vale").join("vale.ini"));
             candidates.push(parent.join("spec").join("vale").join("vale.ini"));
         }
+        candidates.push(root.join("rules").join("vale").join("vale.ini"));
         candidates.push(root.join("spec").join("vale").join("vale.ini"));
         for candidate in candidates {
             if candidate.is_file() {
@@ -360,6 +365,31 @@ fn prose_config() -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// The version of the rules a run read: the tag the repository pins, or the
+/// commit where the checkout sits on no tag, marked `-dirty` when the files
+/// differ from it. A run that says which rules it read cannot quietly read
+/// another set (the rules repository's README says how a repository pins one).
+///
+/// Git hands a hook `GIT_DIR`, so those are cleared: the answer is the rules'
+/// own version, never the caller's.
+fn rules_version(config: &Path) -> Option<String> {
+    let repo = config.parent()?.parent()?;
+    let ran = run::command("git")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .arg("-C")
+        .arg(repo)
+        .args(["describe", "--tags", "--always", "--dirty"])
+        .output()
+        .ok()?;
+    if !ran.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&ran.stdout);
+    Some(text.lines().next()?.trim().to_string())
 }
 
 /// The lines of each Markdown file this branch changes, as `start count`
@@ -642,6 +672,43 @@ fn nothing() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The prose run says which rules it read: the tag a checkout pins, or the
+    /// commit where it sits off a tag.
+    #[test]
+    fn the_rules_version_is_the_tag_the_checkout_pins() -> Result<(), Box<dyn std::error::Error>> {
+        let at = std::env::temp_dir().join(format!("xtask-rules-version-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&at));
+        std::fs::create_dir_all(at.join("vale"))?;
+        let ini = at.join("vale").join("vale.ini");
+        std::fs::write(&ini, "")?;
+        let commit = [
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@test",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "the rules",
+        ];
+        for words in [&["init", "-q"][..], &commit[..], &["tag", "v1"][..]] {
+            let ran = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&at)
+                .args(words)
+                .output()?;
+            assert!(ran.status.success(), "git {words:?}: {ran:?}");
+        }
+        assert_eq!(
+            rules_version(&ini),
+            Some(String::from("v1")),
+            "the tag the checkout pins"
+        );
+        drop(std::fs::remove_dir_all(&at));
+        Ok(())
+    }
 
     /// jscpd takes the files from its configuration, each absolute, with
     /// every setting of `.jscpd.json` kept.

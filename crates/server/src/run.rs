@@ -12,7 +12,7 @@ use crate::env_file::{EnvFile, no_key};
 use crate::folder::GitFolders;
 use crate::http::{self, Protocol, Seen, Sent};
 use crate::inner::ours::Ours;
-use crate::log::{FileSlot, LOG_FOLDER, Level, NETWORK, PROGRAM, PROTOCOL, Trace, daily};
+use crate::log::{CORE, FileSlot, LOG_FOLDER, Level, NETWORK, PROGRAM, PROTOCOL, Trace, daily};
 use crate::model_door::ModelDoor;
 use crate::model_host::InProcessHost;
 use crate::notify::LogNotify;
@@ -36,7 +36,7 @@ use thread_flow_persistence::sqlite::SqliteStore;
 use thread_flow_ports::host::{Model, Tool};
 use thread_flow_ports::knowledge::Knowledge as _;
 use thread_flow_ports::{Clock, Files, Notify, Runner, Source};
-use thread_flow_protocol::{Fault, Intent, View};
+use thread_flow_protocol::{Fault, Intent, View, ViewRef};
 use thread_flow_service::core::{Core, Event, Ports, Settings};
 use thread_flow_service::permissions::Permissions;
 use thread_flow_service::resources::{CharacterSpec, Registry};
@@ -473,6 +473,99 @@ impl Door {
     }
 }
 
+/// The lines of the card maker's path on one `Say` intent, once the core has
+/// handled it (`cardmaker.trace`, at warn so they show in a run at info): what
+/// the core answered, then every value `start_card_maker` decides on, so a run
+/// refused before its first model call shows the check that refused it.
+fn card_maker_said(
+    core: &Core,
+    shown: &[View],
+    faults: usize,
+    said: &Option<(Option<u64>, usize, String)>,
+) {
+    let Some((card, _, _)) = said else {
+        return;
+    };
+    let made = shown.iter().find_map(|view| match view {
+        View::Go {
+            view: ViewRef::Card { number },
+        } => Some(*number),
+        View::Card(one) => Some(one.number),
+        _ => None,
+    });
+    let refused = shown.iter().find_map(|view| match view {
+        View::Failed(err) => Some(format!("{:?}: {}", err.error, err.text)),
+        _ => None,
+    });
+    let card = made.or(*card);
+    wrote!(warn,
+        target: CORE,
+        event = "cardmaker.trace",
+        step = "intent.say.handled",
+        card = card,
+        views = shown.len(),
+        faults = faults,
+        refused = refused.as_deref(),
+    );
+    let Some(card) = card else {
+        return;
+    };
+    // A reading of what the start would see: no run is sent, nothing changes.
+    let trace = core.card_maker_trace(card);
+    wrote!(warn,
+        target: CORE,
+        event = "cardmaker.trace",
+        step = "role_character",
+        card = trace.card,
+        role = trace.role,
+        assigned = trace.role_assigned.as_deref(),
+        character = trace.role_character.as_deref(),
+        character_enabled = trace.role_character_enabled,
+        characters = trace.characters,
+        characters_enabled = trace.characters_enabled,
+    );
+    wrote!(warn,
+        target: CORE,
+        event = "cardmaker.trace",
+        step = "role_model",
+        card = trace.card,
+        role = trace.role,
+        role_model = trace.role_model.as_deref(),
+        settings_model = trace.settings_model.as_deref(),
+        is_none = trace.role_model.is_none(),
+    );
+    wrote!(warn,
+        target: CORE,
+        event = "cardmaker.trace",
+        step = "start_card_maker.gates",
+        card = trace.card,
+        card_known = trace.card_known,
+        drafting_already = trace.drafting_already,
+        drafting_count = trace.drafting_count,
+        drafts_most = trace.drafts_most,
+        source_open = "not-probed",
+        refusal = trace.refusal.as_deref(),
+    );
+    let entries = match &trace.entries {
+        Ok(count) => count.to_string(),
+        Err(why) => format!("error: {why}"),
+    };
+    let first = match &trace.first_weave {
+        Ok(Some(weave)) => weave.clone(),
+        Ok(None) => String::from("none"),
+        Err(why) => format!("error: {why}"),
+    };
+    wrote!(warn,
+        target: CORE,
+        event = "cardmaker.trace",
+        step = "start_card_maker.reads",
+        card = trace.card,
+        entries = entries.as_str(),
+        first_weave = first.as_str(),
+        draft_system_bytes = trace.draft_system_bytes,
+    );
+}
+
 /// Builds every part and starts the core in this process, behind its door.
 ///
 /// # Errors
@@ -902,10 +995,10 @@ fn compose(
     let store = SqliteStore::open(&data.join(STORE)).map_err(|err| made("the store", err))?;
     let writer = crate::writer::Writer::start(Box::new(store))
         .map_err(|err| made("the store's writer", err))?;
-    // The adapter follows the registry, so a folder the person adds in
-    // Settings is known to it at once (`FOLD-calls`). The folders there now
-    // are still registered here, so one that cannot be reached stops the
-    // start with its reason.
+    // The adapter follows the registry, so a folder the run's store holds is
+    // known to it at once (`FOLD-calls`): its place is resolved from the
+    // folder's own record on every call. The folders there now are still
+    // registered here, so one seeded into the store before start is known.
     let mut places = GitFolders::new(data.join("places")).following(Arc::clone(&registry));
     {
         let registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1087,6 +1180,28 @@ fn compose(
                     let taping = taping.clone();
                     let weaves = weaves.clone();
                     strands.submit(key, move || {
+                        // The card maker's path, followed step by step so a
+                        // refusal shows in the log at the check that made it
+                        // (`cardmaker.trace`, at warn: the program runs at
+                        // info). What came in:
+                        let said = match &event {
+                            Event::Intent(Intent::Say {
+                                card,
+                                text,
+                                request,
+                            }) => Some((*card, text.len(), request.clone())),
+                            _ => None,
+                        };
+                        if let Some((card, bytes, request)) = &said {
+                            wrote!(warn,
+                                target: CORE,
+                                event = "cardmaker.trace",
+                                step = "intent.say.received",
+                                card = *card,
+                                text_bytes = *bytes,
+                                request = request.as_str(),
+                            );
+                        }
                         let handling = tracer.taken(&event);
                         let _inside = handling.enter();
                         let mut core = core.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1103,6 +1218,9 @@ fn compose(
                                 (shown, core.take_faults(), core.take_alarms())
                             }
                         };
+                        if said.is_some() {
+                            card_maker_said(&core, &shown, faults.len(), &said);
+                        }
                         // A Settings operation may add or remove a weave
                         // Thread Flow runs, the person's own or a run's
                         // approved `add-weave`, so the runner looks again

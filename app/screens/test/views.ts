@@ -35,7 +35,6 @@ import type { SourceName } from "../../generated/SourceName.ts";
 import type { TemplateRow } from "../../generated/TemplateRow.ts";
 import type { RestName } from "../../generated/RestName.ts";
 import type { WeaveRecordRow } from "../../generated/WeaveRecordRow.ts";
-import type { FolderRow } from "../../generated/FolderRow.ts";
 import type { WeaveRow } from "../../generated/WeaveRow.ts";
 import type { WeaveRuns } from "../../generated/WeaveRuns.ts";
 import type { WeaveStateRow } from "../../generated/WeaveStateRow.ts";
@@ -445,15 +444,6 @@ const weaveRow = shape<WeaveRow>({
   fault: maybe(text),
   settings: maybe(many(weaveSetting)),
 });
-const folderRow = shape<FolderRow>({
-  id: text,
-  name: text,
-  path: text,
-  branch: text,
-  gate: many(text),
-  scripts: many(script),
-  placeRoot: maybe(text),
-});
 const settingsView = shape<Kinded<"settings", SettingsView>>({
   kind: oneOf({ settings: true }),
   providers: many(providerRow),
@@ -462,7 +452,6 @@ const settingsView = shape<Kinded<"settings", SettingsView>>({
   roles: many(roleRow),
   mailboxes: many(mailboxRow),
   weaves: many(weaveRow),
-  folders: many(folderRow),
   attention: attentionView,
 });
 const inboxRow = shape<InboxRow>({

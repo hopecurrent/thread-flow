@@ -152,14 +152,16 @@ jobs:
           fi
           cargo xtask setup "${tools[@]}"
 
-      # The org's prose rules live in the spec repository, one copy for every
-      # repo, read at ../spec/vale/vale.ini — beside this checkout, as on a
-      # desk. actions/checkout refuses a path outside $GITHUB_WORKSPACE, so
-      # the spec is cloned beside it by git instead. The spec is public, so
-      # the workflow's own credentials read it; no secret is added.
-      - name: Check out the org's spec beside this repo (the prose rules)
+      # The org's prose rules live in the rules repository, one copy for every
+      # repo there is, read at ../rules/vale/vale.ini — beside this checkout,
+      # as on a desk. actions/checkout refuses a path outside
+      # $GITHUB_WORKSPACE, so the rules are cloned beside it by git instead.
+      # The rules repository is public, so the workflow's own credentials read
+      # it; no secret is added. The clone takes the tag `v1`, so a run reads
+      # one set of rules until the pin moves here.
+      - name: Check out the org's rules beside this repo (the prose rules)
         if: matrix.lint
-        run: git clone --depth 1 https://github.com/hopecurrent/spec.git ../spec
+        run: git clone --depth 1 --branch v1 https://github.com/hopecurrent/rules.git ../rules
 
       # Vale is the prose check's tool, and the org's rules are packages it
       # fetches (Google, write-good, Voices), so it is installed and synced
@@ -168,7 +170,7 @@ jobs:
         if: matrix.lint
         run: |
           brew install vale
-          vale sync --config ../spec/vale/vale.ini
+          vale sync --config ../rules/vale/vale.ini
 
       # A check whose tool is missing is skipped and the run still passes, so
       # the run's own record must say that nothing was skipped. A pull
@@ -281,14 +283,16 @@ jobs:
           fi
           cargo xtask setup "${tools[@]}"
 
-      # The org's prose rules live in the spec repository, one copy for every
-      # repo, read at ../spec/vale/vale.ini — beside this checkout, as on a
-      # desk. actions/checkout refuses a path outside $GITHUB_WORKSPACE, so
-      # the spec is cloned beside it by git instead. The spec is public, so
-      # the workflow's own credentials read it; no secret is added.
-      - name: Check out the org's spec beside this repo (the prose rules)
+      # The org's prose rules live in the rules repository, one copy for every
+      # repo there is, read at ../rules/vale/vale.ini — beside this checkout,
+      # as on a desk. actions/checkout refuses a path outside
+      # $GITHUB_WORKSPACE, so the rules are cloned beside it by git instead.
+      # The rules repository is public, so the workflow's own credentials read
+      # it; no secret is added. The clone takes the tag `v1`, so a run reads
+      # one set of rules until the pin moves here.
+      - name: Check out the org's rules beside this repo (the prose rules)
         if: github.event_name != 'pull_request'
-        run: git clone --depth 1 https://github.com/hopecurrent/spec.git ../spec
+        run: git clone --depth 1 --branch v1 https://github.com/hopecurrent/rules.git ../rules
 
       # Vale is the prose check's tool, and the org's rules are packages it
       # fetches (Google, write-good, Voices), so it is installed and synced
@@ -304,7 +308,7 @@ jobs:
           sudo install -m 0755 vale /usr/local/bin/vale
           rm -f vale.tar.gz vale
           vale --version
-          vale sync --config ../spec/vale/vale.ini
+          vale sync --config ../rules/vale/vale.ini
 
       # A pull request: the mutation check over the changed lines only, so
       # the cost is bounded by the diff.

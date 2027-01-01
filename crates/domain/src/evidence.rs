@@ -88,30 +88,22 @@ impl Evidence {
         })
     }
 
-    /// The pointer for `path` at `rev`, over `start` through `end`.
+    /// The pointer for `path` at `rev`, over `start` through `end`. The text
+    /// names a path and no folder: the folder the run read stays on the
+    /// auditor's pin and resolves the path, and the pointer a person reads
+    /// carries only what they can open.
     ///
     /// # Errors
     ///
     /// [`BadEvidence`] when the result is not allowable evidence.
-    pub fn file(
-        folder: &str,
-        path: &str,
-        rev: &str,
-        start: usize,
-        end: usize,
-    ) -> Result<Evidence, BadEvidence> {
+    pub fn file(path: &str, rev: &str, start: usize, end: usize) -> Result<Evidence, BadEvidence> {
         let lines = if start == end {
             start.to_string()
         } else {
             format!("{start}-{end}")
         };
-        let folder = folder.trim_matches('/');
         let path = path.trim_matches('/');
-        let text = if folder.is_empty() {
-            format!("{path}@{rev}:{lines}")
-        } else {
-            format!("{folder}/{path}@{rev}:{lines}")
-        };
+        let text = format!("{path}@{rev}:{lines}");
         Evidence::new(&text)
     }
 }
@@ -162,12 +154,10 @@ pub fn parse_lines(text: &str) -> Option<(usize, usize)> {
     (start > 0 && end >= start).then_some((start, end))
 }
 
-/// One file pointer: a folder, a path in it, the revision, and the lines.
+/// One file pointer: a path, the revision, and the lines.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Pointer {
-    /// The folder resource, or its name as the pointer writes it.
-    pub folder: String,
-    /// The path relative to the folder's root.
+    /// The path the pointer names.
     pub path: String,
     /// The revision the file is read at.
     pub rev: String,
@@ -178,7 +168,7 @@ pub struct Pointer {
 }
 
 impl Pointer {
-    /// The file pointer `text` names, when it names one: `folder/path@rev`
+    /// The file pointer `text` names, when it names one: `path@rev`
     /// with a line range, `:start`, or none.
     #[must_use]
     pub fn parse(text: &str) -> Option<Pointer> {
@@ -192,11 +182,7 @@ impl Pointer {
         if rev.trim().is_empty() {
             return None;
         }
-        let (folder, path) = match before.split_once('/') {
-            Some((folder, path)) => (folder, path),
-            None => ("", before),
-        };
-        let path = path.trim_matches('/');
+        let path = before.trim_matches('/');
         if path.is_empty() || path.split('/').any(|part| part == "..") {
             return None;
         }
@@ -209,7 +195,6 @@ impl Pointer {
             }
         };
         Some(Pointer {
-            folder: folder.to_owned(),
             path: path.to_owned(),
             rev: rev.to_owned(),
             start,
@@ -225,10 +210,6 @@ impl Pointer {
             (Some(start), Some(end)) => format!(":{start}-{end}"),
             _ => String::new(),
         };
-        if self.folder.is_empty() {
-            format!("{}@{}{lines}", self.path, self.rev)
-        } else {
-            format!("{}/{}@{}{lines}", self.folder, self.path, self.rev)
-        }
+        format!("{}@{}{lines}", self.path, self.rev)
     }
 }

@@ -263,6 +263,54 @@ pub struct Ports {
     pub notify: Box<dyn Notify + Send>,
 }
 
+/// What a card maker's start on a card would read, branch by branch, as the
+/// program's trace of it (`CORE-nowrite`: the core writes no log, so the
+/// wrapper asks for these values and writes the lines itself).
+///
+/// It is a reading, not a step: it changes nothing, sends no run, and does
+/// not probe `Source::open`, since probing it makes the card's scratch area.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardMakerTrace {
+    /// The card the start is for.
+    pub card: u64,
+    /// The role's name, as the undertaking says it.
+    pub role: &'static str,
+    /// The character named for the role in the registry's assignments, if one
+    /// is named, whether or not it is enabled.
+    pub role_assigned: Option<String>,
+    /// The character the role runs as: the named one when it is enabled, else
+    /// the registry's first enabled character.
+    pub role_character: Option<String>,
+    /// Whether the character the role runs as is enabled.
+    pub role_character_enabled: Option<bool>,
+    /// How many characters the registry holds, and how many of them enabled.
+    pub characters: usize,
+    /// How many of the registry's characters are enabled.
+    pub characters_enabled: usize,
+    /// The model `role_model(Role::CardMaker)` answers: the role character's
+    /// `provider/model`, else `settings.model`; none is the `NoModel` refusal.
+    pub role_model: Option<String>,
+    /// `settings.model`, the fallback `role_model` reads.
+    pub settings_model: Option<String>,
+    /// Whether the core holds this card's state at all.
+    pub card_known: bool,
+    /// Whether a card maker is already drafting this card.
+    pub drafting_already: bool,
+    /// How many card makers run now, against [`DRAFTS_MOST`].
+    pub drafting_count: usize,
+    /// The most card makers that run at once.
+    pub drafts_most: usize,
+    /// The failure `start_card_maker` refuses with, as `KIND: text`, when it
+    /// refuses before its first step; none when it would go on.
+    pub refusal: Option<String>,
+    /// `first_weave`'s answer, or its failure's words.
+    pub first_weave: Result<Option<String>, String>,
+    /// The session's entries, as a count, or the failure's words.
+    pub entries: Result<usize, String>,
+    /// How long the draft's system prompt would be, when the board reads.
+    pub draft_system_bytes: Option<usize>,
+}
+
 /// thread-flow's core.
 pub struct Core {
     store: Box<dyn Store + Send>,
@@ -1819,27 +1867,15 @@ impl Core {
         vec![View::Changed]
     }
 
-    /// Reads every folder from the cursor the last poll reached, and answers
-    /// the outside events it found. A folder never polled starts at its
+    /// Reads every place from the cursor the last poll reached, and answers
+    /// the outside events it found. A place never polled starts at its
     /// branches as they are now, and a poll that finds nothing writes nothing
     /// (`OUT-cursor`).
     pub fn poll_outside(&mut self) -> Vec<OutsideEvent> {
         self.ensure_outside();
-        let folders = {
-            let registry = self
-                .settings
-                .registry
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            registry
-                .folders()
-                .iter()
-                .map(|folder| folder.id.clone())
-                .collect::<Vec<_>>()
-        };
         let mut found = Vec::new();
         let mut moved = false;
-        for id in folders {
+        for id in self.places() {
             let after = self.outside.cursor(&id);
             let Ok((events, next)) = self.forge.observe(&id, after) else {
                 continue;
@@ -1858,6 +1894,16 @@ impl Core {
             );
         }
         found
+    }
+
+    /// The folders the core polls for outside facts: the one place the person
+    /// registered. The core holds no tree of its own — a place is where a
+    /// card's work happened, and its folder is where the fact lands
+    /// (`OUT-cursor`).
+    fn places(&self) -> Vec<String> {
+        self.the_folder()
+            .map(|folder| vec![folder.id])
+            .unwrap_or_default()
     }
 
     /// The wake table and the record each outside fact makes (`OUT-wake`).
@@ -2549,23 +2595,119 @@ impl Core {
         })
     }
 
+    /// The card maker's start refused before its first step, or none: the
+    /// three checks that only read, in the order [`Core::start_card_maker`]
+    /// makes them. It changes nothing, so the program's trace can ask it.
+    fn card_maker_refusal(&self, card: u64) -> Option<Failed> {
+        if self.role_model(Role::CardMaker).is_none() {
+            return Some(failed(ErrorKind::NoModel, "no character is set"));
+        }
+        if self
+            .card(card)
+            .is_some_and(|state| state.drafting.is_some())
+        {
+            return Some(failed(
+                ErrorKind::Refused,
+                "the card maker is working on this card already",
+            ));
+        }
+        if self.drafting_count() >= DRAFTS_MOST {
+            return Some(failed(ErrorKind::Refused, "too many card makers run now"));
+        }
+        None
+    }
+
+    /// Every weave that may be offered to a card: the registry's, each without
+    /// a fault.
+    fn sound_weaves(&self) -> Vec<crate::resources::WeaveBody> {
+        let registry = self
+            .settings
+            .registry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        registry
+            .weaves()
+            .iter()
+            .filter(|weave| registry.weave_fault(&weave.id).is_none())
+            .cloned()
+            .collect()
+    }
+
+    /// What a card maker's start on `card` would read, branch by branch, for
+    /// the program's log. A reading only: no run is sent and nothing changes.
+    #[must_use]
+    pub fn card_maker_trace(&self, card: u64) -> CardMakerTrace {
+        let (assigned, characters, characters_enabled, character, enabled) = {
+            let registry = self
+                .settings
+                .registry
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let character = registry.character_for(Role::CardMaker);
+            (
+                registry.roles().get(Role::CardMaker).map(str::to_owned),
+                registry.characters().len(),
+                registry
+                    .characters()
+                    .iter()
+                    .filter(|one| one.enabled)
+                    .count(),
+                character.map(|one| one.name.clone()),
+                character.map(|one| one.enabled),
+            )
+        };
+        let words = |model: &Model| format!("{}/{}", model.provider, model.model);
+        let id = TaskId::numbered(card);
+        let first_weave = self
+            .first_weave(id)
+            .map_err(|err| format!("{:?}: {}", err.error, err.text));
+        let entries = sessions::entries(self.files.as_ref(), &self.settings.data, card)
+            .map(|all| all.len())
+            .map_err(|err| err.to_string());
+        let draft_system_bytes = cards::load(self.store.as_ref()).ok().map(|board| {
+            let weaves = first::offers(self.weave.as_ref(), &self.sound_weaves());
+            context::draft_system(
+                &board.graph,
+                id,
+                &self.doers(),
+                &weaves,
+                first_weave.as_ref().ok().and_then(Option::as_deref),
+            )
+            .len()
+        });
+        CardMakerTrace {
+            card,
+            role: Role::CardMaker.name(),
+            role_assigned: assigned,
+            role_character: character,
+            role_character_enabled: enabled,
+            characters,
+            characters_enabled,
+            role_model: self.role_model(Role::CardMaker).as_ref().map(words),
+            settings_model: self.settings.model.as_ref().map(words),
+            card_known: self.card(card).is_some(),
+            drafting_already: self
+                .card(card)
+                .is_some_and(|state| state.drafting.is_some()),
+            drafting_count: self.drafting_count(),
+            drafts_most: DRAFTS_MOST,
+            refusal: self
+                .card_maker_refusal(card)
+                .map(|err| format!("{:?}: {}", err.error, err.text)),
+            first_weave,
+            entries,
+            draft_system_bytes,
+        }
+    }
+
     /// Starts a run of the card maker on a draft card's session, with the
     /// person's words as the prompt and the session as the history.
     fn start_card_maker(&mut self, card: u64, said: &str) -> Result<(), Failed> {
         let Some(model) = self.role_model(Role::CardMaker) else {
             return Err(failed(ErrorKind::NoModel, "no character is set"));
         };
-        if self
-            .card(card)
-            .is_some_and(|state| state.drafting.is_some())
-        {
-            return Err(failed(
-                ErrorKind::Refused,
-                "the card maker is working on this card already",
-            ));
-        }
-        if self.drafting_count() >= DRAFTS_MOST {
-            return Err(failed(ErrorKind::Refused, "too many card makers run now"));
+        if let Some(refusal) = self.card_maker_refusal(card) {
+            return Err(refusal);
         }
         let board = cards::load(self.store.as_ref())?;
         if let Err(err) = self.source.open(card) {
@@ -2578,19 +2720,7 @@ impl Core {
             .map_err(|err| failed(ErrorKind::BrokenStore, &err.to_string()))?;
         let id = TaskId::numbered(card);
         let first = self.first_weave(id)?;
-        let sound: Vec<crate::resources::WeaveBody> = {
-            let registry = self
-                .settings
-                .registry
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            registry
-                .weaves()
-                .iter()
-                .filter(|weave| registry.weave_fault(&weave.id).is_none())
-                .cloned()
-                .collect()
-        };
+        let sound = self.sound_weaves();
         let weaves = first::offers(self.weave.as_ref(), &sound);
         let maker = self.role_character(Role::CardMaker);
         let run = ToHost::Run {
@@ -3203,14 +3333,6 @@ impl Core {
     fn settings(&mut self, op: SettingsOp) -> Result<View, Failed> {
         let now = self.clock.now();
         self.weaves_look = true;
-        if let SettingsOp::RemoveFolder { id } = &op
-            && let Some(card) = self.card_placed_in(id)?
-        {
-            return Err(failed(
-                ErrorKind::SettingsFailed,
-                &format!("the folder {id} holds the place of card {card} and cannot be removed"),
-            ));
-        }
         // A weave Thread Flow runs is not running when it is added, so its
         // file is read in place of the running weave's answer (`WEAVE-add`).
         if let SettingsOp::AddWeave { weave } = &op
@@ -3236,16 +3358,6 @@ impl Core {
         }
         drop(registry);
         self.view(&ViewRef::Settings)
-    }
-
-    /// The first card that has a place in the folder `id`, which is what
-    /// keeps the folder from being removed (`FOLD-remove`).
-    fn card_placed_in(&self, id: &str) -> Result<Option<u64>, Failed> {
-        let board = cards::load(self.store.as_ref())?;
-        let cards = 0..board.added.len() as u64;
-        Ok(cards
-            .into_iter()
-            .find(|card| self.forge.head(id, *card).is_ok()))
     }
 
     /// Every provider, template, character, and role, with the rail's rows.
@@ -3761,7 +3873,6 @@ impl Core {
         let rev = task
             .evidence()
             .and_then(|evidence| Pointer::parse(evidence.as_str()))
-            .filter(|pointer| pointer.folder.is_empty() || pointer.folder == folder.id)
             .map_or_else(|| folder.branch.clone(), |pointer| pointer.rev);
         let place = self.forge.open(&folder.id, &rev, card).map_err(|err| {
             failed(
@@ -3790,9 +3901,9 @@ impl Core {
         }))
     }
 
-    /// The root a card's file tools work under: its place, or the working
+    /// The place a card's file tools work in: its run's place, or the working
     /// folder when it has none.
-    fn work_root(&self, card: u64) -> PathBuf {
+    fn place(&self, card: u64) -> PathBuf {
         self.run(card)
             .and_then(|run| run.at.as_ref())
             .and_then(runs::At::root)
@@ -5090,7 +5201,7 @@ impl Core {
     /// Answers one question from a live run. `None` when the answer waits
     /// for the person.
     fn answer(&mut self, card: u64, id: u64, question: Question) -> Option<Outcome> {
-        let folder = self.work_root(card);
+        let folder = self.place(card);
         match question {
             Question::Permit { tool, args } => {
                 let permissions = self.run(card).map_or_else(
@@ -5216,7 +5327,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner),
         );
-        let root = self.work_root(card);
+        let root = self.place(card);
         lines(crate::weave_list::lines(&rows, |file| {
             let real = permissions::inside(self.files.as_ref(), &root, file).ok()?;
             Some(real.strip_prefix(&root).ok()?.display().to_string())
@@ -5313,7 +5424,7 @@ impl Core {
         port: Option<u16>,
         needs: &[WeaveNeed],
     ) -> Outcome {
-        let root = self.work_root(card);
+        let root = self.place(card);
         let Ok(real) = permissions::inside(self.files.as_ref(), &root, file) else {
             return refused(
                 HostError::Outside,
@@ -5668,7 +5779,7 @@ impl Core {
             Ok(real) => real,
             Err(outcome) => return outcome,
         };
-        let root = self.work_root(card);
+        let root = self.place(card);
         let Ok(rel) = real.strip_prefix(&root) else {
             return refused(HostError::Outside, "the path is outside the working folder");
         };
@@ -5680,7 +5791,7 @@ impl Core {
     /// inside the working folder and outside thread-flow's records, and a
     /// grant the run holds for the step.
     fn checked(&mut self, card: u64, step: Step, path: &str) -> Result<PathBuf, Outcome> {
-        let root = self.work_root(card);
+        let root = self.place(card);
         let real = match permissions::inside(self.files.as_ref(), &root, path) {
             Ok(real) => real,
             Err(why) => return Err(refused(HostError::Outside, &why)),
@@ -5727,7 +5838,7 @@ impl Core {
             Ok(real) => real,
             Err(outcome) => return outcome,
         };
-        let root = self.work_root(card);
+        let root = self.place(card);
         let Ok(rel) = real.strip_prefix(&root) else {
             return refused(HostError::Outside, "the path is outside the working folder");
         };
@@ -5751,7 +5862,7 @@ impl Core {
                 .unwrap_or("")
         };
         if tool == permissions::ADD_WEAVE {
-            let root = self.work_root(card);
+            let root = self.place(card);
             let Ok(real) = permissions::inside(self.files.as_ref(), &root, text("file")) else {
                 return String::new();
             };
@@ -5779,7 +5890,7 @@ impl Core {
                 .unwrap_or_default();
             return emailed(&to, text("subject"), text("body"));
         }
-        let root = self.work_root(card);
+        let root = self.place(card);
         permissions::inside(self.files.as_ref(), &root, text("path"))
             .map(|real| real.display().to_string())
             .unwrap_or_default()

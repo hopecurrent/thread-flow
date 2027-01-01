@@ -563,14 +563,33 @@ fn add_weave_drops_a_check_the_model_claims() {
     assert_eq!(permitted[0].get(CHECKED_BY), None);
 }
 
-/// The kept `stol` of the pinned release passes the walk-through weave, and the line says
-/// it checked it (`WEAVE-propose-check`).
+/// A weave of `name`, built in a folder of its own under the system's temporary folder by
+/// `stol new NAME`, which writes a weave `stol check` accepts from its first commit. The
+/// `stol` is the one `STOL` names, else the one on `PATH` (`D:/hopecurrent/tools/bin/weave`
+/// on this desk); where no `stol` with `new` is on the path, the same scaffold is written
+/// here, so the test runs where no stol is kept.
+fn weave_built_by_stol_new(name: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!(
+        "thread-flow-add-weave-new-{name}-{}",
+        std::process::id()
+    ));
+    drop(std::fs::remove_dir_all(&root));
+    std::fs::create_dir_all(&root).expect("the folder");
+    let woven = root.join(name);
+    if !thread_flow_testkit::scaffold::by_stol(&root, name) {
+        thread_flow_testkit::scaffold::write(&woven, name);
+    }
+    woven
+}
+
+/// The kept `stol` of the pinned release passes a weave the test builds for itself with
+/// `stol new`, and the line says it checked it (`WEAVE-propose-check`).
 #[test]
-#[ignore = "needs the binary cargo xtask stol fetches, in the data folder THREAD_FLOW_STOL_DATA names"]
+#[ignore = "needs the binary cargo xtask stol fetches (THREAD_FLOW_STOL_DATA), and a `stol` with `new` on PATH"]
 fn add_weave_is_checked_by_the_kept_stol() {
     let data = std::env::var_os("THREAD_FLOW_STOL_DATA").expect("THREAD_FLOW_STOL_DATA");
     let kept = KeptStol::of(Path::new(&data)).expect("the pin reads");
-    let weaves = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/walk-through");
+    let weaves = weave_built_by_stol_new("walk-through");
     let core = Arc::new(Core {
         stol: Some(kept.clone()),
         ..Core::answering(Outcome::Done)

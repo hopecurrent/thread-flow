@@ -34,6 +34,23 @@ fn desk(test: &str, weave: &str) -> Desk {
     desk
 }
 
+/// The same desk, holding a folder of its own from the first breath: the one
+/// test whose card passes the folder's gate needs it.
+fn desk_with_folder(test: &str, weave: &str) -> Desk {
+    let scratch = Scratch::new(test);
+    tiny_weave(&scratch, "Add a greeting file", BODY);
+    let replies = [card_maker(weave), doer()].concat();
+    let mut desk = Desk::open_with_folder(
+        scratch,
+        replies,
+        &sandboxed(),
+        &["grep", "-q", "hello", "greeting.txt"],
+    );
+    desk.settings(coder());
+    desk.add_the_weave();
+    desk
+}
+
 /// `WEAVE-first-send`, `WEAVE-first-task`: the card maker sends a change of
 /// code through the weave. The weave hears the title and the brief, its
 /// record finishes, and the doer starts by itself with the whole issue. Its
@@ -42,8 +59,8 @@ fn desk(test: &str, weave: &str) -> Desk {
 #[test]
 #[ignore = "needs the binary cargo xtask stol fetches, in the data folder THREAD_FLOW_STOL_DATA names"]
 fn weave_first_one_card_goes_from_the_first_sentence_through_the_weave_to_an_accepted_change() {
-    let mut desk = desk("one-card", "tiny");
-    let code = desk.add_a_folder(&["grep", "-q", "hello", "greeting.txt"]);
+    let mut desk = desk_with_folder("one-card", "tiny");
+    let code = desk.folder_path();
     desk.say("make the folder greet people");
     let draft =
         desk.card_once(|card| card["draft"]["ready"] == true && card["draft"]["thinking"] == false);

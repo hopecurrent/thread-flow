@@ -7,19 +7,19 @@ use crate::model_table::Preferences;
 use crate::permissions::Permissions;
 use crate::probe::ProviderProbe;
 use crate::resources::{
-    CharacterSpec, Folder, FolderScript, MergePolicy, ProviderProfile, ProviderQuirks, Registry,
-    SettingValue, WeaveBody, WeaveRuns, WeaveSetting, WeaveTest,
+    CharacterSpec, FolderScript, ProviderProfile, ProviderQuirks, Registry, SettingValue,
+    WeaveBody, WeaveRuns, WeaveSetting, WeaveTest,
 };
 use crate::roles::Role;
 use std::time::SystemTime;
 use thread_flow_domain::resource::Source;
 use thread_flow_ports::host::Tool;
-use thread_flow_ports::{Location, Mail, MailAccount, MailKind, Store, Weave};
+use thread_flow_ports::{Mail, MailAccount, MailKind, Store, Weave};
 use thread_flow_protocol::{
-    AttentionView, CharacterInput, CharacterRow, FolderInput, FolderRow, MailboxInput, MailboxKind,
-    MailboxRow, ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, ScriptKindName,
-    ScriptView, SettingsOp, SettingsView, SourceName, TemplateRow, WeaveInput, WeaveRow,
-    WeaveSettingRow, WeaveTestView,
+    AttentionView, CharacterInput, CharacterRow, MailboxInput, MailboxKind, MailboxRow,
+    ProviderInput, ProviderRow, ProviderTestView, RoleName, RoleRow, ScriptKindName, ScriptView,
+    SettingsOp, SettingsView, SourceName, TemplateRow, WeaveInput, WeaveRow, WeaveSettingRow,
+    WeaveTestView,
 };
 
 /// Every provider, template, character, role, mailbox, weave, and folder as
@@ -88,7 +88,6 @@ pub fn view(registry: &Registry, attention: AttentionView) -> SettingsView {
             .collect(),
         mailboxes: registry.mailboxes().iter().map(mailbox_row).collect(),
         weaves: weave_rows(registry),
-        folders: registry.folders().iter().map(folder_row).collect(),
         roles: Role::ALL
             .into_iter()
             .map(|role| RoleRow {
@@ -208,11 +207,6 @@ pub fn apply(
                 .map_err(|err| format!("the readings kept of the weave {id}: {err}"))?;
             registry.remove_weave(store, &id)
         }
-        SettingsOp::AddFolder { folder } => registry.add_folder(store, folder_body(folder)?, now),
-        // The refusal while a card has a place in the folder (`FOLD-remove`)
-        // is the core's, which holds the cards and the folder port; it makes
-        // it before this operation reaches here.
-        SettingsOp::RemoveFolder { id } => registry.remove_folder(store, &id),
         SettingsOp::SetFolderScripts { id, gate, scripts } => {
             let folder = registry
                 .folder(&id)
@@ -411,44 +405,6 @@ pub(crate) fn weave_body(input: WeaveInput) -> WeaveBody {
         runs,
         settings: input.settings.into_iter().map(weave_setting).collect(),
     }
-}
-
-/// One folder as the Settings view holds it (`SET-view`): its location, its
-/// default branch, its gate, and its place root when it has one.
-fn folder_row(folder: &Folder) -> FolderRow {
-    FolderRow {
-        id: folder.id.clone(),
-        name: folder.name.clone(),
-        path: folder.location.as_path().display().to_string(),
-        branch: folder.branch.clone(),
-        gate: folder.gate.clone(),
-        scripts: folder
-            .scripts
-            .iter()
-            .map(|script| ScriptView {
-                name: script.name.clone(),
-                kind: ScriptKindName::Local,
-                words: script.words.clone(),
-            })
-            .collect(),
-        place_root: folder.places().map(|root| root.display().to_string()),
-    }
-}
-
-/// The folder a person adds, checked as `FOLD-validate` has it: no remote,
-/// the person's accept as the merge policy, and a day's patience.
-fn folder_body(input: FolderInput) -> Result<Folder, String> {
-    Folder::new(
-        &input.id,
-        &input.name,
-        Location::local(input.path),
-        None,
-        &input.branch,
-        input.gate,
-        input.place_root.map(Location::local),
-        MergePolicy::Person,
-        Source::User,
-    )
 }
 
 /// A folder's local scripts as a person sets them (`FOLD-scripts`). A

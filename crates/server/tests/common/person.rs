@@ -19,9 +19,60 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use thread_flow_domain::resource::{Kind, Resource, Source};
+use thread_flow_persistence::sqlite::SqliteStore;
+use thread_flow_ports::{Location, Store as _};
+use thread_flow_service::resources::{Folder, MergePolicy};
 use thread_flow_testkit::program::{ask_to_stop, program, stoppable};
 
 const TOKEN: &str = "a-persons-token-0123456789abcdef0123";
+
+/// The store's file name in the data folder (`crates/server/src/run.rs`,
+/// `PROG-data-folder`): the program reads the folders it holds from here.
+const STORE: &str = "thread-flow.sqlite";
+
+/// Writes the folder `id` into the program's store at `data`, before the
+/// program opens it: the app adds no folder at runtime
+/// (`FOLDER-leaves-the-app`), so a test seeds the store itself.
+fn keep_folder(data: &Path, id: &str, name: &str, path: &Path, branch: &str, gate: &[&str]) {
+    let folder = Folder::new(
+        id,
+        name,
+        Location::local(path),
+        None,
+        branch,
+        gate.iter().map(|word| (*word).to_owned()).collect(),
+        None,
+        MergePolicy::Person,
+        Source::User,
+    )
+    .expect("a folder");
+    let resource = Resource::new(
+        Kind::Folder,
+        id,
+        name,
+        Source::User,
+        folder.to_json().expect("json").into_bytes(),
+        std::time::UNIX_EPOCH,
+    )
+    .expect("a resource");
+    SqliteStore::open(&data.join(STORE))
+        .expect("the store")
+        .keep_resource(&resource)
+        .expect("the folder is kept");
+}
+
+/// A repository of one commit on `main`, with a README, as the folder a test
+/// hands the program.
+fn make_repo(root: &Path) {
+    std::fs::create_dir_all(root).expect("the person's folder");
+    git(root, &["init", "--quiet", "--initial-branch=main"]);
+    git(root, &["config", "user.name", "Tester"]);
+    git(root, &["config", "user.email", "tester@example.invalid"]);
+    put(&root.join("README"), "A folder.\n");
+    git(root, &["add", "--all"]);
+    git(root, &["commit", "--quiet", "-m", "the first commit"]);
+}
 
 /// How long a card may take to come to what a test waits for: the first
 /// read of a record is two seconds after its send.
@@ -287,6 +338,30 @@ impl Desk {
 
     /// The same, with more words on the program's command line.
     pub fn open_with(scratch: Scratch, replies: Vec<String>, words: &[String]) -> Desk {
+        Desk::open_all(scratch, replies, words, None)
+    }
+
+    /// The same, with a folder the program holds from its first breath: its
+    /// repository is made here and its resource written into the program's
+    /// own store before it opens it, because the app adds no folder at
+    /// runtime (`FOLDER-leaves-the-app`).
+    pub fn open_with_folder(
+        scratch: Scratch,
+        replies: Vec<String>,
+        words: &[String],
+        gate: &[&str],
+    ) -> Desk {
+        Desk::open_all(scratch, replies, words, Some(gate))
+    }
+
+    /// Starts the program, seeding a folder into its store first when a test
+    /// wants one.
+    fn open_all(
+        scratch: Scratch,
+        replies: Vec<String>,
+        words: &[String],
+        gate: Option<&[&str]>,
+    ) -> Desk {
         let model = Model::default();
         model.replies.lock().expect("the lock").extend(replies);
         let model_port = model.serve();
@@ -294,6 +369,11 @@ impl Desk {
         let folder = scratch.join("work");
         std::fs::create_dir_all(&folder).expect("the working folder");
         std::fs::create_dir_all(&data).expect("the data folder");
+        if let Some(gate) = gate {
+            let root = scratch.join("code");
+            make_repo(&root);
+            keep_folder(&data, "code", "Code", &root, "main", gate);
+        }
         // Only a test that runs a weave needs the binary.
         if let Some(kept) = std::env::var_os("THREAD_FLOW_STOL_DATA") {
             copy_folder(&PathBuf::from(kept).join("stol"), &data.join("stol"));
@@ -377,28 +457,10 @@ impl Desk {
         });
     }
 
-    /// Adds a repository of one commit on `main` in Settings, with a gate and
-    /// no more than the form asks for, and gives where it is.
-    pub fn add_a_folder(&mut self, gate: &[&str]) -> PathBuf {
-        let root = self.scratch.join("code");
-        std::fs::create_dir_all(&root).expect("the person's folder");
-        git(&root, &["init", "--quiet", "--initial-branch=main"]);
-        git(&root, &["config", "user.name", "Tester"]);
-        git(&root, &["config", "user.email", "tester@example.invalid"]);
-        put(&root.join("README"), "A folder.\n");
-        git(&root, &["add", "--all"]);
-        git(&root, &["commit", "--quiet", "-m", "the first commit"]);
-        self.settings(json!({
-            "kind": "add-folder",
-            "folder": {
-                "id": "code",
-                "name": "Code",
-                "path": root,
-                "branch": "main",
-                "gate": gate,
-            },
-        }));
-        root
+    /// Where the folder the program was started with is, as
+    /// [`Desk::open_with_folder`] made it and seeded into its store.
+    pub fn folder_path(&self) -> PathBuf {
+        self.scratch.join("code")
     }
 
     /// Says the first words of a new card to the card maker.
