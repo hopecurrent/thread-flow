@@ -15,12 +15,12 @@ if [ -f Cargo.toml ] && ! cargo xtask lint; then
   echo "pre-commit: cargo xtask lint found something; nothing was committed" >&2
   exit 1
 fi
-# The spec sits beside the main checkout. A worktree's top is deeper, so the
+# The rules sit beside the main checkout. A worktree's top is deeper, so the
 # main checkout is found from git's common directory.
 main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)"
-prose="$main/../spec/vale/prose-check.sh"
+prose="$main/../rules/vale/prose-check.sh"
 if [ ! -f "$prose" ]; then
-  echo "pre-commit: the spec is not beside this repo; the prose was not checked" >&2
+  echo "pre-commit: the rules are not beside this repo; the prose was not checked" >&2
   exit 1
 fi
 out="$(sh "$prose" 2>&1)"
