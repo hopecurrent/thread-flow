@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# The pre-commit hook runs the spec's prose check from the main checkout and
-# from a worktree under it: the spec sits beside the main checkout, never
+# The pre-commit hook runs the rules' prose check from the main checkout and
+# from a worktree under it: the rules sit beside the main checkout, never
 # beside a worktree. cargo xtask check runs this.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd -P)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
-# A stand-in spec whose prose check only says where it ran.
-mkdir -p "$T/spec/vale" "$T/repo/.githooks"
-printf '#!/bin/sh\necho "prose: ran"\n' >"$T/spec/vale/prose-check.sh"
+# A stand-in rules folder whose prose check only says where it ran.
+mkdir -p "$T/rules/vale" "$T/repo/.githooks"
+printf '#!/bin/sh\necho "prose: ran"\n' >"$T/rules/vale/prose-check.sh"
 cp "$REPO/.githooks/pre-commit" "$T/repo/.githooks/"
 cd "$T/repo"
 git init -q
