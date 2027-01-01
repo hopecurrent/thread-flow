@@ -4987,6 +4987,7 @@ dependencies = [
  "serde_json",
  "thread-flow-inference",
  "thread-flow-server",
+ "thread-flow-system",
  "thread-flow-testkit",
  "tokio",
 ]
