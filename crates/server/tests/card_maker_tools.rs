@@ -563,14 +563,89 @@ fn add_weave_drops_a_check_the_model_claims() {
     assert_eq!(permitted[0].get(CHECKED_BY), None);
 }
 
-/// The kept `stol` of the pinned release passes the walk-through weave, and the line says
-/// it checked it (`WEAVE-propose-check`).
+/// A weave of `name`, built in a folder of its own under the system's temporary folder by
+/// `stol new NAME`, which writes a weave `stol check` accepts from its first commit. The
+/// `stol` is the one `STOL` names, else the one on `PATH` (`D:/hopecurrent/tools/bin/weave`
+/// on this desk); where no `stol` with `new` is on the path, the same scaffold is written
+/// here, so the test runs where no stol is kept.
+fn weave_built_by_stol_new(name: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!(
+        "thread-flow-add-weave-new-{name}-{}",
+        std::process::id()
+    ));
+    drop(std::fs::remove_dir_all(&root));
+    std::fs::create_dir_all(&root).expect("the folder");
+    let woven = root.join(name);
+    if !scaffold_by_stol(&root, name) {
+        scaffold_here(&woven, name);
+    }
+    woven
+}
+
+/// Runs `stol new NAME` in `root`, and says whether it wrote the scaffold. The stol is the
+/// one `STOL` names, else `stol` on the path.
+fn scaffold_by_stol(root: &Path, name: &str) -> bool {
+    let stol = std::env::var_os("STOL").unwrap_or_else(|| "stol".into());
+    std::process::Command::new(stol)
+        .arg("new")
+        .arg(name)
+        .current_dir(root)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Writes the scaffold `stol new NAME` writes, for a machine that keeps no stol: the folders
+/// a weave grows into, and the weave and case it starts from.
+fn scaffold_here(woven: &Path, name: &str) {
+    for folder in ["cases", "leaves", "lib", "guidelines", "prompts"] {
+        std::fs::create_dir_all(woven.join(folder)).expect("the scaffold's folders can be made");
+    }
+    std::fs::write(woven.join(format!("{name}.stol.json")), SCAFFOLD_WEAVE)
+        .expect("the scaffold's weave can be written");
+    std::fs::write(
+        woven.join("cases/a-record-is-taken-in.json"),
+        SCAFFOLD_CASE.replace("walk-through", name),
+    )
+    .expect("the scaffold's case can be written");
+}
+
+/// The weave `stol new` writes: one state and one way out, a record posted to it going from
+/// `new` to `done`.
+const SCAFFOLD_WEAVE: &str = r#"{
+  "$schema": "https://raw.githubusercontent.com/hopecurrent/stol/main/schema/weavecode.schema.json",
+  "weavecode": 0.1,
+  "why": "walk-through takes a record in and lets it rest: the least weave that runs, to grow into the weave you mean.",
+  "start": "new",
+  "state": {
+    "new": {
+      "why": "A record that was just posted, and nothing has been done with it yet; its one way out sends it on to done, where it rests.",
+      "move": [{ "go": "done" }]
+    },
+    "done": {
+      "why": "The record has been taken in, and the weave has nothing more to do with it.",
+      "rests": "finished"
+    }
+  }
+}
+"#;
+
+/// The one case `stol new` writes.
+const SCAFFOLD_CASE: &str = r#"{ "weave": "../walk-through.stol.json",
+  "why": "A record posted to the weave goes from its start to where it rests.",
+  "post": [ {"id": "r1"} ],
+  "expect": { "r1": {"trace": ["new", "done"], "rests": "finished"} } }
+"#;
+
+/// The kept `stol` of the pinned release passes a weave the test builds for itself with
+/// `stol new`, and the line says it checked it (`WEAVE-propose-check`).
 #[test]
-#[ignore = "needs the binary cargo xtask stol fetches, in the data folder THREAD_FLOW_STOL_DATA names"]
+#[ignore = "needs the binary cargo xtask stol fetches (THREAD_FLOW_STOL_DATA), and a `stol` with `new` on PATH"]
 fn add_weave_is_checked_by_the_kept_stol() {
     let data = std::env::var_os("THREAD_FLOW_STOL_DATA").expect("THREAD_FLOW_STOL_DATA");
     let kept = KeptStol::of(Path::new(&data)).expect("the pin reads");
-    let weaves = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/walk-through");
+    let weaves = weave_built_by_stol_new("walk-through");
     let core = Arc::new(Core {
         stol: Some(kept.clone()),
         ..Core::answering(Outcome::Done)
