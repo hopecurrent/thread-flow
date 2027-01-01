@@ -39,7 +39,7 @@ candidate, canon. A candidate is not a card, not a weave record, and not a knowl
 - A weave's own words declare its output types through stol's weavecode schema. The app stores the
   typed pointer; the schema lives with the weave.
 - A candidate has no lifecycle of its own. A candidate that no one promotes simply sits where the
-  run left it, in a card or wherever it ended up. If a weave does not promote its own output, the
+  run left it, in a card, or wherever it ended up. If a weave does not promote its own output, the
   person chooses each time, or not. The app parses nothing (ADR 0037); it stores the pointer and
   never reads the artifact to judge it.
 

@@ -65,7 +65,7 @@ Outside Thread Flow:
 - the person, through the screens and the keyboard
 - model providers, over OpenAI-compatible endpoints
 - the operating system's key store, file system, notifications, and clock
-- weaves in their own repositories, local or remote
+- weaves that live in their own repositories (ADR 0037)
 - email accounts, group chat, and other channels reached through adapters
 
 Inside Thread Flow:
@@ -99,7 +99,7 @@ Inside Thread Flow:
 1. **Ideate & Weave.** Person describes a goal. An agent compiles it into a weave with declared
    output types, validates it with `stol check`, commits it to git, and summarizes the guardrails.
 2. **Run & Triage.** Records move through states in the background. The UI surfaces artifact preview
-   cards when human input or review is needed.
+   cards when a run needs human input or review.
 3. **Fork & Iterate.** Person critiques a run or invokes a shorthand. The host forks the weave in
    git and replays the input record against the fork.
 4. **Promote to Canon.** Person approves a candidate. The host locks its typed pointer in SQLite as
@@ -118,9 +118,9 @@ The current runtime path that exists and works:
 3. Person edits and accepts a card. The dispatcher fills the doer slot through a strategy.
 4. The character runs with its tool kit and session. It may read files, look up knowledge, and
    draft output.
-5. Actions that need approval (sending, writing outside the working folder) are proposed. Person
-   approves or refuses.
-6. The task and its artifacts are recorded. Attention shows what needs the person next.
+5. The app proposes an action that needs approval (sending, writing outside the working folder).
+   Person approves or refuses.
+6. The app records the task and its artifacts. Attention shows what needs the person next.
 
 The new path the design adds (not yet built):
 
@@ -150,8 +150,8 @@ carries exactly the side effects the weave declared. The promotion gate is the a
 weave's (ADR 0039).
 
 **Permissions.** A run uses the permissions of its character. Reading and drafting may run alone.
-Sending, spending, writing outside the working folder, and promoting to canon are proposed or
-refused by default. The permission check happens before the action.
+The app proposes or refuses these by default: sending, spending, writing outside the working
+folder, and promoting to canon. The permission check happens before the action.
 
 **Secrets.** A provider profile names a key reference, not the key. The target is the operating
 system's key store.
@@ -161,7 +161,7 @@ record. The record names the task, resource, provider, and time.
 
 **Sessions.** A character owns its session. A cloned character starts with an empty session.
 
-**Cost.** A model request is recorded against the task and the character.
+**Cost.** The app records each model request against the task and the character.
 
 **Local-first.** The person's records live on their device. The app runs with no network except the
 model endpoints and adapters the person configured.
@@ -171,7 +171,7 @@ model endpoints and adapters the person configured.
 - The task ledger, commitments, moves, and readiness (`crates/domain`)
 - The character runtime, holding sessions, tools, permissions, and the model door (`crates/inference`,
   `crates/service`)
-- The resource registry: provider profiles, character specs, templates, and roles
+- The resource registry, holding provider profiles, character specs, templates, and roles
 - The screens and shell (Tauri 2, React screens, the hub)
 - The ports, one trait per outside thing, each named for what it answers (ADR 0009)
 - The weave seam (`crates/ports/src/weave.rs`): start, stop, read a record, wait on one
@@ -181,11 +181,11 @@ model endpoints and adapters the person configured.
 
 - **The translation layer may over-author.** An agent that authors weaves from natural language can
   produce valid weaves that do the wrong thing.  `stol check` confirms the structure; the weave's own
-  cases validate behaviour. Both must pass before a weave runs.
+  cases check behaviour. Both must pass before a weave runs.
 - **Three stores mean three migration paths.** A weave's git repository, the telemetry log, and the
   workspace store each carry their own schema. A change to one must not break the others.
 - **The candidate/canon separation depends on the weave declaring output types correctly.** A weave
-  that declares no output, or the wrong output, produces no preview card and no promotion path.
+  that declares no output, or the wrong output, produces no preview card, and no promotion path.
 - **A model provider change under a run.** A model call keeps the profile it started with; the next
   call reads the registry again.
 - **Keys in logs.** Keep them out of traces, telemetry, sessions, and model context.
