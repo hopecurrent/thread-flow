@@ -279,6 +279,9 @@ fn prose() -> Result<(), Failed> {
             "vale is not installed, so the prose was not checked (https://vale.sh)",
         )));
     }
+    if let Some(version) = rules_version(&config) {
+        println!("   the rules: {version}");
+    }
     let changed = changed_markdown().map_err(refuse)?;
     let files = files(&["*.md"]);
     if files.is_empty() {
@@ -362,6 +365,31 @@ fn prose_config() -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// The version of the rules a run read: the tag the repository pins, or the
+/// commit where the checkout sits on no tag, marked `-dirty` when the files
+/// differ from it. A run that says which rules it read cannot quietly read
+/// another set (the rules repository's README says how a repository pins one).
+///
+/// Git hands a hook `GIT_DIR`, so those are cleared: the answer is the rules'
+/// own version, never the caller's.
+fn rules_version(config: &Path) -> Option<String> {
+    let repo = config.parent()?.parent()?;
+    let ran = run::command("git")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .arg("-C")
+        .arg(repo)
+        .args(["describe", "--tags", "--always", "--dirty"])
+        .output()
+        .ok()?;
+    if !ran.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&ran.stdout);
+    Some(text.lines().next()?.trim().to_string())
 }
 
 /// The lines of each Markdown file this branch changes, as `start count`
@@ -644,6 +672,43 @@ fn nothing() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The prose run says which rules it read: the tag a checkout pins, or the
+    /// commit where it sits off a tag.
+    #[test]
+    fn the_rules_version_is_the_tag_the_checkout_pins() -> Result<(), Box<dyn std::error::Error>> {
+        let at = std::env::temp_dir().join(format!("xtask-rules-version-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&at));
+        std::fs::create_dir_all(at.join("vale"))?;
+        let ini = at.join("vale").join("vale.ini");
+        std::fs::write(&ini, "")?;
+        let commit = [
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@test",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "the rules",
+        ];
+        for words in [&["init", "-q"][..], &commit[..], &["tag", "v1"][..]] {
+            let ran = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&at)
+                .args(words)
+                .output()?;
+            assert!(ran.status.success(), "git {words:?}: {ran:?}");
+        }
+        assert_eq!(
+            rules_version(&ini),
+            Some(String::from("v1")),
+            "the tag the checkout pins"
+        );
+        drop(std::fs::remove_dir_all(&at));
+        Ok(())
+    }
 
     /// jscpd takes the files from its configuration, each absolute, with
     /// every setting of `.jscpd.json` kept.
