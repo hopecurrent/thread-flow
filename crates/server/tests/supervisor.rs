@@ -864,7 +864,7 @@ fn weave_start_of_a_run_is_its_threading_and_its_loopback_address() {
         Start::of(Path::new("/data"), &run),
         Start {
             id: String::from("design-loop"),
-            threading: PathBuf::from("/data/weaves/design-loop/threading.json"),
+            threading: threading::path(Path::new("/data"), "design-loop"),
             running: Running::at("http://127.0.0.1:4250", Some("DESIGN_LOOP_TOKEN")),
             settings: Vec::new(),
             model: None,
