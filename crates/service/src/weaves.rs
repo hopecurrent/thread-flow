@@ -25,42 +25,38 @@ pub fn running(weave: &WeaveBody) -> Running {
     Running::at(&weave.address, weave.token_env.as_deref())
 }
 
-/// Asks the running weave for the weave as written and reads it, as adding
-/// one must (`WEAVE-add`, `WEAVE-read`). The reading is checked and let go:
-/// nothing keeps it yet.
+/// Asks the running weave for the weave as written, as adding one must, and
+/// hands its words back whole and unparsed (`WEAVE-add`, `WEAVE-read`). The
+/// app reads nothing of the document: a weave written to a format this app
+/// does not know stays usable, and a format it cannot read stays visible.
 ///
 /// # Errors
 ///
-/// Words that name the reason the call failed, or the reason the reading
-/// refused.
-pub fn fetch(port: &dyn Weave, weave: &WeaveBody) -> Result<(), String> {
-    let written = port
-        .weave(&running(weave))
-        .map_err(|err| format!("the weave {} did not give its weave: {err}", weave.id))?;
-    crate::weave_reading::read(&written)
-        .map(drop)
-        .map_err(|err| format!("the weave {} cannot be read: {err}", weave.id))
+/// Words that name the reason the call failed.
+pub fn fetch(port: &dyn Weave, weave: &WeaveBody) -> Result<Vec<u8>, String> {
+    port.weave(&running(weave))
+        .map_err(|err| format!("the weave {} did not give its weave: {err}", weave.id))
 }
 
-/// Reads the file of a weave Thread Flow runs, as adding one must: the
-/// weave is not running yet, so its file stands in for what a running weave
-/// would answer (`WEAVE-add`, `WEAVE-read`). A weave somebody else started
-/// has no file to read, and passes.
+/// Reads the file of a weave Thread Flow runs, as adding one must, and hands
+/// its words back whole and unparsed: the weave is not running yet, so its
+/// file stands in for what a running weave would answer (`WEAVE-add`,
+/// `WEAVE-read`). The app reads nothing of the document. A weave somebody
+/// else started has no file to read, and hands back no words.
 ///
 /// # Errors
 ///
-/// Words that name the file the device did not give, or the reason the
-/// reading refused.
-pub fn read_file(files: &dyn thread_flow_ports::Files, weave: &WeaveBody) -> Result<(), String> {
+/// Words that name the file the device did not give.
+pub fn read_file(
+    files: &dyn thread_flow_ports::Files,
+    weave: &WeaveBody,
+) -> Result<Vec<u8>, String> {
     let Some(runs) = &weave.runs else {
-        return Ok(());
+        return Ok(Vec::new());
     };
-    let written = files
+    files
         .read(std::path::Path::new(&runs.file))
-        .map_err(|err| format!("the weave's file {} was not read: {err}", runs.file))?;
-    crate::weave_reading::read(&written)
-        .map(drop)
-        .map_err(|err| format!("the weave {} cannot be read: {err}", weave.id))
+        .map_err(|err| format!("the weave's file {} was not read: {err}", runs.file))
 }
 
 /// Tests one weave: the port's health call and no other, to the weave's

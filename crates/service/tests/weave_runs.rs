@@ -242,7 +242,7 @@ fn weave_add_a_weave_somebody_else_started_has_no_file_to_read() {
 
     let read = thread_flow_service::weaves::read_file(&kit.files, &other);
 
-    assert_eq!(read, Ok(()));
+    assert_eq!(read, Ok(Vec::new()));
 }
 
 /// `WEAVE-add`: the file of a weave Thread Flow runs is read when it is
@@ -270,23 +270,24 @@ fn weave_add_a_file_that_is_not_there_refuses_the_add_and_changes_no_resource() 
     );
 }
 
-/// `WEAVE-add`: a file that does not read as a weave refuses the add.
+/// `WEAVE-add`, `WEAVE-read`: a file that does not read as a weave is added
+/// all the same, its words handed on unparsed. The app parses nothing, so a
+/// format it cannot read stays visible rather than refusing the add.
 #[test]
-fn weave_add_a_file_that_does_not_read_as_a_weave_refuses_the_add() {
+fn weave_add_a_file_that_does_not_read_as_a_weave_is_added_with_its_words_unparsed() {
     let (mut kit, _fake, registry) = desk();
-    kit.files
-        .put(&on_this_device("woven/torn.stol.json"), b"{\"state\":{}}");
+    let torn = on_this_device("woven/torn.stol.json");
+    kit.files.put(&torn, b"{\"state\":{}}");
 
-    let failed = failure_of(add(
-        &mut kit,
-        input("", runs(&on_this_device("woven/torn.stol.json"), PORT)),
-    ));
+    let words = thread_flow_service::weaves::read_file(&kit.files, &body(&torn, PORT, DERIVED));
+    let views = add(&mut kit, input("", runs(&torn, PORT)));
 
-    assert_eq!(
-        (failed.error, weaves_of(&registry)),
-        (ErrorKind::SettingsFailed, Vec::new()),
-        "{failed:?}"
+    assert_eq!(words, Ok(b"{\"state\":{}}".to_vec()));
+    assert!(
+        !views.iter().any(|view| matches!(view, View::Failed(_))),
+        "{views:?}"
     );
+    assert_eq!(weaves_of(&registry), [body(&torn, PORT, DERIVED)]);
 }
 
 /// `WEAVE-validate`: each part of `runs` that does not fit refuses the
