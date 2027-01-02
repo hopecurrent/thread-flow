@@ -759,3 +759,31 @@ stand-in for its health, and never the real `stol`.
 
 **`WEAVE-tests-mutation`.** The repo's full run, `cargo xtask check`, MUST pass, including the
 mutation check.
+
+## 5. Questions for decision 0037
+
+*Informative.* Decision 0037 moves a weave into a repository of its own, so this app holds no weave
+of its own. Each line below reconsiders one line of section 2 whose text states a weave's
+document format, the shape `stol` writes and not the app's. The question is the same for each: does
+the app still need this, or can the weave say it? A yes or a no answers one question and is a new
+decision; it edits no line here.
+
+**`D1-1`.** `WEAVE-body` names what a weave's body must hold. Does the app still need this, or can
+the weave say it?
+
+**`D1-2`.** `WEAVE-token` fixes where a weave's token comes from. Does the app still need this, or
+can the weave say it?
+
+**`D1-3`.** `WEAVE-env` fixes a weave's settings, their order, and their four kinds of value. Does
+the app still need this, or can the weave say it?
+
+**`D1-4`.** `WEAVE-validate` fixes the bounds by which the service refuses a weave's id, name,
+address, token variable, settings, and typed values. Does the app still need this, or can the weave
+say it?
+
+**`D1-5`.** `WEAVE-builtin` holds the design-loop weave inside the app, and its file under the data
+folder, the one weave decision 0037 removes from the tree. Does the app still need this, or can the
+weave say it?
+
+**`D1-6`.** `WEAVE-runs` fixes the `runs` field of a weave's document, the file, and the port the
+app starts such a weave by. Does the app still need this, or can the weave say it?
