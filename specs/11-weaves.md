@@ -71,39 +71,6 @@ follow.
 **`WEAVE-kind`.** `weave` MUST be a resource kind. It MUST be the word persistence keeps for it. A
 weave MUST be a resource whose source is `user`.
 
-**`WEAVE-body`.** A weave's body MUST hold its id, its name, its address, its token variable, its
-source, optionally `runs` (`WEAVE-runs`), and its settings (`WEAVE-env`), and nothing else. The
-token variable MUST be one name or none; none is for a running weave that asks no token.
-
-**`WEAVE-token`.** A weave's token MUST come from the environment variable the weave names. The
-body MUST NOT hold the token. The service and the server MUST NOT write the token to a view, an
-entry, a log, a trace, a threading, or an export.
-
-**`WEAVE-env`.** A weave's body MUST hold its settings as a list, in the person's order, that may
-be empty. A setting MUST be a name, the variable the weave's process gets, and where its
-value comes from, one of four kinds: `typed`, text the person typed, which the body holds;
-`secret`, the name of the variable that holds the value in the store the server reads a
-provider's key from (`PROG-env-file`); `model_address`, the address of the model this app uses;
-or `model_name`, that model's name. The body holds the last two as the kind alone, with no value:
-the server fills them in (`WEAVE-start-env`). The body MUST NOT hold a secret's value, and the service
-and the server MUST NOT write it to a view, an entry, a log, a trace, a threading, a fault, or an
-export. A body kept with no settings MUST read as one with none.
-
-*Informative.* A setting says what the weave's commands read, such as the address of a service
-they call, the name of a model, or a folder of their own, without naming any weave: what a name
-means is the weave's own. A kind of value the program fills in by itself is one more kind.
-
-**`WEAVE-validate`.** The service MUST refuse a weave whose id is not a resource id, whose name is
-not a resource name, whose address is not an `http://` or `https://` URL, is over 2,048 bytes,
-holds a control character, or holds a user, a password, a query, or a fragment, or whose token
-variable is not 1 to 128 bytes of uppercase ASCII letters, digits, and `_`. The service MUST
-refuse a weave whose `runs` holds a file that is not an absolute path, does not end in
-`.stol.json`, is over 4,096 bytes, or holds a control character, or a port that is not 1 to
-65535. The service MUST refuse a weave with more than 64 settings, two settings of one name, a
-setting named as the weave's token variable, a setting whose name, or a secret whose variable, is
-not 1 to 128 bytes of uppercase ASCII letters, digits, and `_`, or a typed value that is over 4,096
-bytes or holds a control character. A refused weave MUST change nothing.
-
 **`WEAVE-add`.** Adding a weave MUST ask the running weave for its weave and MUST read it
 (`WEAVE-read`). When the call fails or the reading refuses, the service MUST refuse the add with a
 `Failed` view that names the reason, and MUST change no resource. A weave with `runs` is not
@@ -122,18 +89,6 @@ the running weave and MUST delete no record.
 its token variable, the result of its last test or none, its `runs` or none, and the fault of
 its start or none (`WEAVE-runs-fault`). The `Settings` intent MUST take three operations on a
 weave: add, test, and remove.
-
-**`WEAVE-builtin`.** The server MUST hold the design-loop weave as a builtin, which the person need
-not add: id `design-loop`, name `Design Loop`, address `http://127.0.0.1:4251`, token variable
-`STOL_TOKEN`, and `runs` with its file and port 4251 (`WEAVE-runs`). The file MUST be a copy of the
-weave laid out under the data folder, with the commands it runs beside it, so a build carries the
-weave and needs no checkout. Its body MUST hold five settings, in this order and no others, each
-`typed` (`WEAVE-env`): `DESIGN_LOOP_SERVICE` `plain`, `OPENROUTER_URL`
-`http://127.0.0.1:11434/v1`, `DESIGN_LOOP_MODEL` `gpt-oss:20b`, `DESIGN_LOOP_REASONING` `low`, and
-`DESIGN_LOOP_DATA`, the folder `data` under the weave's folder under the data folder. The body's
-source MUST be `user`, as `WEAVE-kind` says. The `Settings` view MUST list it as it lists any weave,
-and the store MUST hold none of it, so each start brings it back. A weave the store already holds
-under that id or name MUST refuse the builtin's registration, and the builtin MUST NOT shadow it.
 
 ### 2.2 The port
 
@@ -424,13 +379,6 @@ port refuses as `TooLarge` MUST hold no record and MUST say that it has more.
 
 ### 2.8 Running a weave
 
-**`WEAVE-runs`.** A weave MAY say that Thread Flow runs it: its body then holds `runs`, with the
-weave's file, an absolute path on this device to a `.stol.json` file, and a port, 1 to 65535. The
-address of such a weave MUST be derived and never typed: loopback, `http://127.0.0.1`, at that
-port. The Settings operation that adds the weave MUST fill the address in, whatever address the
-intent holds, and the service MUST refuse a kept body whose address is anything else. A weave
-without `runs` is one somebody else started, and Thread Flow MUST NOT start or stop it.
-
 **`WEAVE-runs-start`.** At its start, once the adapter is wired, the server MUST start each weave
 with `runs` (`WEAVE-threading`, `WEAVE-start`), from a thread where a call may block, and MUST NOT
 wait for any weave before it serves. A weave with `runs` that the person adds while the server
@@ -473,7 +421,7 @@ server MUST hand the token to the process only through the token variable.
 
 **`WEAVE-start-env`.** The environment of a `stol` process the server starts MUST hold exactly
 these names: each name the system part keeps for a program started on this system, with the value
-the server has, when it has one; the weave's settings (`WEAVE-env`), each typed value as typed and
+the server has, when it has one; the weave's settings, each typed value as typed and
 each secret from the store the server reads the token from, a setting winning over a kept name; and
 the token variable with the token. It MUST NOT hold any other name of the server's environment or
 of the file `env` (`PROG-env-file`). A secret setting whose variable is not set, or is empty, MUST
@@ -671,7 +619,7 @@ moment, take the port the system gives, and let it go. When the add holds, the r
 weave's id and its address; when the registry refuses it, the run MUST hear the registry's own
 words, and the core MUST add nothing. The server MUST look for the weaves to start after the add, as
 after the person's own, so the weave starts with no restart (`WEAVE-runs-start`). The weave MUST
-have no settings (`WEAVE-env`): the call states its needs as plain text and gives none, and the
+have no settings: the call states its needs as plain text and gives none, and the
 person adds any later through Settings.
 
 **`WEAVE-list-tool`.** A run's tool kit MAY hold the tool `weaves`, by which a character lists the
@@ -682,7 +630,7 @@ The state MUST come from the weave's row of the `Settings` view. The answer MUST
 the name of a token's variable apart from a fault that names it, or an absolute path on the
 device: a file inside the working folder MUST be its path from that folder, any other file its
 name alone, and a fault's words MUST hold no such path. The answer MUST NOT hold a setting's value
-or, for a secret, the variable that holds it in the store (`WEAVE-env`). The permissions check MUST take the
+or, for a secret, the variable that holds it in the store. The permissions check MUST take the
 call as it takes `ls` of the working folder. A character MUST have the tool only by its own tool
 kit, and of the built-in templates only `weaver` MUST have it.
 
@@ -719,7 +667,7 @@ This spec makes no security claim, so it names no attacker.
 Each test's name or its doc comment holds the id it covers.
 
 **`WEAVE-tests`.** The weave tests MUST cover every id of section 2, with one test for each
-refusal of `WEAVE-validate` and of `WEAVE-read-refuse`, and one for each reason of `WEAVE-error`.
+refusal of `WEAVE-read-refuse`, and one for each reason of `WEAVE-error`.
 A test that reaches a running weave MUST use the fake or a recording, and never the network.
 
 **`WEAVE-contract`.** One contract suite MUST run over the fake and over the HTTP adapter. It MUST
@@ -760,30 +708,3 @@ stand-in for its health, and never the real `stol`.
 **`WEAVE-tests-mutation`.** The repo's full run, `cargo xtask check`, MUST pass, including the
 mutation check.
 
-## 5. Questions for decision 0037
-
-*Informative.* Decision 0037 moves a weave into a repository of its own, so this app holds no weave
-of its own. Each line below reconsiders one line of section 2 whose text states a weave's
-document format, the shape `stol` writes and not the app's. The question is the same for each: does
-the app still need this, or can the weave say it? A yes or a no answers one question and is a new
-decision; it edits no line here.
-
-**`D1-1`.** `WEAVE-body` names what a weave's body must hold. Does the app still need this, or can
-the weave say it?
-
-**`D1-2`.** `WEAVE-token` fixes where a weave's token comes from. Does the app still need this, or
-can the weave say it?
-
-**`D1-3`.** `WEAVE-env` fixes a weave's settings, their order, and their four kinds of value. Does
-the app still need this, or can the weave say it?
-
-**`D1-4`.** `WEAVE-validate` fixes the bounds by which the service refuses a weave's id, name,
-address, token variable, settings, and typed values. Does the app still need this, or can the weave
-say it?
-
-**`D1-5`.** `WEAVE-builtin` holds the design-loop weave inside the app, and its file under the data
-folder, the one weave decision 0037 removes from the tree. Does the app still need this, or can the
-weave say it?
-
-**`D1-6`.** `WEAVE-runs` fixes the `runs` field of a weave's document, the file, and the port the
-app starts such a weave by. Does the app still need this, or can the weave say it?
