@@ -198,7 +198,7 @@ pub fn ship_own_words(registry: &mut Registry, data: &Path) -> Result<PathBuf, S
 /// Words for a place that does not hold the weave, or a weave the registry
 /// refuses.
 pub fn ship_design_loop(registry: &mut Registry, data: &Path) -> Result<(), String> {
-    ship_design_loop_at(registry, data, &crate::design_loop::place())
+    ship_design_loop_at(registry, data, &crate::design_loop::place(data))
 }
 
 /// Lays the design-loop weave out under `data` from the place `place` — the

@@ -39,6 +39,9 @@ fn door_keeping(test: &str, tape: bool) -> (Scratch, Door) {
     options.tape = tape;
     options.folder = Some(scratch.join("work"));
     options.token = Some(String::from("a-door-test-token-0123456789abcdef"));
+    options.design_loop = Some(thread_flow_testkit::scaffold::design_loop_place(
+        &scratch.join("a-place-that-holds-the-weave"),
+    ));
     let door = run::open(&options, &FileSlot::default()).expect("the core opens");
     (scratch, door)
 }
@@ -403,6 +406,9 @@ fn door_over(scratch: &Scratch) -> Door {
     let mut options = Options::with_defaults(scratch.join("data"));
     options.folder = Some(scratch.join("work"));
     options.token = Some(String::from("a-door-test-token-0123456789abcdef"));
+    options.design_loop = Some(thread_flow_testkit::scaffold::design_loop_place(
+        &scratch.join("a-place-that-holds-the-weave"),
+    ));
     run::open(&options, &FileSlot::default()).expect("the core opens")
 }
 

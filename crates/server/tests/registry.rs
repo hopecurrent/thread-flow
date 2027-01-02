@@ -427,6 +427,13 @@ fn folder(test: &str) -> PathBuf {
     folder
 }
 
+/// A fixture place holding every file the design-loop weave is laid out with,
+/// built here rather than read from a tree, so the test needs no weave in the
+/// tree (`WEAVE-builtin`).
+fn design_loop_place(test: &str) -> PathBuf {
+    thread_flow_testkit::scaffold::design_loop_place(&folder(test))
+}
+
 /// At its start the hub ships the design-loop weave (`WEAVE-builtin`): it is
 /// laid out under the data folder, held beside the person's weaves though the
 /// store holds none of it, and listed by the `Settings` view with its file, its
@@ -436,7 +443,9 @@ fn weave_builtin_the_hub_start_registers_the_design_loop_weave() {
     let store = MemoryStore::new();
     let mut registry = thread_flow_server::registry::load(&store).expect("a registry");
     let data = folder("design-loop");
-    thread_flow_server::registry::ship_design_loop(&mut registry, &data).expect("the weave");
+    let place = design_loop_place("design-loop-place");
+    thread_flow_server::registry::ship_design_loop_at(&mut registry, &data, &place)
+        .expect("the weave");
 
     // The body the registry holds: the person added nothing.
     let weave = registry.weave("design-loop").expect("the design loop");
@@ -505,7 +514,7 @@ fn ship_design_loop_at_lays_the_weave_out_from_the_place_it_is_given() {
     let store = MemoryStore::new();
     let mut registry = thread_flow_server::registry::load(&store).expect("a registry");
     let data = folder("design-loop-at");
-    let place = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/design-loop");
+    let place = design_loop_place("design-loop-at-place");
 
     thread_flow_server::registry::ship_design_loop_at(&mut registry, &data, &place)
         .expect("the weave");

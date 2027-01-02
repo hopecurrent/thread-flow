@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/hopecurrent/stol/main/schema/weavecode.schema.json",
+  "weavecode": 0.1,
+  "why": "A fixture weave: a test that lays the design-loop weave out needs a place that holds the files, not the weave's own sense.",
+  "start": "new",
+  "state": {
+    "new": {
+      "why": "A record that was just posted; its one way out sends it on to done, where it rests.",
+      "move": [{ "go": "done" }]
+    },
+    "done": {
+      "why": "The record has been taken in, and the weave has nothing more to do with it.",
+      "rests": "finished"
+    }
+  }
+}

@@ -72,6 +72,9 @@ export async function start(data?: string): Promise<Instance> {
   rmSync(join(folder, "protocol.token"), { force: true });
   const env = { ...process.env };
   delete env.THREAD_FLOW_TOKEN; // The hub makes its own, as it does for a person.
+  // The design-loop weave's place: a fixture in the tree, not the tree's own
+  // `weaves/` (`WEAVE-builtin`).
+  env.THREAD_FLOW_DESIGN_LOOP = join(ROOT, "crates/server/tests/fixtures/design-loop");
   const child = spawn(
     HUB,
     [

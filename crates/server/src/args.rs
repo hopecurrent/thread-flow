@@ -90,6 +90,11 @@ pub struct Options {
     pub data: PathBuf,
     /// The working folder; `data/work` when not given.
     pub folder: Option<PathBuf>,
+    /// The place the design-loop weave is read from: the folder that holds
+    /// the weave. `THREAD_FLOW_DESIGN_LOOP` names it when this is not given,
+    /// and a start with neither refuses, because the app reads no weave from
+    /// its own tree (`WEAVE-builtin`).
+    pub design_loop: Option<PathBuf>,
     /// The port of the protocol.
     pub port: u16,
     /// The built screens to serve.
@@ -134,6 +139,7 @@ impl Options {
         Options {
             data,
             folder: None,
+            design_loop: None,
             port: DEFAULT_PORT,
             screens: None,
             node: String::from("node"),
@@ -303,6 +309,7 @@ pub fn read(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<Ask
     Ok(Asked::Run(Box::new(Options {
         data,
         folder,
+        design_loop: None,
         port,
         screens,
         node,

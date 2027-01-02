@@ -680,13 +680,13 @@ fn compose(
     )?;
     crate::registry::ship_own_words(&mut registry, &data)?;
     // The design-loop weave's place: the folder a person opens that holds the
-    // weave, named by `THREAD_FLOW_DESIGN_LOOP`. When that is unset, the
+    // weave, named by `THREAD_FLOW_DESIGN_LOOP`; when that is unset, the
     // weave's own repository under the data folder, `DATA/weaves/design-loop`,
-    // where the app keeps the clone (`WEAVE-builtin`).
-    let design_loop = std::env::var_os("THREAD_FLOW_DESIGN_LOOP").map_or_else(
-        || crate::design_loop::folder(&data),
-        std::path::PathBuf::from,
-    );
+    // where the app keeps the clone (`WEAVE-builtin`). A test may hand one in.
+    let design_loop = options
+        .design_loop
+        .clone()
+        .unwrap_or_else(|| crate::design_loop::place(&data));
     crate::registry::ship_design_loop_at(&mut registry, &data, &design_loop)?;
     let registry = Arc::new(Mutex::new(registry));
     // The index is opened here, so one that cannot open stops the start, and

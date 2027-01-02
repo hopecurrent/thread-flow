@@ -20,6 +20,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::OnceLock;
 use std::sync::mpsc;
 use std::thread;
 use thread_flow_ports::host::Model;
@@ -52,9 +53,23 @@ fn assert_status(got: ExitCode, expected: ExitCode) {
     assert_eq!(format!("{got:?}"), format!("{expected:?}"));
 }
 
+/// A fixture place holding the design-loop weave, built once for this
+/// process, so a test needs no weave in the tree (`WEAVE-builtin`).
+fn design_loop_place() -> PathBuf {
+    static PLACE: OnceLock<PathBuf> = OnceLock::new();
+    PLACE
+        .get_or_init(|| {
+            let root =
+                std::env::temp_dir().join(format!("thread-flow-run-weave-{}", std::process::id()));
+            thread_flow_testkit::scaffold::design_loop_place(&root)
+        })
+        .clone()
+}
+
 fn options(data: PathBuf) -> Options {
     Options {
         port: NEVER_BOUND,
+        design_loop: Some(design_loop_place()),
         ..Options::with_defaults(data)
     }
 }
@@ -410,6 +425,7 @@ fn run_program(line: &[&str]) -> Ran {
     let mut child = Command::new(env!("CARGO_BIN_EXE_thread-flow-hub"))
         .args(line)
         .env_clear()
+        .env("THREAD_FLOW_DESIGN_LOOP", design_loop_place())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

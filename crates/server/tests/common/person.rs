@@ -379,6 +379,11 @@ impl Desk {
             copy_folder(&PathBuf::from(kept).join("stol"), &data.join("stol"));
         }
         let port = free_port();
+        // The design-loop weave's place: a fixture built here, not read from
+        // the tree (`WEAVE-builtin`).
+        let design_loop = thread_flow_testkit::scaffold::design_loop_place(
+            &scratch.join("a-place-that-holds-the-weave"),
+        );
         // Started so that it can be asked to stop as a person asks it.
         let child = stoppable(env!("CARGO_BIN_EXE_thread-flow-hub"))
             .args(["--data", &data.display().to_string()])
@@ -388,6 +393,7 @@ impl Desk {
             .args(words)
             .env("HOME", scratch.path())
             .env("THREAD_FLOW_TOKEN", TOKEN)
+            .env("THREAD_FLOW_DESIGN_LOOP", &design_loop)
             .env_remove("THREAD_FLOW_MODEL")
             .env(
                 "LLAMACPP_API_BASE_URL",
