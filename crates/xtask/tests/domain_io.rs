@@ -16,7 +16,10 @@
 //! is the allowlist `design/seams/domain.md` proposes. The source is read as
 //! Rust's code, never as lines: a comment, a doc comment among them, is no code
 //! and is passed over, and a string is its own text, so a name inside either is
-//! no reach. What the source may not name is [`IO_CRATES`] and [`IO_MODULES`].
+//! no reach. What the source may not name is [`IO_CRATES`] and [`IO_MODULES`],
+//! and it may name `std::io` only for the types in [`IO_TYPES`]: the domain
+//! returns `io::Result` and builds `io::Error`, which name a type and open
+//! nothing, while `std::io::Read` or `std::io::copy` reach for IO.
 //!
 //! The companion tests plant each reach in a text of their own and show it is
 //! caught, plant what only looks like one and show it is not, and show the
@@ -37,13 +40,21 @@ const IO_CRATES: &[(&str, &str)] = &[
         "the ports, one trait per outside thing",
     ),
     ("thread_flow_persistence", "the store's implementations"),
+    ("tokio", "an async runtime's own IO"),
+    ("async_std", "the async runtime's IO"),
 ];
 
 /// The standard library's modules that open something, which the domain's
-/// source must not name. `std::io` is not here: the domain uses
-/// `std::io::Error` as a type, which is no IO. `std::time` is not here: the
-/// domain holds `SystemTime` and `Duration` as values and reads no clock.
+/// source must not name. `std::io` is held separately, to its types alone
+/// ([`IO_TYPES`]): the domain uses `std::io::Error` as a type, which is no IO.
+/// `std::time` is not here: the domain holds `SystemTime` and `Duration` as
+/// values and reads no clock.
 const IO_MODULES: &[&str] = &["std::fs", "std::net", "std::process", "std::env"];
+
+/// The items under `std::io` that name a type rather than open something, and
+/// so are no reach for IO: `Result` is the return type of a call that reads or
+/// writes, and `Error` and `ErrorKind` are the type the domain builds and names.
+const IO_TYPES: &[&str] = &["Error", "ErrorKind", "Result"];
 
 /// The domain's manifest, under the workspace's root.
 const MANIFEST: &str = "crates/domain/Cargo.toml";
@@ -267,6 +278,36 @@ fn mentions(code: &str, name: &str) -> bool {
     false
 }
 
+/// Whether `code` names `std::io` for something that opens a file, a socket or
+/// a stream, rather than for one of the types in [`IO_TYPES`]. `std::io::Error`
+/// and `std::io::Result<…>` name a type and open nothing; `std::io::Read`, a
+/// bare `std::io`, or any other item under it is a reach for IO.
+fn reaches_for_std_io(code: &str) -> bool {
+    let mut from = 0;
+    while let Some(at) = code[from..].find("std::io") {
+        let start = from + at;
+        let end = start + "std::io".len();
+        let before = code[..start].chars().next_back();
+        let bounded = !before.is_some_and(|c| c.is_alphanumeric() || c == '_');
+        let item = code[end..]
+            .strip_prefix("::")
+            .map(|rest| {
+                rest.chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect::<String>()
+            })
+            .filter(|item| !item.is_empty());
+        if bounded && item.as_deref().is_some_and(|item| IO_TYPES.contains(&item)) {
+            from = end;
+        } else if bounded {
+            return true;
+        } else {
+            from = end;
+        }
+    }
+    false
+}
+
 /// Each place in `text`, the source of the file at `shown`, that reaches for
 /// IO, as `FILE:LINE: FORM`.
 fn reaching_in(shown: &str, text: &str) -> Vec<String> {
@@ -281,6 +322,9 @@ fn reaching_in(shown: &str, text: &str) -> Vec<String> {
             if mentions(line, module) {
                 found.push(format!("{shown}:{}: the module `{module}`", at + 1));
             }
+        }
+        if reaches_for_std_io(line) {
+            found.push(format!("{shown}:{}: the module `std::io`", at + 1));
         }
     }
     found
@@ -411,6 +455,17 @@ const PLANTED: &[(&str, &str)] = &[
         "fn f() {\n    let p = std::fs::read(\"a\");\n}\n",
         "x.rs:2: the module `std::fs`",
     ),
+    ("use tokio::task;\n", "x.rs:1: the crate `tokio`"),
+    (
+        "use async_std::fs::File;\n",
+        "x.rs:1: the crate `async_std`",
+    ),
+    ("use std::io::Read;\n", "x.rs:1: the module `std::io`"),
+    (
+        "fn f() { std::io::copy(&mut a, &mut b); }\n",
+        "x.rs:1: the module `std::io`",
+    ),
+    ("use std::io;\n", "x.rs:1: the module `std::io`"),
 ];
 
 /// Rule R4: each reach the check must catch, planted, is caught where it
@@ -440,6 +495,9 @@ const NOT_PLANTED: &[&str] = &[
     "use std::time::{Duration, SystemTime};\n",
     "use std::fmt;\nuse std::collections::BTreeMap;\n",
     "fn f() { let my_std::fs = 1; }\n",
+    "fn f() -> std::io::Result<()> { Ok(()) }\n",
+    "use std::io::Error;\nfn f() { let _ = std::io::ErrorKind::Other; }\n",
+    "fn f() { let tokio_runtime = 1; let async_stdish = 2; }\n",
 ];
 
 /// Rule R4: what only looks like a reach for IO is not caught, so the check
