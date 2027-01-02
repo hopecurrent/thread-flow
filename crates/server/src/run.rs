@@ -680,10 +680,11 @@ fn compose(
     )?;
     crate::registry::ship_own_words(&mut registry, &data)?;
     // The design-loop weave's place: the folder a person opens that holds the
-    // weave, named by `THREAD_FLOW_DESIGN_LOOP`; when unset, the copy in this
-    // tree, until the weave moves to a repository of its own (`WEAVE-builtin`).
+    // weave, named by `THREAD_FLOW_DESIGN_LOOP`. When that is unset, the
+    // weave's own repository under the data folder, `DATA/weaves/design-loop`,
+    // where the app keeps the clone (`WEAVE-builtin`).
     let design_loop = std::env::var_os("THREAD_FLOW_DESIGN_LOOP").map_or_else(
-        || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/design-loop"),
+        || crate::design_loop::folder(&data),
         std::path::PathBuf::from,
     );
     crate::registry::ship_design_loop_at(&mut registry, &data, &design_loop)?;
