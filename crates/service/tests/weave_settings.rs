@@ -299,23 +299,21 @@ fn weave_add_a_call_that_fails_refuses_the_add_names_the_reason_and_changes_no_r
     assert_eq!(desk.rows(), []);
 }
 
+/// `WEAVE-add`, `WEAVE-read`: a weave whose words do not read is added all
+/// the same, its words handed on unparsed. The app parses nothing, so a
+/// document it cannot read stays visible rather than refusing the add.
 #[test]
-fn weave_add_a_weave_whose_reading_refuses_is_refused_and_changes_no_resource() {
+fn weave_add_a_weave_whose_words_do_not_read_is_added_all_the_same() {
     let mut desk = Desk::empty();
 
-    let refusal = desk.apply(
+    let added = desk.apply(
         &FakeWeave::following(b"not a weave"),
         add(input("loop", "Design loop")),
     );
 
-    assert_eq!(
-        refusal,
-        Err(String::from(
-            "the weave loop cannot be read: the weave: not a JSON object"
-        ))
-    );
-    assert_eq!(desk.weaves(), []);
-    assert_eq!(desk.rows(), []);
+    assert_eq!(added, Ok(()));
+    assert_eq!(desk.weaves(), [the_loop()]);
+    assert_eq!(desk.rows().len(), 1);
 }
 
 #[test]

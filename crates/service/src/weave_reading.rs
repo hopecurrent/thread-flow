@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Reading a weave: from the weave as written to its `why`, its start, and
-//! its states, or a refusal (`specs/11-weaves.md`, section 2.3).
+//! its states, or a refusal (`specs/11-weaves.md`, section 2.3). The weave's
+//! words are handed on with the reading, whole and unparsed, so whoever needs
+//! the document itself (a character, a view) has it without another call.
 //!
 //! A pure function over data, with no port (`design/seams/weaves.md`, "The
 //! weave is read, never known"). It names no state of any weave
@@ -107,12 +109,15 @@ impl State {
     }
 }
 
-/// What reading a weave answers (`WEAVE-read`).
+/// What reading a weave answers (`WEAVE-read`). It holds the parsed reading
+/// (the `why`, the start, the states) and the weave's words as written, whole
+/// and unparsed, handed on so a character can read the document itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
     why: Option<String>,
     start: String,
     states: Vec<State>,
+    words: Vec<u8>,
 }
 
 impl Reading {
@@ -120,6 +125,14 @@ impl Reading {
     #[must_use]
     pub fn why(&self) -> Option<&str> {
         self.why.as_deref()
+    }
+
+    /// The weave's words as written, whole as the reading was given them.
+    /// The reading hands them on rather than losing them, so whoever needs
+    /// the document itself has it without another call (`WEAVE-read`).
+    #[must_use]
+    pub fn words(&self) -> &[u8] {
+        &self.words
     }
 
     /// The name of the state a posted record is placed in.
@@ -290,7 +303,9 @@ impl Error for Refused {}
 /// `why`, `start`, and under `state` each state's `why`, `rests`, and where
 /// its ways out go, and ignores every other key. A state a way out goes to
 /// that is not written under `state` is a state too, after the written ones,
-/// with no `why`, no kind of rest, and no way out.
+/// with no `why`, no kind of rest, and no way out. The weave's words are
+/// kept, whole, and handed on through [`Reading::words`], so the reading
+/// carries the document itself and not only the parse of it.
 ///
 /// # Errors
 ///
@@ -337,6 +352,7 @@ pub fn read(weave: &[u8]) -> Result<Reading, Refused> {
         why,
         start: start.clone(),
         states,
+        words: weave.to_vec(),
     })
 }
 

@@ -98,6 +98,16 @@ fn padded(bytes: usize) -> Vec<u8> {
     weave
 }
 
+/// `WEAVE-read`: the reading hands the weave's words on as written, whole,
+/// so the document itself travels with the parse of it and a character can
+/// be given what the weave actually wrote.
+#[test]
+fn a_reading_hands_the_weaves_words_on_as_written() {
+    let reading = reading(SAID);
+
+    assert_eq!(reading.words(), SAID.as_bytes());
+}
+
 /// `WEAVE-read`: the weave's `why`, its start, and each state in the order
 /// written, with its `why`, its kind of rest, and whether it has a way out.
 #[test]
