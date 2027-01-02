@@ -3,7 +3,7 @@
 //! the folders a weave grows into, and the weave and case it starts from. A
 //! test that builds its own weave writes the real files over this one.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// Runs `stol new NAME` in `root`, and says whether it wrote the scaffold. The
@@ -62,3 +62,24 @@ pub const CASE: &str = r#"{ "weave": "../walk-through.stol.json",
   "post": [ {"id": "r1"} ],
   "expect": { "r1": {"trace": ["new", "done"], "rests": "finished"} } }
 "#;
+
+/// A place holding every file the design-loop weave is laid out with, written
+/// in `place` rather than read from a tree, so a test needs no weave in the
+/// tree (`WEAVE-builtin`). The weave file is the scaffold weave and the rest
+/// carry a line each; a test about the layout reads this place, and a test
+/// that starts the weave runs the scaffold.
+pub fn design_loop_place(place: &Path) -> PathBuf {
+    for file in thread_flow_server::design_loop::FILES {
+        let path = place.join(*file);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("the place's folder can be made");
+        }
+        let text = if *file == thread_flow_server::design_loop::WEAVECODE {
+            WEAVE
+        } else {
+            "a fixture's file\n"
+        };
+        std::fs::write(&path, text).expect("the place's file can be written");
+    }
+    place.to_path_buf()
+}

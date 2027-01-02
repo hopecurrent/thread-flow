@@ -92,6 +92,11 @@ impl Hub {
         let mut options = Options::with_defaults(data.clone());
         options.folder = Some(folder.as_ref().to_path_buf());
         options.model = Some(model);
+        // The design-loop weave's place: a fixture built here, not read from
+        // the tree (`WEAVE-builtin`).
+        options.design_loop = Some(crate::scaffold::design_loop_place(
+            &data.with_extension("weave-place"),
+        ));
         // The tape is the point of the fixture, and the outside is not
         // polled: a test's tape holds what the test did and nothing else.
         options.tape = true;

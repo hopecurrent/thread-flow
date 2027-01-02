@@ -6,6 +6,7 @@ $ thread-flow-hub  (with {})
 Options {
     data: "<app data>/thread-flow",
     folder: None,
+    design_loop: None,
     port: 1421,
     screens: None,
     node: "node",
@@ -27,6 +28,7 @@ $ thread-flow-hub  (with {"THREAD_FLOW_MODEL": "anthropic/claude-sonnet-4-6"})
 Options {
     data: "<app data>/thread-flow",
     folder: None,
+    design_loop: None,
     port: 1421,
     screens: None,
     node: "node",
@@ -55,6 +57,7 @@ Options {
     folder: Some(
         "/w",
     ),
+    design_loop: None,
     port: 1430,
     screens: None,
     node: "node",
@@ -76,6 +79,7 @@ $ thread-flow-hub --model openrouter/anthropic/claude-sonnet-4.6 --character wre
 Options {
     data: "<app data>/thread-flow",
     folder: None,
+    design_loop: None,
     port: 1421,
     screens: None,
     node: "node",
@@ -102,6 +106,7 @@ $ thread-flow-hub --sandbox /s/cli.js --script-read /home/p/.cargo (with {})
 Options {
     data: "<app data>/thread-flow",
     folder: None,
+    design_loop: None,
     port: 1421,
     screens: None,
     node: "node",
@@ -127,6 +132,7 @@ $ thread-flow-hub --allow-origin http://localhost:1420 (with {})
 Options {
     data: "<app data>/thread-flow",
     folder: None,
+    design_loop: None,
     port: 1421,
     screens: None,
     node: "node",

@@ -13,21 +13,36 @@ mod common;
 use common::Scratch;
 use std::fs;
 use std::path::{Path, PathBuf};
-use thread_flow_server::design_loop::{WEAVECODE, folder, lay_out, place};
+use thread_flow_server::design_loop::{FILES, WEAVECODE, folder, lay_out, place};
 
-/// The copy of the weave in this tree: the place when no folder is named.
-fn in_this_tree() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/design-loop")
+/// A fixture place: a folder of the test's own holding every file the weave
+/// is laid out with, built here rather than read from a tree, so the test
+/// needs no weave in the tree (`WEAVE-builtin`).
+fn fixture_place(scratch: &Scratch) -> PathBuf {
+    thread_flow_testkit::scaffold::design_loop_place(&scratch.join("a-place-that-holds-the-weave"))
 }
 
-/// The place is the folder a person names (`THREAD_FLOW_DESIGN_LOOP`), or,
-/// with none named, the copy in this tree (`WEAVE-builtin`). The value is
-/// pinned: an empty or defaulted place is not the place.
+/// The committed fixture a browser test reads holds every file the weave is
+/// laid out with, so the weave's file list and the fixture cannot drift.
 #[test]
-fn the_place_is_the_folder_named_or_the_copy_in_this_tree() {
+fn the_committed_fixture_holds_every_file_the_weave_is_laid_out_with() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/design-loop");
+    for file in FILES {
+        assert!(fixture.join(*file).is_file(), "the fixture holds {file}");
+    }
+}
+
+/// The place is the folder a person names (`THREAD_FLOW_DESIGN_LOOP`). With
+/// no place named it is the weave's own repository under the data folder, not
+/// a copy in this tree: the app reads no weave from its own tree.
+#[test]
+fn the_place_is_the_folder_a_person_names_or_the_weaves_repository() {
+    let data = Path::new("a/data/folder");
     match std::env::var_os("THREAD_FLOW_DESIGN_LOOP") {
-        Some(named) => assert_eq!(place(), PathBuf::from(named)),
-        None => assert_eq!(place(), in_this_tree()),
+        Some(named) if !named.is_empty() => {
+            assert_eq!(place(data), PathBuf::from(named));
+        }
+        _ => assert_eq!(place(data), folder(data)),
     }
 }
 
@@ -37,7 +52,7 @@ fn the_place_is_the_folder_named_or_the_copy_in_this_tree() {
 fn lay_out_reads_each_file_from_the_place_and_writes_it_under_the_data_folder() {
     let scratch = Scratch::new("design-loop-lay-out");
     let data = scratch.join("data");
-    let place = in_this_tree();
+    let place = fixture_place(&scratch);
 
     let laid = lay_out(&place, &data).expect("the weave is laid out");
 
@@ -58,7 +73,7 @@ fn lay_out_reads_each_file_from_the_place_and_writes_it_under_the_data_folder() 
 fn lay_out_puts_back_a_file_that_differs_and_leaves_one_that_matches() {
     let scratch = Scratch::new("design-loop-rewrite");
     let data = scratch.join("data");
-    let place = in_this_tree();
+    let place = fixture_place(&scratch);
     let laid = lay_out(&place, &data).expect("the weave is laid out");
     let file = laid.join(WEAVECODE);
 

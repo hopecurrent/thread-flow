@@ -859,6 +859,9 @@ fn options(scratch: &Scratch, tape: bool) -> Options {
     options.tape = tape;
     options.folder = Some(scratch.join("work"));
     options.token = Some(String::from("a-runs-test-token-0123456789abcdef"));
+    options.design_loop = Some(thread_flow_testkit::scaffold::design_loop_place(
+        &scratch.join("a-place-that-holds-the-weave"),
+    ));
     options
 }
 
@@ -1401,6 +1404,11 @@ fn free_port() -> u16 {
 /// The built program, started on the data folder of `served` at `port`,
 /// once it listens there and its weave `id` has said its process id.
 fn hub(served: &Served, port: u16, id: &str) -> (std::process::Child, String) {
+    // The design-loop weave's place: a fixture built here, not read from the
+    // tree (`WEAVE-builtin`).
+    let design_loop = thread_flow_testkit::scaffold::design_loop_place(
+        &served.scratch.join("a-place-that-holds-the-weave"),
+    );
     let child = stoppable(env!("CARGO_BIN_EXE_thread-flow-hub"))
         .args(["--data", &served.data.display().to_string()])
         .args([
@@ -1409,6 +1417,7 @@ fn hub(served: &Served, port: u16, id: &str) -> (std::process::Child, String) {
         ])
         .args(["--port", &port.to_string()])
         .env("THREAD_FLOW_TOKEN", "a-runs-test-token-0123456789abcdef")
+        .env("THREAD_FLOW_DESIGN_LOOP", &design_loop)
         .env_remove("THREAD_FLOW_MODEL")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

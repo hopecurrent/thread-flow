@@ -47,6 +47,9 @@ fn app(test: &str) -> (App<MockRuntime>, Arc<Door>, Heard, PathBuf) {
     let mut options = Options::with_defaults(folder.join("data"));
     options.folder = Some(folder.join("work"));
     options.token = Some(String::from("a-shell-test-token-0123456789abcdef"));
+    options.design_loop = Some(thread_flow_testkit::scaffold::design_loop_place(
+        &folder.join("a-place-that-holds-the-weave"),
+    ));
     let door = Arc::new(run::open(&options, &FileSlot::default()).expect("the core opens"));
     let heard: Heard = Arc::default();
     let keep = Arc::clone(&heard);

@@ -49,7 +49,10 @@ type File = &'static str;
 /// place at run time by this relative path. The cases, the tests, the scripts
 /// that start a `stol` by hand, and the coding agent's files are not here: no
 /// run of this weave reads them.
-const FILES: &[File] = &[
+///
+/// The list is open so a test can build a place that holds every file without
+/// a weave in the tree, which is a fixture rather than the tree.
+pub const FILES: &[File] = &[
     WEAVECODE,
     "leaves/check-scope",
     "leaves/ci",
@@ -94,19 +97,18 @@ pub fn folder(data: &Path) -> PathBuf {
 }
 
 /// The place the design-loop weave is read from: the folder a person opens
-/// that holds the weave, named by `THREAD_FLOW_DESIGN_LOOP`. When that is
-/// unset, the copy in this tree, so the app keeps working until the weave
-/// moves to a repository of its own (`WEAVE-builtin`).
+/// that holds the weave, named by `THREAD_FLOW_DESIGN_LOOP` (`WEAVE-builtin`).
 ///
 /// A weave has no set home: the place is whatever the person opens or points
-/// at. This is the app's own seam for the builtin's place, and the composition
-/// root is free to name another ([`crate::registry::ship_design_loop_at`]).
-#[must_use]
-pub fn place() -> PathBuf {
-    std::env::var_os("THREAD_FLOW_DESIGN_LOOP").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../weaves/design-loop"),
-        PathBuf::from,
-    )
+/// at. When the variable is unset or empty, the place is the weave's own
+/// repository under the data folder `data`, `DATA/weaves/design-loop`, where
+/// the app keeps the clone. Either way the app reads no weave from its own
+/// tree. The composition root is free to name another place
+/// ([`crate::registry::ship_design_loop_at`]).
+pub fn place(data: &Path) -> PathBuf {
+    std::env::var_os("THREAD_FLOW_DESIGN_LOOP")
+        .filter(|named| !named.is_empty())
+        .map_or_else(|| folder(data), PathBuf::from)
 }
 
 /// Lays the files out under the data folder `data`, reading each from the
