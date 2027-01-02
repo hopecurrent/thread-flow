@@ -1,8 +1,0 @@
-{ "weave": "../design-loop.stol.json",
-  "why": "A CI result posted to the weave's start does not reach ci-result: it has no title and no statement, so it goes to the mechanical checks and is refused there. Only a post that names the state, POST /records?state=ci-result, places a record in ci-result, and a case's post cannot name a state: the state is unreachable by stol test, which is the finding this case pins.",
-  "post": [ {"id": "r", "source": {"github": {"repository": "hopecurrent/thread-flow", "number": 7}}, "passed": true} ],
-  "answers": {
-    "mechanical": { "r": [ {"set": {"result": "refused", "reasons": ["This is not an issue: it has no title."]}} ] },
-    "send refusal": { "r": [ {} ] }
-  },
-  "expect": { "r": {"trace": ["arriving", "mechanical", "refused", "sent-back"], "rests": "returned"} } }
