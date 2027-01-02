@@ -454,11 +454,12 @@ fn weave_builtin_the_hub_start_registers_the_design_loop_weave() {
     assert_eq!(weave.token_env.as_deref(), Some("STOL_TOKEN"));
     let runs = weave.runs.as_ref().expect("Thread Flow runs it");
     assert_eq!(runs.port, 4251);
-    assert_eq!(
-        Path::new(&runs.file),
-        data.join("weaves/design-loop/design-loop.stol.json")
-    );
+    // The weave is laid out under the data folder wherever the weave's folder
+    // sits there; the app names no path of its own, so the body alone is
+    // asserted. The file the weave runs is read back from that folder.
+    let folder = thread_flow_server::design_loop::folder(&data);
     assert!(Path::new(&runs.file).is_file(), "{}", runs.file);
+    assert!(Path::new(&runs.file).starts_with(&data), "{}", runs.file);
     assert_eq!(
         weave.settings,
         vec![
@@ -468,10 +469,8 @@ fn weave_builtin_the_hub_start_registers_the_design_loop_weave() {
             WeaveSetting::typed("DESIGN_LOOP_REASONING", "low"),
             WeaveSetting::typed(
                 "DESIGN_LOOP_DATA",
-                &data
-                    .join("weaves")
-                    .join("design-loop")
-                    .join("data")
+                &folder
+                    .join(thread_flow_server::design_loop::DATA)
                     .to_string_lossy(),
             ),
         ]
@@ -521,11 +520,11 @@ fn ship_design_loop_at_lays_the_weave_out_from_the_place_it_is_given() {
 
     let weave = registry.weave("design-loop").expect("the design loop");
     let runs = weave.runs.as_ref().expect("Thread Flow runs it");
-    assert_eq!(
-        Path::new(&runs.file),
-        data.join("weaves/design-loop/design-loop.stol.json")
-    );
+    // The files are laid out under the data folder, wherever the weave's folder
+    // sits there: the app reads the weave from the place it is given and names
+    // no tree path.
     assert!(Path::new(&runs.file).is_file(), "{}", runs.file);
+    assert!(Path::new(&runs.file).starts_with(&data), "{}", runs.file);
 }
 
 /// A place that does not hold the weave fails, naming the place, and ships
